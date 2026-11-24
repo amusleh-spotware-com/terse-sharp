@@ -484,9 +484,18 @@ public sealed class WorkspaceRegistryTests
         Assert.Equal(1, workspace.Drops);
     }
 
-    [Fact]
-    public void PressureBytes_OnThisMachine_IsSixtyPercentOfWhatTheGcMayUse() =>
-        Assert.Equal(Math.Max(2L << 30, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 5 * 3), WorkspaceRegistry.PressureBytes);
+    [Theory]
+    [InlineData(68719476736L, 60000000000L, 61847529062L, 17179869184L)]
+    [InlineData(68719476736L, 66000000000L, 61847529062L, 2147483648L)]
+    public void UnderPressure_WhenTheMachineIsNearlyFull_IsTrueWhereThreeFifthsOfTotalRamWouldNeverBeReached(
+        long totalBytes,
+        long loadBytes,
+        long highLoadBytes,
+        long managedBytes)
+    {
+        Assert.True(WorkspaceRegistry.UnderPressure(totalBytes, loadBytes, highLoadBytes, managedBytes));
+        Assert.True(managedBytes < WorkspaceRegistry.Pressure(totalBytes));
+    }
 
     [Theory]
     [InlineData(0L, 2147483648L)]
@@ -905,5 +914,99 @@ public sealed class WorkspaceRegistryTests
         {
             Directory.Delete(parent, recursive: true);
         }
+    }
+
+    private const long TwoGigabytes = 2L << 30;
+
+    [Theory]
+    [InlineData(68719476736L, 66000000000L, 61847529062L, 2147483647L)]
+    [InlineData(68719476736L, 10000000000L, 61847529062L, 17179869184L)]
+    public void UnderPressure_BelowTheFloorOrWithRoomToGrow_IsFalse(
+        long totalBytes,
+        long loadBytes,
+        long highLoadBytes,
+        long managedBytes) =>
+        Assert.False(WorkspaceRegistry.UnderPressure(totalBytes, loadBytes, highLoadBytes, managedBytes));
+
+    [Theory]
+    [InlineData(68719476736L, 0L, 1024L, 68719476736L)]
+    [InlineData(68719476736L, 68719476736L, 1024L, 68719476736L)]
+    [InlineData(68719476736L, 60000000000L, 1024L, 8719477760L)]
+    [InlineData(68719476736L, 60000000000L, long.MaxValue, long.MaxValue)]
+    public void Headroom_WithoutALoadReadingOrAtTheOverflowEdge_StaysWithinWhatTheGcMayUse(
+        long totalBytes,
+        long loadBytes,
+        long managedBytes,
+        long expected) =>
+        Assert.Equal(expected, WorkspaceRegistry.Headroom(totalBytes, loadBytes, managedBytes));
+
+    [Fact]
+    public void HighLoad_WithoutAThresholdReading_IsFalse() =>
+        Assert.False(WorkspaceRegistry.HighLoad(68719476736L, 0L));
+
+    [Fact]
+    public async Task DropIdleCompilations_WhileTheSessionIsActiveAndTheHeapGrewByGigabytes_ReclaimsWithoutDroppingAnything()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        registry.Serve().Dispose();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: false));
+        Assert.Equal(1, registry.Reclaims);
+        Assert.False(registry.All()[0].CompilationsDropped);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_WhileTheSessionIsActiveAndTheHeapIsSmall_ReclaimsNothing()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        registry.Serve().Dispose();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), TwoGigabytes - 1, pressured: false));
+        Assert.Equal(0, registry.Reclaims);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_WhileACallIsInFlight_ReclaimsNothing()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        using var served = registry.Serve();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: false));
+        Assert.Equal(0, registry.Reclaims);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_AfterAReclaim_WaitsForTheHeapToGrowAnotherTwoGigabytes()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        registry.Serve().Dispose();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: false));
+        Assert.Equal(1, registry.Reclaims);
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), GC.GetTotalMemory(forceFullCollection: false), pressured: false));
+        Assert.Equal(1, registry.Reclaims);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_UnderPressureWithNothingDroppable_StillReclaims()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        registry.Serve().Dispose();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: true));
+        Assert.Equal(1, registry.Reclaims);
+        Assert.False(registry.All()[0].CompilationsDropped);
     }
 }

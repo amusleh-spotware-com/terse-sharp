@@ -288,7 +288,8 @@ back on a compile error, and `--read-only` turns all writes off.
 <summary>Does it handle huge solutions and several worktrees?</summary>
 
 Yes. Up to four solutions stay loaded (`--max-workspaces`), idle ones release their memory after an
-hour, and every answer names its worktree and branch. An ambiguous request lists the candidates instead
+hour, a long session's garbage is handed back without dropping anything warm, and every answer names
+its worktree and branch. An ambiguous request lists the candidates instead
 of guessing.
 </details>
 

@@ -71,7 +71,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         workspace.Dispose();
 
         if (reclaim)
-            Reclaim();
+            Collect();
 
         return true;
     }
@@ -340,26 +340,33 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     private void ReclaimIfRequested()
     {
         if (Interlocked.Exchange(ref reclaimRequested, 0) is not 0)
-            Reclaim();
+            Collect();
     }
 
     public int DropIdleCompilations(TimeSpan idleFor) =>
         DropIdleCompilations(idleFor, GC.GetTotalMemory(forceFullCollection: false));
 
-    internal int DropIdleCompilations(TimeSpan idleFor, long managedBytes)
+    internal int DropIdleCompilations(TimeSpan idleFor, long managedBytes) =>
+        DropIdleCompilations(idleFor, managedBytes, UnderPressure(managedBytes));
+
+    internal int DropIdleCompilations(TimeSpan idleFor, long managedBytes, bool pressured)
     {
         if (idleFor <= TimeSpan.Zero)
             return 0;
 
-        var pressured = managedBytes >= PressureBytes;
-
         if (!pressured && Serving(idleFor))
+        {
+            ReclaimGarbage(managedBytes);
+
             return 0;
+        }
 
         var dropped = Dropped(Snapshot(), idleFor, pressured);
 
         if (dropped > 0)
-            Reclaim();
+            Collect();
+        else
+            ReclaimGarbage(managedBytes);
 
         return dropped;
     }
@@ -393,7 +400,6 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             !workspace.CompilationsDropped
             && workspace.Idle >= (pressured ? MinimumIdle : idleFor);
 
-    internal static readonly long PressureBytes = Pressure(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
     private const long PressureFloor = 2L * 1024 * 1024 * 1024;
 
     internal static long Pressure(long availableBytes) => Math.Max(PressureFloor, availableBytes / 5 * 3);
@@ -445,7 +451,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         return dropped;
     }
 
-    public Func<bool> Pressured { get; init; } = static () => GC.GetTotalMemory(forceFullCollection: false) >= PressureBytes;
+    public Func<bool> Pressured { get; init; } = static () => UnderPressure(GC.GetTotalMemory(forceFullCollection: false));
 
     internal static string[] Unloaded(IReadOnlyList<string> roots, string hint)
     {
@@ -565,4 +571,47 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
     internal static bool OneCheckout(GitContext[] gits) =>
         gits is [{ Root: { } first }, ..] && Array.TrueForAll(gits, git => PathBoundary.SameFile(git.Root, first));
+
+    private const long ReclaimFloor = 2L * 1024 * 1024 * 1024;
+    private long reclaimedBytes;
+    private int reclaims;
+
+    internal int Reclaims => Volatile.Read(ref reclaims);
+
+    private void ReclaimGarbage(long managedBytes)
+    {
+        if (Volatile.Read(ref inFlight) is 0 && managedBytes - Volatile.Read(ref reclaimedBytes) >= ReclaimFloor)
+            Collect();
+    }
+
+    private void Collect()
+    {
+        Reclaim();
+        Interlocked.Exchange(ref reclaimedBytes, GC.GetTotalMemory(forceFullCollection: false));
+        Interlocked.Increment(ref reclaims);
+    }
+
+    internal static bool UnderPressure(long managedBytes)
+    {
+        var info = GC.GetGCMemoryInfo();
+
+        return UnderPressure(info.TotalAvailableMemoryBytes, info.MemoryLoadBytes, info.HighMemoryLoadThresholdBytes, managedBytes);
+    }
+
+    internal static bool UnderPressure(long totalBytes, long loadBytes, long highLoadBytes, long managedBytes) =>
+        managedBytes >= PressureFloor
+        && (HighLoad(loadBytes, highLoadBytes) || managedBytes >= Pressure(Headroom(totalBytes, loadBytes, managedBytes)));
+
+    internal static bool HighLoad(long loadBytes, long highLoadBytes) =>
+        highLoadBytes > 0 && loadBytes >= highLoadBytes;
+
+    internal static long Headroom(long totalBytes, long loadBytes, long managedBytes)
+    {
+        if (loadBytes <= 0 || loadBytes >= totalBytes)
+            return totalBytes;
+
+        var free = totalBytes - loadBytes;
+
+        return managedBytes > long.MaxValue - free ? long.MaxValue : free + managedBytes;
+    }
 }

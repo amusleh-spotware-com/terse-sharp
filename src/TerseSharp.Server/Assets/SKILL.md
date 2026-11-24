@@ -287,10 +287,9 @@ A silent drop is the breach, even when the reason would have been valid.
 
 ## Behaviour the table cannot carry
 
-**Four solutions stay loaded at once**, the least recently used being unloaded beyond that; a
-workspace that vanished from `list_workspaces` was evicted, not lost, and the next call naming it
-reloads it. The user can change the limit with `terse serve --max-workspaces N` or
-`TERSE_MAX_WORKSPACES` — worth telling them: a loaded 148-project tree costs roughly 3 GB.
+**Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
+workspace gone from `list_workspaces` was evicted, not lost; the next call naming it reloads it. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
+loaded 148-project tree costs roughly 3 GB.
 **The advertised surface is derived from what the solution holds** — no `.xaml`/`.axaml` hides the 13
 `xaml_*` tools, no `.razor`/`.cshtml` the 10 `razor_*`, no `.resx`/`.resw` the 8 `resx_*`: 55 tools instead of 86 on a plain C# solution. Loading a
 second solution that does hold them adds those families through
@@ -303,7 +302,7 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 `compilations=cold`, and the first semantic call that realizes them appends
 `compilations=realized in Nms (once per load, not per call)`. A call compiling only part of the solution says `(K more of T projects, C compiled now)`; a call held over 2 s by a build or test ends `NOTE queued Nms (load= resolve= sync= reload=; ran=)`.
 **Compilations are given back once the server has served no call for 60 minutes** (`--idle-minutes`,
-`TERSE_IDLE_MINUTES`, `.terse.json` `workspace.idleMinutes`; `0` off; `load_workspace` says so), and past 60 % of available memory (never below 2 GB) so does every OTHER workspace idle a minute;
+`TERSE_IDLE_MINUTES`, `.terse.json` `workspace.idleMinutes`; `0` off; `load_workspace` says so), and under memory pressure so does every OTHER workspace idle a minute; an active session keeps its compilations, but the sweep hands its garbage back;
 `workspace_status` then says `idle=<n>m compilations=dropped` and the next semantic call re-realizes
 what it needs, then warms the rest in the background. While the startup load runs, the
 text, file and git tools already answer. On a **multi-targeted** solution pass
