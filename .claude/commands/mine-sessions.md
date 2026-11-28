@@ -532,7 +532,7 @@ records = with_message = cycles = 0
 replayed_records = replayed_uses = repeated_uses = anonymous_uses = 0
 counted_use = set()
 emitted_lines = emitted_chars = edits_scanned = 0
-prompts = interventions = 0
+prompts = interventions = expanded_prompts = 0
 cache_read_total = cache_write_total = cache_churn = 0
 
 
@@ -694,8 +694,10 @@ for path, project, spilled in walk():
                     prompts += 1
                     steered = False
                     expanded = ('<command-name>' in spoken or '<command-message>' in spoken
-                                or spoken.lstrip().startswith(('Base directory for this skill:', '<task-notification>'))
+                                or spoken.lstrip().startswith('Base directory for this skill:')
+                                or '<task-notification>' in spoken
                                 or '<agent-message' in spoken)
+                    expanded_prompts += expanded
                     for label, pattern in CUES:
                         if not expanded and pattern.search(spoken):
                             cues[label] += 1
@@ -1218,7 +1220,7 @@ show('edit calls scanned', f'{sum(edit_calls.values()):,} ({edits_scanned:,} car
 show('emitted C# volume', f'{emitted_lines:,} lines / {emitted_chars:,} chars')
 show('POSITIVE CONTROL', f'lines>scanned={emitted_lines > edits_scanned} '
                          f'- False means the regexes are dead, NOT that the code is clean')
-show('user turns after turn 1', f'{prompts:,} interventions={interventions:,} '
+show('user turns after turn 1', f'{prompts:,} interventions={interventions:,} expanded-prompts={expanded_prompts:,} '
                                 f'({interventions * 100 // max(prompts, 1)}% of prompts, '
                                 f'{interventions / max(len(sessions), 1):.2f}/session)')
 show('edits per user turn', f'{sum(edit_calls.values()) / max(prompts, 1):.2f}')
@@ -1307,7 +1309,7 @@ print(f'== SPEEDLINE cycles={cycles} callspercycle={sum(cycles_c) / max(len(cycl
       f'baresleeps={sleep_bare} psbaresleeps={ps_sleep_bare}')
 print(f'== EMITTED editcalls={sum(edit_calls.values())} rejects={sum(edit_rejects.values())} '
       f'lines={emitted_lines} legacy={sum(legacy.values())} slow={sum(slow.values())} '
-      f'prompts={prompts} interventions={interventions} traps={sum(traps.values())}')
+      f'prompts={prompts} interventions={interventions} expanded={expanded_prompts} traps={sum(traps.values())}')
 print(f'== CORRECTNESS collateral={sum(collateral.values())} '
       f'collaterallines={sum(collateral_lines.values())} bounded={sum(bounded.values())} '
       f'refusals={sum(sum(t.values()) for t in code_by_tool.values())} '
