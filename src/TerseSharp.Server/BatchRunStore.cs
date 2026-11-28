@@ -30,7 +30,7 @@ internal static class BatchRunStore
                 return;
             }
 
-            Prune(Directory.CreateDirectory(folder));
+            TryPrune(Directory.CreateDirectory(folder));
             await File.WriteAllTextAsync(path, Stored(call), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -57,10 +57,16 @@ internal static class BatchRunStore
     private static string? Field(JsonElement stored, string name) =>
         stored.TryGetProperty(name, out var field) && field.ValueKind is JsonValueKind.String ? field.GetString() : null;
 
-    private static void Prune(DirectoryInfo folder)
+    private static void TryPrune(DirectoryInfo folder)
     {
-        foreach (var stale in folder.EnumerateFiles().Where(file => DateTime.UtcNow - file.LastWriteTimeUtc > Retention))
-            stale.Delete();
+        try
+        {
+            foreach (var stale in folder.EnumerateFiles().Where(file => DateTime.UtcNow - file.LastWriteTimeUtc > Retention))
+                stale.Delete();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static string Stored(RunCall call) => new JsonObject

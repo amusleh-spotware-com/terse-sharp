@@ -87,7 +87,9 @@ internal sealed record FolderRuleHook(string Event, string Session, string Cwd, 
 
     internal bool DryRun => Input["dryRun"] is JsonValue value && value.TryGetValue(out bool dryRun) && dryRun;
 
-    internal bool Previews => Tool is "write_text" or "replace_symbol" or "replace_symbol_body" or "add_member" || (Tool is "edit_text" && Text(Input["toPath"]) is null or "");
+    internal bool Previews => Tool is "write_text" or "edit_text" or "replace_symbol" or "replace_symbol_body" or "add_member" && !Array.Exists(Unpreviewed, key => Input[key] is not null);
+
+    private static readonly string[] Unpreviewed = ["toPath", "ref", "delete", "stage"];
 
     private static readonly string[] TextReadingParameters = ["verbose", "startLine", "endLine", "lines", "ranges", "tail"];
     private static readonly string[] OutlineReadingParameters = ["headings", "section", "columns", "ref"];

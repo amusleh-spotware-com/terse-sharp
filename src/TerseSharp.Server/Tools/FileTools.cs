@@ -519,12 +519,14 @@ bool verbose) =>
 
     private Task<string> Scanned(TextQuery request, TextSearchRequest search, CancellationToken cancellationToken) => request.Root is { Length: > 0 }
         ? TextSearchService.SearchOutsideAsync(search, cancellationToken)
-        : AbsoluteSearchScope.Foreign(search, context.OutsideEveryWorkspace) is { } foreign
-            ? AbsoluteSearchScope.SearchAsync(search, foreign, cancellationToken)
-            : context.WithRootAsync(
-                request.Workspace,
-                root => TextSearchService.SearchUnderAsync(root, search, cancellationToken),
-                () => context.WithGlobbedWorkspaceAsync(
+        : context.WithRootAsync(
+            request.Workspace,
+            root => AbsoluteSearchScope.Foreign(search, entry => !PathBoundary.Contains(root, Path.GetFullPath(entry))) is { } outside
+                ? AbsoluteSearchScope.SearchAsync(search, outside, cancellationToken)
+                : TextSearchService.SearchUnderAsync(root, search, cancellationToken),
+            () => AbsoluteSearchScope.Foreign(search, context.OutsideEveryWorkspace) is { } foreign
+                ? AbsoluteSearchScope.SearchAsync(search, foreign, cancellationToken)
+                : context.WithGlobbedWorkspaceAsync(
                     request.Workspace,
                     AbsoluteSearchScope.Entries(search),
                     loaded => TextSearchService.SearchAsync(loaded, search, cancellationToken)));

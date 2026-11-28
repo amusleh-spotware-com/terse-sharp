@@ -1410,7 +1410,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         var single = await server.CallAsync("find_usages", new() { ["symbolId"] = "Reconciler.Reconcile" });
         var impact = await server.CallAsync("find_usages", new() { ["symbolIds"] = new[] { "Reconciler.Reconcile", Submit }, ["impact"] = true });
 
-        Assert.StartsWith("2/2 symbols", text, StringComparison.Ordinal);
+        Assert.StartsWith("2 symbols\n", text, StringComparison.Ordinal);
         Assert.DoesNotContain("NOT_RESOLVED", text, StringComparison.Ordinal);
         Assert.Contains("Reconciler.Reconcile\n" + string.Join('\n', single.Split('\n')[..3]), text, StringComparison.Ordinal);
         Assert.Equal(3, text.Split('\n').Count(line => line.StartsWith("overload Reconciler.Reconcile(", StringComparison.Ordinal)));

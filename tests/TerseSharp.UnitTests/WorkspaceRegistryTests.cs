@@ -1110,4 +1110,44 @@ public sealed class WorkspaceRegistryTests
         Assert.True(warmed.TryGetCompilation(out var compilation));
         Assert.True(SuppressedDiagnostics.Diagnosed(compilation));
     }
+
+    [Fact]
+    public async Task Warm_WhenANarrowedEditQueuesItsDependentsAfterADrop_StillRealizesEveryProject()
+    {
+        using var registry = new WorkspaceRegistry();
+
+        await registry.LoadAsync(Path.Combine(Fixtures.RepositoryRoot, "fixtures", "SelectionSolution", "SelectionSolution.slnx"), TestContext.Current.CancellationToken);
+        Assert.Equal(1, registry.DropIdleCompilations(TimeSpan.FromTicks(1), Unpressured));
+
+        var workspace = registry.All()[0];
+        var core = workspace.Solution.Projects.First(static project => project.Name == "Selection.Core");
+
+        using (registry.Resolve(null, null, semantic: true).Value!)
+        {
+            workspace.QueueWarm([core.Id]);
+            workspace.Warm(static () => false);
+        }
+
+        await workspace.Warming;
+
+        Assert.True(workspace.Solution.ProjectIds.Count > 1);
+        Assert.Equal(workspace.Solution.ProjectIds.Count, LoadedWorkspace.RealizedProjects(workspace.Solution));
+    }
+
+    [Fact]
+    public async Task CompilerAsync_WithACancelledToken_CachesNothingAndALaterCallDiagnoses()
+    {
+        using var registry = new WorkspaceRegistry();
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var project = registry.All()[0].Solution.Projects.First(static candidate => candidate.SupportsCompilation);
+        var compilation = await project.GetCompilationAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(compilation);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuppressedDiagnostics.CompilerAsync(project, compilation, new CancellationToken(canceled: true)));
+        Assert.False(SuppressedDiagnostics.Diagnosed(compilation));
+
+        await SuppressedDiagnostics.CompilerAsync(project, compilation, TestContext.Current.CancellationToken);
+
+        Assert.True(SuppressedDiagnostics.Diagnosed(compilation));
+    }
 }

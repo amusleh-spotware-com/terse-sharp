@@ -42,7 +42,8 @@ public sealed class TestingPlatformE2ETests
                 ["timeoutSeconds"] = 300,
             });
 
-            Assert.StartsWith("run_tests PASSED", text, StringComparison.Ordinal);
+            Assert.Matches("^(run_tests PASSED|0 failures) ", text);
+            Assert.Contains("passed=3 ", text, StringComparison.Ordinal);
             Assert.Contains("total=3", text, StringComparison.Ordinal);
         }
         finally

@@ -9,24 +9,25 @@ internal static class SuppressedDiagnostics
 {
     private static readonly ConditionalWeakTable<IReadOnlyList<AnalyzerReference>, DiagnosticSuppressor[]> SuppressorsByReferences = [];
     private static readonly ConditionalWeakTable<Compilation, Task<ImmutableArray<Diagnostic>>> SuppressedByCompilation = [];
-    private static readonly ConditionalWeakTable<Compilation, Lazy<Task<ImmutableArray<Diagnostic>>>> ReportedByCompilation = [];
+    private static readonly ConditionalWeakTable<Compilation, StrongBox<ImmutableArray<Diagnostic>>> ReportedByCompilation = [];
 
-    public static bool Diagnosed(Compilation compilation) =>
-        ReportedByCompilation.TryGetValue(compilation, out var reported) && reported.IsValueCreated && reported.Value.IsCompletedSuccessfully;
+    public static bool Diagnosed(Compilation compilation) => ReportedByCompilation.TryGetValue(compilation, out _);
 
-    private static Task<ImmutableArray<Diagnostic>> Reported(Compilation compilation)
+    private static ImmutableArray<Diagnostic> Reported(Compilation compilation, CancellationToken cancellationToken)
     {
-        var reported = ReportedByCompilation.GetValue(compilation, static key => new(() => Task.Run(() => key.GetDiagnostics(CancellationToken.None))));
+        if (ReportedByCompilation.TryGetValue(compilation, out var known))
+            return known.Value;
 
-        if (reported.Value.IsFaulted)
-            ReportedByCompilation.Remove(compilation);
+        var reported = compilation.GetDiagnostics(cancellationToken);
 
-        return reported.Value;
+        ReportedByCompilation.AddOrUpdate(compilation, new StrongBox<ImmutableArray<Diagnostic>>(reported));
+
+        return reported;
     }
 
     public static async Task<ImmutableArray<Diagnostic>> CompilerAsync(Project project, Compilation compilation, CancellationToken cancellationToken)
     {
-        var reported = await Reported(compilation).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var reported = Reported(compilation, cancellationToken);
         var suppressors = Suppressing(project, reported);
 
         if (suppressors.IsEmpty)

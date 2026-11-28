@@ -10,6 +10,8 @@ public sealed class TrailingTokenTests
     [InlineData("3 symbols", "3 symbols\ncompilations=realized in 5ms")]
     [InlineData("retryWith=r1 was never issued\nremedy: z", "retryWith=r1 was never issued\nremedy: z\ncompilations=realized in 5ms")]
     [InlineData("a\nretryWith=r1\nnext: gate", "a\nretryWith=r1\nnext: gate\ncompilations=realized in 5ms")]
+    [InlineData("log\nretryWith=raw text a transcript carried", "log\nretryWith=raw text a transcript carried\ncompilations=realized in 5ms")]
+    [InlineData("log\nretryWith=r12 and more", "log\nretryWith=r12 and more\ncompilations=realized in 5ms")]
     public void Appended_KeepsATrailingRetryTokenTheLastLineAndAppendsEverythingElse(string answer, string decorated) =>
         Assert.Equal(decorated, TrailingToken.Appended(answer, "compilations=realized in 5ms"));
 

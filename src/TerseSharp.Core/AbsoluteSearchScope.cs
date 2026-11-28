@@ -5,7 +5,7 @@ namespace TerseSharp.Core;
 
 public static class AbsoluteSearchScope
 {
-    private static readonly SearchValues<char> GlobMarkers = SearchValues.Create("*?{[");
+    private static readonly SearchValues<char> GlobMarkers = SearchValues.Create("*?{");
 
     public static ImmutableArray<string> Entries(TextSearchRequest request) =>
         request.Globs.IsDefaultOrEmpty ? [request.Glob] : request.Globs;

@@ -8,6 +8,7 @@ namespace TerseSharp.Core;
 public static partial class PolicyService
 {
     private const int MinimumLiteralLength = 5;
+    private const int ShownLiteralLength = 60;
 
     private static Measure? Fields(BaseTypeDeclarationSyntax type, Scope scope) =>
         type is TypeDeclarationSyntax declaration
@@ -85,7 +86,7 @@ public static partial class PolicyService
         count < limit
             ? null
             : new Measure(
-                string.Create(CultureInfo.InvariantCulture, $"\"{text}\" {count} times"),
+                string.Create(CultureInfo.InvariantCulture, $"\"{(text.Length <= ShownLiteralLength ? text : string.Concat(text.AsSpan(0, ShownLiteralLength - 3), "..."))}\" {count} times"),
                 limit.ToString(CultureInfo.InvariantCulture),
                 "reaches");
 }

@@ -184,4 +184,12 @@ public sealed class PolicyCountRuleTests
 
     private static string Locals(int count) =>
         string.Concat(Enumerable.Range(0, count).Select(index => string.Create(CultureInfo.InvariantCulture, $"var a{index} = {index}; ")));
+
+    [Fact]
+    public void Inspect_ForALongRepeatedLiteral_ClipsTheTextItEchoes()
+    {
+        var literal = "\"" + new string('x', 80) + "\"";
+
+        Assert.Equal("\"" + new string('x', 57) + "...\" 3 times", Assert.Single(Findings(PolicyRule.DuplicatedLiterals, Uses(literal, 3))).Measured);
+    }
 }

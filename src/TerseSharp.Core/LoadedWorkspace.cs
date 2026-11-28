@@ -671,8 +671,7 @@ public sealed class LoadedWorkspace : IDisposable
             if (cancellationToken.IsCancellationRequested || pressured())
                 return;
 
-            if (Solution.GetProject(id) is { SupportsCompilation: true } project && await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation && targets.Length > 0)
-                await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
+            await RealizeOneAsync(id, targets.Length > 0, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -824,7 +823,7 @@ public sealed class LoadedWorkspace : IDisposable
     {
         lock (leaseGate)
         {
-            if (retired || projects.Length is 0)
+            if (projects.Length is 0 || Unqueueable)
                 return;
 
             warmTargets = projects;
@@ -832,5 +831,22 @@ public sealed class LoadedWorkspace : IDisposable
         }
     }
 
-    private bool Unwarmable(Func<bool> pressured) => retired || !Warming.IsCompleted || pressured();
+    private bool Unwarmable(Func<bool> pressured) => retired || Busy(pressured);
+
+    private async Task RealizeOneAsync(ProjectId id, bool diagnose, CancellationToken cancellationToken)
+    {
+        if (Solution.GetProject(id) is not { SupportsCompilation: true } project)
+            return;
+
+        var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+
+        if (diagnose && compilation is not null)
+            await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool Busy(Func<bool> pressured) => !Warming.IsCompleted || pressured();
+
+    private bool Unqueueable => retired || FullWarmPending;
+
+    private bool FullWarmPending => warmPending && warmTargets.Length is 0;
 }

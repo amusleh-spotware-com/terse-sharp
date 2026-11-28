@@ -884,4 +884,15 @@ public sealed class FolderRulesTests : IDisposable
         Assert.Equal("class BarTests;", converted["updatedInput"]!["oldText"]!.GetValue<string>());
         Assert.Equal("deny", (await HookAsync(move))!["permissionDecision"]!.GetValue<string>());
     }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("stage")]
+    public async Task PreToolUse_ForAWriteTextModeThatMintsNoToken_StillDeniesWithTheRules(string mode)
+    {
+        var answer = await HookAsync(Call("PreToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["content"] = "class NewTests;", [mode] = true }));
+
+        Assert.Equal("deny", answer!["permissionDecision"]!.GetValue<string>());
+        Assert.Null(answer["updatedInput"]);
+    }
 }

@@ -36,7 +36,7 @@ public sealed class FolderRulesE2ETests : IDisposable
     [Fact]
     public async Task GuardFolderRules_DeniesTheFirstTerseWriteBelowRulesTheSessionHasNotSeen()
     {
-        var denied = await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs"));
+        var denied = await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__resx_set", "tests/Unit/NewTests.cs"));
 
         var output = JsonNode.Parse(denied)!["hookSpecificOutput"]!;
         Assert.Equal("deny", output["permissionDecision"]!.GetValue<string>());
@@ -90,22 +90,24 @@ public sealed class FolderRulesE2ETests : IDisposable
     }
 
     [Fact]
-    public async Task GuardFolderRules_AllowsADryRunWriteBelowUnseenRules_AndStillDeniesTheRealOne()
+    public async Task GuardFolderRules_AllowsADryRunWriteBelowUnseenRules_AndRunsTheRealOneAsADryRunCarryingTheRules()
     {
         var dryRun = Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs");
         dryRun["tool_input"]!["dryRun"] = true;
 
         var allowed = await GuardAsync(dryRun);
-        var denied = JsonNode.Parse(await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs")))!["hookSpecificOutput"]!;
+        var converted = JsonNode.Parse(await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs")))!["hookSpecificOutput"]!;
 
         Assert.Empty(allowed.Trim());
-        Assert.Equal("deny", denied["permissionDecision"]!.GetValue<string>());
+        Assert.Null(converted["permissionDecision"]);
+        Assert.True(converted["updatedInput"]!["dryRun"]!.GetValue<bool>());
+        Assert.Contains("Use NUnit classic asserts only.", converted["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task GuardPostBatch_EndsTheResponseSoASiblingWriteIsDeniedAndTheNextResponsesRetryIsNot()
     {
-        var write = Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs");
+        var write = Payload("PreToolUse", "mcp__terse-sharp__resx_set", "tests/Unit/NewTests.cs");
         var first = await GuardAsync(write);
         var sibling = await GuardAsync(write);
         await GuardAsync(new JsonObject { ["hook_event_name"] = "PostToolBatch", ["session_id"] = "e2e-session", ["cwd"] = Repository, ["tool_calls"] = new JsonArray() }, "--post-batch");
@@ -135,7 +137,7 @@ public sealed class FolderRulesE2ETests : IDisposable
     {
         var pointed = await GuardAsync(Payload("PostToolUse", "mcp__terse-sharp__find_files", "tests/Unit/OrderTests.cs"));
         await GuardAsync(new JsonObject { ["hook_event_name"] = "PostToolBatch", ["session_id"] = "e2e-session", ["cwd"] = Repository, ["tool_calls"] = new JsonArray() }, "--post-batch");
-        var denied = await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs"));
+        var denied = await GuardAsync(Payload("PreToolUse", "mcp__terse-sharp__resx_set", "tests/Unit/NewTests.cs"));
 
         var context = JsonNode.Parse(pointed)!["hookSpecificOutput"]!["additionalContext"]!.GetValue<string>();
         Assert.Contains("CLAUDE.md - read it before editing below its folder", context, StringComparison.Ordinal);
