@@ -2678,9 +2678,9 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
 
         var text = await server.CallAsync("workspace_status", new() { ["tools"] = true });
 
-        Assert.InRange(Priced(text, "run_tests"), 1, 930);
-        Assert.InRange(Priced(text, "write_text"), 1, 950);
-        Assert.InRange(Priced(text, "edit_text"), 1, 1000);
+        Assert.InRange(Priced(text, "run_tests"), 1, TerseSharp.Core.ToolSurfaceBudget.RunTestsHeadroom);
+        Assert.InRange(Priced(text, "write_text"), 1, TerseSharp.Core.ToolSurfaceBudget.WriteTextHeadroom);
+        Assert.InRange(Priced(text, "edit_text"), 1, TerseSharp.Core.ToolSurfaceBudget.EditTextHeadroom);
     }
 
     private static int Priced(string text, string tool)

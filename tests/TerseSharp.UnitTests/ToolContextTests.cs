@@ -432,6 +432,16 @@ public sealed class ToolContextTests
         Assert.Equal("ERROR SymbolNotFound: x", answer);
     }
 
+    [Fact]
+    public void Queued_ForAnAnswerEndingInARetryToken_PutsTheNoteAboveTheToken()
+    {
+        var holder = new ActiveRun("run_tests", "", Stopwatch.GetTimestamp() - (Stopwatch.Frequency * 38));
+
+        var answer = ToolContext.Queued("1 files changed\nretryWith=r4 applies this preview", new QueuedPhases(5, 1, 4100, 94, 350), holder);
+
+        Assert.Equal("1 files changed\nNOTE queued 4200ms before this call ran (load=5ms resolve=1ms sync=4100ms reload=94ms; ran=350ms), while run_tests was in flight on this solution for 38s\nretryWith=r4 applies this preview", answer);
+    }
+
     [Theory]
     [InlineData("3 diagnostics\nNOTE queued 4200ms before this call ran, while build was in flight on this solution for 9s", "3 diagnostics")]
     [InlineData("3 diagnostics\nNOTE queued 4200ms before this call ran, while build was in flight on this solution for 9s\nnext: gate", "3 diagnostics\nnext: gate")]

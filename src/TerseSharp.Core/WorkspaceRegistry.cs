@@ -444,7 +444,9 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
         foreach (var workspace in loaded)
         {
-            if (Releasable(workspace, idleFor, pressured && !ReferenceEquals(workspace, recent)) && workspace.DropCompilations())
+            var squeezed = pressured && !ReferenceEquals(workspace, recent);
+
+            if (Releasable(workspace, idleFor, squeezed) && workspace.DropCompilations(Cause(workspace, idleFor, squeezed)))
                 dropped++;
         }
 
@@ -575,13 +577,21 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     private const long ReclaimFloor = 2L * 1024 * 1024 * 1024;
     private long reclaimedBytes;
     private int reclaims;
+    private int deferredReclaims;
 
-    internal int Reclaims => Volatile.Read(ref reclaims);
+    public int Reclaims => Volatile.Read(ref reclaims);
+
+    public int DeferredReclaims => Volatile.Read(ref deferredReclaims);
 
     private void ReclaimGarbage(long managedBytes)
     {
-        if (Volatile.Read(ref inFlight) is 0 && managedBytes - Volatile.Read(ref reclaimedBytes) >= ReclaimFloor)
+        if (managedBytes - Volatile.Read(ref reclaimedBytes) < ReclaimFloor)
+            return;
+
+        if (Volatile.Read(ref inFlight) is 0)
             Collect();
+        else
+            Interlocked.Increment(ref deferredReclaims);
     }
 
     private void Collect()
@@ -614,4 +624,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
         return managedBytes > long.MaxValue - free ? long.MaxValue : free + managedBytes;
     }
+
+    internal static CompilationDiscard Cause(LoadedWorkspace workspace, TimeSpan idleFor, bool squeezed) =>
+        squeezed && workspace.Idle < idleFor ? CompilationDiscard.Pressure : CompilationDiscard.Idle;
 }

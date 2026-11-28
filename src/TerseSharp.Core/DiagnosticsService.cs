@@ -8,6 +8,14 @@ public static class DiagnosticsService
     public static async Task<string> CollectAsync(LoadedWorkspace workspace, DiagnosticsRequest request, CancellationToken cancellationToken)
     {
         var scope = DiagnosticScope.For(workspace, request.Path);
+
+        if (scope.Files is { Count: 0 })
+        {
+            return Errors.Invalid(
+                string.Create(CultureInfo.InvariantCulture, $"'{request.Path}' matches no document of the workspace"),
+                "pass a file, a directory or a glob under the workspace root, or drop path= and paths= for the whole solution").Render();
+        }
+
         var found = new ConcurrentBag<Diagnostic>();
 
         await Parallel.ForEachAsync(

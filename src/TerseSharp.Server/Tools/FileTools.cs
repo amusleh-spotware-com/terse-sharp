@@ -518,14 +518,16 @@ bool verbose) =>
         globs);
 
     private Task<string> Scanned(TextQuery request, TextSearchRequest search, CancellationToken cancellationToken) => request.Root is { Length: > 0 }
-    ? TextSearchService.SearchOutsideAsync(search, cancellationToken)
-    : context.WithRootAsync(
-        request.Workspace,
-        root => TextSearchService.SearchUnderAsync(root, search, cancellationToken),
-        () => context.WithGlobbedWorkspaceAsync(
-            request.Workspace,
-            search.Globs.IsDefaultOrEmpty ? [search.Glob] : search.Globs,
-            loaded => TextSearchService.SearchAsync(loaded, search, cancellationToken)));
+        ? TextSearchService.SearchOutsideAsync(search, cancellationToken)
+        : AbsoluteSearchScope.Foreign(search, context.OutsideEveryWorkspace) is { } foreign
+            ? AbsoluteSearchScope.SearchAsync(search, foreign, cancellationToken)
+            : context.WithRootAsync(
+                request.Workspace,
+                root => TextSearchService.SearchUnderAsync(root, search, cancellationToken),
+                () => context.WithGlobbedWorkspaceAsync(
+                    request.Workspace,
+                    AbsoluteSearchScope.Entries(search),
+                    loaded => TextSearchService.SearchAsync(loaded, search, cancellationToken)));
 
     private readonly record struct TextQuery(
             string? Text,
@@ -1487,7 +1489,12 @@ context.RejectWrite() is { } rejection
     }
 
     private static string Retained(Result<string> result, string root, string path, FileService.EditRequest request, FileService.TextEdit[]? edits) =>
-        result.IsOk ? result.Value! : EditTools.Carried(result, EditCarry(path, request, edits), root);
+        (result.IsOk, request) switch
+        {
+            (true, { DryRun: true, ToPath: null or "" }) when Lands(result.Value!) => EditTools.Carried(result, EditCarry(path, request, edits) with { Preview = true }, root),
+            (true, _) => result.Value!,
+            _ => EditTools.Carried(result, EditCarry(path, request, edits), root),
+        };
 
     private Task<string> Reedited(string token, string? workspace, string[]? usings, FileService.EditRequest request, CancellationToken cancellationToken)
     {

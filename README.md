@@ -146,7 +146,7 @@ off in `.terse.json`:
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-### Fifteen policy rules, your standards
+### Eighteen policy rules, your standards
 
 A `policy` section in `.terse.json` checks every edit against your team's rules. It cascades like
 `.editorconfig`: your home file sets your defaults, and a project overrides only what it changes.
@@ -170,6 +170,9 @@ A linked git worktree also inherits the main checkout's policy, so a local, untr
 | `TERSE112` comments | on, even with no `.terse.json` |
 | `TERSE113` XML doc comments | on, even with no `.terse.json` |
 | `TERSE114` code health (`analyze` adds history: congestion, change coupling) | 9 |
+| `TERSE115` duplicated string literals (5+ characters, attribute arguments skipped) | 3 uses |
+| `TERSE116` fields per type (constants and static readonly skipped) | 15 |
+| `TERSE117` locals per method | 15 |
 
 Every rule can be `reject`, `warn` or `off`, and every rule that is on by default warns rather than rejects. Only what an edit
 **introduces** counts, so an old file never blocks a clean change. The rules hold on every C# write, including a

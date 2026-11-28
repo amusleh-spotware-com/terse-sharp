@@ -363,12 +363,12 @@ public static class Doctor
             "realizeMs is paid once per load and again after an idle drop; outlineMs and gateMs are the per-call path - report this line with the solution size");
     }
 
-    public static async Task<string[]> SelfChecksAsync(LoadedWorkspace workspace, CancellationToken cancellationToken) =>
+    public static async Task<string[]> SelfChecksAsync(LoadedWorkspace workspace, WorkspaceRegistry registry, CancellationToken cancellationToken) =>
             [
                 Guarded("roslyn", RoslynLine),
                 await GuardedAsync("assets", () => AssetsLineAsync(cancellationToken)).ConfigureAwait(false),
                 Guarded("guard coverage", () => GuardCoverageLine(workspace.SolutionPath)),
-                Guarded("memory", MemoryLine),
+                Guarded("memory", () => MemoryLine(registry)),
                 Guarded("retired", () =>
                 {
                     var retained = WorkspaceCensus.Retained();
@@ -409,7 +409,7 @@ public static class Doctor
         false,
         "run terse doctor for the full report; the rest of this status is unaffected");
 
-    private static string MemoryLine()
+    private static string MemoryLine(WorkspaceRegistry registry)
     {
         using var self = Process.GetCurrentProcess();
         var mine = Resident(self);
@@ -430,7 +430,7 @@ public static class Doctor
 
         return Check(
             "memory",
-            string.Create(CultureInfo.InvariantCulture, $"this server {mine / BytesPerMegabyte}MB, {servers} live terse server(s) holding {total / BytesPerMegabyte}MB"),
+            string.Create(CultureInfo.InvariantCulture, $"this server {mine / BytesPerMegabyte}MB, {servers} live terse server(s) holding {total / BytesPerMegabyte}MB; this server's {HeapReading.Now().Describe(registry.Reclaims, registry.DeferredReclaims)}"),
             total < MemoryCeilingBytes,
             "a loaded solution costs roughly 3 GB on a 148-project tree - unload_workspace on the ones you are done with, or lower --max-workspaces");
     }

@@ -69,4 +69,54 @@ public sealed class RepeatSteerModeTests
     [Fact]
     public void Mode_ForACallWithNoArguments_IsEmpty() =>
         Assert.Equal(string.Empty, RepeatSteer.Mode(new CallToolRequestParams { Name = "read_text" }));
+
+    [Fact]
+    public void Steer_ForTwoRunTestsCallsSharingAProjectThatDifferOnlyInTest_NamesTheTestsBatch()
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(RunTestsSteer(RunTestsCall(("project", "\"tests/U.csproj\""), ("test", "\"Ns.ATests\""))));
+        Assert.Equal(
+            "2 run_tests calls in a row - these are ONE call: tests=[\"Ns.ATests\", \"Ns.BTests\"]",
+            RunTestsSteer(RunTestsCall(("project", "\"tests/U.csproj\""), ("test", "\"Ns.BTests\""))));
+    }
+
+    [Fact]
+    public void Steer_ForTwoRunTestsCallsNamingATestInDifferentProjects_SaysNothingBecauseTestsTakesOneProject()
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(RunTestsSteer(RunTestsCall(("project", "\"tests/U.csproj\""), ("test", "\"Ns.ATests\""))));
+        Assert.Null(RunTestsSteer(RunTestsCall(("project", "\"tests/E.csproj\""), ("test", "\"Ns.BTests\""))));
+    }
+
+    [Fact]
+    public void Steer_ForTwoRunTestsCallsThatDifferOnlyInProject_StillNamesTheProjectsBatch()
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(RunTestsSteer(RunTestsCall(("project", "\"tests/U.csproj\""))));
+        Assert.Equal(
+            "2 run_tests calls in a row - these are ONE call: projects=[\"tests/U.csproj\", \"tests/E.csproj\"]",
+            RunTestsSteer(RunTestsCall(("project", "\"tests/E.csproj\""))));
+    }
+
+    [Fact]
+    public void Steer_ForARunTestsCallAlreadyCarryingTests_SaysNothingAndBreaksTheRun()
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(RunTestsSteer(RunTestsCall(("test", "\"Ns.ATests\""))));
+        Assert.Null(RunTestsSteer(RunTestsCall(("tests", "[\"Ns.BTests\", \"Ns.CTests\"]"))));
+        Assert.Null(RunTestsSteer(RunTestsCall(("test", "\"Ns.DTests\""))));
+    }
+
+    private static string? RunTestsSteer(CallToolRequestParams call) =>
+        RepeatSteer.Steer(call.Name, RepeatSteer.Batched(call, call.Name), RepeatSteer.Unbatchable(call, call.Name), RepeatSteer.Argument(call, call.Name), RepeatSteer.Mode(call));
+
+    private static CallToolRequestParams RunTestsCall(params (string Name, string Json)[] arguments) => new()
+    {
+        Name = "run_tests",
+        Arguments = arguments.ToDictionary(argument => argument.Name, argument => JsonSerializer.Deserialize<JsonElement>(argument.Json), StringComparer.Ordinal),
+    };
 }

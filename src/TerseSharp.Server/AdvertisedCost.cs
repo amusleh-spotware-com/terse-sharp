@@ -185,7 +185,9 @@ public static class AdvertisedCost
     {
         var declared = await ToolSchemaSource.DeclaredAsync(solution, cancellationToken).ConfigureAwait(false);
 
-        return declared.Count is 0 ? null : ToolSchemaEstimate.Render(declared, Installed(), ToolExamples.DecorationLength);
+        return declared.Count is 0
+            ? null
+            : ToolSchemaEstimate.Render(declared, Installed(), ToolExamples.DecorationLength, await ToolSurfaceBudget.DeclaredAsync(solution, cancellationToken).ConfigureAwait(false));
     }
 
     private static Dictionary<string, InstalledSchema> Installed()

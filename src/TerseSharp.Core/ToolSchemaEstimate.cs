@@ -9,9 +9,9 @@ public static class ToolSchemaEstimate
 {
     public const int TokenCap = 1024;
 
-    private const int ToolFrame = 40;
+    internal const int ToolFrame = 40;
 
-    private const int ParameterFrame = 40;
+    internal const int ParameterFrame = 40;
 
     private static readonly Dictionary<string, InstalledSchema> Unpublished = [];
 
@@ -28,7 +28,7 @@ public static class ToolSchemaEstimate
         Volatile.Write(ref published, installed);
     }
 
-    public static string Render(IReadOnlyList<DeclaredTool> declared, IReadOnlyDictionary<string, InstalledSchema> installed, Func<string, int> decoration)
+    public static string Render(IReadOnlyList<DeclaredTool> declared, IReadOnlyDictionary<string, InstalledSchema> installed, Func<string, int> decoration, DeclaredBudget? budget = null)
     {
         var flagged = new List<Flag>(declared.Count);
 
@@ -40,11 +40,11 @@ public static class ToolSchemaEstimate
 
         flagged.Sort(static (left, right) => right.Tokens.CompareTo(left.Tokens));
 
-        return Header(declared.Count, flagged) + Lines(flagged);
+        return string.Concat(Header(declared.Count, flagged), Lines(flagged), budget is null ? string.Empty : SurfaceBudgetLine.Rendered(declared, installed, decoration, budget));
     }
 
     public static int Tokens(DeclaredTool tool, IReadOnlyDictionary<string, InstalledSchema> installed, int decoration) =>
-        SkillBudget.Estimated(tool.Basis + decoration + (installed.TryGetValue(tool.Name, out var schema) ? schema.Frame : ToolFrame + (tool.Parameters * ParameterFrame)));
+        SkillBudget.Estimated(SurfaceBudgetLine.Characters(tool, installed, decoration));
 
     public static async Task<string> TrailerAsync(Document? before, Document after, CancellationToken cancellationToken)
     {

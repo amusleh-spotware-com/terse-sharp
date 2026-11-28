@@ -293,6 +293,8 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     [Fact]
     public async Task WorkspaceStatus_KeepsItsTelemetryBehindVerbose()
     {
+        await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
         var quiet = await server.CallAsync("workspace_status", []);
         var loud = await server.CallAsync("workspace_status", new() { ["verbose"] = true });
 
@@ -379,6 +381,8 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     [Fact]
     public async Task WorkspaceStatus_WithNoMappedAnalyzers_GainsNothingFromTheMappedCounter()
     {
+        await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
         var status = await server.CallAsync("workspace_status", []);
 
         Assert.DoesNotContain("mapped=", status, StringComparison.Ordinal);
@@ -576,9 +580,14 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
             StringComparison.Ordinal);
     }
 
+    private static readonly string[] AmbientWarningPrefixes = ["WARNING guard=", "WARNING skill=", "WARNING terse crashed at "];
+
+    private const string LingeringServerWarning = " other terse server(s) running for over a day: ";
+
     private static string WithoutAssetWarnings(string response) => string.Join(
         "\n",
-        response.Split('\n').Where(line => !line.StartsWith("WARNING guard=", StringComparison.Ordinal) && !line.StartsWith("WARNING skill=", StringComparison.Ordinal)));
+        response.Split('\n').Where(line => !AmbientWarningPrefixes.Any(prefix => line.StartsWith(prefix, StringComparison.Ordinal))
+            && !(line.StartsWith("WARNING ", StringComparison.Ordinal) && line.Contains(LingeringServerWarning, StringComparison.Ordinal))));
 
     [Fact]
     public async Task GetSymbolSource_OnACompactType_CostsLessThanTheSteerItReplaces()

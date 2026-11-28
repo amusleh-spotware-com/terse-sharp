@@ -72,6 +72,19 @@ public sealed class XamlToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task XamlFind_WithAPathScope_KeepsOnlyTheMatchesUnderItAndRefusesAScopeWithNoXaml()
+    {
+        var file = await server.CallAsync("xaml_find", new() { ["query"] = "Button", ["path"] = "src/Fixture.Trading/Views/OrderView.xaml" });
+        var directory = await server.CallAsync("xaml_find", new() { ["query"] = "Button", ["path"] = "src/Fixture.Trading/Views" });
+        var refused = await server.CallAsync("xaml_find", new() { ["query"] = "Button", ["path"] = "src/NoSuchFolder" });
+
+        Assert.Contains("OrderView.xaml", file, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShellView.xaml", file, StringComparison.Ordinal);
+        Assert.Contains("4 matches", directory, StringComparison.Ordinal);
+        Assert.StartsWith("ERROR InvalidArgument", refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task XamlFind_ByName_FindsThatElement()
     {
         var text = await server.CallAsync("xaml_find", new() { ["query"] = "VolumeText", ["kind"] = "name" });

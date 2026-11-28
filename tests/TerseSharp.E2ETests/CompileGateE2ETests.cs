@@ -398,6 +398,20 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetDiagnostics_WithPaths_ScopesToTheOrOfEveryEntryAndRefusesAScopeMatchingNothing()
+    {
+        string[] scoped = ["**/NoSuchFile.cs", "**/Calculator.cs"];
+        string[] nothing = ["**/NoSuchFile.cs"];
+
+        var text = await CallAsync("get_diagnostics", new() { ["minSeverity"] = "error", ["paths"] = scoped });
+        var refused = await CallAsync("get_diagnostics", new() { ["paths"] = nothing });
+
+        Assert.Matches(@"Calculator\.cs:\d+:\d+ Calculator\.PreExistingError:", text);
+        Assert.StartsWith("ERROR InvalidArgument", refused, StringComparison.Ordinal);
+        Assert.Contains("matches no document", refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AddTo_WhenTwoContainersShareALeafName_RefusesInsteadOfPickingTheFirst()
     {
         var ambiguous = await CallAsync("replace_symbol", new()

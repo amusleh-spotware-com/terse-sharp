@@ -4,8 +4,12 @@ namespace TerseSharp.Core;
 
 public readonly record struct DiagnosticScope(string Root, IReadOnlySet<string>? Files)
 {
-    public static DiagnosticScope For(LoadedWorkspace workspace, string? path) =>
-        new(workspace.Root, path is null ? null : Set([Resolve(workspace.Root, path)]));
+    public static DiagnosticScope For(LoadedWorkspace workspace, string? path) => path switch
+    {
+        null => new(workspace.Root, null),
+        _ when DiagnosticPathScope.Selects(workspace.Root, path) => Of(workspace.Root, DiagnosticPathScope.Selected(workspace, path)),
+        _ => new(workspace.Root, Set([Resolve(workspace.Root, path)])),
+    };
 
     public static DiagnosticScope Of(string root, IEnumerable<string> files) => new(root, Set(files));
 

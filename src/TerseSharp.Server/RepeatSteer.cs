@@ -88,10 +88,8 @@ public static class RepeatSteer
         return false;
     }
 
-    private static bool Batched(CallToolRequestParams parameters, string tool) =>
-        Plural.TryGetValue(tool, out var plural)
-        && parameters.Arguments is { } arguments
-        && arguments.ContainsKey(plural);
+    internal static bool Batched(CallToolRequestParams parameters, string tool) =>
+        parameters.Arguments is { } arguments && (CarriesPlural(arguments, tool) || BatchesTests(arguments, tool));
 
     public static string? Steer(string tool, bool batched = false, bool unbatchable = false, string? value = null, string mode = "")
     {
@@ -112,7 +110,7 @@ public static class RepeatSteer
 
     private static string? Repeated(string tool, int count, string[] seen, int captured, string mode)
     {
-        if (count != Threshold || !Plural.TryGetValue(tool, out var plural) || (captured != count && SingularOnly.AsSpan().Contains(tool)))
+        if (count != Threshold || PluralOf(tool, mode) is not { } plural || (captured != count && SingularOnly.AsSpan().Contains(tool)))
             return null;
 
         if (RowMove(tool, mode))
@@ -189,6 +187,9 @@ public static class RepeatSteer
     {
         if (!Singular.TryGetValue(tool, out var name) || parameters.Arguments is not { } arguments)
             return null;
+
+        if (RunsTests(tool, arguments))
+            name = "test";
 
         if (!arguments.TryGetValue(name, out var element)
             && !(string.Equals(name, "symbolId", StringComparison.Ordinal) && arguments.TryGetValue("symbol", out element)))
@@ -288,7 +289,7 @@ public static class RepeatSteer
         if (parameters.Arguments is not { } arguments)
             return string.Empty;
 
-        StringBuilder? mode = null;
+        var mode = RunsTests(parameters.Name, arguments) ? new StringBuilder(TestsMode).Append(Project(arguments)).Append(';') : null;
 
         foreach (var name in Carries(arguments, ToPath) ? MoveWide : CallWide)
         {
@@ -312,4 +313,21 @@ public static class RepeatSteer
 
     private static bool RowMove(string tool, string mode) =>
         tool is "edit_text" && mode.StartsWith("toPath=", StringComparison.Ordinal);
+
+    private const string TestsMode = "tests:project=";
+
+    private static bool RunsTests(string tool, IDictionary<string, JsonElement> arguments) =>
+        tool is "run_tests" && arguments.TryGetValue("test", out var test) && test.ValueKind is JsonValueKind.String;
+
+    private static string Project(IDictionary<string, JsonElement> arguments) =>
+        arguments.TryGetValue("project", out var project) ? project.GetRawText() : string.Empty;
+
+    private static string? PluralOf(string tool, string mode) =>
+        tool is "run_tests" && mode.StartsWith(TestsMode, StringComparison.Ordinal) ? "tests" : Plural.GetValueOrDefault(tool);
+
+    private static bool CarriesPlural(IDictionary<string, JsonElement> arguments, string tool) =>
+        Plural.TryGetValue(tool, out var plural) && arguments.ContainsKey(plural);
+
+    private static bool BatchesTests(IDictionary<string, JsonElement> arguments, string tool) =>
+        tool is "run_tests" && arguments.ContainsKey("tests");
 }

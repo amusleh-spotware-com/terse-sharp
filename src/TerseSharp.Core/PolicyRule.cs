@@ -23,7 +23,10 @@ public enum PolicyRule
     NestingDepth,
     Comments,
     XmlDocs,
-    CodeHealth
+    CodeHealth,
+    DuplicatedLiterals,
+    FieldsPerType,
+    LocalsPerMethod
 }
 
 public sealed record PolicyLimit(PolicyAction Action, int Value);
@@ -63,7 +66,13 @@ public static class PolicyRules
             new(PolicyRule.XmlDocs, "TERSE113", "xmlDocs", 0, PolicyAction.Warn,
                 "delete the /// block and let the signature say it; a public API that genuinely ships documentation sets {\"policy\":{\"rules\":{\"xmlDocs\":false}}}"),
             new(PolicyRule.CodeHealth, "TERSE114", "codeHealth", 9, PolicyAction.Warn,
-                "raise the file's code health back to the threshold - unnest the deep blocks, split the complex or long methods, group the arguments into a parameter object and name the compound conditions; the measured line names each smell and the member carrying it")
+                "raise the file's code health back to the threshold - unnest the deep blocks, split the complex or long methods, group the arguments into a parameter object and name the compound conditions; the measured line names each smell and the member carrying it"),
+            new(PolicyRule.DuplicatedLiterals, "TERSE115", "duplicatedLiterals", 3, PolicyAction.Warn,
+                "name the text once - a const the repeated uses all read; literals under 5 characters and attribute arguments are not counted"),
+            new(PolicyRule.FieldsPerType, "TERSE116", "fieldsPerType", 15, PolicyAction.Warn,
+                "group the fields that change together into a type of their own, or split the type; constants and static readonly fields are not counted"),
+            new(PolicyRule.LocalsPerMethod, "TERSE117", "localsPerMethod", 15, PolicyAction.Warn,
+                "extract a well-named helper that owns some of the locals, or gather the ones that travel together into a record")
         ];
 
     public const int CognitiveThreshold = 10;

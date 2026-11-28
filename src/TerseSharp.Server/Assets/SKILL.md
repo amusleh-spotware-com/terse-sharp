@@ -212,7 +212,7 @@ denies the call, names the tool that replaces it, and tells you not to run it in
 any spelling.
 **The denial also hands you the answer**: a system reminder beside the tool result reads
 `Call this instead: <the complete call, with the arguments already filled in from what you tried>`.
-Run that call verbatim; it follows the file kind (`.xaml` to `xaml_outline`, `.resx` to `resx_get`). Nested `CLAUDE.md` rules arrive once per session - named by a listing, whole on a read; a non-dryRun write below unseen ones is denied with them - comply, resend. A rules file ending `You MUST read the rest` is too big: run that `read_text` (as text) first; writes stay denied.
+Run that call verbatim; it follows the file kind (`.xaml` to `xaml_outline`, `.resx` to `resx_get`). Nested `CLAUDE.md` rules arrive once per session - named by a listing, whole on a read; a write below unseen ones runs as `dryRun=true` with them - comply, then send its `retryWith=`. A rules file ending `You MUST read the rest` is too big: run that `read_text` (as text) first; writes stay denied.
 
 `dotnet format` and `dotnet clean` are covered too, with the **exact** replacement per sub-command:
 `dotnet format analyzers` -> `cleanup fix=analyzers` (add `verify=true` for `--verify-no-changes`),
@@ -883,15 +883,15 @@ all at `warn`, `chainedReferences` off, so **nothing rejects until you ask**:
 "fix" unrelated members to get an edit through. A finding is counted per rule, path and member, not
 by its measured value, so neither improving nor worsening an already-violating member registers (`TERSE114` excepted).
 
-Fifteen rules, `TERSE100`-`TERSE114`: cognitive complexity, method statements, methods per type,
+Eighteen rules, `TERSE100`-`TERSE117`: cognitive complexity, method statements, methods per type,
 constructor dependencies, parameter count, method-name length, meaningless suffixes, naming per
 declaration kind (a `[Fact]`-style method uses the `testMethod` key), `async void`, condition operands, chained references (off), nesting (3),
 comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.json` - and **code health
 (`TERSE114`)**: each file scored 1-10 from ten CodeScene biomarkers; a file the edit leaves below
 `limit` (9) is flagged when new, newly below, or lower, naming each smell. `analyze` alone adds
-HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git.
-Each is `reject`, `warn` or `off` and every one DEFAULTS to `warn`, so a rule only refuses an edit
-where a `.terse.json` asked it to; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success; the diff stays behind `verbose=true`.
+HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git. Then
+repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`).
+Each is `reject`, `warn` or `off`; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success; the diff stays behind `verbose=true`.
 Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so a score above 15
 fails: `cognitive complexity 21 (210% of threshold 10) exceeds 150% (15)`.
 

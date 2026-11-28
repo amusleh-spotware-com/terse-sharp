@@ -67,5 +67,5 @@ public static class ToolBoundary
     };
 
     private static string Announced(string response) =>
-        UpdateBanner.Take() is { } notice ? response + "\n" + notice : response;
+        UpdateBanner.Take() is { } notice ? TrailingToken.Appended(response, notice) : response;
 }

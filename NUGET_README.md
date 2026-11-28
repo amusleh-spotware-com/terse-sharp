@@ -90,11 +90,12 @@ unhealthy file worse, is reported as `TERSE114`, naming each smell and the metho
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-**Fifteen policy rules, your standards.** A `policy` section in `.terse.json` checks every edit: cognitive
+**Eighteen policy rules, your standards.** A `policy` section in `.terse.json` checks every edit: cognitive
 complexity (`TERSE100`), statements per method, methods per type, constructor dependencies, parameters,
 method name length, meaningless suffixes, naming, `async void`, condition operands, chained references,
-nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`) and code health
-(`TERSE114`). Each is `reject`, `warn` or `off`, every rule that is on by default warns, and only what an edit
+nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`), code health
+(`TERSE114`), duplicated string literals (`TERSE115`), fields per type (`TERSE116`) and locals per method
+(`TERSE117`). Each is `reject`, `warn` or `off`, every rule that is on by default warns, and only what an edit
 **introduces** counts. The rules hold on every C# write, `force=true` and `allowErrors=true` included. The file cascades like `.editorconfig`, a linked git worktree inherits the main checkout's policy, and `terse install` writes your home copy.
 
 **One call for the whole quality gate.** `gate` runs `analyze` → `format` → `cleanup` → `analyze` on

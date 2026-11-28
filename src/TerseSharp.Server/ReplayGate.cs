@@ -97,24 +97,25 @@ public sealed class ReplayGate(ToolContext context, UnchangedRun unchanged)
 
         var loaded = context.Registry.All();
         var states = new string?[loaded.Count];
+        Dictionary<string, string?> commits = [with(loaded.Count, StringComparer.Ordinal)];
         var index = 0;
 
         foreach (var workspace in loaded.OrderBy(entry => entry.Root, StringComparer.Ordinal))
-            states[index++] = await GitStateAsync(workspace, gitRef, cancellationToken).ConfigureAwait(false);
+            states[index++] = await GitStateAsync(workspace, gitRef, commits, cancellationToken).ConfigureAwait(false);
 
         return GitKey(key.Value, gitRef, states);
     }
 
-    private static async Task<string?> GitStateAsync(LoadedWorkspace workspace, string gitRef, CancellationToken cancellationToken)
+    private static async Task<string?> GitStateAsync(LoadedWorkspace workspace, string gitRef, Dictionary<string, string?> commits, CancellationToken cancellationToken)
     {
         var stamp = await GitTools.GitStampAsync(workspace, cancellationToken).ConfigureAwait(false);
 
         if (stamp.Value is null)
             return null;
 
-        var commit = await GitRunner.ReadAsync(workspace.Root, ["--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", gitRef + "^{commit}"], cancellationToken).ConfigureAwait(false);
+        var commit = await ReplayCommits.ResolveAsync(workspace.Root, stamp.Own, gitRef, commits, cancellationToken).ConfigureAwait(false);
 
-        return commit is { IsOk: true, Value: { } sha } ? string.Create(CultureInfo.InvariantCulture, $"{workspace.Root}@{stamp.Value} {gitRef}={sha.AsSpan().Trim()}") : null;
+        return commit is { } sha ? string.Create(CultureInfo.InvariantCulture, $"{workspace.Root}@{stamp.Value} {gitRef}={sha}") : null;
     }
 
     public readonly record struct ReplayKey(string Value, string? GitRef);

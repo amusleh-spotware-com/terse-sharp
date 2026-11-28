@@ -28,14 +28,7 @@ public static class BatchNudge
         "razor_bindings", "razor_codebehind", "razor_component", "razor_find", "razor_outline",
     ];
 
-    private static readonly string Injected = new JsonObject
-    {
-        ["hookSpecificOutput"] = new JsonObject
-        {
-            ["hookEventName"] = "PostToolBatch",
-            ["additionalContext"] = Nudge,
-        },
-    }.ToJsonString();
+    private static readonly string Injected = BatchContext.Wrapped(Nudge);
 
     internal static IReadOnlyCollection<string> Reads => ReadTools;
 
@@ -48,12 +41,13 @@ public static class BatchNudge
 
         FolderRules.Settle(payload, home);
 
-        if (Classify(payload) is not { } verdict)
-            return 0;
+        var plural = Root(payload) is { } root ? await BatchRun.PluralAsync(home, root, cancellationToken).ConfigureAwait(false) : null;
+        var verdict = Classify(payload);
 
-        await NudgeHoldOut.RecordAsync(home, verdict, cancellationToken).ConfigureAwait(false);
+        if (verdict is { } eligible)
+            await NudgeHoldOut.RecordAsync(home, eligible, cancellationToken).ConfigureAwait(false);
 
-        if (Decide(verdict) is { } context)
+        if (BatchContext.Combined(plural, Decide(verdict)) is { } context)
             await output.WriteLineAsync(context.AsMemory(), cancellationToken).ConfigureAwait(false);
 
         return 0;
@@ -75,14 +69,14 @@ public static class BatchNudge
         }
     }
 
-    private static string? Usable(string? id) => id is { Length: > 0 } && !id.AsSpan().ContainsAny(Blanks) ? id : null;
+    internal static string? Usable(string? id) => id is { Length: > 0 } && !id.AsSpan().ContainsAny(Blanks) ? id : null;
 
-    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+    internal static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
     private static JsonObject? Eligible(JsonObject root) =>
         Single(root) is { } call && Text(call["tool_name"] ?? call["name"]) is { } name && IsTerseRead(name) ? call : null;
 
-    private static JsonObject? Single(JsonObject root)
+    internal static JsonObject? Single(JsonObject root)
     {
         foreach (var key in BatchKeys)
         {
@@ -104,5 +98,17 @@ public static class BatchNudge
         return split > 0
             && qualified[..split].Contains("terse", StringComparison.OrdinalIgnoreCase)
             && ReadTools.GetAlternateLookup<ReadOnlySpan<char>>().Contains(qualified[(split + 2)..]);
+    }
+
+    private static JsonObject? Root(string payload)
+    {
+        try
+        {
+            return JsonNode.Parse(payload) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

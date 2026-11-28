@@ -2,7 +2,7 @@ namespace TerseSharp.Server;
 
 internal static class BraceExpansion
 {
-    private const int MaxAlternatives = 32;
+    public const int MaxAlternatives = 32;
 
     private const string Fence = ".";
 

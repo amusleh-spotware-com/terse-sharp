@@ -10,6 +10,7 @@ internal enum AliasShape
     Renamed,
     Inverted,
     Rooted,
+    Listed,
 }
 
 internal sealed record ParameterAlias(string Tool, string Alias, string Canonical, FrozenDictionary<string, bool>? Values = null, AliasShape Shape = AliasShape.Renamed);
@@ -63,6 +64,8 @@ internal static class ParameterAliases
         new("find_files", "patterns", "globs"),
         new("edit_text", "old", "oldText"),
         new("edit_text", "new", "newText"),
+        new("get_type_outline", "type", "symbolId"),
+        new("get_diagnostics", "paths", "path", Shape: AliasShape.Listed),
     ];
 
     private static readonly FrozenDictionary<string, ParameterAlias[]> ByTool = All
@@ -103,6 +106,7 @@ internal static class ParameterAliases
     {
         (AliasShape.Rooted, { } path) => Rooted(Text(value), Text(path)) is { } joined ? Quoted(joined) : null,
         (AliasShape.Rooted, null) => null,
+        (AliasShape.Listed, _) => ListedAlias.Bound(value, current),
         (_, null) => Converted(alias, value),
         _ => null,
     };
@@ -111,6 +115,7 @@ internal static class ParameterAliases
     {
         (AliasShape.Rooted, true) => Rooted(Text(value), Text(current)) is { } joined ? JsonValue.Create(joined) : null,
         (AliasShape.Rooted, false) => null,
+        (AliasShape.Listed, _) => ListedAlias.Bound(value, present, current),
         (_, false) => Converted(alias, value),
         _ => null,
     };
@@ -141,11 +146,11 @@ internal static class ParameterAliases
 
     private static string? Text(JsonElement value) => value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
-    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+    internal static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     private static JsonElement Flag(bool on) => JsonElement.Parse(on ? "true" : "false");
 
-    private static JsonElement Quoted(string text) => JsonElement.Parse(string.Concat("\"", JsonEncodedText.Encode(text).Value, "\""));
+    internal static JsonElement Quoted(string text) => JsonElement.Parse(string.Concat("\"", JsonEncodedText.Encode(text).Value, "\""));
 
     public static ImmutableArray<ParameterSteer> Steers { get; } =
         [

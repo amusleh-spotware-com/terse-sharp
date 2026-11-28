@@ -93,7 +93,8 @@ public sealed partial class DocsCoverageE2ETests(TerseServerFixture server)
     public async Task ReadText_WithTokensOnTheShippedSkill_AnswersTheBudgetThisCensusEnforces()
     {
         var path = Path.Combine(TerseServerFixture.RepositoryRoot, "src", "TerseSharp.Server", "Assets", "SKILL.md");
-        var used = TerseSharp.Core.SkillBudget.Used(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        var skillText = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        var used = TerseSharp.Core.SkillBudget.Used(skillText);
         var skill = await server.CallAsync("read_text", new() { ["path"] = path, ["tokens"] = true, ["lines"] = "1" });
         var readme = await server.CallAsync("read_text", new()
         {
@@ -104,7 +105,7 @@ public sealed partial class DocsCoverageE2ETests(TerseServerFixture server)
         var remaining = SkillTokenBudget - used;
         var expected = remaining >= 0
             ? string.Create(CultureInfo.InvariantCulture, $"budget={SkillTokenBudget} used={used} left={remaining}")
-            : string.Create(CultureInfo.InvariantCulture, $"budget={SkillTokenBudget} used={used} over={-remaining}");
+            : string.Create(CultureInfo.InvariantCulture, $"budget={SkillTokenBudget} used={used} over={-remaining} cut={TerseSharp.Core.SkillBudget.Characters(skillText) - (SkillTokenBudget * 4)} chars");
 
         Assert.Equal(expected, BudgetLine(skill));
         Assert.DoesNotContain("budget=", readme, StringComparison.Ordinal);

@@ -34,7 +34,27 @@ public sealed class SkillBudgetTests
         var text = new string('x', (SkillBudget.Tokens + 1) * 4);
 
         Assert.Equal(
-            string.Create(CultureInfo.InvariantCulture, $"\nbudget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1"),
+            string.Create(CultureInfo.InvariantCulture, $"\nbudget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1 cut=4 chars"),
+            SkillBudget.Stamp("/r/src/TerseSharp.Server/Assets/SKILL.md", requested: true, text));
+    }
+
+    [Fact]
+    public void Stamp_OverByAPartialToken_CutsTheExactCharactersAboveTheCeiling()
+    {
+        var text = new string('x', (SkillBudget.Tokens * 4) + 1);
+
+        Assert.Equal(
+            string.Create(CultureInfo.InvariantCulture, $"\nbudget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1 cut=1 chars"),
+            SkillBudget.Stamp("/r/src/TerseSharp.Server/Assets/SKILL.md", requested: true, text));
+    }
+
+    [Fact]
+    public void Stamp_AtTheCeilingWithCarriageReturns_StaysOnTheLeftForm()
+    {
+        var text = new string('x', SkillBudget.Tokens * 4) + "\r\r";
+
+        Assert.Equal(
+            string.Create(CultureInfo.InvariantCulture, $"\nbudget={SkillBudget.Tokens} used={SkillBudget.Tokens} left=0"),
             SkillBudget.Stamp("/r/src/TerseSharp.Server/Assets/SKILL.md", requested: true, text));
     }
 

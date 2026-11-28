@@ -2046,11 +2046,26 @@ public static partial class ToolGuard
 
         return (verdict.Denied, expanded.Denied) switch
         {
+            (true, false) when Reassigned(command) => verdict,
             (true, false) => expanded,
             (true, true) => Blocking(Stages(resolved), resolved, cwd, command),
             (false, true) when IntroducesSource(command, resolved) => Blocking(Stages(resolved), resolved, cwd, command),
             _ => verdict,
         };
+    }
+
+    private static bool Reassigned(string command)
+    {
+        for (var at = command.IndexOf('$', StringComparison.Ordinal); at >= 0; at = command.IndexOf('$', at + 1))
+        {
+            var rest = command.AsSpan(at);
+            var (name, width) = Reference(rest);
+
+            if (width > 0 && Rebound(command, rest[name].ToString()))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool NamesSource(string command)

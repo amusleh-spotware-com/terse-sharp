@@ -9,10 +9,10 @@ public sealed class GateTimingTests
     [Fact]
     public void Appended_OverTheThreshold_AddsOneLineNamingEveryPhaseTheScopeAndTheProjectCount()
     {
-        var analysis = new AnalysisTiming(TimeSpan.FromMilliseconds(40.9), TimeSpan.FromMilliseconds(30000), TimeSpan.FromMilliseconds(25000), TimeSpan.FromMilliseconds(300), new GateScope(false, 3));
+        var analysis = new AnalysisTiming(TimeSpan.FromMilliseconds(40.9), TimeSpan.FromMilliseconds(30000), TimeSpan.FromMilliseconds(25000), TimeSpan.FromMilliseconds(300), new GateScope(false, 3, new Realization(0, 2, 3, CompilationDiscard.Edit)));
         var timing = new GateTiming(TimeSpan.FromMilliseconds(58500), TimeSpan.FromMilliseconds(120), analysis, TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(2000));
 
-        Assert.Equal(Applied + "\ntiming totalMs=58500 diffMs=120 shapeMs=40 realizeMs=30000 compileMs=25000 hintsMs=300 policyMs=10 applyMs=2000 gate=dependents projects=3", timing.Appended(Applied, TimeSpan.FromSeconds(10)));
+        Assert.Equal(Applied + "\ntiming totalMs=58500 diffMs=120 shapeMs=40 realizeMs=30000 realize=invalidated compileMs=25000 hintsMs=300 policyMs=10 applyMs=2000 gate=dependents projects=3", timing.Appended(Applied, TimeSpan.FromSeconds(10)));
     }
 
     [Theory]
@@ -40,4 +40,16 @@ public sealed class GateTimingTests
     [InlineData("99999999999", 10000)]
     public void Configured_FromTheEnvironmentValue_ParsesWholeMillisecondsOrFallsBackToTenSeconds(string? value, int expectedMilliseconds) =>
         Assert.Equal(TimeSpan.FromMilliseconds(expectedMilliseconds), GateTiming.Configured(value));
+
+    [Theory]
+    [InlineData(0, 0, 0, CompilationDiscard.Load, "none")]
+    [InlineData(3, 3, 3, CompilationDiscard.Edit, "cached")]
+    [InlineData(1, 3, 3, CompilationDiscard.Edit, "warm")]
+    [InlineData(0, 2, 3, CompilationDiscard.Edit, "invalidated")]
+    [InlineData(0, 0, 3, CompilationDiscard.Idle, "idle")]
+    [InlineData(0, 0, 3, CompilationDiscard.Pressure, "pressure")]
+    [InlineData(0, 0, 3, CompilationDiscard.External, "external")]
+    [InlineData(0, 0, 3, CompilationDiscard.Load, "load")]
+    public void Realization_Name_SaysWhyTheBaselineWasColdOrThatItWasNot(int cached, int realized, int projects, CompilationDiscard discard, string expected) =>
+        Assert.Equal(expected, new Realization(cached, realized, projects, discard).Name);
 }

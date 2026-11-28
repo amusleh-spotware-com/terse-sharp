@@ -4,7 +4,7 @@ public static partial class ToolGuard
 {
     private static bool Braced(string text) =>
         text.Contains('{', StringComparison.Ordinal)
-        && Array.Exists(Words(text), word => word.Contains('{', StringComparison.Ordinal) && Alternatives(word).Exists(expansion => Tokens(expansion).Any(IsDotNet)));
+        && Array.Exists(Words(text), word => word.Contains('{', StringComparison.Ordinal) && Sourced(Alternatives(word)));
 
     private static List<string> Alternatives(string word)
     {
@@ -14,4 +14,7 @@ public static partial class ToolGuard
 
         return expansions;
     }
+
+    private static bool Sourced(List<string> expansions) =>
+        expansions.Count > BraceExpansion.MaxAlternatives || expansions.Exists(expansion => Tokens(expansion).Any(IsDotNet));
 }

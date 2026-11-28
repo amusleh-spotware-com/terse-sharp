@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core;
 
-public static class PolicyService
+public static partial class PolicyService
 {
     public static IReadOnlyList<PolicyFinding> Inspect(SyntaxNode root, string path, PolicyOptions options)
     {
@@ -32,6 +32,7 @@ public static class PolicyService
     {
         scope.Check(PolicyRule.MeaninglessSuffix, type, Suffix(type, scope));
         scope.Check(PolicyRule.TypeMethods, type, Methods(type, scope));
+        scope.Check(PolicyRule.FieldsPerType, type, Fields(type, scope));
         scope.Check(PolicyRule.Naming, type, TypeName(type, scope));
 
         foreach (var parameter in TypeParameters(type))
@@ -42,6 +43,7 @@ public static class PolicyService
     {
         scope.Check(PolicyRule.CognitiveComplexity, member, Cognitive(member, scope));
         scope.Check(PolicyRule.MethodStatements, member, Statements(member, scope));
+        scope.Check(PolicyRule.LocalsPerMethod, member, Locals(member, scope));
         scope.Check(PolicyRule.NestingDepth, member, Depth(member, scope));
         scope.Check(PolicyRule.ParameterCount, member, Parameters(member, scope));
         scope.Check(PolicyRule.ConstructorDependencies, member, Dependencies(member, scope));
@@ -60,6 +62,8 @@ public static class PolicyService
 
         foreach (var declared in root.DescendantNodes().OfType<VariableDeclaratorSyntax>())
             scope.Check(PolicyRule.Naming, declared, Local(declared, scope));
+
+        Literals(root, scope);
     }
 
     private static Measure? Cognitive(MemberDeclarationSyntax member, Scope scope)

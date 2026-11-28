@@ -888,7 +888,7 @@ public sealed class GitTools(ToolContext context, ListingMemo listings)
         if (await HeadTargetAsync(git.Own, cancellationToken).ConfigureAwait(false) is { } head)
             StatInto(stamp, "ref", Path.Combine(git.Common, head));
 
-        return new GitStamp(stamp.ToString(), null);
+        return new GitStamp(stamp.ToString(), null, git.Own);
     }
 
     private static async Task<string?> HeadTargetAsync(string git, CancellationToken cancellationToken)
@@ -1322,5 +1322,5 @@ public sealed class GitTools(ToolContext context, ListingMemo listings)
         return null;
     }
 
-    internal readonly record struct GitStamp(string? Value, string? Unavailable);
+    internal readonly record struct GitStamp(string? Value, string? Unavailable, string? Own = null);
 }

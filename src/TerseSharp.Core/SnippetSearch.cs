@@ -294,7 +294,7 @@ public static class SnippetSearch
         pad >= 0 && line.Length >= pad + wanted.Length;
 
     private static bool Fits(ReadOnlySpan<char> text, ReadOnlySpan<char> line, ReadOnlySpan<char> wanted, int pad, AnchorRegion region) =>
-        Reaches(line, wanted, pad) && SameIndent(text, line[..pad], region) && line[pad..].StartsWith(wanted, StringComparison.Ordinal);
+        Reaches(line, wanted, pad) && SameIndent(text, line[..pad], region) && IdentifierBoundary.Opens(line[pad..], wanted);
 
     private static AnchorRegion Headed(ReadOnlySpan<char> line, ReadOnlySpan<char> needle, int at, AnchorRegion region)
     {

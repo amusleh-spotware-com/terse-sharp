@@ -330,4 +330,40 @@ public sealed class SnippetSearchTests
         Assert.Equal("    ", match.Indent);
         Assert.Equal(expected, text[match.Start..(match.Start + match.Length)]);
     }
+
+    [Theory]
+    [InlineData("  foo: x\n  bar: 10\n", "foo: x\nbar: 1")]
+    [InlineData("  foo: x\n  bar: 1_0\n", "foo: x\nbar: 1")]
+    [InlineData("  foo: x\n  enabled: falsey\n", "foo: x\nenabled: false")]
+    public void Find_ForADedentedAnchorWhoseLastLineIsAPrefixOfALongerIdentifier_StaysUnmatched(string text, string anchor)
+    {
+        var match = SnippetSearch.Find(text, anchor, 1);
+
+        Assert.Equal(0, match.Occurrences);
+        Assert.Equal(-1, match.Start);
+    }
+
+    [Theory]
+    [InlineData("  foo: x\n  bar: 1 # pinned\n", "foo: x\nbar: 1", "  foo: x\n  bar: 1")]
+    [InlineData("  foo: x\n  bar: Call(a) + 1;\n", "foo: x\nbar: Call(a)", "  foo: x\n  bar: Call(a)")]
+    [InlineData("  foo: x\n  bar: base-line\n", "foo: x\nbar: base", "  foo: x\n  bar: base")]
+    public void Find_ForADedentedAnchorWhoseLastLineEndsAtAnIdentifierBoundary_StillMatchesThroughTheLinePrefix(string text, string anchor, string expected)
+    {
+        var match = SnippetSearch.Find(text, anchor, 1);
+
+        Assert.Equal(1, match.Occurrences);
+        Assert.Equal("  ", match.Indent);
+        Assert.Equal(expected, text[match.Start..(match.Start + match.Length)]);
+    }
+
+    [Fact]
+    public void Find_ForADedentedAnchorWhoseFirstLineIsTheTailOfAKebabKey_StillMatchesMidLine()
+    {
+        const string Text = "  foo-enabled: true\n  bar: 1\n";
+        var match = SnippetSearch.Find(Text, "enabled: true\nbar: 1", 1);
+
+        Assert.Equal(1, match.Occurrences);
+        Assert.True(match.MidLine);
+        Assert.Equal("enabled: true\n  bar: 1", Text[match.Start..(match.Start + match.Length)]);
+    }
 }

@@ -9,10 +9,24 @@ internal static class SuppressedDiagnostics
 {
     private static readonly ConditionalWeakTable<IReadOnlyList<AnalyzerReference>, DiagnosticSuppressor[]> SuppressorsByReferences = [];
     private static readonly ConditionalWeakTable<Compilation, Task<ImmutableArray<Diagnostic>>> SuppressedByCompilation = [];
+    private static readonly ConditionalWeakTable<Compilation, Lazy<Task<ImmutableArray<Diagnostic>>>> ReportedByCompilation = [];
+
+    public static bool Diagnosed(Compilation compilation) =>
+        ReportedByCompilation.TryGetValue(compilation, out var reported) && reported.IsValueCreated && reported.Value.IsCompletedSuccessfully;
+
+    private static Task<ImmutableArray<Diagnostic>> Reported(Compilation compilation)
+    {
+        var reported = ReportedByCompilation.GetValue(compilation, static key => new(() => Task.Run(() => key.GetDiagnostics(CancellationToken.None))));
+
+        if (reported.Value.IsFaulted)
+            ReportedByCompilation.Remove(compilation);
+
+        return reported.Value;
+    }
 
     public static async Task<ImmutableArray<Diagnostic>> CompilerAsync(Project project, Compilation compilation, CancellationToken cancellationToken)
     {
-        var reported = compilation.GetDiagnostics(cancellationToken);
+        var reported = await Reported(compilation).WaitAsync(cancellationToken).ConfigureAwait(false);
         var suppressors = Suppressing(project, reported);
 
         if (suppressors.IsEmpty)

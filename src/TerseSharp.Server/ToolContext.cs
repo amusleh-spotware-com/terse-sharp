@@ -194,7 +194,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
             lease.Workspace.MarkRead();
             var answer = await action(lease.Workspace).ConfigureAwait(false);
-            var housed = HousedBy(workspace, pathHint, lease.Workspace) is { } note ? answer + "\n" + note : answer;
+            var housed = HousedBy(workspace, pathHint, lease.Workspace) is { } note ? TrailingToken.Appended(answer, note) : answer;
 
             return Queued(Noted(housed, lease.Note), marks.Phases(Stopwatch.GetTimestamp()), holder);
         }).ConfigureAwait(false);
@@ -595,7 +595,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
     private static string NotedFromName(string answer, bool fromName, ISymbol symbol) =>
         fromName && !answer.StartsWith("ERROR", StringComparison.Ordinal)
-            ? string.Concat(answer, "\nresolved from name: ", SymbolId.From(symbol).Value)
+            ? TrailingToken.Appended(answer, "resolved from name: " + SymbolId.From(symbol).Value)
             : answer;
 
     private static async Task<string> NotedAsync(LoadedWorkspace loaded, Func<Task<string>> action)
@@ -612,7 +612,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         var compiled = Math.Min(total, Math.Max(LoadedWorkspace.RealizedProjects(snapshot), LoadedWorkspace.RealizedProjects(loaded.Solution)));
 
         return compiled > before && !answer.StartsWith("ERROR", StringComparison.Ordinal)
-            ? answer + "\n" + Realization(loaded, before, compiled, total, stopwatch.ElapsedMilliseconds)
+            ? TrailingToken.Appended(answer, Realization(loaded, before, compiled, total, stopwatch.ElapsedMilliseconds))
             : answer;
     }
 
@@ -654,7 +654,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
     internal static string Queued(string answer, QueuedPhases phases, ActiveRun? holder) =>
             holder is not { } run || phases.QueuedMs < QueuedNoteMilliseconds || answer.StartsWith("ERROR", StringComparison.Ordinal)
                 ? answer
-                : answer + "\n" + QueuedNote(phases, run);
+                : TrailingToken.Appended(answer, QueuedNote(phases, run));
 
 
     private const string QueuedLine = "\nNOTE queued ";
@@ -705,7 +705,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         }).ConfigureAwait(false);
     }
 
-    private static string Noted(string answer, string? note) => note is null ? answer : answer + "\n" + note;
+    private static string Noted(string answer, string? note) => note is null ? answer : TrailingToken.Appended(answer, note);
 }
 
 public readonly record struct PhaseLatency(string Document, double RealizeMs, double OutlineMs, double GateMs, double DiffMs);

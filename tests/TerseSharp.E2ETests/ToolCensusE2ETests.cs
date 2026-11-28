@@ -575,6 +575,15 @@ public sealed class ToolCensusE2ETests(TerseServerFixture server)
         Assert.Contains("OrderService.Submit", answer, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task GetTypeOutline_GivenTheTypeSpellingOfItsSymbolId_OutlinesTheNamedType()
+    {
+        var answer = await server.CallAsync("get_type_outline", new() { ["type"] = "OrderService" });
+
+        Assert.DoesNotContain("ERROR", answer, StringComparison.Ordinal);
+        Assert.Contains("OrderService.Submit", answer, StringComparison.Ordinal);
+    }
+
     private static bool DeclaresArray(JsonElement type) =>
         NamesArray(type) || (type.ValueKind is JsonValueKind.Array && type.EnumerateArray().Any(NamesArray));
 }

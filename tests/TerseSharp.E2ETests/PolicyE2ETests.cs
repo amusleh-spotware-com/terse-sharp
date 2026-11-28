@@ -458,4 +458,40 @@ public sealed class PolicyE2ETests : IAsyncLifetime
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task AddMember_WithAStringLiteralUsedThreeTimes_IsRolledBackNamingTerse115()
+    {
+        var response = await AddAsync("public string Label(int amount) => amount switch { 0 => \"empty ledger\", 1 => \"empty ledger\", _ => \"empty ledger\" };", allowPolicy: false);
+
+        Assert.Contains("ERROR PolicyViolation", response, StringComparison.Ordinal);
+        Assert.Contains("TERSE115", response, StringComparison.Ordinal);
+        Assert.Contains("\"empty ledger\" 3 times reaches 3", response, StringComparison.Ordinal);
+        Assert.Equal(await OriginalAsync(), await CurrentAsync());
+    }
+
+    [Fact]
+    public async Task AddMember_WithFieldsThatTakeTheTypePastFifteen_IsRolledBackNamingTerse116()
+    {
+        var slots = string.Join(", ", Enumerable.Range(0, 15).Select(index => string.Create(CultureInfo.InvariantCulture, $"slot{index}")));
+        var response = await AddAsync("public int " + slots + ";", allowPolicy: false);
+
+        Assert.Contains("ERROR PolicyViolation", response, StringComparison.Ordinal);
+        Assert.Contains("TERSE116", response, StringComparison.Ordinal);
+        Assert.Contains("16 fields exceeds 15", response, StringComparison.Ordinal);
+        Assert.Equal(await OriginalAsync(), await CurrentAsync());
+    }
+
+    [Fact]
+    public async Task AddMember_WithAMethodDeclaringSixteenLocals_IsRolledBackNamingTerse117()
+    {
+        var locals = string.Concat(Enumerable.Range(0, 16).Select(index => string.Create(CultureInfo.InvariantCulture, $"var a{index} = {index};\n")));
+        var response = await AddAsync("public int Tally()\n{\n" + locals + "return a0;\n}", allowPolicy: false);
+
+        Assert.Contains("ERROR PolicyViolation", response, StringComparison.Ordinal);
+        Assert.Contains("TERSE117", response, StringComparison.Ordinal);
+        Assert.Contains("Ledger.Tally", response, StringComparison.Ordinal);
+        Assert.Contains("16 locals exceeds 15", response, StringComparison.Ordinal);
+        Assert.Equal(await OriginalAsync(), await CurrentAsync());
+    }
 }

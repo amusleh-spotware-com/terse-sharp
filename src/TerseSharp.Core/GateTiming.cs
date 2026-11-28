@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct GateScope(bool Narrowed, int Projects)
+internal readonly record struct GateScope(bool Narrowed, int Projects, Realization Realization = default)
 {
     public string Name => (Projects, Narrowed) switch
     {
@@ -24,7 +24,7 @@ internal readonly record struct GateTiming(TimeSpan Total, TimeSpan Diff, Analys
         new(Stopwatch.GetElapsedTime(started), Stopwatch.GetElapsedTime(started, diffed), analysis, Stopwatch.GetElapsedTime(analysed, policed), Stopwatch.GetElapsedTime(policed));
 
     public string Appended(string response, TimeSpan slowAfter) => Total > slowAfter
-        ? string.Create(CultureInfo.InvariantCulture, $"{response}\ntiming totalMs={WholeMilliseconds(Total)} diffMs={WholeMilliseconds(Diff)} shapeMs={WholeMilliseconds(Analysis.Shape)} realizeMs={WholeMilliseconds(Analysis.Realize)} compileMs={WholeMilliseconds(Analysis.Compile)} hintsMs={WholeMilliseconds(Analysis.Hints)} policyMs={WholeMilliseconds(Policy)} applyMs={WholeMilliseconds(Apply)} gate={Analysis.Scope.Name} projects={Analysis.Scope.Projects}")
+        ? string.Create(CultureInfo.InvariantCulture, $"{response}\ntiming totalMs={WholeMilliseconds(Total)} diffMs={WholeMilliseconds(Diff)} shapeMs={WholeMilliseconds(Analysis.Shape)} realizeMs={WholeMilliseconds(Analysis.Realize)} realize={Analysis.Scope.Realization.Name} compileMs={WholeMilliseconds(Analysis.Compile)} hintsMs={WholeMilliseconds(Analysis.Hints)} policyMs={WholeMilliseconds(Policy)} applyMs={WholeMilliseconds(Apply)} gate={Analysis.Scope.Name} projects={Analysis.Scope.Projects}")
         : response;
 
     internal static TimeSpan Configured(string? milliseconds) => long.TryParse(milliseconds, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed <= int.MaxValue

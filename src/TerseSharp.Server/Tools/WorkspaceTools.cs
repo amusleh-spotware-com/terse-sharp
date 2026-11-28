@@ -189,7 +189,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
             loaded => Listed(loaded, filter, path, Requested(properties), cancellationToken),
             cancellationToken: cancellationToken);
 
-    private static async Task<string> RenderStatusAsync(
+    private async Task<string> RenderStatusAsync(
                 LoadedWorkspace workspace,
                 bool verbose,
                 bool tools,
@@ -500,12 +500,12 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         return version.Length is 0 ? "terse=unknown" : "terse=" + version;
     }
 
-    private static async Task AppendSelfChecksAsync(ResponseBuilder response, LoadedWorkspace workspace, bool verbose, CancellationToken cancellationToken)
+    private async Task AppendSelfChecksAsync(ResponseBuilder response, LoadedWorkspace workspace, bool verbose, CancellationToken cancellationToken)
     {
         if (!verbose)
             return;
 
-        foreach (var check in await Doctor.SelfChecksAsync(workspace, cancellationToken).ConfigureAwait(false))
+        foreach (var check in await Doctor.SelfChecksAsync(workspace, context.Registry, cancellationToken).ConfigureAwait(false))
             response.Note(check);
     }
 

@@ -33,4 +33,16 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
         Assert.Contains(" applyMs=", edit, StringComparison.Ordinal);
         Assert.Contains(" gate=project projects=1", edit, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task EditText_ASecondGateOverTheSameSolution_FindsTheBaselineAlreadyDiagnosed()
+    {
+        var arguments = new Dictionary<string, object?> { ["path"] = "src/Fixture.Trading/OrderBook.cs", ["oldText"] = "return removed;", ["newText"] = "return  removed;", ["dryRun"] = true };
+        var first = await server.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
+        var second = await server.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
+
+        Assert.Contains(" realize=", first, StringComparison.Ordinal);
+        Assert.DoesNotContain(" realize=cached ", first, StringComparison.Ordinal);
+        Assert.Contains(" realize=cached ", second, StringComparison.Ordinal);
+    }
 }

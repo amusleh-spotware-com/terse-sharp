@@ -32,12 +32,13 @@ public static class TextSearchService
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var selected = request.Globs.IsDefaultOrEmpty
-            ? Matched(workspace, request.Glob)
-            : Selected(Matched(workspace, "**"), workspace.Root, request.Globs.AsSpan());
-        var files = Kept([.. selected.Where(IsSearchableFile)], request.Exclude);
+        var scoped = AbsoluteSearchScope.Rebased(request, workspace.Root);
+        var selected = scoped.Globs.IsDefaultOrEmpty
+            ? Matched(workspace, scoped.Glob)
+            : Selected(Matched(workspace, "**"), workspace.Root, scoped.Globs.AsSpan());
+        var files = Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude);
 
-        return await ScannedAsync(files, request, started, cancellationToken).ConfigureAwait(false);
+        return await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false);
     }
     public static async Task<string> SearchOutsideAsync(TextSearchRequest request, CancellationToken cancellationToken)
     {
@@ -89,6 +90,9 @@ public static class TextSearchService
 
         if (!Directory.Exists(full))
             return Result.Fail<List<WorkspacePath>>(MissingDirectory.Refused(root));
+
+        if (AbsoluteSearchScope.Named(full, glob) is { } named)
+            return Result.Ok<List<WorkspacePath>>([named]);
 
         var matcher = FileGlob.Compile(DirectoryGlob(full, glob));
         var matched = new List<WorkspacePath>(1024);
@@ -1235,11 +1239,12 @@ public static class TextSearchService
     {
         var started = Stopwatch.GetTimestamp();
         var index = PathIndex.Build(root);
-        var selected = request.Globs.IsDefaultOrEmpty
-            ? Matched(index, root, request.Glob)
-            : Selected(Matched(index, root, "**"), root, request.Globs.AsSpan());
+        var scoped = AbsoluteSearchScope.Rebased(request, root);
+        var selected = scoped.Globs.IsDefaultOrEmpty
+            ? Matched(index, root, scoped.Glob)
+            : Selected(Matched(index, root, "**"), root, scoped.Globs.AsSpan());
 
-        return await ScannedAsync(Kept([.. selected.Where(IsSearchableFile)], request.Exclude), request, started, cancellationToken).ConfigureAwait(false);
+        return await ScannedAsync(Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude), scoped, started, cancellationToken).ConfigureAwait(false);
     }
 
     private static void FileShaped(ResponseBuilder response, List<string> records, TextSearchRequest request, SearchTally tally)
@@ -1312,7 +1317,7 @@ public static class TextSearchService
 
         foreach (var glob in globs)
         {
-            var matcher = FileGlob.Compile(DirectoryGlob(workspace.Root, glob));
+            var matcher = FileGlob.Compile(DirectoryGlob(workspace.Root, AbsoluteSearchScope.Relative(glob, workspace.Root)));
 
             foreach (var path in index.Paths)
             {

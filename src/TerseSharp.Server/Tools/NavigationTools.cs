@@ -278,7 +278,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     [McpServerTool(Name = "get_diagnostics", ReadOnly = true)]
     [Description("Compiler diagnostics from the Roslyn compilation, deduplicated. Use instead of parsing dotnet build output. Does not yet run the project's analyzers - use build for those - but applies their DiagnosticSuppressors, as the compiler does. A line folds every position sharing an id and a message, and when it folded any the answer also counts occurrences=N errors=N warnings=N - comparable to an edit's errors= counter when the two cover the same projects. baseRef=HEAD keeps only the diagnostics on lines this working tree ADDED or CHANGED against that ref and folds the rest to one pre-existing count, so a convergence read shows your own errors and not the repository's.")]
     public Task<string> GetDiagnostics(
-            [Description("File to scope to.")] string? path = null,
+            [Description("File, directory or glob to scope to.")] string? path = null,
             [Description("Minimum severity: error, warning, info. Default warning.")] string? minSeverity = null,
             [Description("Alias for minSeverity.")] string? severity = null,
             [Description("Workspace or worktree name.")] string? workspace = null,
@@ -291,7 +291,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
                 "get_diagnostics",
                 ReplayGate.GitKeyed(ReplayGate.Key("get_diagnostics", path, minSeverity, severity, workspace, maxResults.ToString(CultureInfo.InvariantCulture), baseRef),
                 baseRef, false), force: false,
-                () => context.WithWorkspaceAsync(workspace, path, async loaded =>
+                () => context.WithWorkspaceAsync(workspace, DiagnosticPathScope.Hint(path), async loaded =>
                 {
                     var (touched, error) = await AnalysisTools.TouchedAsync(loaded.Root, baseRef, cancellationToken).ConfigureAwait(false);
 
@@ -688,7 +688,13 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         var noted = await SymbolLookup.ResolveNotedAsync(loaded, id, null, cancellationToken, referenced: true).ConfigureAwait(false);
 
         if (noted.Symbol is not { IsOk: true, Value: { } symbol })
-            return (string.Concat("NOT_RESOLVED ", id, "\n", noted.Symbol.Error!.Render()), false);
+        {
+            return await ReferenceService.UnresolvedBatchEntryAsync(
+                loaded,
+                new SourceService.AmbiguousRead(id, noted.Symbol.Error!, null),
+                query.Impact ? null : (ISymbol overload) => ReferenceService.FindUsagesAsync(loaded, overload, Cap(query.MaxResults, 100), query.Containers, query.MaxResults > 0, cancellationToken, query.Scope),
+                cancellationToken).ConfigureAwait(false);
+        }
 
         var answer = query.Impact
             ? await ImpactAsync(loaded, symbol, Cap(query.MaxResults, 200), query.Tests, cancellationToken).ConfigureAwait(false)

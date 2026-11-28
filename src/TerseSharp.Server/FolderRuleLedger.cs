@@ -126,7 +126,7 @@ internal sealed class FolderRuleLedger(string home, string session)
             Partial(rule);
     }
 
-    private static string FileName(string session) => string.Create(session.Length, session, static (name, source) =>
+    internal static string FileName(string session) => string.Create(session.Length, session, static (name, source) =>
     {
         for (var index = 0; index < source.Length; index++)
             name[index] = char.IsAsciiLetterOrDigit(source[index]) || source[index] is '-' or '_' ? source[index] : '_';

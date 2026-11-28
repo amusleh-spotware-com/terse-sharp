@@ -4,7 +4,7 @@ using ModelContextProtocol.Server;
 namespace TerseSharp.Server.Tools;
 
 [McpServerToolType]
-public sealed class XamlTools(ToolContext context)
+public sealed partial class XamlTools(ToolContext context)
 {
     [McpServerTool(Name = "xaml_outline", ReadOnly = true)]
     [Description("Element tree of a XAML file with x:Name, x:Key and line numbers, without the attributes. Use instead of Read on a .xaml file.")]
@@ -157,16 +157,6 @@ public sealed class XamlTools(ToolContext context)
         [Description("Max results (200).")] int maxResults = 0) =>
         context.WithWorkspace(workspace, null, loaded =>
             NavigationTools.Unwrap(TerseSharp.Core.XamlLocalization.Render(loaded, NavigationTools.Cap(maxResults, 200))));
-
-    [McpServerTool(Name = "xaml_find", ReadOnly = true)]
-    [Description("Find XAML elements across the workspace by element type, x:Name, resource key, x:Uid or binding text. Use instead of Grep over .xaml files.")]
-    public Task<string> XamlFind(
-        [Description("Value to look for.")] string query,
-        [Description("What to match: type (default), name, resource, uid or binding.")] string? kind = null,
-        [Description("Workspace or worktree name.")] string? workspace = null,
-        [Description("Max results (100).")] int maxResults = 0) =>
-        context.WithWorkspace(workspace, null, loaded =>
-            NavigationTools.Unwrap(XamlService.Find(loaded, query, kind ?? "type", NavigationTools.Cap(maxResults, 100))));
 
     private static string ValidatedMany(LoadedWorkspace loaded, ImmutableArray<string> paths)
     {

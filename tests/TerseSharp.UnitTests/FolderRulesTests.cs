@@ -309,7 +309,7 @@ public sealed class FolderRulesTests : IDisposable
     private static JsonObject Read() => Call("PostToolUse", "mcp__terse-sharp__read_text", new() { ["path"] = "UnitTests/Foo/BarTests.cs" });
 
     private static JsonObject Write() =>
-        Call("PreToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["content"] = "class NewTests;", ["force"] = true });
+        Call("PreToolUse", "mcp__terse-sharp__resx_set", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["key"] = "Title", ["value"] = "Title" });
 
     private static JsonObject Call(string hookEvent, string tool, JsonObject input) => new()
     {
@@ -442,7 +442,7 @@ public sealed class FolderRulesTests : IDisposable
     }
 
     private static JsonObject WriteBesideUnitRules() =>
-        Call("PreToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/NewTests.cs", ["content"] = "class NewTests;", ["force"] = true });
+        Call("PreToolUse", "mcp__terse-sharp__resx_set", new() { ["path"] = "UnitTests/NewTests.cs", ["key"] = "Title", ["value"] = "Title" });
 
     [Fact]
     public async Task PostToolUse_ForASiblingThatClaimsTheInnerRuleWhileAnotherCallHoldsTheOuter_InjectsEachRuleOnceAcrossTheTwo()
@@ -707,7 +707,7 @@ public sealed class FolderRulesTests : IDisposable
     private static JsonObject TwinRead() => Call("PostToolUse", "mcp__terse-sharp__read_text", new() { ["path"] = "UnitTests/Foo/BarTests.cs", ["workspace"] = "repo-wt" });
 
     private static JsonObject TwinWrite() =>
-        Call("PreToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["content"] = "class NewTests;", ["force"] = true, ["workspace"] = "repo-wt" });
+        Call("PreToolUse", "mcp__terse-sharp__resx_set", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["key"] = "Title", ["value"] = "Title", ["workspace"] = "repo-wt" });
 
     private static JsonObject Listing()
     {
@@ -818,5 +818,70 @@ public sealed class FolderRulesTests : IDisposable
         Assert.All(FolderRules.Listings, tool => Assert.Contains(tool, advertised));
         Assert.All(FolderRules.Listings, tool => Assert.DoesNotContain(tool, FolderRules.Writers));
         Assert.All(["read_text", "get_file_outline", "get_symbol_source", "get_type_outline", "analyze"], tool => Assert.DoesNotContain(tool, FolderRules.Listings));
+    }
+
+    private static JsonObject Previewable() =>
+        Call("PreToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/Foo/NewTests.cs", ["content"] = "class NewTests;", ["force"] = true });
+
+    [Fact]
+    public async Task PreToolUse_ForAPreviewableWriteBelowUnseenRules_RunsItAsADryRunCarryingTheRules()
+    {
+        var converted = await HookAsync(Previewable());
+
+        Assert.Null(converted!["permissionDecision"]);
+        Assert.True(converted["updatedInput"]!["dryRun"]!.GetValue<bool>());
+        Assert.Equal("class NewTests;", converted["updatedInput"]!["content"]!.GetValue<string>());
+        Assert.Equal("UnitTests/Foo/NewTests.cs", converted["updatedInput"]!["path"]!.GetValue<string>());
+        Assert.Contains("FOO RULES", Context(converted), StringComparison.Ordinal);
+        Assert.Contains("wrote NOTHING", Context(converted), StringComparison.Ordinal);
+        Assert.Contains("it is not converted twice", Context(converted), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForAPreviewableWriteAfterItsConvertedBatchEnds_AllowsTheRealWrite()
+    {
+        await HookAsync(Previewable());
+        await EndBatchAsync();
+
+        Assert.Null(await HookAsync(Previewable()));
+        Assert.Null(await HookAsync(Call("PostToolUse", "mcp__terse-sharp__write_text", new() { ["path"] = "UnitTests/Foo/NewTests.cs" })));
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForParallelPreviewableWritesBelowUnseenRules_ConvertsEachWithTheRules()
+    {
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => HookAsync(Previewable())));
+        await EndBatchAsync();
+
+        Assert.All(answers, answer => Assert.True(answer!["updatedInput"]!["dryRun"]!.GetValue<bool>()));
+        Assert.All(answers, answer => Assert.Contains("FOO RULES", Context(answer), StringComparison.Ordinal));
+        Assert.Null(await HookAsync(Previewable()));
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForAPreviewableWriteBelowRulesOverTheContextCap_DeniesWithTheWholeRulesInstead()
+    {
+        var rules = LayoutRules(34_555);
+        await File.WriteAllTextAsync(FooRules, rules, TestContext.Current.CancellationToken);
+
+        var answer = await HookAsync(Previewable());
+
+        Assert.Equal("deny", answer!["permissionDecision"]!.GetValue<string>());
+        Assert.Null(answer["updatedInput"]);
+        Assert.Contains(rules.TrimEnd(), answer["permissionDecisionReason"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForAnEditTextBelowUnseenRules_ConvertsItAndAToPathMoveIsStillDenied()
+    {
+        var edit = Call("PreToolUse", "mcp__terse-sharp__edit_text", new() { ["path"] = "UnitTests/Foo/BarTests.cs", ["oldText"] = "class BarTests;", ["newText"] = "class BarTests { }" });
+        var move = Call("PreToolUse", "mcp__terse-sharp__edit_text", new() { ["path"] = "UnitTests/Foo/Notes.md", ["section"] = "## A", ["toPath"] = "UnitTests/Foo/Other.md" });
+        move["session_id"] = "s2";
+
+        var converted = await HookAsync(edit);
+
+        Assert.True(converted!["updatedInput"]!["dryRun"]!.GetValue<bool>());
+        Assert.Equal("class BarTests;", converted["updatedInput"]!["oldText"]!.GetValue<string>());
+        Assert.Equal("deny", (await HookAsync(move))!["permissionDecision"]!.GetValue<string>());
     }
 }

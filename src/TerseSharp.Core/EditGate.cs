@@ -25,7 +25,7 @@ public static class EditGate
 
         var report = options.AllowErrors
             ? null
-            : await AnalyseAsync(workspace.Solution, adopted, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
+            : await AnalyseAsync(workspace.Solution, adopted, changed, workspace.Root, workspace.LastDiscard, options, cancellationToken).ConfigureAwait(false);
         var analysed = Stopwatch.GetTimestamp();
 
         var policy = await PolicyGate.EvaluateAsync(workspace, adopted, changed, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
@@ -39,6 +39,9 @@ public static class EditGate
 
         if (!await workspace.TryApplyAsync(adopted, changed, cancellationToken).ConfigureAwait(false))
             return Result.Fail<string>(Rejection(workspace));
+
+        if (report is { Timing.Scope.Narrowed: true })
+            workspace.QueueWarm(Dependents(adopted, changed));
 
         foreach (var written in diff)
             EditPulse.Bump(written.Path);
@@ -170,6 +173,7 @@ public static class EditGate
                 Solution after,
                 IReadOnlyList<DocumentId> changed,
                 string root,
+                CompilationDiscard discard,
                 EditOptions options,
                 CancellationToken cancellationToken)
     {
@@ -178,6 +182,7 @@ public static class EditGate
         var narrowed = await NarrowedAsync(before, after, changed, cancellationToken).ConfigureAwait(false);
         var projects = narrowed ?? dependents;
         var shaped = Stopwatch.GetTimestamp();
+        var realization = Realization.Measured(before, projects, discard);
         var baseline = await TallyAsync(before, projects, root, cancellationToken).ConfigureAwait(false);
         var realized = Stopwatch.GetTimestamp();
         var current = await TallyAsync(after, projects, root, cancellationToken).ConfigureAwait(false);
@@ -198,7 +203,7 @@ public static class EditGate
             Stopwatch.GetElapsedTime(shaped, realized),
             Stopwatch.GetElapsedTime(realized, compiled),
             Stopwatch.GetElapsedTime(compiled),
-            new GateScope(narrowed is not null, projects.Length));
+            new GateScope(narrowed is not null, projects.Length, realization));
 
         return new GateReport(
             regressions,
@@ -863,11 +868,10 @@ public static class EditGate
 
     private static async Task<ProjectId[]?> NarrowedAsync(Solution before, Solution after, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
     {
-        foreach (var id in changed)
-        {
-            if (!await SameShapeAsync(before.GetDocument(id), after.GetDocument(id), cancellationToken).ConfigureAwait(false))
-                return null;
-        }
+        var shape = await ChangedShapeAsync(before, after, changed, cancellationToken).ConfigureAwait(false);
+
+        if (shape is Shape.Declaration)
+            return null;
 
         ProjectId[] projects = [.. changed.Select(static id => id.ProjectId).Distinct()];
 
@@ -877,7 +881,7 @@ public static class EditGate
                 return null;
         }
 
-        return projects;
+        return shape is Shape.Body || await DependentsUnobservedAsync(before, after, changed, projects, cancellationToken).ConfigureAwait(false) ? projects : null;
     }
 
     private static bool SameNullableContext(SyntaxNode before, SyntaxNode after) =>
@@ -885,4 +889,99 @@ public static class EditGate
 
     private static IEnumerable<string> NullableDirectives(SyntaxNode root) =>
         root.DescendantTrivia(descendIntoTrivia: true).Where(static trivia => trivia.IsKind(SyntaxKind.NullableDirectiveTrivia)).Select(static trivia => trivia.ToString());
+
+    private enum Shape
+    {
+        Body,
+        AttributeLiteral,
+        Declaration,
+    }
+
+    private static async Task<bool> InertAsync(Document after, AttributeSyntax[] changed, CancellationToken cancellationToken)
+    {
+        if (changed.Length is 0 || await after.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+            return false;
+
+        foreach (var attribute in changed)
+        {
+            if (!AttributeLiterals.Inert(model.GetSymbolInfo(attribute, cancellationToken).Symbol?.ContainingType))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<Shape> AttributeLiteralOnlyAsync(Document after, SyntaxNode beforeRoot, SyntaxNode afterRoot, CancellationToken cancellationToken) =>
+        BodyOnly(AttributeLiterals.Masked(beforeRoot), AttributeLiterals.Masked(afterRoot))
+        && await InertAsync(after, AttributeLiterals.Changed(beforeRoot, afterRoot), cancellationToken).ConfigureAwait(false)
+            ? Shape.AttributeLiteral
+            : Shape.Declaration;
+
+    private static async Task<Shape> DocumentShapeAsync(Document? before, Document? after, CancellationToken cancellationToken)
+    {
+        if (before is not { Project.Language: LanguageNames.CSharp } || after is null)
+            return Shape.Declaration;
+
+        var beforeRoot = await before.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        var afterRoot = await after.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+
+        return beforeRoot is null || afterRoot is null
+            ? Shape.Declaration
+            : BodyOnly(beforeRoot, afterRoot)
+                ? Shape.Body
+                : await AttributeLiteralOnlyAsync(after, beforeRoot, afterRoot, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<Shape> ChangedShapeAsync(Solution before, Solution after, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
+    {
+        var widest = Shape.Body;
+
+        foreach (var id in changed)
+        {
+            var shape = await DocumentShapeAsync(before.GetDocument(id), after.GetDocument(id), cancellationToken).ConfigureAwait(false);
+
+            if (shape is Shape.Declaration)
+                return shape;
+
+            widest = shape > widest ? shape : widest;
+        }
+
+        return widest;
+    }
+
+    private static async Task<bool> SameGeneratedTextAsync(Project? before, Project? after, CancellationToken cancellationToken)
+    {
+        if (before is null || after is null)
+            return false;
+
+        var previous = await before.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false);
+        var matched = 0;
+
+        foreach (var document in await after.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await before.GetSourceGeneratedDocumentAsync(document.Id, cancellationToken).ConfigureAwait(false) is not { } counterpart
+                || !(await counterpart.GetTextAsync(cancellationToken).ConfigureAwait(false)).ContentEquals(await document.GetTextAsync(cancellationToken).ConfigureAwait(false)))
+            {
+                return false;
+            }
+
+            matched++;
+        }
+
+        return matched == previous.Count();
+    }
+
+    private static async Task<bool> DependentsUnobservedAsync(Solution before, Solution after, IReadOnlyList<DocumentId> changed, ProjectId[] edited, CancellationToken cancellationToken)
+    {
+        foreach (var id in Affected(before, changed))
+        {
+            if (Array.IndexOf(edited, id) < 0 && !await SameGeneratedTextAsync(before.GetProject(id), after.GetProject(id), cancellationToken).ConfigureAwait(false))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static ProjectId[] Dependents(Solution solution, IReadOnlyList<DocumentId> changed) =>
+        [.. Affected(solution, changed).Except(changed.Select(static id => id.ProjectId))];
 }

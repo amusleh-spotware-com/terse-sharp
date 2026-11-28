@@ -1009,4 +1009,105 @@ public sealed class WorkspaceRegistryTests
         Assert.Equal(1, registry.Reclaims);
         Assert.False(registry.All()[0].CompilationsDropped);
     }
+
+    [Fact]
+    public async Task DropIdleCompilations_WhileACallIsInFlightAndTheHeapGrewByGigabytes_CountsTheReclaimItDeferred()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        using var served = registry.Serve();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: false));
+        Assert.Equal(0, registry.Reclaims);
+        Assert.Equal(1, registry.DeferredReclaims);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_WhileACallIsInFlightAndTheHeapIsSmall_DefersNothing()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        using var served = registry.Serve();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), TwoGigabytes - 1, pressured: false));
+        Assert.Equal(0, registry.DeferredReclaims);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_WhenItReclaims_CountsNoDeferral()
+    {
+        using var registry = new WorkspaceRegistry(watch: false);
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        registry.Serve().Dispose();
+
+        Assert.Equal(0, registry.DropIdleCompilations(TimeSpan.FromHours(1), 2 * TwoGigabytes, pressured: false));
+        Assert.Equal(1, registry.Reclaims);
+        Assert.Equal(0, registry.DeferredReclaims);
+    }
+
+    [Fact]
+    public async Task CompilerAsync_CalledTwiceOnOneCompilation_DiagnosesItOnceAndSaysSo()
+    {
+        using var registry = new WorkspaceRegistry();
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var project = registry.All()[0].Solution.Projects.First(static candidate => candidate.SupportsCompilation);
+        var compilation = await project.GetCompilationAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(compilation);
+        Assert.False(SuppressedDiagnostics.Diagnosed(compilation));
+
+        var first = await SuppressedDiagnostics.CompilerAsync(project, compilation, TestContext.Current.CancellationToken);
+        var second = await SuppressedDiagnostics.CompilerAsync(project, compilation, TestContext.Current.CancellationToken);
+
+        Assert.True(SuppressedDiagnostics.Diagnosed(compilation));
+        Assert.True(first == second);
+    }
+
+    [Fact]
+    public async Task DropIdleCompilations_OnAnIdleWorkspace_RecordsAnIdleDiscard()
+    {
+        using var registry = new WorkspaceRegistry();
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var workspace = registry.All()[0];
+
+        Assert.Equal(CompilationDiscard.Load, workspace.LastDiscard);
+        Assert.Equal(1, registry.DropIdleCompilations(TimeSpan.Zero.Add(TimeSpan.FromTicks(1)), Unpressured));
+        Assert.Equal(CompilationDiscard.Idle, workspace.LastDiscard);
+    }
+
+    [Fact]
+    public async Task Cause_OfASqueezedDropBeforeItsIdleTimeout_IsPressureAndOtherwiseIdle()
+    {
+        using var registry = new WorkspaceRegistry();
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var workspace = registry.All()[0];
+        workspace.LastUsedUtc = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(2);
+
+        Assert.Equal(CompilationDiscard.Pressure, WorkspaceRegistry.Cause(workspace, TimeSpan.FromHours(1), squeezed: true));
+        Assert.Equal(CompilationDiscard.Idle, WorkspaceRegistry.Cause(workspace, TimeSpan.FromMinutes(1), squeezed: true));
+        Assert.Equal(CompilationDiscard.Idle, WorkspaceRegistry.Cause(workspace, TimeSpan.FromHours(1), squeezed: false));
+    }
+
+    [Fact]
+    public async Task Warm_AfterQueueWarm_DiagnosesTheQueuedProjectsInTheBackground()
+    {
+        using var registry = new WorkspaceRegistry();
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var workspace = registry.All()[0];
+        var project = workspace.Solution.Projects.First(static candidate => candidate.SupportsCompilation);
+
+        workspace.QueueWarm([project.Id]);
+        workspace.Warm(static () => false);
+        await workspace.Warming;
+
+        var warmed = workspace.Solution.GetProject(project.Id);
+        Assert.NotNull(warmed);
+        Assert.True(warmed.TryGetCompilation(out var compilation));
+        Assert.True(SuppressedDiagnostics.Diagnosed(compilation));
+    }
 }

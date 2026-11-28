@@ -35,6 +35,24 @@ public static class FolderRules
         ["permissionDecisionReason"] = rules,
     }, Hold: true, new("; it will not be stopped twice:", "; it is stopped again until every rule below has arrived whole or been read:"));
 
+    private const string Conversion =
+        "This write lands below folder rules this session has not seen - Claude Code loads nested CLAUDE.md files only for its own Read, Edit and Write - so terse ran it as dryRun=true and wrote NOTHING. If the preview complies with the rules below, call the same tool with only the retryWith= token the preview ends with; otherwise send the corrected write";
+
+    private static Reply Converting(FolderRuleHook hook) => new(Conversion, rules => new JsonObject
+    {
+        ["hookEventName"] = "PreToolUse",
+        ["updatedInput"] = Previewing(hook.Payload["tool_input"] as JsonObject ?? []),
+        ["additionalContext"] = rules,
+    }, Hold: true, new("; it is not converted twice:", "; it is converted again until every rule below has arrived whole or been read:"), Converts: true);
+
+    private static JsonObject Previewing(JsonObject input)
+    {
+        var previewed = input.DeepClone().AsObject();
+        previewed["dryRun"] = true;
+
+        return previewed;
+    }
+
     internal static IReadOnlySet<string> Writers => WriterSet.Value;
 
     public static Task<int> RunAsync(TextReader input, TextWriter output, CancellationToken cancellationToken) =>
@@ -59,7 +77,7 @@ public static class FolderRules
     private static Task<Answer?> AnswerAsync(FolderRuleHook hook, string home, CancellationToken cancellationToken) => hook switch
     {
         { Event: "SessionStart" } => Forgotten(hook, home),
-        { Event: "PreToolUse", Tool: { } tool, DryRun: false } when Writers.Contains(tool) => AnsweredAsync(hook, home, Denial, cancellationToken),
+        { Event: "PreToolUse", Tool: { } tool, DryRun: false } when Writers.Contains(tool) => AnsweredAsync(hook, home, hook.Previews ? Converting(hook) : Denial, cancellationToken),
         { Event: "PostToolUse", Tool: { } tool } when ListingTools.Contains(tool) => Task.FromResult(Pointed(hook, home)),
         { Event: "PostToolUse", Tool: not null } => AnsweredAsync(hook, home, Injection, cancellationToken),
         _ => Task.FromResult<Answer?>(null),
@@ -81,11 +99,12 @@ public static class FolderRules
             return null;
 
         var contents = await ContentsAsync(unseen, cancellationToken).ConfigureAwait(false);
-        var channel = ChannelFor(reply, hook, Whole(reply.Framing, contents));
-        var planned = Planned(reply.Framing, channel, contents, ledger);
-        var shown = Shown(ledger, reply, planned);
+        var answering = reply.Converts && Whole(reply.Framing, contents) > ContextLimit ? Denial : reply;
+        var channel = ChannelFor(answering, hook, Whole(answering.Framing, contents));
+        var planned = Planned(answering.Framing, channel, contents, ledger);
+        var shown = Shown(ledger, answering, planned);
 
-        return shown is [] ? null : new Answer(new JsonObject { ["hookSpecificOutput"] = channel.Output(Rendered(reply, shown, Waiting(contents, planned))) }.ToJsonString(), ledger);
+        return shown is [] ? null : new Answer(new JsonObject { ["hookSpecificOutput"] = channel.Output(Rendered(answering, shown, Waiting(contents, planned))) }.ToJsonString(), ledger);
     }
 
     private static async Task<List<(string Rule, string Content)>> ContentsAsync(List<string> rules, CancellationToken cancellationToken)
@@ -103,6 +122,7 @@ public static class FolderRules
 
     private static Channel ChannelFor(Reply reply, FolderRuleHook hook, int whole) => (reply.Hold, whole <= ContextLimit, ResultRoom(hook)) switch
     {
+        _ when reply.Converts => new(ContextLimit, Verbatim: false, reply.Output),
         (true, _, _) => new(ToolResultLimit - NoteReserve, Verbatim: true, reply.Output),
         (false, true, _) => new(ContextLimit, Verbatim: false, reply.Output),
         (false, false, ({ } response, >= ContextLimit and var room)) => new(room - NoteReserve, Verbatim: true, rules => Appended(response, rules)),
@@ -174,7 +194,7 @@ public static class FolderRules
             ledger.Learn(digest);
     }
 
-    private sealed record Reply(string Preface, Func<string, JsonObject> Output, bool Hold = false, Closing Closing = default)
+    private sealed record Reply(string Preface, Func<string, JsonObject> Output, bool Hold = false, Closing Closing = default, bool Converts = false)
     {
         internal bool ShowUnrecorded => !Hold;
 
@@ -373,7 +393,7 @@ public static class FolderRules
     internal static IReadOnlySet<string> Listings => ListingTools;
 
     private const string ListingPreface =
-        "Folder rules from nested CLAUDE.md files bind the folders this listing named. Their text arrives with your first terse read of a file below one, and a terse write below one is denied until it has:";
+        "Folder rules from nested CLAUDE.md files bind the folders this listing named. Their text arrives with your first terse read of a file below one, and a terse write below one runs as a dry run, or is denied, until it has:";
     private const string ListingHead = "\nrules: ";
     private const string ListingTail = " - read it before editing below its folder";
 

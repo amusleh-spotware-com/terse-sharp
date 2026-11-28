@@ -41,22 +41,8 @@ public static class ReferenceService
         LoadedWorkspace workspace,
         SourceService.AmbiguousRead read,
         Func<ISymbol, Task<string>> usagesOf,
-        CancellationToken cancellationToken)
-    {
-        var overloads = read.Error.Code is TerseErrorCode.AmbiguousSymbol
-            ? await SymbolLookup.OverloadsAsync(workspace, read.SymbolId, read.Path, cancellationToken).ConfigureAwait(false)
-            : [];
-
-        if (overloads.Count is 0)
-            return read.Error.Render();
-
-        var response = new ResponseBuilder("find_usages", read.SymbolId);
-
-        foreach (var overload in overloads)
-            response.Line(string.Concat("overload ", SymbolLookup.Addressable(overload), "\n", await usagesOf(overload).ConfigureAwait(false)));
-
-        return response.Answered(overloads.Count, overloads.Count, "overloads").ToString();
-    }
+        CancellationToken cancellationToken) =>
+        await OverloadUsagesAsync(workspace, read, usagesOf, cancellationToken).ConfigureAwait(false) ?? read.Error.Render();
 
     public static async Task<string> FindImplementationsAsync(
             LoadedWorkspace workspace,
@@ -272,5 +258,39 @@ public static class ReferenceService
     {
         if (half is { Scope: { } kept } && half.Hidden + hiddenXaml is > 0 and var hidden)
             response.Note(string.Create(CultureInfo.InvariantCulture, $"scope={kept} hid {hidden} usages in the other half - drop scope= to see them"));
+    }
+
+    public static async Task<string?> OverloadUsagesAsync(
+        LoadedWorkspace workspace,
+        SourceService.AmbiguousRead read,
+        Func<ISymbol, Task<string>> usagesOf,
+        CancellationToken cancellationToken)
+    {
+        var overloads = read.Error.Code is TerseErrorCode.AmbiguousSymbol
+            ? await SymbolLookup.OverloadsAsync(workspace, read.SymbolId, read.Path, cancellationToken).ConfigureAwait(false)
+            : [];
+
+        if (overloads.Count is 0)
+            return null;
+
+        var response = new ResponseBuilder("find_usages", read.SymbolId);
+
+        foreach (var overload in overloads)
+            response.Line(string.Concat("overload ", SymbolLookup.Addressable(overload), "\n", await usagesOf(overload).ConfigureAwait(false)));
+
+        return response.Answered(overloads.Count, overloads.Count, "overloads").ToString();
+    }
+
+    public static async Task<(string Line, bool Resolved)> UnresolvedBatchEntryAsync(
+        LoadedWorkspace workspace,
+        SourceService.AmbiguousRead read,
+        Func<ISymbol, Task<string>>? usagesOf,
+        CancellationToken cancellationToken)
+    {
+        var overloads = usagesOf is null ? null : await OverloadUsagesAsync(workspace, read, usagesOf, cancellationToken).ConfigureAwait(false);
+
+        return overloads is null
+            ? (string.Concat("NOT_RESOLVED ", read.SymbolId, "\n", read.Error.Render()), false)
+            : (string.Concat(read.SymbolId, "\n", overloads), true);
     }
 }

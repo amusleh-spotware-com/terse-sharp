@@ -22,12 +22,15 @@ internal static class NudgeHoldOut
         return (digest[0] & 1) is 1;
     }
 
-    internal static async Task RecordAsync(string home, BatchVerdict verdict, CancellationToken cancellationToken)
+    internal static Task RecordAsync(string home, BatchVerdict verdict, CancellationToken cancellationToken) =>
+        RecordAsync(home, verdict, LogFileName, cancellationToken);
+
+    internal static async Task RecordAsync(string home, BatchVerdict verdict, string fileName, CancellationToken cancellationToken)
     {
         try
         {
             var directory = Directory.CreateDirectory(Path.Combine(home, ".terse"));
-            await using var stream = new FileStream(Path.Combine(directory.FullName, LogFileName), FileMode.Append, FileAccess.Write, FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
+            await using var stream = new FileStream(Path.Combine(directory.FullName, fileName), FileMode.Append, FileAccess.Write, FileShare.ReadWrite, 4096, FileOptions.Asynchronous);
 
             await stream.WriteAsync(Encoding.UTF8.GetBytes(Line(verdict)), cancellationToken).ConfigureAwait(false);
         }

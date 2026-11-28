@@ -120,4 +120,30 @@ public sealed class ToolGuardBindingTests
 
     private static GuardVerdict Judge(string template) =>
         ToolGuard.Inspect("Bash", new JsonObject { ["command"] = template.Replace("SCRATCH", Scratch, StringComparison.Ordinal) }, Fixtures.RepositoryRoot);
+
+    [Theory]
+    [InlineData("L=/tmp/terse-loop-a; for f in a; do L=src; cat \"$L/notes.md\"; done")]
+    [InlineData("L=/tmp/terse-loop-a; if true; then L=src; fi; cat \"$L/notes.md\"")]
+    public void Guard_ForAReadOfAVariableAKeywordLedStatementReassigns_StillDeniesIt(string template) =>
+        Assert.True(Judge(template).Denied, template);
+
+    [Theory]
+    [InlineData("L=/tmp/terse-loop-a; for f in a; do cat \"$L/x.log\"; done")]
+    [InlineData("L=/tmp/terse-loop-a; cat \"$L/x.log\"")]
+    public void Guard_ForAReadOfAVariableAssignedOnceOutsideTheTree_StillAllowsIt(string template) =>
+        Assert.False(Judge(template).Denied, template);
+
+    [Fact]
+    public void Guard_ForABraceListWhoseSourceAlternativeLiesPastTheExpansionCapOutsideTheTree_DeniesIt()
+    {
+        var command = "cd /tmp/terse-x && cat {" + string.Join(',', Enumerable.Range(1, 32).Select(length => new string('a', length))) + ",Leak.c}s";
+
+        Assert.True(Judge(command).Denied, command);
+    }
+
+    [Theory]
+    [InlineData("cd /tmp/terse-x && cat {a,b.l}og")]
+    [InlineData("cat /tmp/terse-x/{a.log,b.log,c.log}")]
+    public void Guard_ForABraceListUnderTheExpansionCapNamingNoSourceOutsideTheTree_StillAllowsIt(string command) =>
+        Assert.False(Judge(command).Denied, command);
 }

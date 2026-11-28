@@ -862,4 +862,61 @@ public sealed class ChangedTestSelectionE2ETests
             await server.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task EditText_ADescriptionLiteralChangeWithADependentProject_GatesTheEditedProjectOnly()
+    {
+        var root = IsolatedSelectionCopy();
+        await File.WriteAllTextAsync(Path.Combine(root, "src", "Selection.Core", "Adder.cs"), "namespace Selection.Core;\n\npublic static class Adder\n{\n    [System.ComponentModel.Description(\"first\")]\n    public static int Add(int left, int right) => left + right;\n}\n", TestContext.Current.CancellationToken);
+        var server = await StartAsync(root);
+
+        try
+        {
+            var edit = await CallAsync(server, "edit_text", new()
+            {
+                ["path"] = "src/Selection.Core/Adder.cs",
+                ["oldText"] = "\"first\"",
+                ["newText"] = "\"second\"",
+                ["dryRun"] = true,
+            });
+
+            Assert.DoesNotContain("ERROR", edit, StringComparison.Ordinal);
+            Assert.Contains("\"second\"", edit, StringComparison.Ordinal);
+            Assert.Contains("gate=project", edit, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EditText_AnObsoleteErrorMessageChangeWithADependentCaller_StillGatesTheDependentAndNamesItsError()
+    {
+        var root = IsolatedSelectionCopy();
+        await File.WriteAllTextAsync(Path.Combine(root, "src", "Selection.Core", "Adder.cs"), "namespace Selection.Core;\n\npublic static class Adder\n{\n    [System.Obsolete(\"first\", true)]\n    public static int Add(int left, int right) => left + right;\n}\n", TestContext.Current.CancellationToken);
+        var server = await StartAsync(root);
+
+        try
+        {
+            var edit = await CallAsync(server, "edit_text", new()
+            {
+                ["path"] = "src/Selection.Core/Adder.cs",
+                ["oldText"] = "\"first\"",
+                ["newText"] = "\"second\"",
+                ["dryRun"] = true,
+            });
+
+            Assert.Contains("would be rolled back", edit, StringComparison.Ordinal);
+            Assert.Contains("CS0619", edit, StringComparison.Ordinal);
+            Assert.Contains("AdderProbe.cs", edit, StringComparison.Ordinal);
+            Assert.DoesNotContain("gate=project", edit, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

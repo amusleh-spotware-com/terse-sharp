@@ -203,10 +203,15 @@ public static class XamlService
         }
     }
 
-    public static Result<string> Find(LoadedWorkspace workspace, string query, string kind, int maxResults)
+    public static Result<string> Find(LoadedWorkspace workspace, string query, string kind, int maxResults, string? path = null)
     {
         var graph = workspace.Indexes.Xaml();
-        var hits = graph.Files.SelectMany(file => Found(file, query, kind)).ToArray();
+        var files = XamlPathScope.Filter(workspace.Root, graph.Files, path);
+
+        if (path is { Length: > 0 } && !files.Any())
+            return Result.Fail<string>(XamlPathScope.NoMatch(path));
+
+        var hits = files.SelectMany(file => Found(file, query, kind)).ToArray();
         var response = new ResponseBuilder("xaml_find", query);
 
         response.Summary(ResultCap.Shown(hits.Length, maxResults), hits.Length, "matches", "kind= or maxResults=");

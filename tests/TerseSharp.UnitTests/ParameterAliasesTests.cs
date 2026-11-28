@@ -237,4 +237,52 @@ public sealed class ParameterAliasesTests
         Assert.Single(arguments);
         Assert.Equal(expected, arguments[canonical].GetRawText());
     }
+
+    [Fact]
+    public void Apply_ForGetDiagnosticsPaths_JoinsPathAndEveryEntryIntoOneBraceScope()
+    {
+        var arguments = Arguments("""{"path": "a.cs", "paths": ["b.cs", "src/Core"]}""");
+
+        ParameterAliases.Apply("get_diagnostics", arguments);
+
+        Assert.Equal("{a.cs,b.cs,src/Core}", arguments["path"].GetString());
+        Assert.False(arguments.ContainsKey("paths"));
+    }
+
+    [Fact]
+    public void Apply_ForGetDiagnosticsPathsWithOneEntry_BindsItToPathUnchanged()
+    {
+        var arguments = Arguments("""{"paths": ["src/Core/DiagnosticScope.cs"]}""");
+
+        ParameterAliases.Apply("get_diagnostics", arguments);
+
+        Assert.Equal("src/Core/DiagnosticScope.cs", arguments["path"].GetString());
+    }
+
+    [Fact]
+    public void Apply_ForGetDiagnosticsPathsCarryingABraceABlankOrMoreThanTen_LeavesThemForTheBinderToRefuse()
+    {
+        var braced = Arguments("""{"paths": ["{a,b}.cs"]}""");
+        var blank = Arguments("""{"paths": ["a.cs", " "]}""");
+        var many = Arguments("""{"paths": ["1","2","3","4","5","6","7","8","9","10","11"]}""");
+
+        foreach (var arguments in new[] { braced, blank, many })
+        {
+            ParameterAliases.Apply("get_diagnostics", arguments);
+
+            Assert.True(arguments.ContainsKey("paths"));
+            Assert.False(arguments.ContainsKey("path"));
+        }
+    }
+
+    [Fact]
+    public void Apply_ForGetTypeOutlineType_RenamesItToSymbolId()
+    {
+        var arguments = Arguments("""{"type": "OrderService"}""");
+
+        ParameterAliases.Apply("get_type_outline", arguments);
+
+        Assert.Equal("OrderService", arguments["symbolId"].GetString());
+        Assert.False(arguments.ContainsKey("type"));
+    }
 }

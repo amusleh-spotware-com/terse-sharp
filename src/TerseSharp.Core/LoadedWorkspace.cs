@@ -283,6 +283,7 @@ public sealed class LoadedWorkspace : IDisposable
             Record(entry);
 
             Solution = forked;
+            LastDiscard = CompilationDiscard.Edit;
             writes.Wrote(entry.Paths);
 
             return true;
@@ -593,7 +594,7 @@ public sealed class LoadedWorkspace : IDisposable
 
     public TimeSpan Idle => DateTimeOffset.UtcNow - LastUsedUtc;
 
-    public bool DropCompilations()
+    public bool DropCompilations(CompilationDiscard cause = CompilationDiscard.Idle)
     {
         lock (leaseGate)
         {
@@ -602,12 +603,14 @@ public sealed class LoadedWorkspace : IDisposable
 
             StopWarming();
             warmPending = false;
+            warmTargets = [];
 
             lock (historyGate)
             {
                 Solution = Forked();
             }
 
+            LastDiscard = cause;
             CompilationsDropped = true;
             DroppedAfter = Idle;
             Drops++;
@@ -648,24 +651,28 @@ public sealed class LoadedWorkspace : IDisposable
     {
         lock (leaseGate)
         {
-            if (!warmPending || retired || pressured())
+            if (!warmPending || Unwarmable(pressured))
                 return;
 
             warmPending = false;
+            var targets = warmTargets;
+            warmTargets = [];
             var cancellationToken = warmingCancellation.Token;
-            Warming = QuietlyAsync(Task.Run(() => RealizeAsync(pressured, cancellationToken), CancellationToken.None));
+            Warming = QuietlyAsync(Task.Run(() => RealizeAsync(targets, pressured, cancellationToken), CancellationToken.None));
         }
     }
 
-    private async Task RealizeAsync(Func<bool> pressured, CancellationToken cancellationToken)
+    private async Task RealizeAsync(ProjectId[] targets, Func<bool> pressured, CancellationToken cancellationToken)
     {
-        foreach (var id in Solution.GetProjectDependencyGraph().GetTopologicallySortedProjects(cancellationToken))
+        var order = targets.Length is 0 ? Solution.GetProjectDependencyGraph().GetTopologicallySortedProjects(cancellationToken) : targets;
+
+        foreach (var id in order)
         {
             if (cancellationToken.IsCancellationRequested || pressured())
                 return;
 
-            if (Solution.GetProject(id) is { SupportsCompilation: true } project)
-                await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+            if (Solution.GetProject(id) is { SupportsCompilation: true } project && await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation && targets.Length > 0)
+                await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -808,4 +815,22 @@ public sealed class LoadedWorkspace : IDisposable
     }
 
     internal Func<Task>? BeforeApply { get; set; }
+
+    internal CompilationDiscard LastDiscard { get; private set; }
+
+    private ProjectId[] warmTargets = [];
+
+    internal void QueueWarm(ProjectId[] projects)
+    {
+        lock (leaseGate)
+        {
+            if (retired || projects.Length is 0)
+                return;
+
+            warmTargets = projects;
+            warmPending = true;
+        }
+    }
+
+    private bool Unwarmable(Func<bool> pressured) => retired || !Warming.IsCompleted || pressured();
 }
