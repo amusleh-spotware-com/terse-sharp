@@ -37,12 +37,28 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
     [Fact]
     public async Task EditText_ASecondGateOverTheSameSolution_FindsTheBaselineAlreadyDiagnosed()
     {
-        var arguments = new Dictionary<string, object?> { ["path"] = "src/Fixture.Trading/OrderBook.cs", ["oldText"] = "return removed;", ["newText"] = "return  removed;", ["dryRun"] = true };
-        var first = await server.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
-        var second = await server.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
+        var root = Path.Combine(TerseServerFixture.RepositoryRoot, "artifacts", "e2e-gatetiming-" + Guid.NewGuid().ToString("N"));
+        TerseTempSolution.Copy(FixtureRoot, root);
+        var isolated = await TerseServerProcess.StartAsync(
+            root,
+            [TerseServerFixture.ServerAssemblyPath(), "serve", "--tools", "all", "--workspace", Path.Combine(root, "FixtureSolution.slnx")],
+            new Dictionary<string, string> { ["TERSE_GATE_TIMING_MS"] = "0" },
+            TestContext.Current.CancellationToken);
 
-        Assert.Contains(" realize=", first, StringComparison.Ordinal);
-        Assert.DoesNotContain(" realize=cached ", first, StringComparison.Ordinal);
-        Assert.Contains(" realize=cached ", second, StringComparison.Ordinal);
+        try
+        {
+            var arguments = new Dictionary<string, object?> { ["path"] = "src/Fixture.Trading/OrderBook.cs", ["oldText"] = "return removed;", ["newText"] = "return  removed;", ["dryRun"] = true };
+            var first = await isolated.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
+            var second = await isolated.CallAsync("edit_text", arguments, TestContext.Current.CancellationToken);
+
+            Assert.Contains(" realize=", first, StringComparison.Ordinal);
+            Assert.DoesNotContain(" realize=cached ", first, StringComparison.Ordinal);
+            Assert.Contains(" realize=cached ", second, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await isolated.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
     }
 }
