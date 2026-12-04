@@ -46,12 +46,23 @@ public sealed class OfferMemoE2ETests
 
     private static async Task ReadTextSaysCondensedOnEveryCondensedRangeAsync(TerseServerProcess server)
     {
-        var first = await CallAsync(server, "read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["lines"] = "1-17" });
-        var second = await CallAsync(server, "read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["lines"] = "1-16" });
+        const string Probe = "offer-memo-condensed-probe.json";
 
-        Assert.Equal("condensed=true - blank lines dropped, a number shown only after a gap; verbose=true numbers every line", first.Split('\n')[1]);
-        Assert.True(second.Split('\n').Length < 17, second);
-        Assert.Contains("condensed=true", second, StringComparison.Ordinal);
+        await CallAsync(server, "write_text", new() { ["path"] = Probe, ["content"] = "{\n\n  \"a\": 1,\n\n  \"b\": 2\n}\n" });
+
+        try
+        {
+            var first = await CallAsync(server, "read_text", new() { ["path"] = Probe, ["lines"] = "1-6" });
+            var second = await CallAsync(server, "read_text", new() { ["path"] = Probe, ["lines"] = "1-5" });
+
+            Assert.Equal("condensed=true - blank lines dropped; verbose=true keeps them", first.Split('\n')[1]);
+            Assert.DoesNotContain("\n\n", second, StringComparison.Ordinal);
+            Assert.Contains("condensed=true", second, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await CallAsync(server, "write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
     }
 
     private static async Task GetFileOutlineSteersWideOutlineOnceAsync(TerseServerProcess server)

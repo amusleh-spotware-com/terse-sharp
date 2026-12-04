@@ -3013,4 +3013,27 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
             await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
         }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadText_OfACSharpRange_KeepsBlankLinesAndNumbersTheFirstLineEveryTenthAndEachJump(bool verbose)
+    {
+        const string Expected = "\n3: public sealed class OrderBook\n{\n"
+            + "    private readonly Dictionary<string, List<Order>> bySymbol = [with(StringComparer.Ordinal)];\n\n"
+            + "    public int SymbolCount => bySymbol.Count;\n\n"
+            + "    public void Add(Order order)\n"
+            + "10:     {\n        if (!bySymbol.TryGetValue(order.Symbol, out var orders))\n        {\n"
+            + "43:         return total;\n    }";
+
+        var text = await server.CallAsync("read_text", new()
+        {
+            ["path"] = "src/Fixture.Trading/OrderBook.cs",
+            ["ranges"] = new[] { "3-12", "43-44" },
+            ["verbose"] = verbose,
+        });
+
+        Assert.Contains(Expected, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("condensed=true", text, StringComparison.Ordinal);
+    }
 }

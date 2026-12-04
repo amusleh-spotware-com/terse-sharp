@@ -35,7 +35,7 @@ public static class TextCompressor
 
     private static readonly FrozenSet<string> Insignificant = new[]
     {
-        ".cs", ".razor", ".cshtml", ".xaml", ".axaml", ".xml", ".xsd", ".resx", ".config",
+        ".razor", ".cshtml", ".xaml", ".axaml", ".xml", ".xsd", ".resx", ".config",
         ".csproj", ".vbproj", ".fsproj", ".props", ".targets", ".slnx", ".json", ".css",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 

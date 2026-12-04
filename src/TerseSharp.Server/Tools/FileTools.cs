@@ -27,7 +27,7 @@ public sealed class FileTools(ToolContext context)
                 [Description("With section=, the 1-based index when that heading repeats. Default 0 requires exactly one match, and the refusal names each candidate's start line.")] int occurrence = 0,
                 [Description("Markdown only: comma-separated table column headers to project every row down to, e.g. 'Finding,Tool'. Composes with section=; a column no table declares, and headings=/startLine=/endLine=/tail= beside it, are refused by name.")] string? columns = null,
                 [Description("With columns=, the maximum characters per projected cell; a longer one is clipped and counted. Default 0, the whole cell; below 8 refused.")] int cellChars = 0,
-                [Description("Return the file verbatim - every line numbered, blank lines kept. On a .cs path this is the opt-in that returns the text instead of the outline. Default false.")] bool verbose = false,
+                [Description("Return the file verbatim, blank lines kept. A whole .cs path answers its text, not its outline; a line range needs no verbose. Default false.")] bool verbose = false,
                 [Description("Git ref to read every path at, e.g. main - replaces git show <ref>:<path>.")] string? @ref = null,
                 [Description("Workspace or worktree name.")] string? workspace = null,
                 CancellationToken cancellationToken = default)

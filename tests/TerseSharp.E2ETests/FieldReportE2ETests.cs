@@ -137,13 +137,24 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task ReadText_OfACSharpRangeWithBlankLines_SaysItIsCondensedAndAVerboseReadDoesNot()
+    public async Task ReadText_OfAJsonRangeWithBlankLines_SaysItIsCondensedAndAVerboseReadDoesNot()
     {
-        var condensed = await server.CallAsync("read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["lines"] = "1-17" });
-        var verbose = await server.CallAsync("read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["lines"] = "1-17", ["verbose"] = true });
+        const string Probe = "terse-condensed-probe.json";
 
-        Assert.Equal("condensed=true - blank lines dropped, a number shown only after a gap; verbose=true numbers every line", condensed.Split('\n')[1]);
-        Assert.DoesNotContain("condensed=true", verbose, StringComparison.Ordinal);
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "{\n\n  \"a\": 1\n}\n" });
+
+        try
+        {
+            var condensed = await server.CallAsync("read_text", new() { ["path"] = Probe, ["lines"] = "1-4" });
+            var verbose = await server.CallAsync("read_text", new() { ["path"] = Probe, ["lines"] = "1-4", ["verbose"] = true });
+
+            Assert.Equal("condensed=true - blank lines dropped; verbose=true keeps them", condensed.Split('\n')[1]);
+            Assert.DoesNotContain("condensed=true", verbose, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
     }
 
     [Fact]

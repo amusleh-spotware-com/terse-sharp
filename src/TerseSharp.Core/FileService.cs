@@ -11,7 +11,8 @@ public static class FileService
     public static bool IsUnforced(TerseError error) =>
         error.Code is TerseErrorCode.InvalidArgument && error.Message.StartsWith(UnforcedRefusal, StringComparison.Ordinal);
 
-    private const string CondensedMarker = "condensed=true - blank lines dropped, a number shown only after a gap; verbose=true numbers every line";
+    private const string CondensedMarker = "condensed=true - blank lines dropped; verbose=true keeps them";
+    private const int GutterStride = 10;
     public const int MaxResponseCharacters = 46 * 1024;
 
     public const int DefaultResponseCharacters = 40 * 1024;
@@ -455,7 +456,7 @@ public static class FileService
             if (Dropped(line, format))
                 continue;
 
-            var rendered = Emit(number, emitted, budget, format.Verbose || number != previous + 1);
+            var rendered = Emit(number, emitted, budget, number % GutterStride is 0 || number != previous + 1);
 
             lines.Add(rendered);
             budget -= Math.Min(rendered.Length + 1, budget);

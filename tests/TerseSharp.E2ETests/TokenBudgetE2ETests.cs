@@ -216,21 +216,18 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task ReadText_OnTheWidestFile_NumbersOnlyTheLinesThatBreakTheSequence()
+    public async Task ReadText_OnTheWidestFile_NumbersEveryTenthLineInBothModes()
     {
-        var quiet = await server.CallAsync("read_text", new()
-        {
-            ["path"] = "src/Fixture.Trading/OrderBook.cs",
-            ["startLine"] = 1,
-        });
-        var loud = await server.CallAsync("read_text", new()
-        {
-            ["path"] = "src/Fixture.Trading/OrderBook.cs",
-            ["verbose"] = true,
-        });
-        Assert.True(Gutters(quiet) > 0, Report("read_text", quiet));
-        Assert.True(Gutters(quiet) * 2 < Gutters(loud), Report("read_text", quiet));
-        Assert.True(Tokens(quiet) * 10 < Tokens(loud) * 9, Report("read_text", quiet, loud));
+        const string Book = "src/Fixture.Trading/OrderBook.cs";
+        var lines = await File.ReadAllLinesAsync(Path.Combine(TerseServerFixture.FixtureRoot, Book), TestContext.Current.CancellationToken);
+        var numbered = string.Join('\n', lines.Take(77).Select((line, index) => string.Create(CultureInfo.InvariantCulture, $"{index + 1}: {line}")));
+        var quiet = await server.CallAsync("read_text", new() { ["path"] = Book, ["lines"] = "1-77" });
+        var loud = await server.CallAsync("read_text", new() { ["path"] = Book, ["lines"] = "1-77", ["verbose"] = true });
+
+        Assert.Equal(8, Gutters(quiet));
+        Assert.Equal(8, Gutters(loud));
+        Assert.True(Tokens(quiet) * 10 < Tokens(numbered) * 9, Report("read_text", quiet, numbered));
+        Assert.True(Tokens(loud) < Tokens(numbered), Report("read_text", loud, numbered));
     }
 
     [Fact]

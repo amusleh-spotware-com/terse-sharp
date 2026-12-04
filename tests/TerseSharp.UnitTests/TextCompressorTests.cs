@@ -44,7 +44,6 @@ public sealed class TextCompressorTests
     Assert.Equal("   \n\t", TextCompressor.Source("   \n\t\n"));
 
     [Theory]
-    [InlineData("Program.cs")]
     [InlineData("View.xaml")]
     [InlineData("Page.razor")]
     [InlineData("App.CSPROJ")]
@@ -53,6 +52,7 @@ public sealed class TextCompressorTests
         Assert.False(TextCompressor.KeepsBlankLines(path));
 
     [Theory]
+    [InlineData("Program.cs")]
     [InlineData("README.md")]
     [InlineData("notes.txt")]
     [InlineData("pipeline.yml")]
