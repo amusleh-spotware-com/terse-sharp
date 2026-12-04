@@ -49,6 +49,12 @@ shares no data with M2 and has no reason to wait for it.
 | **Survival of agent code depends on how it is measured**: 15 of 22 specifications find an effect that 3 keep once errors are clustered by repository | arXiv 2611.21784 abstract | confirmed — never turn a section E quality count into a verdict without the session in hand |
 | **Hooks can rewrite what the model reads**: `PostToolUse` `updatedToolOutput` "replaces the tool's output with the provided value before it is sent to Claude"; `PreToolUse` `updatedInput` replaces the whole input | Claude Code hooks reference, extracted summary 2026-12-04 | confirmed for `updatedInput`; probe `updatedToolOutput` on the installed version before building on it |
 | **Denying a bare tool name** "removes the tool from Claude's context entirely" | Claude Code permissions page, verbatim | confirmed — the lever for SCHEMA LOADED, NEVER CALLED |
+| **An edit and the run that verifies it can share one message**: 66 such pairs, and in 19 of 19 with a slow edit the run began after it ended | corpus, 2026-12-04 | confirmed — logged as `I962`; "[ordered]" in section E does not mean two messages |
+| **`readOnlyHint` decides what runs in parallel**: "Claude Code also runs the tool's calls in parallel with other read-only calls" | Claude Code MCP page, verbatim, 2026-12-04 | confirmed — a tool that writes or verifies must not carry it |
+| **A server can exempt one tool from tool search**: "set `"anthropic/alwaysLoad"` in that tool's `_meta` object" | Claude Code MCP page, verbatim, 2026-12-04 | confirmed, and **refuted as a saving here**: five tools cost ~874 000 BIE a week and remove 2 of 372 loads |
+| **A remedy must name the exact call**: a generic "wait before retrying" recovered 6%, a rewrite naming the call to repeat a mean of 88%; a step the agent has no tool for is worse than no hint | arXiv 2609.35381, extracted summary 2026-12-04 | re-read before citing |
+| **Subagents cost "up to 3.8 times" a single agent** and "in other runs, subagents mainly add cost" | arXiv 2611.33893, extracted summary 2026-12-04 | re-read before citing |
+| **No single-file metric is missing from `TERSE100`-`TERSE117`**: file and method length, cyclomatic complexity, Bumpy Road and LCOM4 are inside `TERSE114`; the maintainability index has thresholds (20 and 10) but its inputs track size, and `CA1505` already ships it | search of 2026-12-04 | not adopted — reopen with a defect study that controls for size |
 
 Anything in that table is a premise, not a research task. A row marked `UNVERIFIED` or "extracted summary"
 is the first thing the next run re-reads.
@@ -162,6 +168,11 @@ hit. This sweep runs **every time**, as one of M7.3's subagents, briefed with th
 | RoselineMCP 4.1.0 | 2026-12-04 | member-level diffs, compile-verified edits, warm workspace: already true here. It ships a runnable token benchmark for the user's own solution: a delta to check against `AnswerQualityE2ETests` |
 | TokenSaver.Mcp 1.15.5 | 2026-12-04 | prints tokens saved on every answer, which is framing and banned here; its own figure on real tasks is ~8% |
 | charpcodemap 3.0.3 | 2026-12-04 | one `trace_feature` call answers an annotated call tree (config keys, DI, tables) for "5-10 calls"; a semantic index diff between commits; a persistent index that opens in ~2 ms against ~30 s. Two deltas to price: the trace composite and the cold start |
+| alexgreensh/token-optimizer v5.13 | 2026-12-04 | loop detection: 0 loops of three identical red runs here, `I814` stays closed; delta answers on a re-read: one server serves a parent and its subagents and cannot know whose context holds the text. Nothing new |
+| blackwell-systems/agent-lsp | 2026-12-04 | `blast_radius`, simulated and verified edits: already true here (`impact=true`, `dryRun=true`, the compile gate). Nothing new |
+| aovestdipaperino/tokensave | 2026-12-04 | a core tool list plus a "more" tool, savings printed on every answer (banned here; its own issue says they cost tokens). Nothing new |
+| Mibayy/token-savior | 2026-12-04 | withdrew a benchmark because deferred tools were almost never called; that led to pricing `alwaysLoad`, refuted in `I970` |
+| Darylmcd/Roslyn-Backed-MCP | 2026-12-04 | 171 tools, preview tokens before every apply: already true here (`dryRun=true` with `retryWith=`). Nothing new |
 
 ## M7.4 — Conversion
 
