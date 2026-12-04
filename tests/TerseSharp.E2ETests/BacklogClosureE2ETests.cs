@@ -474,21 +474,31 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task EditText_WithMoreEntriesThanOneCallTakes_IsRefusedByName()
+    public async Task EditText_WithAnOccurrencePastTheCap_IsNeverReplayedOnARecountedOrdinal()
     {
-        var many = Enumerable
-            .Range(0, 26)
-            .Select(index => new Dictionary<string, object?> { ["oldText"] = "1", ["newText"] = index.ToString(CultureInfo.InvariantCulture) })
-            .ToArray();
-
-        var text = await server.CallAsync("edit_text", new()
+        const string Probe = "terse-cap-ordinal-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = string.Concat(Enumerable.Repeat("row\n", 60)) });
+        try
         {
-            ["path"] = "src/Fixture.Trading/multi-a.json",
-            ["edits"] = many,
-        });
+            var many = Enumerable
+                .Range(1, 26)
+                .Select(index => (object)new Dictionary<string, object?> { ["oldText"] = "row", ["newText"] = "cell", ["occurrence"] = index })
+                .ToArray();
+            var applied = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = many });
+            var token = applied.Split('\n')[^1].TrimEnd('\r')["retryWith=".Length..];
+            var refused = await server.CallAsync("edit_text", new() { ["retryWith"] = token });
+            var landed = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["occurrence"] = 1 });
+            var after = await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, Probe), TestContext.Current.CancellationToken);
 
-        Assert.Contains("26 entries, at most 25 are applied in one call", text, StringComparison.Ordinal);
-        Assert.Contains("remedy:", text, StringComparison.Ordinal);
+            Assert.Contains("held edit 1 picked its match with an occurrence= counted before the other edits landed", refused, StringComparison.Ordinal);
+            Assert.Contains("remedy:", refused, StringComparison.Ordinal);
+            Assert.Contains("edits=1/1", landed, StringComparison.Ordinal);
+            Assert.Equal(string.Concat(Enumerable.Repeat("cell\n", 26)) + string.Concat(Enumerable.Repeat("row\n", 34)), after.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
     }
 
     [Fact]

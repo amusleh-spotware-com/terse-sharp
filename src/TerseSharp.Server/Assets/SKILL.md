@@ -100,11 +100,12 @@ this table once.
 | **Edit text** | one `write_text` call per new file | `write_text(files: [{path, content, force}, …])` — an entry carries its own `force`, and every `.cs` among them shares ONE compile gate |
 | **Edit text** | two entries of one `edits=` batch addressing occurrence 1 and 2 of the SAME anchor | `edit_text(path, edits: [...])` — ordinals resolve against the ORIGINAL text |
 | **Edit text** | an anchor that deliberately repeats — a table of near-identical rows | `edit_text(path, oldText: "\| row \|", occurrence: 3)` |
-| **Edit text** | N sequential calls to replace the SAME anchor N times — three identical `[Description]` strings in one file | `edit_text(path, oldText, newText, replaceAll: true)` — one pass, applied by descending offset |
+| **Edit text** | N calls to replace the SAME anchor N times | `edit_text(path, oldText, newText, replaceAll: true)` |
+| **Edit text** | typing a long anchor out in full | `oldText: "<first lines>\n...\n<last lines>"` — `...` skips to the next match |
 | **Edit text** | `Edit`/`Write` a non-`.cs` file | `edit_text` · `write_text` |
 | **Edit text** | re-reading a file because an anchor copied from `get_symbol_source` did not match | `edit_text` handles it — dedented or blank-stripped anchors match |
 | **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content, force: true)` |
-| **Edit text** | re-sending a file, a batch or a snippet after a rollback or a landing `dryRun` | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", usings: ["System.Collections.Immutable"])` — the payload is held |
+| **Edit text** | re-sending text after a rollback, a landing `dryRun` or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText: "<corrected>")` — the payload is held |
 | **Edit text** | rewriting a whole `.cs` file | `write_text(path, content)` — compile-gated, no `force` once a project compiles it; replacing an unrelated file needs `overwrite: true` |
 | **Edit code** | `Edit` a `.cs` file | `replace_symbol_body` · `replace_symbol` · `add_member` · `delete_symbol` |
 | **Edit code** | a new body that calls a private helper you have not written yet | `replace_symbol(symbolId, declaration, add: [...])` |

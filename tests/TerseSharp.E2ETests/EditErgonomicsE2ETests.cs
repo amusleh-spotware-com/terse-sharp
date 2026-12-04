@@ -158,29 +158,26 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task EditText_WithMoreEditsThanTheCap_RefusesInsteadOfApplyingSome()
+    public async Task EditText_WithMoreEditsThanTheCap_AppliesTheFirstTwentyFiveAndHoldsTheRest()
     {
         const string Probe = "terse-batch-cap-probe.md";
-        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha0\nalpha1\nalpha2\n" });
+        var names = Enumerable.Range(10, 27).Select(index => "alpha" + index.ToString(CultureInfo.InvariantCulture)).ToArray();
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = string.Join('\n', names) + "\n" });
         try
         {
-            var edits = Enumerable
-                .Range(0, 26)
-                .Select(index => (object)new Dictionary<string, object?>
-                {
-                    ["oldText"] = "alpha" + index.ToString(CultureInfo.InvariantCulture),
-                    ["newText"] = "beta",
-                })
-                .ToArray();
+            var edits = names.Select(name => (object)new Dictionary<string, object?> { ["oldText"] = name, ["newText"] = name + " beta" }).ToArray();
+            var applied = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = edits });
+            var last = applied.Split('\n')[^1].TrimEnd('\r');
 
-            var refused = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = edits });
-            var after = await server.CallAsync("read_text", new() { ["path"] = Probe });
+            Assert.Contains("edits=25/25", applied, StringComparison.Ordinal);
+            Assert.Contains("held 2 edit(s) past the 25th", applied, StringComparison.Ordinal);
+            Assert.StartsWith("retryWith=r", last, StringComparison.Ordinal);
 
-            Assert.Contains("ERROR", refused, StringComparison.Ordinal);
-            Assert.Contains("at most 25", refused, StringComparison.Ordinal);
-            Assert.Contains("remedy:", refused, StringComparison.Ordinal);
-            Assert.Contains("alpha0", after, StringComparison.Ordinal);
-            Assert.DoesNotContain("beta", after, StringComparison.Ordinal);
+            var replayed = await server.CallAsync("edit_text", new() { ["retryWith"] = last["retryWith=".Length..] });
+            var after = await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, Probe), TestContext.Current.CancellationToken);
+
+            Assert.Contains("edits=2/2", replayed, StringComparison.Ordinal);
+            Assert.Equal(string.Join('\n', names.Select(name => name + " beta")) + "\n", after.ReplaceLineEndings("\n"));
         }
         finally
         {
@@ -2086,5 +2083,139 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
         {
             await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
         }
+    }
+
+    private static Dictionary<string, object?> Entry(string oldText, string newText, int occurrence = 0) => new(StringComparer.Ordinal) { ["oldText"] = oldText, ["newText"] = newText, ["occurrence"] = occurrence };
+
+    private static async Task<string> OnDiskAsync(string probe) =>
+        (await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, probe), TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
+
+    private static string TokenOf(string answer)
+    {
+        var last = answer.Split('\n')[^1].TrimEnd('\r');
+
+        Assert.StartsWith("retryWith=r", last, StringComparison.Ordinal);
+
+        return last["retryWith=".Length..];
+    }
+
+    [Fact]
+    public async Task EditText_WithAFailedEntry_HoldsItAndTheTokenWithACorrectedOldTextLandsOnlyThatEntry()
+    {
+        const string Probe = "terse-held-entry-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha\nbeta\n" });
+        try
+        {
+            var applied = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { Entry("alpha", "alpha alpha"), Entry("betta", "BETA") } });
+            var replayed = await server.CallAsync("edit_text", new() { ["retryWith"] = TokenOf(applied), ["oldText"] = "beta" });
+
+            Assert.Contains("FAILED edit 2", applied, StringComparison.Ordinal);
+            Assert.Contains("held the FAILED edit", applied, StringComparison.Ordinal);
+            Assert.Contains("edits=1/1", replayed, StringComparison.Ordinal);
+            Assert.DoesNotContain("retryWith=", replayed, StringComparison.Ordinal);
+            Assert.Equal("alpha alpha\nBETA\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithTwoFailedEntries_TakesTheCorrectionsInOrderAndRefusesATopLevelOne()
+    {
+        const string Probe = "terse-held-entries-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha\nbeta\ngamma\n" });
+        try
+        {
+            var token = TokenOf(await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { Entry("alfa", "ONE"), Entry("beta", "TWO"), Entry("gama", "THREE") } }));
+            var refused = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["oldText"] = "alpha" });
+            var replayed = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["edits"] = new object[] { new Dictionary<string, object?> { ["oldText"] = "alpha" }, new Dictionary<string, object?> { ["oldText"] = "gamma" } } });
+
+            Assert.Contains("the token holds 2 edit(s), so a top-level correction does not say which one it corrects", refused, StringComparison.Ordinal);
+            Assert.Contains("remedy:", refused, StringComparison.Ordinal);
+            Assert.Contains("edits=2/2", replayed, StringComparison.Ordinal);
+            Assert.Equal("ONE\nTWO\nTHREE\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WhenOneEntryMisses_StillCountsTheOthersOccurrencesOnTheOriginalText()
+    {
+        const string Probe = "terse-ordinal-miss-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "row\nrow\nrow\n" });
+        try
+        {
+            await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { Entry("row", "ONE", 1), Entry("row", "TWO", 2), Entry("nowhere", "x") } });
+
+            Assert.Equal("ONE\nTWO\nrow\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithAnElidedMiddle_ReplacesThroughTheNextMatchAndSaysHowManyLines()
+    {
+        const string Probe = "terse-elided-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "start\r\nfirst\r\ntwo\r\nthree\r\nlast\r\nend\r\n" });
+        try
+        {
+            var edited = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "first\n...\nlast", ["newText"] = "one\nline" });
+            var missed = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "start\n...\nnowhere", ["newText"] = "x" });
+
+            Assert.Contains("4 lines replaced, 2-5", edited, StringComparison.Ordinal);
+            Assert.DoesNotContain("-three", edited, StringComparison.Ordinal);
+            Assert.Contains("the text above the ... line is at line 1", missed, StringComparison.Ordinal);
+            Assert.Equal("start\r\none\r\nline\r\nend\r\n", await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, Probe), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithAnElidedMiddleThatFitsTwoSpans_IsRefusedNamingBothAndOccurrencePicksOne()
+    {
+        const string Probe = "terse-elided-twice-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "head\na\ntail\nhead\nb\ntail\n" });
+        try
+        {
+            var refused = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "head\n...\ntail", ["newText"] = "x" });
+            var every = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "head\n...\ntail", ["newText"] = "x", ["replaceAll"] = true });
+            var picked = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { Entry("head\n...\ntail", "ONE", 1), Entry("head\n...\ntail", "TWO", 2) } });
+
+            Assert.Contains("occurrence=1  lines 1-3", refused, StringComparison.Ordinal);
+            Assert.Contains("occurrence=2  lines 4-6", refused, StringComparison.Ordinal);
+            Assert.Contains("replaceAll=true cannot take an oldText whose ... line stands for other lines", every, StringComparison.Ordinal);
+            Assert.Contains("edits=2/2", picked, StringComparison.Ordinal);
+            Assert.Equal("ONE\nTWO\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithAnElidedMiddleOnACompiledFile_GoesThroughTheCompileGate()
+    {
+        var edited = await server.CallAsync("edit_text", new()
+        {
+            ["path"] = "src/Fixture.Trading/OrderService.cs",
+            ["oldText"] = "namespace Fixture.Trading;\n...\npublic sealed class OrderService",
+            ["newText"] = "namespace Fixture.Trading;\n\npublic sealed class OrderServiceRenamed",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("lines replaced", edited, StringComparison.Ordinal);
+        Assert.Contains("would be rolled back", edited, StringComparison.Ordinal);
     }
 }

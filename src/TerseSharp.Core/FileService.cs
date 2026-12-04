@@ -145,6 +145,18 @@ public static class FileService
             before.AsSpan(match.Start + match.Length)));
     }
 
+    private const string ElisionNote = "NOTE the ... line in oldText stood for the lines between: ";
+
+    private static string Elision(string before, SnippetMatch match)
+    {
+        var first = before.AsSpan(0, match.Start).Count('\n') + 1;
+        var count = before.AsSpan(match.Start, match.Length).TrimEnd("\r\n").Count('\n') + 1;
+
+        return string.Create(CultureInfo.InvariantCulture, $"{ElisionNote}{count} lines replaced, {first}-{first + count - 1}");
+    }
+
+    private static bool Quiet(IReadOnlyList<string>? notes) => notes is null || notes.All(note => note.StartsWith(ElisionNote, StringComparison.Ordinal));
+
     private static Result<string> Section(string before, string heading, string newText, string? place, int occurrence)
     {
         var located = DocumentOutline.Locate(DocumentOutline.Headings(before), heading, occurrence);
@@ -249,7 +261,7 @@ public static class FileService
 
     private static string Candidates(string before, string oldText, SnippetMatch match)
     {
-        var sites = SnippetSearch.Sites(before, oldText, MaxCandidateSites);
+        var sites = match.Elided ? ElidedSearch.Sites(before, oldText, MaxCandidateSites) : SnippetSearch.Sites(before, oldText, MaxCandidateSites);
 
         return sites.Count is 0 || (sites.Count < match.Occurrences && sites.Count < MaxCandidateSites)
             ? string.Empty
@@ -258,7 +270,13 @@ public static class FileService
 
     private const int MaxCandidateSites = 5;
 
-    private static string Nearest(string before, string oldText) =>
+    private static string Nearest(string before, string oldText) => ElidedSearch.Halves(oldText) is not var (head, tail)
+        ? Closest(before, oldText)
+        : SnippetSearch.Find(before, head, 1) is { Occurrences: > 0, Start: var start }
+            ? string.Create(CultureInfo.InvariantCulture, $"the text above the ... line is at line {before.AsSpan(0, start).Count('\n') + 1}, and no whole lines after it match the text below: {Closest(before, tail)}")
+            : "the text above the ... line matches nothing: " + Closest(before, head);
+
+    private static string Closest(string before, string oldText) =>
         SnippetSearch.NearestRegion(before, oldText) is { Length: > 0 } region
             ? region
             : SnippetSearch.NearMisses(before, oldText, MaxNearMisses) is { Count: > 0 } hits
@@ -285,7 +303,7 @@ public static class FileService
     {
         var response = new ResponseBuilder(tool, dryRun ? "dryRun" : "applied").Verbose(verbose);
         var escaped = EscapedMarkup(path, after);
-        var quiet = !dryRun && !verbose && !escaped && notes is not { Count: > 0 };
+        var quiet = !dryRun && !verbose && !escaped && Quiet(notes);
 
         if (outside is { Length: > 0 })
             response.Note("outside-workspace  " + outside);
@@ -841,9 +859,9 @@ public static class FileService
 
         var (full, before) = opened.Value;
         List<string> notes = workspace.Contains(full) ? [] : ["outside-workspace  " + full];
-        var (after, failed, applied) = Rewritten(before, edits, request, notes);
+        var (after, failed, applied, missed) = Rewritten(before, edits, request, notes);
 
-        return Result.Ok(new BatchEdit(Pending(workspace, path, full, before, applied > 0 ? Imported(path, after, request) : after), new BatchTally(failed, notes, applied, edits.Count), request));
+        return Result.Ok(new BatchEdit(Pending(workspace, path, full, before, applied > 0 ? Imported(path, after, request) : after), new BatchTally(failed, notes, applied, edits.Count, missed), request));
     }
 
     private static int ReachableLines(LineSelection selection) =>
@@ -853,6 +871,7 @@ public static class FileService
         LoadedWorkspace workspace,
         IReadOnlyList<TextEditGroup> groups,
         EditRequest request,
+        List<TextEdit> missed,
         CancellationToken cancellationToken)
     {
         var (rewrites, pending) = await RewritesAsync(workspace, groups, request, cancellationToken).ConfigureAwait(false);
@@ -869,7 +888,7 @@ public static class FileService
 
         return gated is { IsOk: false }
             ? gated.Value
-            : Result.Ok(Policed(policy.Value!, request.DryRun, await AnsweredAsync(workspace, rewrites, gated is null ? [] : pending, gated, cancellationToken).ConfigureAwait(false)));
+            : Result.Ok(Policed(policy.Value!, request.DryRun, await AnsweredAsync(workspace, rewrites, gated is null ? [] : pending, gated, missed, cancellationToken).ConfigureAwait(false)));
     }
 
     private static async Task<(List<(string Path, Result<BatchEdit> Rewrite)> Rewrites, List<PendingWrite> Pending)> RewritesAsync(
@@ -1852,6 +1871,9 @@ public static class FileService
         var rest = newText.AsSpan(head);
         var shifted = indent.Length > 0 && !AtDepth(rest, indent.Length + SnippetSearch.Lead(oldText.AsSpan(HeadLength(oldText, match.MidLine))).Length);
 
+        if (match.Elided)
+            notes.Add(Elision(before, match));
+
         if (match.Interior)
             notes.Add(Widened(before, match, oldText, shifted));
         else if (match.Loose || shifted)
@@ -2231,12 +2253,7 @@ public static class FileService
             if (!ByText(edits[index]) || edits[index].ReplaceAll)
                 return null;
 
-            var match = SnippetSearch.Find(before, edits[index].OldText!, edits[index].Occurrence > 0 ? edits[index].Occurrence : 1);
-
-            if (match.Start < 0)
-                return null;
-
-            starts[index] = match.Start;
+            starts[index] = SnippetSearch.Find(before, edits[index].OldText!, Ordinal(edits[index])).Start;
         }
 
         return starts;
@@ -2352,6 +2369,13 @@ public static class FileService
         if (first.Occurrences is 0)
             return Result.Fail<string>(NoMatch(before, oldText, first, 0));
 
+        if (first.Elided)
+        {
+            return Result.Fail<string>(Errors.Invalid(
+                "replaceAll=true cannot take an oldText whose ... line stands for other lines",
+                "drop replaceAll=true, or write the repeated text out in full"));
+        }
+
         if (first.Occurrences > MaxReplaceAll)
         {
             return Result.Fail<string>(Errors.Invalid(
@@ -2432,9 +2456,12 @@ public static class FileService
 
     private readonly record struct BatchEdit(PendingWrite Write, BatchTally Tally, EditRequest Request);
 
-    private readonly record struct BatchTally(List<string> Failed, List<string> Notes, int Applied, int Total);
+    private readonly record struct BatchTally(List<string> Failed, List<string> Notes, int Applied, int Total, IReadOnlyList<TextEdit> Missed);
 
-    private static (string After, List<string> Failed, int Applied) Rewritten(string before, IReadOnlyList<TextEdit> edits, EditRequest request, List<string> notes)
+    private static TextEdit[] Unlanded(IReadOnlyList<TextEdit> edits, string?[] failed, int applied) =>
+        [.. edits.Where((_, index) => failed[index] is not null).Select(edit => applied > 0 ? HeldEdits.Recounted(edit) : edit)];
+
+    private static (string After, List<string> Failed, int Applied, TextEdit[] Missed) Rewritten(string before, IReadOnlyList<TextEdit> edits, EditRequest request, List<string> notes)
     {
         var failed = new string?[edits.Count];
         var after = before;
@@ -2457,7 +2484,7 @@ public static class FileService
             }
         }
 
-        return (after, [.. failed.OfType<string>()], applied);
+        return (after, [.. failed.OfType<string>()], applied, Unlanded(edits, failed, applied));
     }
 
     private static void Gateable(PendingWrite candidate, List<PendingWrite> pending)
@@ -2511,6 +2538,7 @@ public static class FileService
         List<(string Path, Result<BatchEdit> Rewrite)> rewrites,
         List<PendingWrite> gatedWrites,
         Result<string>? gated,
+        List<TextEdit> missed,
         CancellationToken cancellationToken)
     {
         var applied = new List<string>(rewrites.Count + 1);
@@ -2521,7 +2549,12 @@ public static class FileService
             applied.Add(verdict.Value!);
 
         foreach (var (path, rewrite) in rewrites)
-            Sort(await StoredBatchAsync(workspace, rewrite, gatedWrites, SharesFileName(rewrites, path), cancellationToken).ConfigureAwait(false), path, applied, refused, failures);
+        {
+            var stored = await StoredBatchAsync(workspace, rewrite, gatedWrites, SharesFileName(rewrites, path), cancellationToken).ConfigureAwait(false);
+
+            Sort(stored, path, applied, refused, failures);
+            missed.AddRange(stored.IsOk ? rewrite.Value.Tally.Missed : []);
+        }
 
         applied.RemoveAll(line => line.Length is 0);
 
@@ -2638,7 +2671,7 @@ public static class FileService
         if (edits.Count is 0)
             return Result.Ok(moved);
 
-        var (after, failed, _) = Rewritten(moved, edits, request, []);
+        var (after, failed, _, _) = Rewritten(moved, edits, request, []);
 
         if (failed.Count is 0)
             return Result.Ok(after);

@@ -400,7 +400,7 @@ public sealed class EditTools(ToolContext context)
         _ => preview,
     };
 
-    private static string Remember(string tool, Carry carry, string root) => RejectedEdits.Remember(
+    internal static string Remember(string tool, Carry carry, string root) => RejectedEdits.Remember(
         root, tool, carry.Targets ?? [], carry.Payloads ?? [], carry.Add, carry.AddTo, carry.Usings, carry.Rename, carry.Placement, carry.Edits, carry.Forced, carry.Overwrite);
 
     internal static string? Elsewhere(string? held, string root) => held is { Length: > 0 } origin && !PathBoundary.SameFile(origin, root)

@@ -5,6 +5,18 @@ internal static class RetryNote
 {
     public static readonly string[] Tools = ["replace_symbol", "replace_symbol_body", "add_member", "write_text", "edit_text"];
 
+    public static string Unpreviewed(int later) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{later} edit(s) past the 25th were not previewed; the token holds the whole batch");
+
+    public static string Unlanded(int missed, int later) => (missed, later) switch
+    {
+        (0, _) => string.Create(CultureInfo.InvariantCulture, $"held {later} edit(s) past the 25th, not tried yet - send the token alone"),
+        (1, 0) => "held the FAILED edit - send the token with the corrected oldText= alone",
+        (_, 0) => string.Create(CultureInfo.InvariantCulture, $"held {missed} FAILED edits - send the token with edits=[{{oldText}}, ...] in that order; {{}} keeps one as it is"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"held {missed} FAILED edit(s), then {later} past the 25th - send the token with edits=[{{oldText}}, ...] in that order; {{}} keeps one as it is"),
+    };
+
     public static string For(string tool, TerseErrorCode code, int payloads) => tool switch
     {
         "replace_symbol" => ReplaceSymbol(code, payloads),

@@ -15,6 +15,8 @@ public readonly record struct SnippetMatch(int Start, int Length, int Occurrence
     public int Outdent { get; init; }
 
     public bool Shifted { get; init; }
+
+    public bool Elided { get; init; }
 }
 
 public static class SnippetSearch
@@ -43,6 +45,7 @@ public static class SnippetSearch
         return reindented.Occurrences > 0 ? reindented
             : Loose(haystack, needle, occurrence) is { Occurrences: > 0 } loose ? loose
             : ShiftedSearch.Find(haystack, needle, occurrence) is { Occurrences: > 0 } shifted ? shifted
+            : ElidedSearch.Find(haystack, needle, occurrence) is { Occurrences: > 0 } elided ? elided with { Elided = true }
             : relaxed;
     }
 

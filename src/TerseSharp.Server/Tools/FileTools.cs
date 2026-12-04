@@ -225,11 +225,11 @@ bool verbose) =>
     private readonly record struct WriteOptions(bool DryRun, bool Force, bool AllowErrors, bool Verbose, bool AllowPolicy = false, string? IfUnchangedSince = null, bool Overwrite = false);
 
     [McpServerTool(Name = "edit_text")]
-    [Description("Replace a unique snippet in a file, or a whole markdown section with section=\"## Commands\" - place=append or prepend writes INSIDE it instead. toPath= MOVES a section=, row= or rows= into another markdown file. edits=[{oldText,newText}, ...] applies up to 25 edits in one call. Replaces one call per edit: an entry may carry its own path, and one whose anchor fails is reported while the rest land. A non-unique match is refused naming the closest lines; occurrence=N picks one, replaceAll=true replaces every one (up to 500). A .cs file a project compiles is edited as text, compile-gated like replace_symbol, edits= across .cs files as ONE change, and a rollback ends with a retryWith token holding the edits; force=true is for one no project compiles.")]
+    [Description("Replace a unique snippet in a file, or a whole markdown section with section=\"## Commands\" - place=append or prepend writes INSIDE it instead. toPath= MOVES a section=, row= or rows= into another markdown file. edits=[{oldText,newText}, ...] applies up to 25 edits in one call. Replaces one call per edit: an entry may carry its own path, and one whose anchor fails is held while the rest land. A non-unique match is refused naming the closest lines; occurrence=N picks one, replaceAll=true replaces every one (up to 500). A .cs file a project compiles is edited as text, compile-gated like replace_symbol, edits= across .cs files as ONE change, and a rollback ends with a retryWith token holding the edits; force=true is for one no project compiles.")]
     public Task<string> EditText(
     [Description("Path, absolute or workspace-relative. With edits=, the default target of every entry carrying no path of its own.")] string? path = null,
     [Description("Replacement text. With section=, the whole new section including its heading, unless place= writes inside it. With row=, the row as it should read in the target.")] string? newText = null,
-        [Description("Exact text to replace; must occur exactly once unless occurrence= picks one.")] string? oldText = null,
+        [Description("Exact unique text to replace; a line of only ... stands for the lines between.")] string? oldText = null,
         [Description("Markdown only: replace this whole section, e.g. '## Commands', no oldText needed.")] string? section = null,
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Edit a .cs file no project compiles.")] bool force = false,
@@ -245,7 +245,7 @@ bool verbose) =>
         [Description("With toPath=: up to 25 rows, each {row, newText?}.")] FileService.TextRow[]? rows = null,
         [Description("Return the N lines around each change in POST-edit state, numbered. 1-10; 0 adds nothing.")] int context = 0,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token a rolled-back .cs edit printed; replays its held edits.")] string? retryWith = null,
+        [Description("Token an answer printed; replays the edits it holds.")] string? retryWith = null,
         [Description("Namespaces added to each edited .cs file, as for a CS0246 rollback.")] string[]? usings = null,
         [Description("Override a policy reject.")] bool allowPolicy = false,
         CancellationToken cancellationToken = default)
@@ -254,7 +254,12 @@ bool verbose) =>
         {
             return Bounded(context) is { } bounded
                 ? Task.FromResult(bounded.Render())
-                : Reedited(token, workspace, usings, new FileService.EditRequest(string.Empty, string.Empty, null, dryRun, true, verbose, Context: context, AllowErrors: allowErrors, AllowPolicy: allowPolicy), cancellationToken);
+                : Reedited(
+                    token,
+                    workspace,
+                    new FileService.EditRequest(string.Empty, string.Empty, null, dryRun, force, verbose, Context: context, AllowErrors: allowErrors, Usings: usings, AllowPolicy: allowPolicy),
+                    held => HeldEdits.Corrected(held, new FileService.TextEdit(oldText, newText, section, occurrence, Place: place, ReplaceAll: replaceAll), edits ?? []),
+                    cancellationToken);
         }
 
         var anchor = Anchor(path, edits);
@@ -687,22 +692,33 @@ context.RejectWrite() is { } rejection
                 "put every edit in edits=, or send the single edit without edits=").Render();
         }
 
-        if (batch.Length > MaxBatchedFiles)
-        {
-            return Errors.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"edits carried {batch.Length} entries, at most {MaxBatchedFiles} are applied in one call"),
-                string.Create(CultureInfo.InvariantCulture, $"split it into smaller calls of at most {MaxBatchedFiles} entries")).Render();
-        }
+        return FileService.Colliding(batch, path, loaded.Root) is { } collision
+            ? collision.Render()
+            : await EditedBatchAsync(loaded, path, request, batch, cancellationToken).ConfigureAwait(false);
+    }
 
-        var grouped = Grouped(loaded.Root, path, batch);
+    private static async Task<string> EditedBatchAsync(LoadedWorkspace loaded, string path, FileService.EditRequest request, FileService.TextEdit[] edits, CancellationToken cancellationToken)
+    {
+        var grouped = Grouped(loaded.Root, path, edits[..Math.Min(edits.Length, MaxBatchedFiles)]);
 
         if (!grouped.IsOk)
             return grouped.Error!.Render();
 
-        return FileService.Colliding(batch, path, loaded.Root) is { } collision
-            ? collision.Render()
-            : Retained(await FileService.EditTextGroupedAsync(loaded, grouped.Value!, request, cancellationToken).ConfigureAwait(false), loaded.Root, path, request, batch);
+        var missed = new List<FileService.TextEdit>();
+        var result = await FileService.EditTextGroupedAsync(loaded, grouped.Value!, request, missed, cancellationToken).ConfigureAwait(false);
+        var answer = Retained(result, loaded.Root, path, request, edits);
+
+        return result.IsOk && !answer.StartsWith("ERROR", StringComparison.Ordinal)
+            ? Remaining(answer, Math.Max(0, edits.Length - MaxBatchedFiles), missed, request.DryRun, held => EditTools.Remember("edit_text", EditCarry(path, request, [.. held, .. edits.Skip(MaxBatchedFiles).Select(HeldEdits.Recounted)]), loaded.Root))
+            : answer;
     }
+
+    private static string Remaining(string answer, int later, List<FileService.TextEdit> missed, bool dryRun, Func<List<FileService.TextEdit>, string> remember) => (dryRun, later + missed.Count) switch
+    {
+        (_, 0) => answer,
+        (false, _) => answer + "\n" + RetryNote.Unlanded(missed.Count, later) + "\nretryWith=" + remember(missed),
+        _ => later is 0 ? answer : TrailingToken.Appended(answer, RetryNote.Unpreviewed(later)),
+    };
 
     private static async Task<string> MovedAsync(
     LoadedWorkspace loaded,
@@ -1045,7 +1061,7 @@ context.RejectWrite() is { } rejection
         if (others is not { Count: > 0 } || moved.StartsWith("ERROR", StringComparison.Ordinal))
             return moved;
 
-        var edited = await FileService.EditTextGroupedAsync(loaded, others, WithoutMove(request), cancellationToken).ConfigureAwait(false);
+        var edited = await FileService.EditTextGroupedAsync(loaded, others, WithoutMove(request), [], cancellationToken).ConfigureAwait(false);
 
         return moved + "\n" + NavigationTools.Unwrap(edited);
     }
@@ -1473,13 +1489,13 @@ context.RejectWrite() is { } rejection
     {
         var text = await answer.ConfigureAwait(false);
 
-        return text.StartsWith("ERROR", StringComparison.Ordinal) || !(verbose || OfferMemo.First(tool, TextOnCSharp)) ? text : text + "\n" + TextOnCSharp;
+        return text.StartsWith("ERROR", StringComparison.Ordinal) || !(verbose || OfferMemo.First(tool, TextOnCSharp)) ? text : TrailingToken.Appended(text, TextOnCSharp);
     }
 
     private static EditTools.Carry EditCarry(string path, FileService.EditRequest request, FileService.TextEdit[]? edits)
     {
         var held = edits is { Length: > 0 } batch
-            ? Array.ConvertAll(batch, edit => edit with { Path = edit.Path is { Length: > 0 } own ? own : path })
+            ? Array.ConvertAll(batch, edit => edit with { Path = edit.Path is { Length: > 0 } own ? own : path, Force = edit.Force || request.Force })
             : [new FileService.TextEdit(request.OldText, request.NewText, request.Section, request.Occurrence, path, request.Place, request.Force, request.ReplaceAll)];
 
         return new EditTools.Carry(
@@ -1498,18 +1514,28 @@ context.RejectWrite() is { } rejection
             _ => EditTools.Carried(result, EditCarry(path, request, edits), root),
         };
 
-    private Task<string> Reedited(string token, string? workspace, string[]? usings, FileService.EditRequest request, CancellationToken cancellationToken)
+    private Task<string> Reedited(
+        string token,
+        string? workspace,
+        FileService.EditRequest request,
+        Func<IReadOnlyList<FileService.TextEdit>, Result<FileService.TextEdit[]>> corrected,
+        CancellationToken cancellationToken)
     {
         if (EditTools.Held(token, "edit_text") is not { Edits: { Count: > 0 } held } edit)
             return Task.FromResult(EditTools.Unknown(token, "edit_text"));
 
-        var replay = request with { Force = true, Usings = usings is null ? edit.Usings : usings };
+        var edits = corrected(held);
+
+        if (!edits.IsOk)
+            return Task.FromResult(edits.Error!.Render());
+
+        var replay = request with { Usings = request.Usings ?? edit.Usings };
 
         return Guarded(
             workspace,
             edit.Targets[0],
             async loaded => EditTools.Elsewhere(edit.Root, loaded.Root)
-                ?? await EditedAsync(loaded, edit.Targets[0], replay, null, [.. held], null, cancellationToken).ConfigureAwait(false),
+                ?? await EditedAsync(loaded, edit.Targets[0], replay, null, edits.Value!, null, cancellationToken).ConfigureAwait(false),
             true,
             cancellationToken);
     }

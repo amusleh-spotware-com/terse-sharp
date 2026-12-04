@@ -366,4 +366,45 @@ public sealed class SnippetSearchTests
         Assert.True(match.MidLine);
         Assert.Equal("enabled: true\n  bar: 1", Text[match.Start..(match.Start + match.Length)]);
     }
+
+    [Theory]
+    [InlineData("    public int Value()\n...\n    }", "    public int Value()\n    {\n        return 1;\n    }", null)]
+    [InlineData("public int Value()\n...\n    }", "public int Value()\n    {\n        return 1;\n    }", null)]
+    [InlineData("public int Value()\n...\n}", "    public int Value()\n    {\n        return 1;\n    }", "    ")]
+    [InlineData("public int Value()\n{\n  ...\n}\n", "    public int Value()\n    {\n        return 1;\n    }\n", "    ")]
+    public void Find_ForAnAnchorWhoseMiddleIsElided_SpansToTheNextMatchOfItsLastLines(string needle, string expected, string? indent)
+    {
+        foreach (var text in new[] { Source, Source.ReplaceLineEndings("\r\n") })
+        {
+            var match = SnippetSearch.Find(text, needle, 1);
+
+            Assert.Equal(1, match.Occurrences);
+            Assert.Equal(indent, match.Indent);
+            Assert.Equal(expected, text.Substring(match.Start, match.Length).ReplaceLineEndings("\n"));
+        }
+    }
+
+    [Fact]
+    public void Find_ForALiteralLineOfThreeDots_MatchesItExactlyBeforeItStandsForAnything()
+    {
+        const string Text = "a\nx\nb\na\n...\nb\n";
+        var match = SnippetSearch.Find(Text, "a\n...\nb", 1);
+
+        Assert.Equal(1, match.Occurrences);
+        Assert.Equal("a\n...\nb", Text.Substring(match.Start, match.Length));
+    }
+
+    [Theory]
+    [InlineData("switch (x)\n{\n    case 1:\n        break;\n    case 2:\n        break;\n}\n", "switch (x)\n...\n        break;")]
+    [InlineData("head\na\ntail\nhead\nb\ntail\n", "head\n...\ntail")]
+    public void Find_ForAnElidedAnchorWithTwoPossibleSpans_ReportsBothSoTheEditIsRefused(string text, string needle) =>
+        Assert.Equal(2, SnippetSearch.Find(text, needle, 1).Occurrences);
+
+    [Theory]
+    [InlineData("...\nb")]
+    [InlineData("a\n...")]
+    [InlineData("a\n...\nc\n...\ne")]
+    [InlineData("e\n...\na")]
+    public void Find_ForAnElidedAnchorWithAMissingOrSecondGap_StaysUnmatched(string needle) =>
+        Assert.Equal(0, SnippetSearch.Find("a\nb\nc\nd\ne\n", needle, 1).Occurrences);
 }
