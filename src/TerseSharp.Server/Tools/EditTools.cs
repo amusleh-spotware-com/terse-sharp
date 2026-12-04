@@ -41,9 +41,9 @@ public sealed class EditTools(ToolContext context)
         return Supplied(workspace, target, text, "body", (loaded, resolved) => SymbolEditService.ReplaceBodyAsync(
                 loaded, resolved, text, Options("replace_symbol_body", dryRun, allowErrors, verbose, imports, allowPolicy: allowPolicy), cancellationToken),
                 cancellationToken,
-                new Carry("replace_symbol_body", [target ?? string.Empty], [text], Usings: imports, Preview: dryRun),
+                new Carry("replace_symbol_body", [target ?? string.Empty], [text], Usings: imports, Preview: dryRun, Path: HeldAnchor.File(path, held)),
                 held?.Root,
-                path: path);
+                path: HeldAnchor.File(path, held));
     }
 
     [McpServerTool(Name = "replace_symbol")]
@@ -69,12 +69,12 @@ public sealed class EditTools(ToolContext context)
                 [Description("Member to land the add= helpers ABOVE, by short name or documentation id. Only with add=.")] string? addBefore = null,
                 [Description("Member to land them BELOW, addressed as addBefore= is.")] string? addAfter = null,
                 [Description("Coarse slot instead of an anchor: first, afterFields or last. Default last.")] string? addPosition = null,
-                [Description(BatchPathHelp)] string? path = null,
+                [Description(PathHelp)] string? path = null,
                         CancellationToken cancellationToken = default)
     {
         var placement = Placement(addBefore, addAfter, addPosition, PlacementNames.Added);
 
-        if ((Refused(usings, add, placement) ?? Aliases.Clash(new ParameterSpelling("symbolId", symbolId), new ParameterSpelling("symbol", symbol)) ?? Unpathed(path, symbolIds)) is { } refusal)
+        if ((Refused(usings, add, placement) ?? Aliases.Clash(new ParameterSpelling("symbolId", symbolId), new ParameterSpelling("symbol", symbol))) is { } refusal)
             return Task.FromResult(refusal);
 
         var held = Held(retryWith, "replace_symbol");
@@ -86,14 +86,14 @@ public sealed class EditTools(ToolContext context)
         if (RejectedFix(fix, retryWith, held?.Payloads.Count ?? 0, held?.Add.Count ?? 0) is { } misfit)
             return Task.FromResult(misfit);
 
-        if (RejectedAppend(append, held ?? adopted, declaration, symbolId ?? symbol) is { } misused)
+        if ((RejectedAppend(append, held ?? adopted, declaration, symbolId ?? symbol) ?? HeldAnchor.Clash(append, held, path)) is { } misused)
             return Task.FromResult(misused);
 
         if (RejectedClash(fix, declaration, declarations, append) is { } clash)
             return Task.FromResult(clash);
 
         if (adopted is not null)
-            return Adopting(workspace, adopted, new AdoptedEdit(symbolIds ?? [], declarations ?? [], add, addTo, usings, placement.Value), new EditFlags(dryRun, allowErrors, verbose, rename, allowPolicy), cancellationToken);
+            return Adopting(workspace, adopted, new AdoptedEdit(symbolIds ?? [], declarations ?? [], add, addTo, usings, placement.Value, path), new EditFlags(dryRun, allowErrors, verbose, rename, allowPolicy), cancellationToken);
 
         var imports = Kept(usings, held?.Usings);
         var helpers = Kept(add, held is null ? null : Patched(held.Add, fix, add: true));
@@ -104,7 +104,7 @@ public sealed class EditTools(ToolContext context)
         if (RejectedPlacement(anchor, helpers) is { } misplaced)
             return Task.FromResult(misplaced);
 
-        var options = Options("replace_symbol", dryRun, allowErrors, verbose, imports, helpers, container, rename || held is { Rename: true }, allowPolicy, anchor);
+        var options = Options("replace_symbol", dryRun, allowErrors, verbose, imports, helpers, container, rename || held is { Rename: true }, allowPolicy, anchor) with { Path = HeldAnchor.File(path, held) };
 
         if (held is not null && append)
         {
@@ -133,9 +133,9 @@ public sealed class EditTools(ToolContext context)
         return Supplied(workspace, target, text, "declaration", (loaded, resolved) => SymbolEditService.ReplaceDeclarationAsync(
             loaded, resolved, text, options, cancellationToken),
             cancellationToken,
-            new Carry("replace_symbol", [target ?? string.Empty], [text], helpers, container, imports, options.Rename, options.Placement, Preview: options.DryRun),
+            new Carry("replace_symbol", [target ?? string.Empty], [text], helpers, container, imports, options.Rename, options.Placement, Preview: options.DryRun, Path: options.Path),
             held?.Root,
-            path: path);
+            path: options.Path);
     }
     [McpServerTool(Name = "add_member")]
     [Description("Add one or more members to a type, addressed by the type's symbol id, with usings= adding the namespaces they need in the same compile-gated edit - or, with path=, add namespace-level types to an existing .cs file. typeSymbolIds= paired with declarations= adds a member to SEVERAL types as ONE compile-gated edit - an interface member and every implementation, with no uncompilable step. Replaces one call per implementation. before= and after= place the new members above or below a member the type declares, and position=first|afterFields|last picks a coarse slot; the default appends at the end, above a trailing #region the type closes. An enum symbol id takes enum members. Several declarations in one call land as one edit, so members that reference each other need no dependency ordering. A rollback names a retryWith token holding the rejected declarations, so the retry costs a token, not the payload; an unresolved typeSymbolId too. A successful edit answers in one line per changed file; pass verbose=true for the diff.")]
@@ -363,13 +363,13 @@ public sealed class EditTools(ToolContext context)
         IReadOnlyList<string>? anchored = null)
     {
         var rejection = context.RejectWrite();
-        var carry = new Carry("replace_symbol", symbolIds, declarations, add, addTo, usings, options.Rename, options.Placement, Preview: options.DryRun);
+        var carry = new Carry("replace_symbol", symbolIds, declarations, add, addTo, usings, options.Rename, options.Placement, Preview: options.DryRun, Path: options.Path);
 
         return rejection is not null
             ? Task.FromResult(rejection)
             : context.WithWorkspaceAsync(
                 workspace,
-                null,
+                options.Path,
                 async loaded => Elsewhere(heldRoot, loaded.Root) ?? await ReplacedAsync(loaded, carry, options, anchored, cancellationToken).ConfigureAwait(false),
                 cancellationToken: cancellationToken);
     }
@@ -387,6 +387,7 @@ public sealed class EditTools(ToolContext context)
         MemberPlacement? Placement = null,
         FileService.TextEdit[]? Edits = null,
         bool Preview = false,
+        string? Path = null,
         bool[]? Forced = null,
         bool Overwrite = false);
 
@@ -401,7 +402,7 @@ public sealed class EditTools(ToolContext context)
     };
 
     internal static string Remember(string tool, Carry carry, string root) => RejectedEdits.Remember(
-        root, tool, carry.Targets ?? [], carry.Payloads ?? [], carry.Add, carry.AddTo, carry.Usings, carry.Rename, carry.Placement, carry.Edits, carry.Forced, carry.Overwrite);
+        root, tool, carry.Targets ?? [], carry.Payloads ?? [], carry.Add, carry.AddTo, carry.Usings, carry.Rename, carry.Placement, carry.Path, carry.Edits, carry.Forced, carry.Overwrite);
 
     internal static string? Elsewhere(string? held, string root) => held is { Length: > 0 } origin && !PathBoundary.SameFile(origin, root)
         ? Errors.Invalid(
@@ -432,8 +433,6 @@ public sealed class EditTools(ToolContext context)
 
     private const string UsingsHelp = "Namespaces this declaration needs, added in the SAME compile-gated edit - the one-call answer to a CS0246 rollback. One already present is ignored, a non-namespace entry is refused by name, and usings=[] on a retryWith replay DROPS what the token holds.";
     private const string PathHelp = "File a short name is resolved in first, as get_symbol_source path= does.";
-
-    private const string BatchPathHelp = PathHelp + " Not with symbolIds=.";
 
     private static string? RejectedUsings(string[]? usings)
     {
@@ -798,7 +797,7 @@ public sealed class EditTools(ToolContext context)
         string[] helpers = [.. adopted.Payloads, .. sent.Add ?? []];
         var container = sent.AddTo ?? Routed(containers, sent.Add?.Length ?? 0);
         var imports = Kept(sent.Usings, adopted.Usings);
-        var options = Options("replace_symbol", flags.DryRun, flags.AllowErrors, flags.Verbose, imports, helpers, container, flags.Rename, flags.AllowPolicy, sent.Placement);
+        var options = Options("replace_symbol", flags.DryRun, flags.AllowErrors, flags.Verbose, imports, helpers, container, flags.Rename, flags.AllowPolicy, sent.Placement) with { Path = sent.Path };
 
         return Batched(workspace, sent.SymbolIds, sent.Declarations, options, cancellationToken, adopted.Root, helpers, container, imports);
     }
@@ -830,27 +829,23 @@ public sealed class EditTools(ToolContext context)
         return new string(name[(name.LastIndexOf('.') + 1)..]);
     }
 
-    private readonly record struct AdoptedEdit(string[] SymbolIds, string[] Declarations, string[]? Add, string? AddTo, string[]? Usings, MemberPlacement? Placement);
+    private readonly record struct AdoptedEdit(string[] SymbolIds, string[] Declarations, string[]? Add, string? AddTo, string[]? Usings, MemberPlacement? Placement, string? Path);
 
     private readonly record struct EditFlags(bool DryRun, bool AllowErrors, bool Verbose, bool Rename, bool AllowPolicy);
-
-    private static string? Unpathed(string? path, string[]? symbolIds) => path is { Length: > 0 } && symbolIds is { Length: > 0 }
-        ? Errors.Invalid("path= resolves the one symbolId it is passed beside; it is not taken beside symbolIds=", "drop path=, or address each symbolIds= entry by its documentation id or a qualified name").Render()
-        : null;
 
     private static string Unheld(string token, TokenOrigin origin) => origin switch
     {
         { Issued: false, Newest: 0 } => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} was never issued by this server process, which has issued no token yet - it restarted since, or the token was mistyped"),
         { Issued: false } => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} was never issued by this server process, which has issued r1-r{origin.Newest} - it restarted since, or the token was mistyped"),
-        { Tool: { } issuer } => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} was issued by {issuer} and has expired - only the last {RejectedEdits.Capacity} are held"),
-        _ => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} has expired - only the last {RejectedEdits.Capacity} are held"),
+        { Tool: { } issuer } => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} was issued by {issuer} and has expired - {origin.Newer} newer issued since, and at most {RejectedEdits.Capacity} are held"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"retryWith={token} has expired - {origin.Newer} newer issued since, and at most {RejectedEdits.Capacity} are held"),
     };
 
     private const string Resend = "re-send the text; a token is lost once newer rejections push it out of the held window or the server restarts";
 
     private static async Task<string> ReplacedAsync(LoadedWorkspace loaded, Carry carry, EditOptions options, IReadOnlyList<string>? anchored, CancellationToken cancellationToken)
     {
-        var container = carry.AddTo ?? (anchored is { Count: > 0 } ? await SymbolEditService.SharedContainerAsync(loaded, anchored, cancellationToken).ConfigureAwait(false) : null);
+        var container = carry.AddTo ?? (anchored is { Count: > 0 } ? await SymbolEditService.SharedContainerAsync(loaded, anchored, options.Path, cancellationToken).ConfigureAwait(false) : null);
         var result = await SymbolEditService.ReplaceDeclarationsAsync(loaded, carry.Targets ?? [], carry.Payloads ?? [], options with { AddTo = container }, cancellationToken).ConfigureAwait(false);
 
         return Carried(result, carry with { AddTo = container }, loaded.Root);

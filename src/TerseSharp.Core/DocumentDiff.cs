@@ -43,4 +43,4 @@ public sealed record DocumentDiff(string Path, string Text, int ChangedLines, st
 
 public sealed record SolutionChange(Solution Before, Solution After, IReadOnlyList<DocumentId> Changed, string Root);
 
-public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null);
+public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null, string? Path = null);

@@ -1715,18 +1715,60 @@ public sealed class RegionTail
     }
 
     [Fact]
-    public async Task ReplaceSymbol_WithAPathHintBesideSymbolIds_IsRefusedRatherThanIgnored()
+    public async Task ReplaceSymbol_WithAPathHintBesideSymbolIds_ResolvesEveryShortNameInsideThatFile()
     {
-        var text = await server.CallAsync("replace_symbol", new()
+        const string Submit = "public bool Submit(Order order) => repository.Submit(order) && order is not null;";
+        const string Unused = "public int Unused() => 8;";
+
+        var preview = await server.CallAsync("replace_symbol", new()
         {
-            ["symbolIds"] = new[] { "OrderService.Unused" },
-            ["declarations"] = new[] { "public int Unused() => 8;" },
+            ["symbolIds"] = new[] { "Submit", "Unused" },
+            ["declarations"] = new[] { Submit, Unused },
             ["path"] = "src/Fixture.Trading/OrderService.cs",
             ["dryRun"] = true,
         });
 
-        Assert.Contains("ERROR InvalidArgument", text, StringComparison.Ordinal);
-        Assert.Contains("path=", text, StringComparison.Ordinal);
+        Assert.Contains("+    " + Submit, preview, StringComparison.Ordinal);
+        Assert.Contains("+    " + Unused, preview, StringComparison.Ordinal);
+
+        var replayed = await server.CallAsync("replace_symbol", new() { ["retryWith"] = PreviewToken(preview), ["dryRun"] = true });
+
+        Assert.Contains("+    " + Submit, replayed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReplaceSymbol_AppendingBesideAPathTheTokenDoesNotHold_IsRefused()
+    {
+        var preview = await server.CallAsync("replace_symbol", new() { ["symbolId"] = "OrderService.Unused", ["declaration"] = "public int Unused() => 8;", ["dryRun"] = true });
+
+        var refused = await server.CallAsync("replace_symbol", new()
+        {
+            ["retryWith"] = PreviewToken(preview),
+            ["append"] = true,
+            ["symbolIds"] = new[] { "Submit" },
+            ["declarations"] = new[] { "public bool Submit(Order order) => repository.Submit(order);" },
+            ["path"] = "src/Fixture.Trading/OrderService.cs",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("path= beside append=true would resolve the names the token holds in another file", refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReplaceSymbol_RetriedAfterTwentyNewerTokens_StillReplaysTheHeldDeclaration()
+    {
+        var preview = await server.CallAsync("replace_symbol", new() { ["symbolId"] = "OrderService.Unused", ["declaration"] = "public int Unused() => 8;", ["dryRun"] = true });
+
+        for (var index = 0; index < 20; index++)
+        {
+            var refused = await server.CallAsync("replace_symbol", new() { ["symbolId"] = "OrderService.Absent", ["declaration"] = "public int Absent() => 8;", ["dryRun"] = true });
+
+            Assert.Contains("retryWith=r", refused, StringComparison.Ordinal);
+        }
+
+        var replayed = await server.CallAsync("replace_symbol", new() { ["retryWith"] = PreviewToken(preview), ["dryRun"] = true });
+
+        Assert.Contains("+    public int Unused() => 8;", replayed, StringComparison.Ordinal);
     }
 
     [Theory]

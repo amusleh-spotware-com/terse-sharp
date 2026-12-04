@@ -13,11 +13,13 @@ internal static class ToolArgumentFilter
 {
     ParameterAliases.Apply(request.Params?.Name, request.Params?.Arguments);
 
+    var bound = NearMiss.Bind((request.MatchedPrimitive as McpServerTool)?.ProtocolTool, request.Params?.Arguments);
+
     if ((Unrecognized(request) ?? Destringified(request)) is { } rejected)
         return Failed(rejected);
     try
     {
-        return await next(request, cancellationToken).ConfigureAwait(false);
+        return NearMiss.Noted(await next(request, cancellationToken).ConfigureAwait(false), bound);
     }
     catch (ArgumentException exception)
     {
@@ -302,7 +304,7 @@ internal static class ToolArgumentFilter
 
     private const int MinSharedPrefix = 4;
 
-    private static bool ArrayShaped(JsonElement value) => value.ValueKind switch
+    internal static bool ArrayShaped(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Array => true,
         JsonValueKind.String => value.GetString().AsSpan().Trim() is ['[', .., ']'],
@@ -328,10 +330,10 @@ internal static class ToolArgumentFilter
         return best;
     }
 
-    private static string? Nearest(string name, string[] accepted) =>
-        Synonyms.TryGetValue(name, out var candidates)
-            ? Array.Find(candidates, candidate => accepted.Contains(candidate, StringComparer.Ordinal)) ?? Prefixed(name, accepted)
-            : Prefixed(name, accepted);
+    private static string? Nearest(string name, string[] accepted) => Synonym(name, accepted) ?? Prefixed(name, accepted);
+
+    internal static string? Synonym(string name, string[] accepted) =>
+        Array.Find(Synonyms.GetValueOrDefault(name, []), candidate => accepted.Contains(candidate, StringComparer.Ordinal));
 
     private static string NearestHint(string[] unknown, string[] accepted, string[]? arrays = null, Func<string, bool>? arrayed = null)
     {

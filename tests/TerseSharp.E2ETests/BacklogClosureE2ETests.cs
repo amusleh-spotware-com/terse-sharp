@@ -2229,10 +2229,10 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     [Fact]
     public async Task ATool_RefusingAnUnrecognizedParameter_NamesTheRunningVersionSoSkillDriftIsLegible()
     {
-        var unrecognized = await server.CallAsync("find_files", new() { ["globz"] = "**/*.cs" });
+        var unrecognized = await server.CallAsync("find_files", new() { ["mask"] = "**/*.cs" });
         var missing = await server.CallAsync("get_symbol", []);
 
-        Assert.Contains("unrecognized globz", unrecognized, StringComparison.Ordinal);
+        Assert.Contains("unrecognized mask", unrecognized, StringComparison.Ordinal);
         Assert.Contains("running terse=", unrecognized, StringComparison.Ordinal);
         Assert.Contains("version drift", unrecognized, StringComparison.Ordinal);
         Assert.DoesNotContain("running terse=", missing, StringComparison.Ordinal);

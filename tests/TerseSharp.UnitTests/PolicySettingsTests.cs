@@ -250,4 +250,13 @@ public sealed class PolicySettingsTests
 
         Assert.Equal(new PolicyLimit(PolicyAction.Reject, 8), options.Limit(PolicyRule.CodeHealth));
     }
+
+    [Theory]
+    [InlineData("orderCount", true)]
+    [InlineData("_orderCount", true)]
+    [InlineData("__orderCount", false)]
+    [InlineData("_OrderCount", false)]
+    [InlineData("OrderCount", false)]
+    public void DefaultFieldPattern_AcceptsCamelCaseWithAtMostOneLeadingUnderscore(string name, bool accepted) =>
+        Assert.Equal(accepted, NamingDefaults.Patterns[NamingKind.Field].Matcher.IsMatch(name));
 }

@@ -11,8 +11,6 @@ public static class BatchNudge
 
     internal const string Unidentified = "-";
 
-    private static readonly string[] BatchKeys = ["tool_calls", "tool_uses", "tools", "batch", "calls"];
-
     private static readonly SearchValues<char> Blanks = SearchValues.Create(" \t\r\n");
 
     private static readonly HashSet<string> ReadTools =
@@ -41,13 +39,13 @@ public static class BatchNudge
 
         FolderRules.Settle(payload, home);
 
-        var plural = Root(payload) is { } root ? await BatchRun.PluralAsync(home, root, cancellationToken).ConfigureAwait(false) : null;
+        var steer = Root(payload) is { } root ? await BatchContext.SteerAsync(home, root, cancellationToken).ConfigureAwait(false) : null;
         var verdict = Classify(payload);
 
         if (verdict is { } eligible)
             await NudgeHoldOut.RecordAsync(home, eligible, cancellationToken).ConfigureAwait(false);
 
-        if (BatchContext.Combined(plural, Decide(verdict)) is { } context)
+        if (BatchContext.Combined(steer, Decide(verdict)) is { } context)
             await output.WriteLineAsync(context.AsMemory(), cancellationToken).ConfigureAwait(false);
 
         return 0;
@@ -76,29 +74,10 @@ public static class BatchNudge
     private static JsonObject? Eligible(JsonObject root) =>
         Single(root) is { } call && Text(call["tool_name"] ?? call["name"]) is { } name && IsTerseRead(name) ? call : null;
 
-    internal static JsonObject? Single(JsonObject root)
-    {
-        foreach (var key in BatchKeys)
-        {
-            if (root[key] is JsonArray calls)
-                return calls.Count is 1 ? calls[0] as JsonObject : null;
-        }
+    internal static JsonObject? Single(JsonObject root) => BatchPayload.Calls(root) is { Count: 1 } calls ? calls[0] as JsonObject : null;
 
-        return null;
-    }
-
-    private static bool IsTerseRead(ReadOnlySpan<char> name)
-    {
-        if (!name.StartsWith("mcp__", StringComparison.Ordinal))
-            return false;
-
-        var qualified = name[5..];
-        var split = qualified.LastIndexOf("__", StringComparison.Ordinal);
-
-        return split > 0
-            && qualified[..split].Contains("terse", StringComparison.OrdinalIgnoreCase)
-            && ReadTools.GetAlternateLookup<ReadOnlySpan<char>>().Contains(qualified[(split + 2)..]);
-    }
+    private static bool IsTerseRead(ReadOnlySpan<char> name) =>
+        ReadTools.GetAlternateLookup<ReadOnlySpan<char>>().Contains(BatchPayload.Tool(name));
 
     private static JsonObject? Root(string payload)
     {

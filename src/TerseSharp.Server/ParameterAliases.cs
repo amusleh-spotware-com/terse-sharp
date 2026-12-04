@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ModelContextProtocol.Protocol;
 
 namespace TerseSharp.Server;
 
@@ -16,6 +17,132 @@ internal enum AliasShape
 internal sealed record ParameterAlias(string Tool, string Alias, string Canonical, FrozenDictionary<string, bool>? Values = null, AliasShape Shape = AliasShape.Renamed);
 
 internal sealed record ParameterSteer(string Tool, string Name, string Text);
+
+internal readonly record struct NameBinding(string Passed, string Declared);
+
+internal static class NearMiss
+{
+    private static readonly FrozenDictionary<string, string> Twins = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["symbol"] = "symbolId",
+        ["symbolId"] = "symbol",
+        ["path"] = "glob",
+        ["glob"] = "path",
+        ["pattern"] = "query",
+        ["query"] = "pattern",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    public static string? Bind(Tool? tool, IDictionary<string, JsonElement>? arguments)
+    {
+        if (arguments is not { Count: > 0, IsReadOnly: false })
+            return null;
+
+        var bindings = Resolved(tool, arguments);
+
+        foreach (var (passed, declared) in bindings)
+        {
+            arguments[declared] = arguments[passed];
+            arguments.Remove(passed);
+        }
+
+        return Note(bindings);
+    }
+
+    public static string? Bind(Tool? tool, JsonObject arguments)
+    {
+        var bindings = Resolved(tool, BatchRun.Arguments(arguments));
+
+        foreach (var (passed, declared) in bindings)
+        {
+            var value = arguments[passed];
+            arguments.Remove(passed);
+            arguments[declared] = value;
+        }
+
+        return Note(bindings);
+    }
+
+    public static CallToolResult Noted(CallToolResult result, string? bound)
+    {
+        if (bound is not null)
+            TrailingNote.Append(result, bound);
+
+        return result;
+    }
+
+    private static string? Note(List<NameBinding> bindings) => bindings.Count is 0
+        ? null
+        : "bound " + string.Join(", ", bindings.Select(binding => binding.Passed + " -> " + binding.Declared));
+
+    private static List<NameBinding> Resolved(Tool? tool, IDictionary<string, JsonElement> supplied)
+    {
+        if (tool is not { Annotations.ReadOnlyHint: true } || !tool.InputSchema.TryGetProperty("properties", out var declared))
+            return [];
+
+        List<NameBinding> bindings = [];
+
+        foreach (var (passed, value) in supplied.Where(argument => Unknown(argument.Key, declared)))
+        {
+            if (NameMatch.Find(passed, value, declared) is not { } match || Taken(match, supplied, bindings))
+                return [];
+
+            bindings.Add(new(passed, match));
+        }
+
+        return bindings;
+    }
+
+    private static bool Unknown(string name, JsonElement declared) => !name.StartsWith('_') && !declared.TryGetProperty(name, out _);
+
+    private static bool Taken(string match, IDictionary<string, JsonElement> supplied, List<NameBinding> bindings)
+    {
+        string[] rivals = [match, Twins.GetValueOrDefault(match, match)];
+
+        return Array.Exists(rivals, rival => supplied.ContainsKey(rival) || bindings.Exists(binding => string.Equals(binding.Declared, rival, StringComparison.Ordinal)));
+    }
+}
+
+internal static class NameMatch
+{
+    private const int MinOverlap = 3;
+
+    private static readonly string[] NameTargets = ["symbolId", "query"];
+
+    public static string? Find(string passed, JsonElement value, JsonElement declared)
+    {
+        var kind = Kind(value);
+        string[] fitting = [.. declared.EnumerateObject().Where(property => Fits(property.Value, kind)).Select(property => property.Name)];
+
+        return passed switch
+        {
+            "regex" => null,
+            "name" => Array.Find(NameTargets, target => fitting.Contains(target, StringComparer.Ordinal)),
+            _ => ToolArgumentFilter.Synonym(passed, fitting) ?? Only(passed, fitting),
+        };
+    }
+
+    private static string? Only(string passed, string[] fitting)
+    {
+        var near = passed.Length < MinOverlap ? [] : Array.FindAll(fitting, entry => Overlaps(passed, entry));
+
+        return near is [var only] ? only : null;
+    }
+
+    private static bool Overlaps(string passed, string entry) =>
+        passed.StartsWith(entry, StringComparison.OrdinalIgnoreCase) || entry.StartsWith(passed, StringComparison.OrdinalIgnoreCase);
+
+    private static bool Fits(JsonElement schema, string kind) =>
+        schema.ValueKind is JsonValueKind.Object && schema.TryGetProperty("type", out var type) && type.GetRawText().Contains(kind, StringComparison.Ordinal);
+
+    private static string Kind(JsonElement value) => value.ValueKind switch
+    {
+        _ when ToolArgumentFilter.ArrayShaped(value) => "\"array\"",
+        JsonValueKind.String => "\"string\"",
+        JsonValueKind.Number => "\"integer\"",
+        JsonValueKind.True or JsonValueKind.False => "\"boolean\"",
+        _ => "-",
+    };
+}
 
 internal static class ParameterAliases
 {

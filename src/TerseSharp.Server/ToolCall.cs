@@ -83,6 +83,9 @@ internal static class ToolCall
             return 1;
         }
 
+        ParameterAliases.Apply(tool, arguments.Value!);
+
+        var renamed = NearMiss.Bind(provider.GetServices<McpServerTool>().Select(served => served.ProtocolTool).FirstOrDefault(served => served.Name == tool), arguments.Value!);
         var bound = Bind(method, arguments.Value!, cancellationToken);
 
         if (!bound.IsOk)
@@ -99,7 +102,7 @@ internal static class ToolCall
         var answer = await Text(method.Invoke(instance, bound.Value!)).ConfigureAwait(false);
         var measured = new CallTiming(load, Stopwatch.GetElapsedTime(callStarted));
 
-        await output.WriteLineAsync(answer, cancellationToken).ConfigureAwait(false);
+        await output.WriteLineAsync(renamed is null ? answer : TrailingNote.Separated(answer, renamed), cancellationToken).ConfigureAwait(false);
         await timing.WriteLineAsync(measured.ToString(), cancellationToken).ConfigureAwait(false);
 
         return 0;
@@ -124,8 +127,6 @@ internal static class ToolCall
 
     private static Result<object?[]> Bind(MethodInfo method, JsonObject arguments, CancellationToken cancellationToken)
     {
-        ParameterAliases.Apply(method.GetCustomAttribute<McpServerToolAttribute>()?.Name, arguments);
-
         if (Unrecognized(method, arguments) is { } unknown)
             return Result.Fail<object?[]>(unknown);
 

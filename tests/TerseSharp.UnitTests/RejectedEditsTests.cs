@@ -74,4 +74,40 @@ public sealed class RejectedEditsTests
         Assert.Equal([false, true], carried!.Forced!);
         Assert.True(carried.Overwrite);
     }
+
+    [Fact]
+    public void Recall_OfATokenBehindFortyNewerOnes_StillHoldsWhatItWasIssuedFor()
+    {
+        var first = RejectedEdits.Remember("root", "replace_symbol", ["A.Run"], ["void Run() { }"]);
+
+        for (var index = 0; index < 40; index++)
+            RejectedEdits.Remember("root", "write_text", ["b.md"], ["y"]);
+
+        var held = RejectedEdits.Recall(first);
+
+        Assert.NotNull(held);
+        Assert.Equal(["void Run() { }"], held!.Payloads);
+    }
+
+    [Fact]
+    public void Recall_WhenTheHeldTextOutgrowsItsBudget_DropsTheOldestAndKeepsTheNewest()
+    {
+        var large = new string('x', 3 * 1024 * 1024);
+        var first = RejectedEdits.Remember("root", "write_text", ["a.md"], [large]);
+        var second = RejectedEdits.Remember("root", "write_text", ["b.md"], [large]);
+
+        Assert.Null(RejectedEdits.Recall(first));
+        Assert.NotNull(RejectedEdits.Recall(second));
+    }
+
+    [Fact]
+    public void Unknown_ForAnExpiredToken_SaysHowManyNewerOnesWereIssued()
+    {
+        var first = RejectedEdits.Remember("root", "edit_text", ["a.cs"], ["x"]);
+
+        for (var index = 0; index < RejectedEdits.Capacity; index++)
+            RejectedEdits.Remember("root", "write_text", ["b.md"], ["y"]);
+
+        Assert.Matches("has expired - [0-9]+ newer issued since, and at most [0-9]+ are held", EditTools.Unknown(first, "edit_text"));
+    }
 }

@@ -49,7 +49,7 @@ public static class NamingDefaults
         [NamingKind.Method] = Pascal,
         [NamingKind.Property] = Pascal,
         [NamingKind.Event] = Pascal,
-        [NamingKind.Field] = Camel,
+        [NamingKind.Field] = "^_?[a-z][A-Za-z0-9]*$",
         [NamingKind.Constant] = Pascal,
         [NamingKind.Parameter] = Camel,
         [NamingKind.Local] = Camel,

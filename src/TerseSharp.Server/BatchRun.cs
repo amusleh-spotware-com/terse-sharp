@@ -46,7 +46,7 @@ internal static class BatchRun
     private static CallToolRequestParams? Batchable(CallToolRequestParams parameters) =>
         RepeatSteer.Batched(parameters, parameters.Name) || RepeatSteer.Unbatchable(parameters, parameters.Name) ? null : parameters;
 
-    private static Dictionary<string, JsonElement> Arguments(JsonObject input)
+    internal static Dictionary<string, JsonElement> Arguments(JsonObject input)
     {
         Dictionary<string, JsonElement> arguments = new(input.Count, StringComparer.Ordinal);
 
@@ -95,6 +95,13 @@ internal static class BatchRun
 
 internal static class BatchContext
 {
+    internal static async Task<string?> SteerAsync(string home, JsonObject root, CancellationToken cancellationToken)
+    {
+        var pair = await EditRunPair.SteerAsync(home, root, cancellationToken).ConfigureAwait(false);
+
+        return await BatchRun.PluralAsync(home, root, cancellationToken).ConfigureAwait(false) ?? pair;
+    }
+
     internal static string? Combined(string? plural, string? nudge) => (plural, nudge) switch
     {
         (null, _) => nudge,
@@ -113,3 +120,98 @@ internal static class BatchContext
 }
 
 internal readonly record struct RunCall(string Tool, string Value, string Mode, int Count);
+
+internal static class BatchPayload
+{
+    private static readonly string[] BatchKeys = ["tool_calls", "tool_uses", "tools", "batch", "calls"];
+
+    internal static JsonArray? Calls(JsonObject root)
+    {
+        foreach (var key in BatchKeys)
+        {
+            if (root[key] is JsonArray calls)
+                return calls;
+        }
+
+        return null;
+    }
+
+    internal static string Tool(JsonNode? call) =>
+        call is JsonObject known && BatchNudge.Text(known["tool_name"] ?? known["name"]) is { } name ? new string(Tool(name.AsSpan())) : string.Empty;
+
+    internal static ReadOnlySpan<char> Tool(ReadOnlySpan<char> name)
+    {
+        if (!name.StartsWith("mcp__", StringComparison.Ordinal))
+            return [];
+
+        var qualified = name[5..];
+        var split = qualified.LastIndexOf("__", StringComparison.Ordinal);
+
+        return split > 0 && qualified[..split].Contains("terse", StringComparison.OrdinalIgnoreCase) ? qualified[(split + 2)..] : [];
+    }
+
+    internal static string Input(JsonNode? call) =>
+        call is JsonObject known && (known["tool_input"] ?? known["input"]) is { } input ? input.ToJsonString() : string.Empty;
+}
+
+internal static class EditRunPair
+{
+    internal const string Nudge =
+        "That run checked an edit sent one message earlier. Next time send the .cs edit and its run_tests or build in ONE message, edit first: they run in order, and the second message costs a full model round trip.";
+
+    private const string DirectoryName = "batch-edit";
+    private const string LogFileName = "batch-edit-run.log";
+
+    private static readonly HashSet<string> SymbolEdits =
+    [
+        with(StringComparer.Ordinal),
+        "add_member", "change_signature", "delete_symbol", "extract_interface", "move_type_to_file",
+        "move_type_to_namespace", "rename_symbol", "replace_symbol", "replace_symbol_body",
+    ];
+
+    private static readonly HashSet<string> TextEdits = [with(StringComparer.Ordinal), "edit_text", "write_text"];
+    private static readonly HashSet<string> Runs = [with(StringComparer.Ordinal), "build", "run_tests"];
+    private static readonly RunCall EditsOnly = new("edits", string.Empty, string.Empty, 1);
+
+    internal static IReadOnlyCollection<string> Ordered { get; } = [.. SymbolEdits, .. TextEdits, .. Runs];
+
+    internal static async Task<string?> SteerAsync(string home, JsonObject root, CancellationToken cancellationToken)
+    {
+        if (BatchNudge.Usable(BatchNudge.Text(root["session_id"])) is not { } session || BatchPayload.Calls(root) is not { Count: > 0 } calls)
+            return null;
+
+        if (!await FollowsEditsAsync(home, session, calls, cancellationToken).ConfigureAwait(false) || !calls.All(IsRun))
+            return null;
+
+        var verdict = new BatchVerdict(session, Identified(calls[^1]), NudgeHoldOut.Assign(session));
+        await NudgeHoldOut.RecordAsync(home, verdict, LogFileName, cancellationToken).ConfigureAwait(false);
+
+        return verdict.Arm is NudgeArm.Nudged ? Nudge : null;
+    }
+
+    private static async Task<bool> FollowsEditsAsync(string home, string session, JsonArray calls, CancellationToken cancellationToken)
+    {
+        var folder = Path.Join(home, ".terse", DirectoryName);
+        var path = Path.Join(folder, FolderRuleLedger.FileName(session));
+        var previous = await BatchRunStore.ReadAsync(path, cancellationToken).ConfigureAwait(false);
+
+        await BatchRunStore.StoreAsync(folder, path, calls.All(IsEdit) ? EditsOnly : null, cancellationToken).ConfigureAwait(false);
+
+        return previous is not null;
+    }
+
+    private static bool IsRun(JsonNode? call) => Runs.Contains(BatchPayload.Tool(call));
+
+    private static bool IsEdit(JsonNode? call)
+    {
+        var input = BatchPayload.Input(call);
+
+        return !input.Contains("\"dryRun\":true", StringComparison.Ordinal) && WritesCode(BatchPayload.Tool(call), input);
+    }
+
+    private static bool WritesCode(string tool, string input) =>
+        SymbolEdits.Contains(tool) || (TextEdits.Contains(tool) && input.Contains(".cs\"", StringComparison.OrdinalIgnoreCase));
+
+    private static string Identified(JsonNode? call) =>
+        BatchNudge.Usable(BatchNudge.Text(call?["tool_use_id"] ?? call?["id"])) ?? BatchNudge.Unidentified;
+}

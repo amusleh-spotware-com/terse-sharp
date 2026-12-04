@@ -16,7 +16,7 @@ public static class RunInputs
 
         return candidates.Length is not 0 && Evaluated(built) is { } reached
             ? CompiledElsewhere(solution, reached, candidates).ToFrozenSet(StringComparer.OrdinalIgnoreCase)
-            : FrozenSet<string>.Empty;
+            : [];
     }
 
     private static HashSet<string> Referenced(Solution solution, IReadOnlyCollection<string> roots)

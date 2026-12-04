@@ -11,15 +11,18 @@ public sealed record RejectedEdit(
     IReadOnlyList<string> Usings,
     bool Rename = false,
     MemberPlacement? Placement = null,
+    string? Path = null,
     IReadOnlyList<FileService.TextEdit>? Edits = null,
     IReadOnlyList<bool>? Forced = null,
     bool Overwrite = false);
 
-public readonly record struct TokenOrigin(string? Tool, int Newest, bool Issued);
+public readonly record struct TokenOrigin(string? Tool, int Newest, bool Issued, int Newer = 0);
 
 public static class RejectedEdits
 {
-    public const int Capacity = 16;
+    public const int Capacity = 128;
+
+    private const long MaxCharacters = 4 * 1024 * 1024;
 
     private const int Remembered = 256;
 
@@ -41,6 +44,7 @@ public static class RejectedEdits
         IReadOnlyList<string>? usings = null,
         bool rename = false,
         MemberPlacement? placement = null,
+        string? path = null,
         IReadOnlyList<FileService.TextEdit>? edits = null,
         IReadOnlyList<bool>? forced = null,
         bool overwrite = false)
@@ -51,9 +55,9 @@ public static class RejectedEdits
             var token = "r" + issued.ToString(CultureInfo.InvariantCulture);
 
             Issuers[issued % Remembered] = tool;
-            Held.Enqueue(new RejectedEdit(token, root, tool, targets, payloads, add ?? [], addTo, usings ?? [], rename, placement, edits, forced, overwrite));
+            Held.Enqueue(new RejectedEdit(token, root, tool, targets, payloads, add ?? [], addTo, usings ?? [], rename, placement, path, edits, forced, overwrite));
 
-            while (Held.Count > Capacity)
+            while (Held.Count > Capacity || (Held.Count > 1 && Held.Sum(Weight) > MaxCharacters))
                 Held.Dequeue();
 
             return token;
@@ -79,10 +83,16 @@ public static class RejectedEdits
         lock (Gate)
         {
             return Number(token) is { } issued && issued <= counter
-                ? new TokenOrigin(counter - issued < Remembered ? Issuers[issued % Remembered] : null, counter, Issued: true)
+                ? new TokenOrigin(counter - issued < Remembered ? Issuers[issued % Remembered] : null, counter, Issued: true, counter - issued)
                 : new TokenOrigin(null, counter, Issued: false);
         }
     }
+
+    private static long Weight(RejectedEdit edit) =>
+        Characters(edit.Targets) + Characters(edit.Payloads) + Characters(edit.Add)
+        + Characters(edit.Edits?.Select(static text => text.OldText) ?? []) + Characters(edit.Edits?.Select(static text => text.NewText) ?? []);
+
+    private static long Characters(IEnumerable<string?> texts) => texts.Sum(static text => (long)(text?.Length ?? 0));
 
     private static int? Number(string token) =>
         token.AsSpan() is ['r', .. var digits]

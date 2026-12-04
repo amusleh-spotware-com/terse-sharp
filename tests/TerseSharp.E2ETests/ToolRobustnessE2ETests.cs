@@ -177,10 +177,10 @@ public sealed class ToolRobustnessE2ETests(TerseServerFixture server)
     [Fact]
     public async Task ATool_GivenAParameterItDoesNotDeclare_SaysSoInsteadOfAnsweringAsIfItWereAbsent()
     {
-        var text = await server.CallAsync("find_files", new() { ["glob"] = "*.cs", ["max_results"] = 3 });
+        var text = await server.CallAsync("find_files", new() { ["glob"] = "*.cs", ["ceiling"] = 3 });
 
         Assert.Contains("ERROR InvalidArgument", text, StringComparison.Ordinal);
-        Assert.Contains("unrecognized max_results", text, StringComparison.Ordinal);
+        Assert.Contains("unrecognized ceiling", text, StringComparison.Ordinal);
         Assert.Contains("maxResults", text, StringComparison.Ordinal);
         Assert.Contains("remedy:", text, StringComparison.Ordinal);
     }
@@ -188,9 +188,9 @@ public sealed class ToolRobustnessE2ETests(TerseServerFixture server)
     [Fact]
     public async Task FindUsages_GivenTheWrongNameForTheSymbolParameter_NamesEveryAcceptedSpelling()
     {
-        var text = await server.CallAsync("find_usages", new() { ["name"] = "OrderService.Submit" });
+        var text = await server.CallAsync("find_usages", new() { ["member"] = "OrderService.Submit" });
 
-        Assert.Contains("unrecognized name", text, StringComparison.Ordinal);
+        Assert.Contains("unrecognized member", text, StringComparison.Ordinal);
         Assert.Contains("symbolId", text, StringComparison.Ordinal);
         Assert.Contains("symbol", text, StringComparison.Ordinal);
     }
@@ -211,5 +211,36 @@ public sealed class ToolRobustnessE2ETests(TerseServerFixture server)
 
         Assert.DoesNotContain("ERROR", byQuery, StringComparison.Ordinal);
         Assert.Contains("OrderService.cs", byQuery, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchText_WithContextLines_BindsItToContextAndSaysSo()
+    {
+        var text = await server.CallAsync("search_text", new() { ["query"] = "class OrderService", ["glob"] = "src/Fixture.Trading/OrderService.cs", ["contextLines"] = 1 });
+
+        Assert.Contains("4: {", text, StringComparison.Ordinal);
+        Assert.EndsWith("\nbound contextLines -> context", text.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindUsages_GivenNameForItsSymbol_BindsItAndSaysSo()
+    {
+        var text = await server.CallAsync("find_usages", new() { ["name"] = "OrderService.Submit" });
+
+        Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
+        Assert.EndsWith("\nbound name -> symbolId", text.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pat", "x")]
+    [InlineData("patternText", "x")]
+    [InlineData("regex", "Order.*")]
+    [InlineData("contextLines", "1")]
+    public async Task AReadTool_GivenANameWithTwoMeaningsATakenOneOrTheWrongType_IsStillRefused(string passed, string value)
+    {
+        var text = await server.CallAsync("search_text", new() { ["query"] = "OrderService", [passed] = value });
+
+        Assert.Contains("unrecognized " + passed, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("bound ", text, StringComparison.Ordinal);
     }
 }

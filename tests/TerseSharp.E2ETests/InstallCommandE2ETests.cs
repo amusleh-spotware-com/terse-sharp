@@ -377,10 +377,10 @@ public sealed class InstallCommandE2ETests : IDisposable
             "--workspace",
             Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
             "--json",
-            "{\"minSeverityLevel\": \"info\"}");
+            "{\"threshold\": \"info\"}");
 
         Assert.Contains("ERROR InvalidArgument", output, StringComparison.Ordinal);
-        Assert.Contains("analyze rejected the call: unrecognized minSeverityLevel", output, StringComparison.Ordinal);
+        Assert.Contains("analyze rejected the call: unrecognized threshold", output, StringComparison.Ordinal);
         Assert.Contains("minSeverity", output, StringComparison.Ordinal);
     }
 
@@ -510,5 +510,20 @@ public sealed class InstallCommandE2ETests : IDisposable
 
         Assert.Contains("unrecognized querys", output, StringComparison.Ordinal);
         Assert.Contains("querys -> queries?", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_WithANearMissNameOnAReadTool_BindsItExactlyAsTheServerWould()
+    {
+        var output = await RunAsync(
+            "call",
+            "search_symbols",
+            "--workspace",
+            Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
+            "--json",
+            "{\"name\": \"OrderService\"}");
+
+        Assert.Contains("OrderService.cs", output, StringComparison.Ordinal);
+        Assert.Contains("bound name -> query", output, StringComparison.Ordinal);
     }
 }

@@ -465,8 +465,8 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
     }
 
     [Theory]
-    [InlineData("search_text", "globe", "glob")]
-    [InlineData("find_registrations", "symbolId", "symbol")]
+    [InlineData("format", "pathe", "path")]
+    [InlineData("cleanup", "fixx", "fix")]
     [InlineData("edit_text", "find", "oldText")]
     [InlineData("list_tests", "contain", "contains")]
     public async Task ARejectedParameterName_NamesTheAcceptedOneItMeant(string tool, string passed, string expected)
@@ -523,7 +523,7 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
     [InlineData("replace_symbol", "symbols", true, "symbolIds")]
     [InlineData("replace_symbol", "symbols", false, "symbol")]
     [InlineData("search_symbols", "querys", true, "queries")]
-    [InlineData("search_symbols", "querys", false, "query")]
+    [InlineData("edit_text", "oldTex", false, "oldText")]
     public async Task ARejectedParameterName_IsSteeredToAParameterOfTheArgumentsOwnKind(string tool, string passed, bool asArray, string expected)
     {
         var text = await server.CallAsync(tool, new() { [passed] = asArray ? new[] { "OrderService" } : (object)"OrderService" });

@@ -682,7 +682,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         var resolved = Registry.Resolve(workspace, project);
 
         if (!resolved.IsOk)
-            return FrozenSet<string>.Empty;
+            return [];
 
         using var lease = resolved.Value!;
         var loaded = lease.Workspace;
@@ -693,7 +693,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
     private static string[] RunRoots(WorkspaceTarget target, string? project, string?[]? projects)
     {
-        string?[] named = project is { Length: > 0 } ? [project] : projects ?? [];
+        var named = project is { Length: > 0 } ? [project] : projects ?? [];
         string[] roots = [.. named.OfType<string>().Select(target.ResolveProject).Where(root => root.IsOk).Select(root => root.Value!)];
 
         return roots.Length == named.Length ? roots : [];

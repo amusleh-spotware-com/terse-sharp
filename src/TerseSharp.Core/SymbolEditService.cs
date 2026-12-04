@@ -752,7 +752,7 @@ public static class SymbolEditService
         if (symbolIds.Count is 0 or > MaxBatchedEdits)
             return Result.Fail<string>(TooMany(symbolIds.Count));
 
-        var planned = await PlannedAsync(workspace, symbolIds, declarations, options.Rename, cancellationToken).ConfigureAwait(false);
+        var planned = await PlannedAsync(workspace, symbolIds, declarations, options, cancellationToken).ConfigureAwait(false);
 
         return planned.IsOk
             ? await BatchedAsync(workspace, planned.Value!, options, cancellationToken).ConfigureAwait(false)
@@ -810,14 +810,14 @@ public static class SymbolEditService
             LoadedWorkspace workspace,
             IReadOnlyList<string> symbolIds,
             IReadOnlyList<string> declarations,
-            bool rename,
+            EditOptions options,
             CancellationToken cancellationToken)
     {
         var planned = new PlannedEdit[symbolIds.Count];
 
         for (var index = 0; index < planned.Length; index++)
         {
-            var one = await OneAsync(workspace, symbolIds[index], declarations[index], rename, cancellationToken).ConfigureAwait(false);
+            var one = await OneAsync(workspace, symbolIds[index], declarations[index], options, cancellationToken).ConfigureAwait(false);
 
             if (!one.IsOk)
                 return Result.Fail<PlannedEdit[]>(Attributed(one.Error!, index));
@@ -832,10 +832,10 @@ public static class SymbolEditService
             LoadedWorkspace workspace,
             string symbolId,
             string declaration,
-            bool rename,
+            EditOptions options,
             CancellationToken cancellationToken)
     {
-        var symbol = await SymbolLookup.ResolveAsync(workspace, symbolId, cancellationToken).ConfigureAwait(false);
+        var symbol = await SymbolLookup.ResolveAsync(workspace, symbolId, options.Path, cancellationToken).ConfigureAwait(false);
 
         if (!symbol.IsOk)
             return Result.Fail<PlannedEdit>(symbol.Error!);
@@ -847,7 +847,7 @@ public static class SymbolEditService
 
         var planned = Plan(found, declaration);
 
-        return !rename && planned.IsOk && Misnamed(symbol.Value!, planned.Value.Nodes) is { } refusal
+        return !options.Rename && planned.IsOk && Misnamed(symbol.Value!, planned.Value.Nodes) is { } refusal
             ? Result.Fail<PlannedEdit>(refusal)
             : planned;
     }
@@ -2119,13 +2119,13 @@ public static class SymbolEditService
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.None);
 
-    public static async Task<string?> SharedContainerAsync(LoadedWorkspace workspace, IReadOnlyList<string> symbolIds, CancellationToken cancellationToken)
+    public static async Task<string?> SharedContainerAsync(LoadedWorkspace workspace, IReadOnlyList<string> symbolIds, string? path, CancellationToken cancellationToken)
     {
         string? shared = null;
 
         foreach (var symbolId in symbolIds)
         {
-            var resolved = await SymbolLookup.ResolveAsync(workspace, symbolId, cancellationToken).ConfigureAwait(false);
+            var resolved = await SymbolLookup.ResolveAsync(workspace, symbolId, path, cancellationToken).ConfigureAwait(false);
             var container = resolved.Value?.ContainingType?.ToDisplayString(ContainerFormat);
 
             if (container is null || (shared is not null && !string.Equals(shared, container, StringComparison.Ordinal)))

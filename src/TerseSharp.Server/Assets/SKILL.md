@@ -619,9 +619,9 @@ reported **once, at the line its text starts on**, and the scan resumes on the n
 other entry still sees the lines that match spanned; `search_regex` anchors `^` and `$` to each line.
 `search_text`, `search_regex` and `find_files` each accept `pattern` as an alias for their query or
 glob — `find_files` accepts `query` too — so the wrong name of the three is never a failed call, while
-a parameter name **no** tool declares is refused before the call runs, naming every accepted spelling:
-an argument the server does not understand is never silently dropped, because a listing that ignored
-your `maxResults` is a confidently wrong answer you cannot detect. **A glob expands `{a,b}`**,
+a parameter name the tool does not declare is refused before the call runs, naming every accepted
+spelling - or, on a read-only tool with ONE declared name it can mean, bound, and the answer ends
+`bound contextLines -> context`. Nothing is silently dropped. **A glob expands `{a,b}`**,
 nested and across separators - `**/*.{md,yml}`, `{src,tests}/**/*.cs`, `{src/**/*.cs,notes.md}` -
 everywhere a glob is taken, `exclude=` and every `path=` scope included; an unclosed brace is a
 literal rather than a swallowed glob; a wildcard-free one naming a directory means everything under
@@ -719,7 +719,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    An edit introducing a new compile error is rolled back and the error returned. **Exceptions:** an unused field `add_member` adds lands `PENDING`; a `CS0246`/`CS0234` a NEW file cannot resolve lands as `UNRESOLVED`; any other error in a new file is rolled back. `allowErrors: true` lands it, errors counted.
    **A rollback keeps your text**: the error ends `retryWith=r3`; `replace_symbol`,
    `replace_symbol_body`, `add_member`, `write_text` and `edit_text` take the token to replay what was rejected - after adding the
-   missing callee, or with `allowErrors: true` - and the last 16 are held. A corrected
+   missing callee, or with `allowErrors: true` - and up to 128 are held. A corrected
    `declaration=`/`body=`/`content=` beside it REPLACES the held text.
    **One wrong entry of a batch**: `fix=["2=<corrected>"]` replaces the held entry at that 0-based
    index and replays the rest (`fix=["add:1=..."]` for a held `add=` helper; refused beside a replacing
@@ -827,10 +827,9 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
     is for the user**, at most once a day: tell them; never run the update, retry the call or treat it
     as an error. The next `terse serve` rewrites the installed `SKILL.md` and guard to the new binary.
 
-14. **Independent calls go in one message** - several `tool_use` blocks in one message run
-    concurrently (the hard gate above has the numbers); only a call that needs a value another returns
-    - a symbol id, a path, a `retryWith` token - waits, and a parameter is never guessed to make a call
-    parallel. Three calls of one tool in a row are a `paths=`/`edits=`/`files=` batch not sent.
+14. **Independent calls go in one message** - they run concurrently; only a call that needs a value
+    another returns - a symbol id, a path, a `retryWith` token - waits, and a parameter is never guessed.
+    A `.cs` edit and its `run_tests` or `build` go together too, edit first: they run in order. Three calls of one tool in a row are a `paths=`/`edits=`/`files=` batch not sent.
 15. **A subagent does not inherit this skill — the brief carries it, or the delegate greps.** A spawn
     aimed at this workspace carries, inline: the mandate and ban list above, the workspace name, **the
     `changed_files` output and the `diff_symbols` ids as its scope**, and a call ceiling. A delegate
