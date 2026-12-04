@@ -1,6 +1,7 @@
 """Runs scan.py over a synthetic corpus whose answers are known. Prints `0 failed` or the failures."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -114,6 +115,51 @@ def check(output):
     return failures
 
 
+CHECKS = 'Assert.Equal(1, total);\n' * 3
+EDIT = ('edit_text', {'path': 'src/A.cs', 'oldText': 'int a;', 'newText': 'int b;'})
+ADD = ('add_member', {'typeSymbolId': 'Ledger', 'declaration': 'int c;'})
+RUN = ('run_tests', {'project': 'UnitTests'})
+CYCLES = [[[EDIT], [ADD], [RUN]]] * 3 + [[[EDIT, RUN]]]
+LISTABLE = (('workspace_status', 'guard'), ('gate', 'path'), ('xaml_validate', 'path'), ('resx_set', 'key'),
+            ('delete_symbol', 'symbolId'))
+SINGLES = [[(tool, {})] for tool in ('rerun_failed', 'workspace_status', 'gate') for _ in range(2)]
+SINGLES += [[(tool, {key: f'item{n}'})] for tool, key in LISTABLE for n in range(2)]
+WEAKENING = ('edit_text', {'path': 'tests/LedgerTests.cs', 'oldText': CHECKS, 'newText': 'CheckLedger();'})
+ASSERTIONS = [[WEAKENING], [('add_member', {'typeSymbolId': 'LedgerTests', 'declaration': CHECKS})],
+              [WEAKENING], [('replace_symbol', {'symbolId': 'LedgerTests.Other', 'declaration': CHECKS})]]
+
+
+def session(name, turns):
+    """turns: one list of messages per user turn, one list of (tool, arguments) per message."""
+    records = []
+    for t, messages in enumerate(turns):
+        records += prompt('next')
+        for m, uses in enumerate(messages):
+            mid = f'{name}-{t}-{m}'
+            records += assistant(mid, [call(f'{mid}-{n}', TERSE + tool, **arguments) for n, (tool, arguments) in enumerate(uses)])
+            for n in range(len(uses)):
+                records += answer(f'{mid}-{n}', 'A.cs  changedLines=1')
+    return records
+
+
+def check_habits(output):
+    expected = {
+        'an edit and its verification share one message': r'x add_member -> run_tests .*\[same message\]',
+        'two edits stay ordered': r'x edit_text -> add_member .*\[ordered\]',
+        'both forms of edit then verification are counted': r'two messages=15 one message=5\n',
+        'only assertions never re-added are lost': r'removing more assertions than they add=2 never re-added later=1 ',
+        'guards= is a missed list': r' workspace_status 2 calls guards= unused',
+        'gate paths= is a missed list': r' gate 2 calls paths= unused',
+        'xaml_validate paths= is a missed list': r' xaml_validate 2 calls paths= unused',
+        'resx_set files= is a missed list': r' resx_set 2 calls files= unused',
+        'delete_symbol symbolIds= is a missed list': r' delete_symbol 2 calls symbolIds= unused',
+    }
+    failures = [name for name, pattern in expected.items() if not re.search(pattern, output)]
+    if re.search(r' rerun_failed \d+ calls', output):
+        failures.append('a replay of the failure list was read as a missed tests=')
+    return failures
+
+
 with tempfile.TemporaryDirectory() as root:
     folder = os.path.join(root, 'projects', 'sample')
     os.makedirs(folder)
@@ -125,6 +171,14 @@ with tempfile.TemporaryDirectory() as root:
     broken = check(first.stdout) if first.returncode == 0 else [first.stderr[-1500:]]
     if '== TREND against' in first.stdout or '== TREND against' not in second.stdout:
         broken.append('the second run compares itself with the first')
+    habits = os.path.join(root, 'habits')
+    os.makedirs(os.path.join(habits, 'sample'))
+    for n in range(5):
+        with open(os.path.join(habits, 'sample', f'{n}.jsonl'), 'w', encoding='utf-8') as handle:
+            handle.writelines(json.dumps(record) + '\n'
+                              for record in session(f's{n}', CYCLES + ([SINGLES, ASSERTIONS] if n == 0 else [])))
+    third = subprocess.run(command[:-1] + [habits, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
+    broken += check_habits(third.stdout) if third.returncode == 0 else [third.stderr[-1500:]]
     for name in broken:
         print('FAILED', name)
     print(f'{len(broken)} failed')

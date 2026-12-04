@@ -76,7 +76,7 @@ Two constraints every batch proposal states, or it is not implementable here:
 | under 50% | over 50% | an **opt-in parameter**, off by default |
 | over 50% | under 20%, not marked `[ordered]` | **parallelise** or batch: nothing flows between them, so one message carries both |
 | over 50% | any, marked `[ordered]` | never parallelise: the second depends on what the first left on disk. One call that does both, in order, is the only fusion |
-| any | any, but the last call is a verification after a write | a **gate on the write**: the edit answers with the verdict the agent was about to ask for |
+| any | any, marked `[same message]` | an edit and the run that checks it: **send both in ONE message**, edit first, because the client runs them in order. Section E counts both forms. The other lever is a **gate on the write**: the edit answers with the verdict |
 | under 50% | under 20% | leave it alone |
 
 The half rule is AWO's: extend a chain only while the next call takes more than half of what leaves the

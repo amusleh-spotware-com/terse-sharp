@@ -105,7 +105,7 @@ writing a `[quality]` row, and say which of these it was:
 |---|---|---|
 | code the same session rewrote | a planned second slice, a fix a test asked for | an earlier verdict at the write: the diagnostic, the policy rule, the failing test |
 | lines pasted into a second file | generated or table-driven tests | a write-time note naming the first copy; `TERSE115` covers literals only |
-| an edit that removes more assertions than it adds | the assertions moved to another file in the same turn | a `WARNING` on the edit, the way dropped attributes are named |
+| an edit that removes more assertions than it adds, `never re-added later` | the tests of a removed feature went with it, or the assertions were re-added by a tool that replaces whole text | a `WARNING` on the edit, the way dropped attributes are named |
 | an edit cycle that ended with no build, test or analyze | a subagent or CI verified it; the edit was documentation | the `gate` offer on the last edit of a turn, or a `Stop` hook |
 | `allowErrors`, `allowPolicy`, `overwrite` | a deliberate multi-step refactor | a gate that is in the way: count which error the override was hiding, and fix that refusal |
 | reverts and undos | an experiment | the answer that led the agent into the edit it had to take back |

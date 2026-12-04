@@ -110,7 +110,7 @@ counted, not assumed.
      N records, so a detector that walks records would compare a message's own parallel siblings —
      which are independent by definition — and report the corpus's best behaviour as its worst;
    - **unused batch parameter** — consecutive calls of a tool that *already* accepts a list
-     (every tool `BATCH` names - 22 today, `read_text paths=` to `run_tests projects=`/`tests=`)
+     (every tool `BATCH` names - 27 today, `read_text paths=` to `run_tests projects=`/`tests=`)
      where no call in the run passed it and every call shares the scope `SAME_SCOPE` names - two
      `search_text` calls over different globs are two file sets,
      not a missed `queries=`. This is the highest-value class the script produces: the capability
@@ -189,6 +189,14 @@ counted, not assumed.
     per ISO week of the message timestamp; and `PowerShell` `Start-Sleep` is counted beside the `Bash`
     sleeps on its own line. The unused-batch trend is not comparable across this fix - say so rather
     than reporting a regression.
+
+12. **Three more counters stopped misleading (`I972`).** An edit followed by its verification is marked
+    `[same message]` and not `[ordered]`, and section E counts how often the pair took two messages and
+    how often one. `BATCH` gains `delete_symbol`, `gate`, `resx_set`, `workspace_status` and
+    `xaml_validate`; a bare `gate` or `workspace_status` names no item and is not a missed list.
+    `rerun_failed` stays out on purpose: `tests=` filters one replay, it does not join two. Removed
+    assertions are paid back by those added later in the session; only text a call surely adds counts,
+    so a `replace_symbol` pays back nothing except its `add=` helpers.
 
 **Two refinements, so the script does not over-claim either:**
 

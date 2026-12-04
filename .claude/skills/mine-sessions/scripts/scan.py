@@ -35,7 +35,10 @@ BATCH = {'read_text': ('paths',), 'get_file_outline': ('paths',), 'get_symbol_so
          'find_files': ('globs',), 'analyze': ('paths',), 'format': ('paths',), 'cleanup': ('paths',),
          'edit_text': ('edits',), 'write_text': ('files',), 'replace_symbol': ('symbolIds',),
          'add_member': ('typeSymbolIds',), 'run_tests': ('projects', 'tests'), 'build': ('projects',),
-         'changed_files': ('paths',), 'diff_text': ('paths',), 'diff_symbols': ('paths',)}
+         'changed_files': ('paths',), 'diff_text': ('paths',), 'diff_symbols': ('paths',),
+         'delete_symbol': ('symbolIds',), 'gate': ('paths',), 'resx_set': ('files',),
+         'workspace_status': ('guards',), 'xaml_validate': ('paths',)}
+ONE_ITEM = {'workspace_status': 'guard', 'gate': 'path', 'xaml_validate': 'path'}
 SCOPE_FILES = ('glob', 'path', 'paths', 'root', 'exclude')
 SAME_SCOPE = {'search_text': SCOPE_FILES, 'search_regex': SCOPE_FILES,
               'search_symbols': ('kind', 'scope', 'path'), 'get_symbol_source': ('path',),
@@ -46,6 +49,8 @@ SAME_SCOPE = {'search_text': SCOPE_FILES, 'search_regex': SCOPE_FILES,
               'cleanup': ('fix', 'verify', 'dryRun', 'changed', 'ids'),
               'build': ('configuration', 'targetFramework', 'properties'),
               'run_tests': ('configuration', 'targetFramework', 'filter', 'properties'),
+              'delete_symbol': ('dryRun', 'force', 'allowErrors'), 'resx_set': ('dryRun',),
+              'gate': ('dryRun', 'baseRef', 'solution', 'changed'), 'xaml_validate': ('scope', 'includeUnused'),
               'changed_files': ('baseRef', 'staged', 'root'), 'diff_symbols': ('baseRef', 'staged'),
               'diff_text': ('baseRef', 'staged', 'root', 'unified', 'workspace', 'skipLines')}
 READONLY = {'read_text', 'get_file_outline', 'get_symbol', 'get_symbol_source', 'get_type_outline',
@@ -149,8 +154,13 @@ def short(name):
     return name.split('__')[-1] if name.startswith('mcp__') else name
 
 
+def lists_one(call):
+    """False for a call that names no item, so no list could have carried it: a bare gate or workspace_status."""
+    return call[0] not in ONE_ITEM or bool(call[1].get(ONE_ITEM[call[0]]))
+
+
 def scope(call):
-    return tuple(json.dumps(call[1].get(key), sort_keys=True) for key in SAME_SCOPE.get(call[0], ()))
+    return lists_one(call), *(json.dumps(call[1].get(key), sort_keys=True) for key in SAME_SCOPE.get(call[0], ()))
 
 
 def pick(arguments, keys):
@@ -773,7 +783,7 @@ for path, project, spilled in walk():
                 and scope(arg_order[j + 1]) == scope(arg_order[i]):
             j += 1
         keys = BATCH.get(arg_order[i][0], ())
-        if keys and j > i and not any(arg_order[k][1].get(key) for k in range(i, j + 1) for key in keys) \
+        if keys and j > i and lists_one(arg_order[i]) and not any(arg_order[k][1].get(key) for k in range(i, j + 1) for key in keys) \
                 and not any(arg_order[k][1].get(field) for k in range(i, j + 1) for field in RANGED):
             batch_missed[arg_order[i][0]] += j - i + 1
         i = j + 1

@@ -29,6 +29,7 @@ VERB = re.compile(r'\b(git|dotnet|gh)\s+(?:-C\s+\S+\s+)?([a-z][a-z-]*)\b|\b(pyth
 NESTED = {'oldText', 'newText', 'old_string', 'new_string', 'content', 'path'}
 CODE_KEYS = {'newText', 'new_string', 'content', 'declaration', 'declarations', 'body', 'add', 'members', 'code', 'source'}
 NO_VERDICT = {'clean', 'list_tests', 'format'}
+INSERTING = {'add_member', 'edit_text'}
 KNOWN_RULES = {'CLAUDE.md', 'MEMORY.md'}
 CALLED = re.compile(r'\s+\w+=|\(')
 CODE_FILE = re.compile(r'\.(?:cs|razor|cshtml|xaml|csproj|props|targets|ts|tsx|js|py|go|rs|java)$', re.I)
@@ -133,6 +134,8 @@ class Economy:
     def __init__(self, short, known, edit_tools, verify_tools):
         self.short, self.known = short, known
         self.edit_tools, self.verify_tools = edit_tools, verify_tools
+        self.verdicts = verify_tools - NO_VERDICT
+        self.apart = self.beside = self.never_restored = 0
         counter = collections.Counter
         self.sessions = self.turns_total = self.odd = 0
         self.prefix = counter(); self.prefix_tokens = counter(); self.prefix_sessions = counter()
@@ -164,6 +167,7 @@ class Economy:
         self.code, self.windows = set(), {}
         self.shape = None; self.shape_moved = False
         self.edited = self.verified = False
+        self.owed = []
         self.last_at = None; self.active = 0.0
         self.turn_of, self.cuts = {}, []
         self.session_tokens = collections.Counter()
@@ -315,7 +319,7 @@ class Economy:
 
     def judge(self, tool, arguments, bad):
         command = str(arguments.get('command') or '')
-        if tool in self.verify_tools - NO_VERDICT or SHELL_VERIFY.search(command):
+        if tool in self.verdicts or SHELL_VERIFY.search(command):
             self.verified = True
         if tool == 'undo_last_change' or SHELL_REVERT.search(command) or tool == 'write_text' and arguments.get('ref'):
             self.reverts += 1
@@ -338,8 +342,24 @@ class Economy:
             self.churned += sum(line in self.code and line not in kept for line, _ in keys_of(old, 16))
             if TEST_FILE.search(spot) and old:
                 lost += len(ASSERTS.findall(old)) - len(ASSERTS.findall(new))
+            elif not old and (semantic or TEST_FILE.search(spot)):
+                lost -= len(ASSERTS.findall(self.inserted(tool, arguments, entry, new)))
             self.measure(new, spot, kept)
         self.weakened += lost > 0
+        self.owe(lost)
+
+    def inserted(self, tool, arguments, entry, new):
+        """The text a call surely adds: a replaced declaration or file also holds what was there before."""
+        if tool in INSERTING or tool == 'write_text' and (entry.get('force') or arguments.get('force')):
+            return new
+        return '\n'.join(text for _, text in leaves(entry.get('add') or ''))
+
+    def owe(self, lost):
+        """Assertions added later pay back the newest removal first: a helper is extracted right after the edit."""
+        while lost < 0 and self.owed:
+            lost += self.owed.pop()
+        if lost > 0:
+            self.owed.append(lost)
 
     def measure(self, new, spot, kept):
         lines = [line for line, _ in keys_of(new, 8)]
@@ -400,6 +420,9 @@ class Economy:
             if set(names) & SKIP_STEP:
                 continue
             run = (run + [label])[-4:]
+            first = next((i for i, name in enumerate(names) if name in self.edit_tools), len(names))
+            self.beside += any(name in self.verdicts for name in names[first:])
+            self.apart += self.one_message(run)
             for n in range(1, len(run) + 1):
                 gram = tuple(run[-n:])
                 self.grams[gram] += 1
@@ -410,6 +433,7 @@ class Economy:
 
     def close(self):
         self.prompt()
+        self.never_restored += len(self.owed)
         self.settle_live()
         for held in self.standing.values():
             self.settle_standing(held)
@@ -521,20 +545,29 @@ class Economy:
               f'"Call this instead" offered={self.suggested:,} taken={self.took * 100 / max(self.suggested, 1):.0f}%')
         print('  denied most: ' + ', '.join(f'{name} x{count}' for name, count in self.denials.most_common(14)))
 
-    def ordered(self, gram):
-        """True when the pair is ordered by what it leaves on disk, which shared text cannot show."""
+    def one_message(self, gram):
+        """True for an edit and the run that checks it: the client runs both in order inside ONE message."""
+        return len(gram) > 1 and set(gram[-2].split('+')) <= self.edit_tools and set(gram[-1].split('+')) <= self.verdicts
+
+    def order(self, gram):
+        """Names the order the pair keeps through what it leaves on disk, which shared text cannot show."""
+        if self.one_message(gram):
+            return ' [same message]'
+
         def kinds(label):
             names = label.split('+')
             shell = any(name.startswith(('Bash', 'PowerShell')) for name in names)
             return shell or any(name in self.edit_tools for name in names), any(name in self.verify_tools for name in names)
         writes, (writes_next, verifies_next) = kinds(gram[-2])[0], kinds(gram[-1])
-        return writes or writes_next or verifies_next
+        return ' [ordered]' if writes or writes_next or verifies_next else ''
 
     def report_sequences(self, gap_ms):
         print('\n== SECTION E  FUSION AND QUALITY')
         print('== SEQUENCES: p = chance the last call follows, linked = it used the result before it')
         print('  linked high -> FUSE (one call can feed the next); linked low -> PARALLELISE, never when marked [ordered]')
         print('  [ordered] = one of the two writes or the second verifies, so they depend through the disk, not through text')
+        print('  [same message] = an edit and the run that checks it: send both in ONE message, edit first, they run in that order')
+        print(f'  edit then its verification: two messages={self.apart:,}  one message={self.beside:,}')
         ranked = []
         for gram, count in self.grams.items():
             if len(gram) < 2 or len(set(gram)) == 1 or count < 15 or len(self.gram_sessions[gram]) < 5:
@@ -547,7 +580,7 @@ class Economy:
             reach = len(self.gram_sessions[gram])
             print(f'  {count:,}x  {" -> ".join(gram)}  sessions={reach}{"+" if reach == 50 else ""}'
                   f'  p={count * 100 / max(self.grams[gram[:-1]], 1):.0f}%'
-                  f'  linked={self.linked[gram] * 100 / count:.0f}%{" [ordered]" if self.ordered(gram) else ""}  ~{hours:.2f}h')
+                  f'  linked={self.linked[gram] * 100 / count:.0f}%{self.order(gram)}  ~{hours:.2f}h')
 
     def report_quality(self):
         kilo = max(self.code_lines / 1000, 0.001)
@@ -557,7 +590,7 @@ class Economy:
               f'pasted into a second file={self.duplicated:,} lines')
         print(f'  edit cycles that ended with NO build, test or analyzer run after the last code edit: '
               f'{self.unverified} of {self.edit_cycles}')
-        print(f'  edits removing more assertions than they add={self.weakened}  reverts and undos={self.reverts}  '
+        print(f'  edits removing more assertions than they add={self.weakened}  never re-added later={self.never_restored}  reverts and undos={self.reverts}  '
               f'gate overrides={dict(+self.overrides)}')
         for label, count in (+self.hatches).most_common():
             print(f'  {label}  {count:,}  {count / kilo:.2f}/kloc')
