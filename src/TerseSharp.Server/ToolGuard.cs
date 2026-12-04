@@ -3264,7 +3264,7 @@ public static partial class ToolGuard
         Pipelines(command).Exists(pipeline => Tokenized(Unkeyworded(pipeline.Text)) is ["source" or "." or "eval", ..]);
 
     private static readonly SearchValues<char> Unstorable = SearchValues.Create("#\\(`<");
-    private static readonly string[] Launchers = ["env", "exec", "nohup", "time", "timeout", "xargs", "command", "chmod"];
+    private static readonly string[] Launchers = ["env", "exec", "nohup", "time", "timeout", "xargs", "command", "chmod", "sudo", "nice", "setsid", "stdbuf", "trap", "watch"];
 
     private static GuardVerdict Ruled(string command, string? cwd)
     {
@@ -3306,12 +3306,13 @@ public static partial class ToolGuard
 
     private static bool Runs(string command) =>
         command.Contains('`')
-        || command.Contains("$(", StringComparison.Ordinal)
+            || command.Contains("$(", StringComparison.Ordinal)
+            || command.Contains("()", StringComparison.Ordinal)
         || Array.Exists(Detached(Stages(command)), static stage => Launches(stage.Text));
 
     private static bool Launches(string stage) => Command(Unkeyworded(stage)) switch
     {
-        [var program, ..] when program.AsSpan().ContainsAny(PathMarks) || Launchers.Contains(program, StringComparer.Ordinal) => true,
+        [var program, ..] when program.Contains('$') || program.AsSpan().ContainsAny(PathMarks) || Launchers.Contains(program, StringComparer.Ordinal) => true,
         _ => Shelled(stage),
     };
 

@@ -717,7 +717,7 @@ context.RejectWrite() is { } rejection
     {
         (_, 0) => answer,
         (false, _) => answer + "\n" + RetryNote.Unlanded(missed.Count, later) + "\nretryWith=" + remember(missed),
-        _ => later is 0 ? answer : TrailingToken.Appended(answer, RetryNote.Unpreviewed(later)),
+        _ => later is 0 ? answer : TrailingToken.Appended(answer, RetryNote.Unpreviewed(later, answer.Contains("\nretryWith=", StringComparison.Ordinal))),
     };
 
     private static async Task<string> MovedAsync(

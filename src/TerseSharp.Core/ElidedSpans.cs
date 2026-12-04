@@ -47,8 +47,32 @@ internal static class ElidedSpans
     private static int Pad(ReadOnlySpan<char> line, ReadOnlySpan<char> first) =>
         line.EndsWith(first, StringComparison.Ordinal) && line[..^first.Length].IsWhiteSpace() ? line.Length - first.Length : -1;
 
-    private static void Close(ReadOnlySpan<char> text, ElidedSpan opened, ReadOnlySpan<char> tail, List<ElidedSpan> spans)
+    private static int Bound(ReadOnlySpan<char> text, ElidedSpan opened, ReadOnlySpan<char> tail)
     {
+        if (SnippetSearch.Lead(tail).Length + (opened.Indent?.Length ?? 0) <= opened.Depth)
+            return text.Length;
+
+        var inside = false;
+
+        for (var at = SnippetSearch.LineEnd(text, opened.Start) + 1; at < text.Length; at = SnippetSearch.LineEnd(text, at) + 1)
+        {
+            var line = text[at..SnippetSearch.LineEnd(text, at)];
+
+            if (inside && Closes(line, opened.Depth))
+                return at + line.Length;
+
+            inside |= !line.IsWhiteSpace() && SnippetSearch.Depth(line) > opened.Depth;
+        }
+
+        return text.Length;
+    }
+
+    private static bool Closes(ReadOnlySpan<char> line, int depth) =>
+        !line.IsWhiteSpace() && SnippetSearch.Depth(line) is var lead && lead <= depth && line[lead] is not ('{' or ')' or '#');
+
+    private static void Close(ReadOnlySpan<char> whole, ElidedSpan opened, ReadOnlySpan<char> tail, List<ElidedSpan> spans)
+    {
+        var text = whole[..Bound(whole, opened, tail)];
         var floor = opened.Indent?.Length ?? 0;
         var at = opened.End + 1;
 

@@ -164,6 +164,9 @@ public sealed class ToolGuardBindingTests
     [InlineData("bash <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF")]
     [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nbash SCRATCH/lease.sh")]
     [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nSCRATCH/lease.sh take")]
+    [InlineData("S=SCRATCH/r.sh\ncat > \"$S\" <<'EOF'\ncat src/notes.md\nEOF\n\"$S\"")]
+    [InlineData("go() { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\ngo")]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\nsetsid SCRATCH/r.sh")]
     [InlineData("cat > src/lease.sh <<'EOF'\necho hi\nEOF")]
     [InlineData("# ; cat > SCRATCH/lease.sh <<'EOF'\ncat README.md\nEOF")]
     public void Guard_ForAHeredocTheShellExpandsOrRunsOrThatLandsInTheTree_StillDeniesIt(string template) =>

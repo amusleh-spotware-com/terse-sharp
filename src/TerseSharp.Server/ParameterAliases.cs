@@ -123,10 +123,13 @@ internal static class NameMatch
 
     private static string? Only(string passed, string[] fitting)
     {
-        var near = passed.Length < MinOverlap ? [] : Array.FindAll(fitting, entry => Overlaps(passed, entry));
+        var near = passed.Length < MinOverlap || Negates(passed) ? [] : Array.FindAll(fitting, entry => Overlaps(passed, entry));
 
         return near is [var only] ? only : null;
     }
+
+    private static bool Negates(string passed) =>
+        passed.EndsWith("Exclude", StringComparison.OrdinalIgnoreCase) || passed.EndsWith("Only", StringComparison.OrdinalIgnoreCase) || passed.EndsWith("Not", StringComparison.OrdinalIgnoreCase);
 
     private static bool Overlaps(string passed, string entry) =>
         passed.StartsWith(entry, StringComparison.OrdinalIgnoreCase) || entry.StartsWith(passed, StringComparison.OrdinalIgnoreCase);

@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using Microsoft.Build.Evaluation;
-using Microsoft.Build.Exceptions;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
@@ -69,7 +68,7 @@ public static class RunInputs
                 return Reached(collection, built);
             }
         }
-        catch (Exception exception) when (exception is InvalidProjectFileException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return null;
         }

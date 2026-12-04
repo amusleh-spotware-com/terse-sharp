@@ -7,6 +7,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 (`vMAJOR.MINOR.PATCH`) by [MinVer](https://github.com/adamralph/minver).
 
 ## [Unreleased]
+
+## [0.87.0] - 2026-12-04
 ### Changed
 
 - **`/mine-sessions` is a skill folder now, and its scan finds more.** `.claude/commands/mine-sessions.md` (155 KB, its script re-typed by the agent on every run) became `.claude/skills/mine-sessions/`: a short entry point, one reference file per phase, and a checked-in scan with a self-test. Two new sections measure what the context carried (standing input, schemas never called, the lifetime price of every answer, text typed again, advice nobody followed) and which call sequences are worth fusing, plus quality signals a green build does not show. Token figures are billed once per message: the old ledger counted each message's `usage` once per split record, so one week read 102.8 M output tokens against a true 35.3 M. Compaction summaries no longer count as user interventions (111 against a true 48), and parallel calls no longer pay the same wait twice. A trend across this change is not comparable on tokens, interventions or gap hours.
@@ -31,7 +33,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 - **The guard keeps a variable's literal path beside a counter loop, and reads `local`, `declare`, `export` and `readonly` as assignments (I964).** A second binding of one variable, such as `n=$((n+3))`, no longer discards every other one. A variable that is itself bound twice still counts as unproven. Covered by `Guard_ForAVariableAssignedOutsideTheTreeBesideACounterLoopOrADeclaration_AllowsTheRead` and `Guard_ForADeclaredOrLoopedVariableThatMayLandInTheTree_StillDeniesTheRead`.
 - **`workspace_status guards=` and the hook agree on `$HOME` inside an assignment (I965).** It expands to the user profile in both, whether or not the process holds `HOME`. Covered by `Guard_ForAnAssignmentHoldingHome_AnswersTheSameWhetherOrNotTheProcessHoldsHome`.
 - **The default field naming pattern accepts `_camelCase` (I966).** `TERSE107` no longer warns about one leading underscore on a field. A project `naming` entry still decides. Covered by `DefaultFieldPattern_AcceptsCamelCaseWithAtMostOneLeadingUnderscore`.
-
 
 ## [0.86.0] - 2026-11-28
 ### Added
@@ -8056,7 +8057,8 @@ XAML tooling, ReSharper command-line-tools integration, project/solution/package
 content-addressed index, the trigram text index, debug and profiling modules, and the token/latency
 benchmark harnesses are specified but not implemented.
 
-[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.86.0...HEAD
+[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.87.0...HEAD
+[0.87.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.87.0
 [0.86.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.86.0
 [0.85.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.85.0
 [0.84.1]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.84.1

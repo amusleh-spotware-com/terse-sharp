@@ -235,6 +235,7 @@ public sealed class ToolRobustnessE2ETests(TerseServerFixture server)
     [InlineData("pat", "x")]
     [InlineData("patternText", "x")]
     [InlineData("regex", "Order.*")]
+    [InlineData("globExclude", "tests/**")]
     [InlineData("contextLines", "1")]
     public async Task AReadTool_GivenANameWithTwoMeaningsATakenOneOrTheWrongType_IsStillRefused(string passed, string value)
     {

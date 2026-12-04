@@ -2458,16 +2458,37 @@ public static class FileService
 
     private readonly record struct BatchTally(List<string> Failed, List<string> Notes, int Applied, int Total, IReadOnlyList<TextEdit> Missed);
 
+    private static string?[] Swallowing(string before, IReadOnlyList<TextEdit> edits)
+    {
+        var failed = new string?[edits.Count];
+
+        if (edits.Count < 2 || !edits.Any(edit => ByText(edit) && ElidedSearch.Halves(edit.OldText!) is not null))
+            return failed;
+
+        SnippetMatch[] matches = [.. edits.Select(edit => ByText(edit) ? SnippetSearch.Find(before, edit.OldText!, Ordinal(edit)) : new SnippetMatch(-1, 0, 0, false))];
+
+        for (var index = 0; index < matches.Length; index++)
+        {
+            if (matches[index].Elided && matches.Where((_, other) => other != index).Any(other => Overlaps(matches[index], other)))
+                failed[index] = Failed(index + 1, Errors.Invalid("the lines its ... stands for hold the match of another entry", "send it on its own once the others have landed"));
+        }
+
+        return failed;
+    }
+
+    private static bool Overlaps(SnippetMatch span, SnippetMatch other) =>
+        span.Start >= 0 && other.Start >= 0 && other.Start < span.Start + span.Length && span.Start < other.Start + other.Length;
+
     private static TextEdit[] Unlanded(IReadOnlyList<TextEdit> edits, string?[] failed, int applied) =>
         [.. edits.Where((_, index) => failed[index] is not null).Select(edit => applied > 0 ? HeldEdits.Recounted(edit) : edit)];
 
     private static (string After, List<string> Failed, int Applied, TextEdit[] Missed) Rewritten(string before, IReadOnlyList<TextEdit> edits, EditRequest request, List<string> notes)
     {
-        var failed = new string?[edits.Count];
+        var failed = Swallowing(before, edits);
         var after = before;
         var applied = 0;
 
-        foreach (var index in Order(before, edits))
+        foreach (var index in Order(before, edits).Where(index => failed[index] is null))
         {
             var rewritten = edits[index].NewText is null
                 ? Result.Fail<string>(Errors.Blank("newText"))

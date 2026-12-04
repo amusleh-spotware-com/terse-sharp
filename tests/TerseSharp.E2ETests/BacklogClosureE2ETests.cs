@@ -31,7 +31,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
             ["maxLines"] = 3,
         });
 
-        Assert.Contains("next: startLine=5 (total=", text, StringComparison.Ordinal);
+        Assert.Contains("next: startLine=4 (total=", text, StringComparison.Ordinal);
         Assert.Contains("outline: get_file_outline path=src/Fixture.Trading/OrderBook.cs", text, StringComparison.Ordinal);
     }
 

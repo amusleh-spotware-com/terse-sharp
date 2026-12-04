@@ -407,4 +407,16 @@ public sealed class SnippetSearchTests
     [InlineData("e\n...\na")]
     public void Find_ForAnElidedAnchorWithAMissingOrSecondGap_StaysUnmatched(string needle) =>
         Assert.Equal(0, SnippetSearch.Find("a\nb\nc\nd\ne\n", needle, 1).Occurrences);
+
+    [Theory]
+    [InlineData("    void A()\n...\n        Check(1);\n    }", 0)]
+    [InlineData("void A()\n...\n    Check(1);\n}", 0)]
+    [InlineData("    void A()\n...\n        Check(2);\n    }", 1)]
+    [InlineData("    void B(\n...\n        Check(1);\n    }", 1)]
+    public void Find_ForAnElidedAnchorWhoseTailOnlyExistsInTheNextMember_StaysUnmatched(string needle, int expected)
+    {
+        const string Text = "class T\n{\n    void A()\n    {\n        Check(2);\n    }\n\n    void B(\n        int value)\n    {\n        Check(1);\n    }\n}\n";
+
+        Assert.Equal(expected, SnippetSearch.Find(Text, needle, 1).Occurrences);
+    }
 }

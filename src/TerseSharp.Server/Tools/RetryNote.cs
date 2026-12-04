@@ -5,9 +5,9 @@ internal static class RetryNote
 {
     public static readonly string[] Tools = ["replace_symbol", "replace_symbol_body", "add_member", "write_text", "edit_text"];
 
-    public static string Unpreviewed(int later) => string.Create(
+    public static string Unpreviewed(int later, bool held) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{later} edit(s) past the 25th were not previewed; the token holds the whole batch");
+        $"{later} edit(s) past the 25th were not previewed{(held ? "; the token holds the whole batch" : string.Empty)}");
 
     public static string Unlanded(int missed, int later) => (missed, later) switch
     {

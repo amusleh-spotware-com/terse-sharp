@@ -28,14 +28,14 @@ public static class HeldEdits
         "pass edits=[{oldText or occurrence}, ...] beside retryWith=, one entry per held edit in the order it was held; {} keeps one as it is"));
 
     private static bool Corrects(FileService.TextEdit edit) =>
-        edit is { OldText.Length: > 0 } or { NewText.Length: > 0 } or { Section.Length: > 0 } or { Place.Length: > 0 } or { Occurrence: > 0 } or { ReplaceAll: true };
+        edit is { OldText.Length: > 0 } or { NewText: not null } or { Section.Length: > 0 } or { Place.Length: > 0 } or { Occurrence: > 0 } or { ReplaceAll: true };
 
     private static FileService.TextEdit[] Merged(IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> corrections) =>
         [.. held.Select((edit, index) => index < corrections.Count ? Merged(edit, corrections[index]) : edit)];
 
     private static FileService.TextEdit Merged(FileService.TextEdit held, FileService.TextEdit correction) => Addressed(held, correction) with
     {
-        NewText = Kept(correction.NewText, held.NewText),
+        NewText = correction.NewText ?? held.NewText,
         Path = Kept(correction.Path, held.Path),
         Force = held.Force || correction.Force,
     };

@@ -2218,4 +2218,23 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
         Assert.Contains("lines replaced", edited, StringComparison.Ordinal);
         Assert.Contains("would be rolled back", edited, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task EditText_WithAnEntryInsideAnotherEntrysElidedSpan_FailsOneInsteadOfReportingBothApplied()
+    {
+        const string Probe = "terse-elided-overlap-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "start\na\nend\nkeep\nend\n" });
+        try
+        {
+            var text = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { Entry("start\n...\nend", "X"), Entry("a\nend", "b\nfin") } });
+
+            Assert.Contains("edits=1/2", text, StringComparison.Ordinal);
+            Assert.Contains("FAILED edit 1", text, StringComparison.Ordinal);
+            Assert.Equal("start\nb\nfin\nkeep\nend\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
 }
