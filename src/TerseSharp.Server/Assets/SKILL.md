@@ -715,7 +715,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    does **not** cover emit-time or source-generator errors, so `build` is worth one call **before you
    push, not after every edit**; the first *applied* gated edit of a process says so once as
    `gate=semantic …`.
-   An edit introducing a new compile error is rolled back and the error returned. **Exceptions:** an unused field `add_member` adds lands `PENDING`; a `CS0246`/`CS0234` a NEW file cannot resolve lands as `UNRESOLVED`; any other error in a new file is rolled back. `allowErrors: true` opts out, on purpose only.
+   An edit introducing a new compile error is rolled back and the error returned. **Exceptions:** an unused field `add_member` adds lands `PENDING`; a `CS0246`/`CS0234` a NEW file cannot resolve lands as `UNRESOLVED`; any other error in a new file is rolled back. `allowErrors: true` lands it, errors counted.
    **A rollback keeps your text**: the error ends `retryWith=r3`; `replace_symbol`,
    `replace_symbol_body`, `add_member`, `write_text` and `edit_text` take the token to replay what was rejected - after adding the
    missing callee, or with `allowErrors: true` - and the last 16 are held. A corrected
@@ -1078,10 +1078,10 @@ produced no results says so, and never `0 failures`. A `filter=` carrying `&amp;
 `command: dotnet test ...`; `verbose=true` echoes it on any run.
 
 **`STALE n document(s) changed after this run started`** ends a `build`/`run_tests` verdict when an
-edit landed mid-run: the answer is about the tree as it WAS - re-run it. It counts only documents a
-build or a test run can read, so a markdown working note written beside the run never makes a verdict
-stale; a `.cs`, `.razor`, `.resx`, `.csproj`, `.props`, `.targets` or `.txt` write does. It **names
-up to three of them**, workspace-relative, in parentheses after the count.
+edit landed mid-run: the answer is about the tree as it WAS - re-run it. Markdown never
+counts, nor under `project=`/`projects=` does a `.cs` file that run's projects do not compile - beside
+one that counts it is `N outside this run's projects`. It **names up to three of them**,
+workspace-relative, in parentheses after the count.
 
 **A stopped run says why.** Above 30 s, `timeoutSeconds` arms VSTest's blame collector 15 s below it,
 so a *hung* test is named in

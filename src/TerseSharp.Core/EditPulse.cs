@@ -2,7 +2,7 @@ namespace TerseSharp.Core;
 
 public static class EditPulse
 {
-    private const int MaxRemembered = 8;
+    private const int MaxRemembered = 256;
 
     private static int changed;
     private static int material;

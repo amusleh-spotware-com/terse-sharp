@@ -1,3 +1,6 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
@@ -27,6 +30,38 @@ public sealed class EditGateClassificationTests
     [Fact]
     public void AnUnresolvedNameInAFileThatAlreadyCompiled_IsStillARegression() =>
         Assert.False(EditGate.Unresolvable(MissingMock, [], []));
+
+    [Fact]
+    public async Task IntroducedAsync_WhenTheDiagnosticPassIsCancelled_SaysTheEditLandedInsteadOfThrowing()
+    {
+        using var workspace = new AdhocWorkspace();
+        var document = workspace.AddProject("Probe", LanguageNames.CSharp).AddDocument("Probe.cs", "class Probe { }");
+        var edited = document.WithText(SourceText.From("class Probe { object Value => Missing; }")).Project.Solution;
+
+        var note = await EditGate.IntroducedAsync(
+            new EditOptions("edit_text", DryRun: false, AllowErrors: true),
+            new SolutionChange(document.Project.Solution, edited, [document.Id], AppContext.BaseDirectory),
+            new CancellationToken(canceled: true));
+
+        Assert.StartsWith("\nWARNING errors=uncounted - the edit landed", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Introduced_CountsEveryNewOccurrenceAndNamesTheFirstFive()
+    {
+        var before = new Dictionary<string, int>(StringComparer.Ordinal) { ["CS0029 A.cs: old"] = 1, ["CS0103 A.cs: n0"] = 1 };
+        var after = new Dictionary<string, int>(before, StringComparer.Ordinal) { ["CS0103 A.cs: n0"] = 3 };
+
+        for (var index = 1; index < 6; index++)
+            after["CS0103 A.cs: n" + index.ToString(CultureInfo.InvariantCulture)] = 1;
+
+        var note = ErrorSites.Introduced(before, after);
+
+        Assert.StartsWith("\nWARNING introduced errors=+7, landed by allowErrors=true\nCS0103 A.cs: n0\n", note, StringComparison.Ordinal);
+        Assert.EndsWith("CS0103 A.cs: n4\nget_diagnostics lists the rest", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("CS0029", note, StringComparison.Ordinal);
+        Assert.Empty(ErrorSites.Introduced(after, before));
+    }
 
     [Fact]
     public void AnErrorThatIsNotAnUnresolvedName_IsAlwaysARegression()

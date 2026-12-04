@@ -46,7 +46,7 @@ public static partial class DotnetRunner
     private static bool Locked(ProcessRun run) => !run.Stopped && IsLockedOutput(run.ExitCode, run.Output);
 
     private static bool IsGreen(ProcessRun run, TestRunReport report) =>
-        run.ExitCode is 0 && !run.TimedOut && run.Drained && report.Total > 0 && report.Failures.Length is 0;
+        run.ExitCode is 0 && !run.TimedOut && report.Total > 0 && report.Failures.Length is 0;
 
     private static string QuietTest(TestRunReport report, ProcessRun run, string target) => string.Create(
     CultureInfo.InvariantCulture,
@@ -210,7 +210,7 @@ public static partial class DotnetRunner
             return RenderNoResults(request.Target, run, request.Verbose, root, request.Timeout, request.NoBuild);
 
         if (IsGreen(run, report) && !request.WantsDetail)
-            return QuietTest(report, run, request.Target) + EntryNote(report, request, interrupted) + ScopeNote(report, request);
+            return QuietTest(report, run, request.Target) + DrainNote(run) + EntryNote(report, request, interrupted) + ScopeNote(report, request);
 
         var shown = Math.Min(report.Failures.Length, MaxFailures);
         var response = new ResponseBuilder("run_tests", request.Target).Verbose(request.Verbose);
@@ -909,13 +909,15 @@ public static partial class DotnetRunner
 
     private static void AppendDrainWarning(ResponseBuilder response, ProcessRun run)
     {
-        if (run.Drained)
-            return;
-
-        response.Note(string.Create(
-            CultureInfo.InvariantCulture,
-            $"WARNING the process exited but its output stream stayed open, so what was captured is incomplete - captured={run.Output.Length} chars"));
+        if (!run.Drained)
+            response.Note(DrainWarning(run));
     }
+
+    private static string DrainNote(ProcessRun run) => run.Drained ? string.Empty : "\n" + DrainWarning(run);
+
+    private static string DrainWarning(ProcessRun run) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"WARNING the process exited but its output stream stayed open, so what was captured is incomplete - captured={run.Output.Length} chars");
 
     private static bool Answered(ProcessRun run) => run.ExitCode is 0 && run.Drained;
 
@@ -1297,17 +1299,13 @@ public static partial class DotnetRunner
         return worst;
     }
 
-    private const int MaxRerunNames = 10;
-
     private static void AppendRerun(ResponseBuilder response, TestRunReport report)
     {
         if (report.Failures.Length is 0)
             return;
 
         response.Note(string.Empty);
-        response.Note(report.Failures.Length <= MaxRerunNames
-            ? "next: rerun_failed tests=[" + string.Join(", ", report.Failures.Select(failure => "\"" + failure.Name + "\"")) + "] - a mean 20 s against this run's, and it rebuilds nothing the failures do not reach"
-            : string.Create(CultureInfo.InvariantCulture, $"next: rerun_failed - replays all {report.Failures.Length} remembered failures, a mean 20 s against this run's"));
+        response.Note("next: rerun_failed");
     }
 
     internal const int MaxTimeoutSeconds = 3600;

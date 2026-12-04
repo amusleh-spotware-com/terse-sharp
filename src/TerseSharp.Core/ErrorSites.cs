@@ -19,6 +19,22 @@ internal static class ErrorSites
             : "errors in scope: " + shown;
     }
 
+    private const int IntroducedShown = 5;
+
+    public static string Introduced(Dictionary<string, int> before, Dictionary<string, int> after)
+    {
+        string[] appeared = [.. after.Where(entry => entry.Value > before.GetValueOrDefault(entry.Key)).Select(entry => entry.Key).Order(StringComparer.Ordinal)];
+
+        if (appeared.Length is 0)
+            return string.Empty;
+
+        var count = appeared.Sum(key => after[key] - before.GetValueOrDefault(key));
+        var named = string.Join('\n', appeared.Take(IntroducedShown));
+        var clipped = appeared.Length > IntroducedShown ? "\nget_diagnostics lists the rest" : string.Empty;
+
+        return string.Create(CultureInfo.InvariantCulture, $"\nWARNING introduced errors=+{count}, landed by allowErrors=true\n{named}{clipped}");
+    }
+
     public static string Joined(string counters, string? sites) =>
         sites is null || counters.Length is 0 ? counters : counters + "\n" + sites;
 

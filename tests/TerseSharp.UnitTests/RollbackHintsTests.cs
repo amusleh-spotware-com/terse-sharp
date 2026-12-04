@@ -35,7 +35,18 @@ public sealed class RollbackHintsTests
         var error = Errors.CompileRegression(["CS1002 src/A.cs: ; expected"], tool: "add_member");
 
         Assert.DoesNotContain("never assigned", error.Remedy, StringComparison.Ordinal);
-        Assert.Contains("allowErrors=true", error.Remedy, StringComparison.Ordinal);
+        Assert.StartsWith("fix the edit", error.Remedy, StringComparison.Ordinal);
+        Assert.DoesNotContain("allowErrors", error.Remedy, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("add_member", ", or pass allowErrors=true to land it before the member it names")]
+    [InlineData("edit_text", ", or pass allowErrors=true beside the retryWith token below")]
+    public void CompileRegression_WithNoHintAndANameNothingDeclaresYet_OffersTheOverride(string tool, string offer)
+    {
+        var error = Errors.CompileRegression(["CS0103 src/A.cs: The name 'Seed' does not exist in the current context", "CS1002 src/A.cs: ; expected"], tool: tool);
+
+        Assert.Contains(offer, error.Remedy, StringComparison.Ordinal);
     }
 
     [Fact]

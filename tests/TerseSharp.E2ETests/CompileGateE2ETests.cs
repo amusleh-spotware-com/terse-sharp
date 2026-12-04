@@ -695,7 +695,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
 
         Assert.Contains("ERROR CompileRegression", rejected, StringComparison.Ordinal);
         Assert.Contains("fix the edit in the content you send", rejected, StringComparison.Ordinal);
-        Assert.Contains("pass allowErrors=true beside the retryWith token below", rejected, StringComparison.Ordinal);
+        Assert.DoesNotContain("pass allowErrors=true", rejected, StringComparison.Ordinal);
         Assert.DoesNotContain("replace_symbol symbolIds/declarations batch", rejected, StringComparison.Ordinal);
     }
 
@@ -1117,6 +1117,29 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
         Assert.Contains("Calculator.PreExistingError", text, StringComparison.Ordinal);
         Assert.Contains("1 error(s) on lines the working tree did not change are listed anyway", text, StringComparison.Ordinal);
         Assert.Contains("0 pre-existing diagnostic(s)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnEditAppliedWithAllowErrors_LandsAndNamesTheErrorsItIntroduced()
+    {
+        const string Before = "public int Healthy() => 1;";
+        const string After = "public int Healthy() => MissingHelper();";
+
+        var previewed = await CallAsync("edit_text", new() { ["path"] = CalculatorPath, ["oldText"] = Before, ["newText"] = After, ["allowErrors"] = true, ["dryRun"] = true });
+        var edited = await CallAsync("edit_text", new() { ["path"] = CalculatorPath, ["oldText"] = Before, ["newText"] = After, ["allowErrors"] = true });
+        var written = await File.ReadAllTextAsync(CalculatorPath, TestContext.Current.CancellationToken);
+        var added = await CallAsync("add_member", new() { ["typeSymbolId"] = "T:Fixture.Broken.Calculator", ["declaration"] = "public int Second() => AlsoMissing();", ["allowErrors"] = true });
+        var repaired = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "Calculator.Healthy", ["body"] = "=> 2", ["allowErrors"] = true });
+
+        Assert.DoesNotContain("errors=", previewed, StringComparison.Ordinal);
+        Assert.Contains("Calculator.cs  changedLines=1", edited, StringComparison.Ordinal);
+        Assert.Contains("WARNING introduced errors=+1, landed by allowErrors=true\nCS0103 ", edited, StringComparison.Ordinal);
+        Assert.Contains("'MissingHelper'", edited, StringComparison.Ordinal);
+        Assert.Contains(After, written, StringComparison.Ordinal);
+        Assert.Contains("errors=+1", added, StringComparison.Ordinal);
+        Assert.Contains("'AlsoMissing'", added, StringComparison.Ordinal);
+        Assert.DoesNotContain("'MissingHelper'", added, StringComparison.Ordinal);
+        Assert.DoesNotContain("WARNING introduced", repaired, StringComparison.Ordinal);
     }
 
     [Fact]

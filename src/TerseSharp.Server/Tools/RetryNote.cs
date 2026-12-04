@@ -10,7 +10,7 @@ internal static class RetryNote
         "replace_symbol" => ReplaceSymbol(code, payloads),
         "add_member" => AddMember(code, payloads),
         "write_text" => WriteText(code, payloads),
-        "edit_text" => "the rejected edits and their usings= are held, so the retry names the token - with usings= or allowErrors=true - instead of re-sending the snippets",
+        "edit_text" => "the rejected edits and their usings= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the snippets",
         "replace_symbol_body" => code is TerseErrorCode.CompileRegression
             ? "the rejected body and its usings= are held, so the retry names the token instead of re-sending them"
             : "the body is held, so the retry is the token plus a corrected symbolId= and nothing else",
@@ -39,7 +39,7 @@ internal static class RetryNote
     private static string WriteText(TerseErrorCode code, int payloads) => (code, payloads) switch
     {
         (TerseErrorCode.InvalidArgument, > 1) => "every file of the batch is held, so the retry is the token plus force=true or overwrite=true, whichever the remedy names, and nothing else",
-        (_, > 1) => "every file of the batch is held, so the retry names the token - with usings= or allowErrors=true - instead of re-sending them",
+        (_, > 1) => "every file of the batch is held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending them",
         (TerseErrorCode.CompileRegression, _) => "the rejected content, its usings= and its force= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the file - a content= you pass replaces the held one",
         (TerseErrorCode.InvalidArgument, _) => "the content is held, so the retry is retryWith=<the token below> plus the one flag the remedy names - force=true for a new or uncompiled .cs file, overwrite=true for a rewrite - or a corrected path=; content= again re-sends the whole file",
         _ => "the content is held, so the retry is the token plus a corrected path= and nothing else",

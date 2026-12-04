@@ -628,6 +628,57 @@ public sealed class ChangedTestSelectionE2ETests
         }
     }
 
+    [Fact]
+    public async Task RunTests_OfOneProject_EndsStaleOnlyWhenAnEditMidRunTouchesAProjectItBuilds()
+    {
+        var root = IsolatedSelectionCopy();
+
+        try
+        {
+            var server = await StartAsync(root);
+
+            try
+            {
+                var outside = await EditedMidRunAsync(server, "src/Selection.Core/Adder.cs", "left + right", "right + left");
+                var inside = await EditedMidRunAsync(server, "tests/Selection.Other.Tests/StandaloneTests.cs", "Assert.True(true)", "Assert.False(false)");
+
+                Assert.DoesNotContain("STALE", outside, StringComparison.Ordinal);
+                Assert.Contains("document(s) changed after this run started (", inside, StringComparison.Ordinal);
+                Assert.Contains("StandaloneTests.cs) - this verdict", inside, StringComparison.Ordinal);
+            }
+            finally
+            {
+                await server.StopAsync();
+            }
+        }
+        finally
+        {
+            TerseTempSolution.Delete(root);
+        }
+    }
+
+    private static async Task<string> EditedMidRunAsync(TerseServerProcess server, string path, string oldText, string newText)
+    {
+        var running = await StalledAsync(server, () => CallAsync(server, "run_tests", new()
+        {
+            ["project"] = "Selection.Other.Tests",
+            ["timeoutSeconds"] = 20,
+            ["properties"] = new[] { "TerseStallBuild=true" },
+        }));
+        var edit = await CallAsync(server, "edit_text", new()
+        {
+            ["path"] = path,
+            ["oldText"] = oldText,
+            ["newText"] = newText,
+            ["allowErrors"] = true,
+        });
+
+        Assert.Contains("changedLines=1", edit, StringComparison.Ordinal);
+        Assert.False(running.IsCompleted, "the run ended before the edit landed, so it proves nothing: " + edit);
+
+        return await running;
+    }
+
     private static Dictionary<string, object?> Stalling() => new()
     {
         ["projects"] = new[] { "Selection.Core.Tests" },

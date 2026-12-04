@@ -45,7 +45,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         },
         cancellationToken: cancellationToken,
         spawns: "build",
-        wait: Seconds(timeoutSeconds)), Roots),
+        wait: Seconds(timeoutSeconds)), Roots, written => context.OutsideAsync(workspace, project, projects, written)),
         cancellationToken);
 
     private static async Task<string> DefaultedAsync(
@@ -195,7 +195,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
                 "run_tests",
                 noBuild,
                 Seconds(timeoutSeconds),
-                token), Roots),
+                token), Roots, written => context.OutsideAsync(workspace, project, projects, written)),
             token);
     }
 

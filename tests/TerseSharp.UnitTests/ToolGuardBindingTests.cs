@@ -146,4 +146,73 @@ public sealed class ToolGuardBindingTests
     [InlineData("cat /tmp/terse-x/{a.log,b.log,c.log}")]
     public void Guard_ForABraceListUnderTheExpansionCapNamingNoSourceOutsideTheTree_StillAllowsIt(string command) =>
         Assert.False(Judge(command).Denied, command);
+
+    [Theory]
+    [InlineData("S=\"SCRATCH\"\ncat > \"$S/probe.py\" <<'EOF'\nS <\nEOF")]
+    [InlineData("S=\"SCRATCH\"\ncat > \"$S/probe.sh\" <<'EOF'\nS <\nEOF\nbash \"$S/probe.sh\"")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF")]
+    [InlineData("mkdir -p SCRATCH && cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/holder\"\nsleep 5\nEOF\necho WROTE; ls -la SCRATCH/lease.sh")]
+    public void Guard_ForAQuotedHeredocWrittenToAFileOutsideTheTree_NeverReadsItsBody(string template)
+    {
+        var verdict = Judge(template);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData("cat > SCRATCH/lease.sh <<EOF\ncat \"$L/$1.lock/x\"\nEOF")]
+    [InlineData("bash <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nbash SCRATCH/lease.sh")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nSCRATCH/lease.sh take")]
+    [InlineData("cat > src/lease.sh <<'EOF'\necho hi\nEOF")]
+    [InlineData("# ; cat > SCRATCH/lease.sh <<'EOF'\ncat README.md\nEOF")]
+    public void Guard_ForAHeredocTheShellExpandsOrRunsOrThatLandsInTheTree_StillDeniesIt(string template) =>
+        Assert.True(Judge(template).Denied, template);
+
+    [Theory]
+    [InlineData("LOG=SCRATCH/y.log\nwhile [ $n -lt 9 ]; do n=$((n+3)); done\ntail -3 \"$LOG\"")]
+    [InlineData("n=0; LOG=SCRATCH/y.log\nwhile [ $n -lt 9 ]; do n=$((n+3)); done\ntail -3 \"$LOG\"")]
+    [InlineData("L=SCRATCH\ntake() { local d=\"$L/$1.lock\"; cat \"$d/h\"; }")]
+    [InlineData("export LOG=SCRATCH/y.log; tail -3 \"$LOG\"")]
+    [InlineData("declare LOG=SCRATCH/y.log; tail -3 \"$LOG\"")]
+    [InlineData("readonly LOG=SCRATCH/y.log; tail -3 \"$LOG\"")]
+    public void Guard_ForAVariableAssignedOutsideTheTreeBesideACounterLoopOrADeclaration_AllowsTheRead(string template)
+    {
+        var verdict = Judge(template);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData("LOG=SCRATCH/y.log\nwhile [ $n -lt 9 ]; do LOG=src/notes.md; n=$((n+3)); done\ntail -3 \"$LOG\"")]
+    [InlineData("LOG=SCRATCH/y.log; LOG+=/../../x; tail -3 \"$LOG\"")]
+    [InlineData("export L=src; cat \"$L/notes.md\"")]
+    [InlineData("L=src\ntake() { local d=\"$L/$1.lock\"; cat \"$d/h\"; }")]
+    [InlineData("take() { local d=\"$L/$1.lock\"; cat \"$d/h\"; }")]
+    [InlineData("take() { local d=\"$1\"; cat \"$d\"; }")]
+    public void Guard_ForADeclaredOrLoopedVariableThatMayLandInTheTree_StillDeniesTheRead(string template) =>
+        Assert.True(Judge(template).Denied, template);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Guard_ForAnAssignmentHoldingHome_AnswersTheSameWhetherOrNotTheProcessHoldsHome(bool held)
+    {
+        var previous = Environment.GetEnvironmentVariable("HOME");
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        Environment.SetEnvironmentVariable("HOME", held ? profile : null);
+
+        try
+        {
+            var verdict = Judge("L=\"$HOME/.terse-guard-probe/leases\"; tail -3 \"$L/a.log\"");
+
+            Assert.False(verdict.Denied, verdict.Reason);
+            Assert.True(Judge("L=\"$HOME/.terse-guard-probe\"; L=src; tail -3 \"$L/notes.md\"").Denied);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", previous);
+        }
+    }
 }

@@ -860,7 +860,7 @@ public static class FileService
         if (groups.Count > 1 && await UnneededAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false) is { Count: > 0 } unneeded)
             (rewrites, pending) = await RewritesAsync(workspace, groups, request with { Unneeded = unneeded }, cancellationToken).ConfigureAwait(false);
 
-        var policy = await PolicedAsync(workspace.Root, Unpoliced(rewrites, request.AllowErrors ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace.Root, Unpoliced(rewrites, request is { AllowErrors: true, DryRun: true } ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
@@ -2467,9 +2467,9 @@ public static class FileService
     }
 
     private static async Task<Result<string>?> CompileGatedAsync(LoadedWorkspace workspace, List<PendingWrite> pending, EditRequest request, CancellationToken cancellationToken) =>
-        request.AllowErrors || pending.Count is 0
+        request is { AllowErrors: true, DryRun: true } || pending.Count is 0
             ? null
-            : await GateManyAsync(workspace, pending, new EditOptions("edit_text", request.DryRun, false, request.Verbose, AllowPolicy: request.AllowPolicy), cancellationToken).ConfigureAwait(false);
+            : await GateManyAsync(workspace, pending, new EditOptions("edit_text", request.DryRun, request.AllowErrors, request.Verbose, AllowPolicy: request.AllowPolicy), cancellationToken).ConfigureAwait(false);
 
     private static Result<string> Annotated(Result<string> gated, IReadOnlyList<string> notes, string before, string after, int context)
     {

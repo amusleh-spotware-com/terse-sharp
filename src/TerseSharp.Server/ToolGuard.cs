@@ -150,9 +150,9 @@ public static partial class ToolGuard
         if (command is null)
             return Allowed;
 
-        var replaced = Unrolling(command, cwd);
+        var verdict = Ruled(command, cwd);
 
-        return replaced.Denied || !Sleeping(command) ? replaced : Napping();
+        return verdict.Denied && Unwritten(command) is { } unwritten && Ruled(unwritten, cwd) is { Denied: false } allowed ? allowed : verdict;
     }
 
     private static string? Replaced(string segment, string? cwd)
@@ -1949,7 +1949,6 @@ public static partial class ToolGuard
 
     private static readonly SearchValues<char> NameChars = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
     private static readonly SearchValues<char> Unassignable = SearchValues.Create(" \t|<>()&`$;");
-    private static readonly SearchValues<char> Unexpandable = SearchValues.Create("$`\"'");
 
     private static bool IsName(ReadOnlySpan<char> name) => name.Length > 0 && !char.IsAsciiDigit(name[0]) && !name.ContainsAnyExcept(NameChars);
 
@@ -1966,18 +1965,19 @@ public static partial class ToolGuard
         return length > 0 && !char.IsAsciiDigit(next) ? (1..(length + 1), length + 1) : (default, 0);
     }
 
-    private static void Recorded(string statement, Dictionary<string, string> values)
+    private static void Recorded(string statement, Dictionary<string, string> values, string? bindings = null)
     {
-        var trimmed = statement.Trim();
-        var equals = trimmed.IndexOf('=', StringComparison.Ordinal);
+        var assignment = Declared(statement.AsSpan().Trim());
+        var equals = assignment.IndexOf('=');
 
-        if (equals <= 0 || !IsName(trimmed.AsSpan(0, equals)) || Masked(trimmed).AsSpan().IndexOfAny(Unassignable) >= 0)
+        if (equals <= 0 || !IsName(assignment[..equals]) || Masked(assignment.ToString()).AsSpan().IndexOfAny(Unassignable) >= 0)
             return;
 
-        var value = trimmed.AsSpan(equals + 1).Trim(Wrappers.AsSpan());
+        var name = assignment[..equals].ToString();
+        var value = assignment[(equals + 1)..].Trim(Wrappers.AsSpan());
 
-        if (value.Length > 0 && value.IndexOfAny(Unexpandable) < 0 && value.IndexOfAny(Unassignable) < 0)
-            values[trimmed[..equals]] = value.ToString();
+        if (Recordable(value) && (bindings is null || !Rebound(bindings, name)))
+            values[name] = value.ToString();
     }
 
     private static string Filled(string text, Dictionary<string, string> values, string? command = null)
@@ -2011,7 +2011,7 @@ public static partial class ToolGuard
 
     private static bool Sequential(string lead) => lead.AsSpan().Trim() is "" or ";" or "&&";
 
-    private static string? Resolved(string command)
+    private static string? Resolved(string command, string? bindings = null)
     {
         if (!command.Contains('$'))
             return null;
@@ -2027,7 +2027,7 @@ public static partial class ToolGuard
             builder.Append(pipeline.Lead).Append(text);
 
             if (Sequential(pipeline.Lead))
-                Recorded(text, values);
+                Recorded(text, values, bindings);
         }
 
         var resolved = builder.Append(command.AsSpan(opened)).ToString();
@@ -2046,7 +2046,7 @@ public static partial class ToolGuard
 
         return (verdict.Denied, expanded.Denied) switch
         {
-            (true, false) when Reassigned(command) => verdict,
+            (true, false) when Reassigned(Bodiless(command)) => Steadied(command, cwd) ?? verdict,
             (true, false) => expanded,
             (true, true) => Blocking(Stages(resolved), resolved, cwd, command),
             (false, true) when IntroducesSource(command, resolved) => Blocking(Stages(resolved), resolved, cwd, command),
@@ -2443,12 +2443,8 @@ public static partial class ToolGuard
 
     private static bool Continued(ReadOnlySpan<char> rest) => rest.TrimStart(" \t\r\n") is ['&' or '|' or ';', ..];
 
-    private static bool Hosted(string command, int index, int lined)
-    {
-        var opened = command.LastIndexOf('\n', index) + 1;
-
-        return Array.Exists(Tokens(command[opened..lined]), token => Bare(token) is var bare && (bare is "." || ShellHosts.Contains(Path.GetFileNameWithoutExtension(bare), StringComparer.OrdinalIgnoreCase)));
-    }
+    private static bool Hosted(string command, int index, int lined) =>
+        Shelled(command[(command.LastIndexOf('\n', index) + 1)..lined]);
 
     private static int Opened(string command)
     {
@@ -2780,7 +2776,7 @@ public static partial class ToolGuard
         if (!IsExportedName(name) || command.Contains(string.Concat(name, "="), StringComparison.Ordinal) || Rebinding(command, name.ToString()))
             return null;
 
-        return Environment.GetEnvironmentVariable(name.ToString()) is { } value && IsPlainPath(value) ? value.Replace('\\', '/') : null;
+        return Exported(name) is { } value && IsPlainPath(value) ? value.Replace('\\', '/') : null;
     }
 
     private static string? LoggedRevision(string[] tokens)
@@ -3266,6 +3262,82 @@ public static partial class ToolGuard
 
     private static bool Sources(string command) =>
         Pipelines(command).Exists(pipeline => Tokenized(Unkeyworded(pipeline.Text)) is ["source" or "." or "eval", ..]);
+
+    private static readonly SearchValues<char> Unstorable = SearchValues.Create("#\\(`<");
+    private static readonly string[] Launchers = ["env", "exec", "nohup", "time", "timeout", "xargs", "command", "chmod"];
+
+    private static GuardVerdict Ruled(string command, string? cwd)
+    {
+        var replaced = Unrolling(command, cwd);
+
+        return replaced.Denied || !Sleeping(command) ? replaced : Napping();
+    }
+
+    private static string? Unwritten(string command) =>
+        Emptied(command) is var emptied && emptied.Length < command.Length && !Runs(emptied) ? emptied : null;
+
+    private static string Emptied(string command)
+    {
+        var text = command;
+        var quote = '\0';
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            quote = Quote(quote, text[index]);
+
+            if (quote is '\0' && Opening(text, index) is { } heredoc)
+                (text, index) = Stores(text, index, heredoc) ? (Removed(text, index, heredoc), index - 1) : (text, heredoc.Closed - 1);
+        }
+
+        return text;
+    }
+
+    private static string Removed(string text, int index, Heredoc heredoc) =>
+        string.Concat(text.AsSpan(0, index), text.AsSpan(heredoc.Delimited, heredoc.Lined - heredoc.Delimited), text.AsSpan(heredoc.Closed));
+
+    private static bool Stores(string command, int index, Heredoc heredoc)
+    {
+        var lined = command.LastIndexOf('\n', index) + 1;
+        var line = string.Concat(command.AsSpan(lined, index - lined), command.AsSpan(heredoc.Delimited, heredoc.Lined - heredoc.Delimited));
+        var opener = line[(line.AsSpan().LastIndexOfAny(';', '&') + 1)..].TrimStart();
+
+        return opener.StartsWith("cat ", StringComparison.Ordinal) && !line.AsSpan().ContainsAny(Unstorable) && StdoutFile(opener) is not null;
+    }
+
+    private static bool Runs(string command) =>
+        command.Contains('`')
+        || command.Contains("$(", StringComparison.Ordinal)
+        || Array.Exists(Detached(Stages(command)), static stage => Launches(stage.Text));
+
+    private static bool Launches(string stage) => Command(Unkeyworded(stage)) switch
+    {
+        [var program, ..] when program.AsSpan().ContainsAny(PathMarks) || Launchers.Contains(program, StringComparer.Ordinal) => true,
+        _ => Shelled(stage),
+    };
+
+    private static bool Shelled(string text) =>
+        Array.Exists(Tokens(text), static token => Bare(token) is var bare && (bare is "." || ShellHosts.Contains(Path.GetFileNameWithoutExtension(bare), StringComparer.OrdinalIgnoreCase)));
+
+    private static GuardVerdict? Steadied(string command, string? cwd) =>
+        Resolved(command, Bodiless(command)) is { } resolved && Compound(resolved, cwd) is { Denied: false } allowed ? allowed : null;
+
+    private static ReadOnlySpan<char> Declared(ReadOnlySpan<char> statement)
+    {
+        var header = statement.IndexOf("() {", StringComparison.Ordinal);
+        var body = header > 0 && IsName(statement[..header]) ? statement[(header + 4)..].TrimStart() : statement;
+        var gap = body.IndexOf(' ');
+
+        return gap > 0 && body[..gap] is "local" or "declare" or "export" or "readonly" ? body[(gap + 1)..].TrimStart() : statement;
+    }
+
+    private static bool Recordable(ReadOnlySpan<char> value) => value.IndexOfAny(UnplainPath) switch
+    {
+        < 0 => value.Length > 0,
+        var at => value.LastIndexOfAny(UnplainPath) == at && Path.IsPathRooted(value) && value[at..] is ['$', >= '0' and <= '9', ..],
+    };
+
+    private static string? Exported(ReadOnlySpan<char> name) =>
+        name is "HOME" ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : Environment.GetEnvironmentVariable(name.ToString());
 }
 
 public readonly record struct GuardCoverage(string Detail, bool Complete);

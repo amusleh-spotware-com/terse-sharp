@@ -89,7 +89,7 @@ public static class SolutionFile
 
         response.Summary(1, 1, "files changed");
         response.Note(dryRun ? "dryRun" : "applied");
-        response.Line(UnifiedDiff.Between(solutionPath, before, after));
+        response.Line(UnifiedDiff.Between(Path.GetFileName(solutionPath), before, after));
 
         return Result.Ok(response.ToString());
     }

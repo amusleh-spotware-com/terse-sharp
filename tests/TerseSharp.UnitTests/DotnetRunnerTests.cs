@@ -952,7 +952,7 @@ public sealed class DotnetRunnerTests
     }
 
     [Fact]
-    public void RenderTest_ForARedRun_EndsWithTheRerunFailedCallForTheTestsItJustNamed()
+    public void RenderTest_ForARedRun_EndsWithTheBareRerunFailedCall()
     {
         var text = DotnetRunner.RenderTest(
             new ProcessRun(1, string.Empty, 3000),
@@ -960,7 +960,20 @@ public sealed class DotnetRunnerTests
             new TestRunRequest("sln", null, false, false, 0, TimeSpan.FromSeconds(600)),
             "C:/repo");
 
-        Assert.Contains("next: rerun_failed tests=[\"Ns.A.Fails\", \"Ns.B.AlsoFails\"]", text, StringComparison.Ordinal);
+        Assert.EndsWith("\nnext: rerun_failed", text.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RenderTest_ForAGreenRunWhoseOutputStreamStayedOpen_LeadsWithThePassedVerdictAndWarnsBelowIt()
+    {
+        var text = DotnetRunner.RenderTest(
+            new ProcessRun(0, "partial", 3600, Drained: false),
+            new TestRunReport(3, 0, 0, 3, 18, [], []),
+            new TestRunRequest("proj", null, false, false, 0, TimeSpan.FromSeconds(600)),
+            "C:/repo");
+
+        Assert.StartsWith("run_tests PASSED  passed=3 ", text, StringComparison.Ordinal);
+        Assert.EndsWith("\nWARNING the process exited but its output stream stayed open, so what was captured is incomplete - captured=7 chars", text, StringComparison.Ordinal);
     }
 
     [Fact]

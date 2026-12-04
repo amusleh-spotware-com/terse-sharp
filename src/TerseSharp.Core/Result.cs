@@ -78,9 +78,17 @@ public static class Errors
                 string? tool = null) => new(
                 TerseErrorCode.CompileRegression,
                 "the edit introduced compile errors and was rolled back:\n" + string.Join("\n", diagnostics),
-                Rollback(hints, tool));
+                Rollback(diagnostics, hints, tool));
 
-    private static string Rollback(RollbackHints hints, string? tool) => hints switch
+    private static string Unhinted(string? tool) => HoldsUsings(tool)
+        ? "fix the edit, or send the members that broke with it as one replace_symbol symbolIds/declarations batch"
+        : "fix the edit in the content you send";
+
+    private static string Override(string? tool) => tool is "write_text" or "edit_text"
+        ? ", or pass allowErrors=true beside the retryWith token below to apply the held text without re-sending it"
+        : ", or pass allowErrors=true to land it before the member it names";
+
+    private static string Rollback(IReadOnlyList<string> diagnostics, RollbackHints hints, string? tool) => hints switch
     {
         { Collisions: { Count: > 0 } collisions } => Ambiguity(collisions, tool),
         { Imports: { Count: > 0 } imports } => Missing(imports, tool),
@@ -88,9 +96,7 @@ public static class Errors
         { Implementers: { Count: > 0 } implementers } => Unimplemented(implementers, tool),
         { Fields: { Count: > 0 } fields } => Unassigned(fields, tool),
         { Undeclared: { Count: > 0 } members } => UndeclaredMembers.Remedy(members, tool),
-        _ when HoldsUsings(tool) => "fix the edit, send the members that broke with it as one replace_symbol symbolIds/declarations batch, or pass allowErrors=true to apply it anyway",
-        _ when tool is "write_text" or "edit_text" => "fix the edit in the content you send, or pass allowErrors=true beside the retryWith token below to apply the held text without re-sending it",
-        _ => "fix the edit in the content you send, or pass allowErrors=true to apply it anyway",
+        _ => UndeclaredMembers.AnyIn(diagnostics) ? Unhinted(tool) + Override(tool) : Unhinted(tool),
     };
 
     internal static string CallerBatch(IReadOnlyList<string> callers) =>

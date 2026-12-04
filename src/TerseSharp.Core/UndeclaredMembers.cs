@@ -29,6 +29,9 @@ internal static class UndeclaredMembers
             _ => "declare it first with add_member, then retry with the retryWith token below",
         };
 
+    public static bool AnyIn(IReadOnlyList<string> errors) => errors.Any(static error =>
+        error.StartsWith("CS0103 ", StringComparison.Ordinal) || Member(error) is not null);
+
     private static string? Member(string error) =>
         error.StartsWith("CS0117 ", StringComparison.Ordinal) || error.StartsWith("CS1061 ", StringComparison.Ordinal)
             ? Qualified(error)

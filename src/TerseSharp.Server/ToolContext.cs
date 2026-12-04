@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Microsoft.CodeAnalysis;
@@ -675,6 +676,28 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
     private static string QueuedNote(QueuedPhases phases, ActiveRun run) =>
             string.Create(CultureInfo.InvariantCulture, $"NOTE queued {phases.QueuedMs}ms before this call ran (load={phases.LoadMs}ms resolve={phases.ResolveMs}ms sync={phases.SyncMs}ms reload={phases.ReloadMs}ms; ran={phases.RanMs}ms), while {run.Tool} was in flight on this solution for {(long)ActiveRuns.Age(run).TotalSeconds}s");
+
+    internal async Task<FrozenSet<string>> OutsideAsync(string? workspace, string? project, string?[]? projects, IReadOnlyList<string> written)
+    {
+        var resolved = Registry.Resolve(workspace, project);
+
+        if (!resolved.IsOk)
+            return FrozenSet<string>.Empty;
+
+        using var lease = resolved.Value!;
+        var loaded = lease.Workspace;
+        var roots = RunRoots(new WorkspaceTarget(loaded.SolutionPath, loaded.Root, ProjectPaths(loaded)), project, projects);
+
+        return await Task.Run(() => RunInputs.Outside(loaded.Solution, roots, written)).ConfigureAwait(false);
+    }
+
+    private static string[] RunRoots(WorkspaceTarget target, string? project, string?[]? projects)
+    {
+        string?[] named = project is { Length: > 0 } ? [project] : projects ?? [];
+        string[] roots = [.. named.OfType<string>().Select(target.ResolveProject).Where(root => root.IsOk).Select(root => root.Value!)];
+
+        return roots.Length == named.Length ? roots : [];
+    }
 
     private static ImmutableArray<string> StaleRoots(LoadedWorkspace loaded, string? pathHint, WorkspaceTarget target) =>
         pathHint is { Length: > 0 } && target.ResolveProject(pathHint) is { IsOk: true, Value: { } project }

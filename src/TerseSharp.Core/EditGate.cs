@@ -19,7 +19,8 @@ public static class EditGate
     {
         var started = Stopwatch.GetTimestamp();
         var adopted = await AdoptEndingsAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false);
-        var diff = await DiffAsync(workspace.Solution, adopted, changed, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
+        var change = new SolutionChange(workspace.Solution, adopted, changed, workspace.Root);
+        var diff = await DiffAsync(change, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
         var invisible = await InvisiblePayload.NoteAsync(workspace.Solution, adopted, changed, workspace.Root, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
 
@@ -48,7 +49,9 @@ public static class EditGate
 
         var timing = GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default);
 
-        return Result.Ok(timing.Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter));
+        var landed = timing.Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter);
+
+        return Result.Ok(landed + await IntroducedAsync(options, change, cancellationToken).ConfigureAwait(false));
     }
 
     private static string Render(EditOptions options, DocumentDiff[] diffs, string state, GateReport? report, string root, PolicyVerdict policy, string? invisible)
@@ -148,18 +151,32 @@ public static class EditGate
             : ResponseCompression.Counters(report.Errors, report.ErrorDelta, report.Warnings, report.WarningDelta),
         report.ErrorSites);
 
-    private static async Task<DocumentDiff[]> DiffAsync(
-        Solution before,
-        Solution after,
-        IReadOnlyList<DocumentId> changed,
-        bool priced,
-        CancellationToken cancellationToken)
+    internal static async Task<string> IntroducedAsync(EditOptions options, SolutionChange change, CancellationToken cancellationToken)
     {
-        var diffs = new List<DocumentDiff>(changed.Count);
+        if (!options.AllowErrors || change.Changed.All(id => change.After.GetDocument(id) is null))
+            return string.Empty;
 
-        foreach (var id in changed)
+        try
         {
-            var diff = await DocumentDiff.CreateAsync(before, after, id, priced, cancellationToken).ConfigureAwait(false);
+            var projects = await NarrowedAsync(change.Before, change.After, change.Changed, cancellationToken).ConfigureAwait(false) ?? Affected(change.Before, change.Changed);
+            var baseline = await TallyAsync(change.Before, projects, change.Root, cancellationToken).ConfigureAwait(false);
+            var current = await TallyAsync(change.After, projects, change.Root, cancellationToken).ConfigureAwait(false);
+
+            return ErrorSites.Introduced(baseline.Errors, current.Errors);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            return "\nWARNING errors=uncounted - the edit landed, but counting its new errors stopped on " + failure.GetType().Name + "; get_diagnostics lists them";
+        }
+    }
+
+    private static async Task<DocumentDiff[]> DiffAsync(SolutionChange change, bool priced, CancellationToken cancellationToken)
+    {
+        var diffs = new List<DocumentDiff>(change.Changed.Count);
+
+        foreach (var id in change.Changed)
+        {
+            var diff = await DocumentDiff.CreateAsync(change, id, priced, cancellationToken).ConfigureAwait(false);
 
             if (diff is not null && !diffs.Exists(listed => string.Equals(listed.Path, diff.Path, StringComparison.Ordinal)))
                 diffs.Add(diff);
@@ -826,7 +843,7 @@ public static class EditGate
 
     private static TerseError Rejection(LoadedWorkspace workspace) =>
         workspace.TakeOvertaken() is { Length: > 0 } overtaken
-            ? Errors.Overtaken([.. overtaken.Select(path => PositionFormat.Relative(path, workspace.Root))])
+            ? Errors.Overtaken([.. overtaken.Select(path => PositionFormat.Relative(workspace.Root, path))])
             : Errors.EditConflict("the workspace rejected the change");
 
     internal static bool BodyOnly(SyntaxNode before, SyntaxNode after) =>

@@ -669,6 +669,25 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task RenameSymbolDryRun_AcrossFiveFiles_PrintsWorkspaceRelativeDiffHeadersUnderItsBudget()
+    {
+        var text = WithoutTheOncePerLoadNote(await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.IOrderRepository", ["newName"] = "IOrderStore", ["dryRun"] = true }));
+        var header = Path.Combine("src", "Fixture.Trading", "OrderService.cs");
+
+        Assert.Contains("--- " + header + "\n+++ " + header + "\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(TerseServerFixture.FixtureRoot, text, StringComparison.OrdinalIgnoreCase);
+        Assert.True(Tokens(text) <= 420, Report("rename_symbol dryRun", text));
+    }
+
+    [Fact]
+    public async Task SolutionRemoveProjectDryRun_PrintsTheSolutionNameInItsDiffHeader()
+    {
+        var text = await server.CallAsync("solution_remove_project", new() { ["project"] = "src/Fixture.Trading/Fixture.Trading.csproj", ["dryRun"] = true });
+
+        Assert.Contains("--- FixtureSolution.slnx\n+++ FixtureSolution.slnx\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DeleteSymbolDryRun_OnTheWidestType_StaysUnderItsBudget()
     {
         var text = await server.CallAsync("delete_symbol", new() { ["symbolId"] = "T:Fixture.Trading.OrderService", ["force"] = true, ["dryRun"] = true });
