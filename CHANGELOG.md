@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 (`vMAJOR.MINOR.PATCH`) by [MinVer](https://github.com/adamralph/minver).
 
 ## [Unreleased]
+### Changed
+
+- **`/mine-sessions` is a skill folder now, and its scan finds more.** `.claude/commands/mine-sessions.md` (155 KB, its script re-typed by the agent on every run) became `.claude/skills/mine-sessions/`: a short entry point, one reference file per phase, and a checked-in scan with a self-test. Two new sections measure what the context carried (standing input, schemas never called, the lifetime price of every answer, text typed again, advice nobody followed) and which call sequences are worth fusing, plus quality signals a green build does not show. Token figures are billed once per message: the old ledger counted each message's `usage` once per split record, so one week read 102.8 M output tokens against a true 35.3 M. Compaction summaries no longer count as user interventions (111 against a true 48), and parallel calls no longer pay the same wait twice. A trend across this change is not comparable on tokens, interventions or gap hours.
 
 ## [0.86.0] - 2026-11-28
 ### Added

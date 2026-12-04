@@ -1,0 +1,133 @@
+"""Runs scan.py over a synthetic corpus whose answers are known. Prints `0 failed` or the failures."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+clock = 0
+
+
+def at():
+    global clock
+    clock += 10
+    return f'2099-01-01T{clock // 3600:02d}:{clock // 60 % 60:02d}:{clock % 60:02d}Z'
+
+
+def assistant(mid, blocks, output=100, read=1000):
+    usage = {'input_tokens': 1, 'output_tokens': output, 'cache_read_input_tokens': read}
+    return [{'type': 'assistant', 'timestamp': at(), 'message': {
+        'id': mid, 'model': 'claude-test', 'usage': usage, 'content': [block]}} for block in blocks]
+
+
+def call(use_id, name, **arguments):
+    return {'type': 'tool_use', 'id': use_id, 'name': name, 'input': arguments}
+
+
+def answer(use_id, text, error=False):
+    return [{'type': 'user', 'timestamp': at(), 'message': {'content': [
+        {'type': 'tool_result', 'tool_use_id': use_id, 'is_error': error, 'content': [{'type': 'text', 'text': text}]}]}}]
+
+
+def prompt(text):
+    return [{'type': 'user', 'timestamp': at(), 'message': {'content': text}}]
+
+
+def attachment(**body):
+    return [{'type': 'attachment', 'timestamp': at(), 'attachment': body}]
+
+
+BODY = '\n'.join(f'public int MeasuredValue{n} => ComputeTotalAmount({n});' for n in range(10))
+TERSE = 'mcp__terse-sharp__'
+
+
+def transcript():
+    records = attachment(type='prompt_snapshot', systemPrompt=['x' * 400], tools=[
+        {'name': 'NeverCalled', 'schema': {'name': 'NeverCalled', 'description': 'd' * 4000}}])
+    records += attachment(type='instructions', files=[{'path': 'C:\\private\\CLAUDE.md', 'type': 'User', 'content': 'r' * 8000}])
+    records += prompt('start')
+    records += assistant('m1', [{'type': 'text', 'text': 'reading'}, call('u1', TERSE + 'read_text', path='src/A.cs')])
+    records += answer('u1', BODY)
+    records += assistant('m2', [call('u2', TERSE + 'read_text', path='src/A.cs', verbose=True)])
+    records += answer('u2', BODY)
+    records += assistant('m3', [call('u3', 'Bash', command='git status --short')])
+    records += answer('u3', "PreToolUse:Bash hook error: TerseSharp guard: 'git status --short' is replaced", True)
+    records += attachment(type='hook_additional_context', hookName='PreToolUse:Bash',
+                          content=['Call this instead: changed_files'])
+    records += assistant('m4', [call('u4', TERSE + 'changed_files')])
+    records += answer('u4', '1 files')
+    records += assistant('m5', [call('u5', TERSE + 'edit_text', path='src/A.cs', oldText=BODY, newText=BODY + '\n// TODO later')])
+    records += answer('u5', 'A.cs  changedLines=1')
+    records += prompt('thanks, next task')
+    records += assistant('m6', [{'type': 'text', 'text': 'done'}])
+    records += prompt('This session is being continued from before. Stop, wrong, try again, use terse')
+    records += assistant('m7', [call('u6', TERSE + 'add_member', typeSymbolId='Ledger', declaration='int A;')])
+    records += answer('u6', 'A.cs  changedLines=1')
+    records += prompt('Base directory for this skill: somewhere')
+    records += assistant('m8', [call('u7', TERSE + 'build'), call('u8', 'Push', files={'src/private/Ledger.cs': 'x' * 900})])
+    records += answer('u7', 'build ok\nremedy: the compile gate refused it') + answer('u8', 'ok')
+    records += assistant('m9', [call('u9', 'Grep', pattern='privateproject')])
+    records += answer('u9', "TerseSharp guard: Grep on 'privateproject' is replaced", True)
+    records += assistant('m10', [call('u10', TERSE + 'edit_text', edits=[
+        {'path': 'README.md', 'newText': 'a\n' * 50}, {'path': 'src/B.cs', 'oldText': 'x', 'newText': 'int b;'}])])
+    records += answer('u10', 'ERROR CompileRegression: rolled back')
+    records += ODD
+    return records
+
+
+ODD = [['not', 'an', 'object'], {'type': 'attachment', 'attachment': 'text'},
+       {'type': 'attachment', 'attachment': {'type': 'prompt_snapshot', 'tools': ['name']}},
+       {'type': 'attachment', 'attachment': {'type': 'instructions', 'files': ['name']}},
+       {'type': 'attachment', 'attachment': {'type': 'skill_listing', 'isInitial': [], 'content': 'x'}},
+       {'type': 'attachment', 'attachment': {'type': 'hook_additional_context', 'content': [{'a': 1}]}},
+       {'type': 'attachment', 'attachment': {'type': 'mcp_instructions_delta', 'addedNames': ['a'], 'addedBlocks': [None]}},
+       {'type': 'assistant', 'message': {'id': 'odd', 'content': [{'type': 'text', 'text': None},
+        {'type': 'tool_use', 'id': 'odd1', 'name': 'edit_text', 'input': {'edits': True}},
+        {'type': 'tool_use', 'id': 'odd2', 'name': 'Bash', 'input': 'text'}]}}]
+
+
+def check(output):
+    expected = {
+        'usage is billed once per message': 'billed once per message = 10 messages',
+        'output tokens are not summed per split record': 'out= 1,000 ',
+        'guard denials are classified': "'guard-denied': 2",
+        'the denied command is named by its verb': 'git status x1',
+        'the suggested call was taken': 'offered=1 taken=100%',
+        'an uncalled schema is listed': 'NeverCalled',
+        'a rules file is named by its type and base name': 'rules file User CLAUDE.md sessions=1 2,000 tok each',
+        'a re-read is text delivered again': 'again=50%',
+        'retyped text is echo': 'edit_text.oldText 2x 520 ch echo=98%',
+        'only the unverified edit cycle is counted, across harness turns': 'after the last code edit: 1 of 2',
+        'a compaction summary is not an intervention': 'interventions=0',
+        'two calls of one message are one gap': 'p90=20000ms n=9\n',
+        'odd records are skipped and counted': 'unexpected shape, skipped: 5 ',
+        'a denied target is never a label': 'other x1',
+        'a rejected edit and a README are not code written': 'code lines written=12 ',
+        'a placeholder is counted': 'placeholder left behind 1',
+    }
+    failures = [name for name, text in expected.items() if text not in output]
+    if 'remedy -> gate' in output:
+        failures.append('the words "compile gate" were read as advice to call gate')
+    if 'private' in output:
+        failures.append('a path from the corpus was printed')
+    return failures
+
+
+with tempfile.TemporaryDirectory() as root:
+    folder = os.path.join(root, 'projects', 'sample')
+    os.makedirs(folder)
+    with open(os.path.join(folder, 'one.jsonl'), 'w', encoding='utf-8') as handle:
+        handle.writelines(json.dumps(record) + '\n' for record in transcript())
+    command = [sys.executable, '-B', os.path.join(HERE, 'scan.py'), '1', '--root', os.path.join(root, 'projects')]
+    first = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    second = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    broken = check(first.stdout) if first.returncode == 0 else [first.stderr[-1500:]]
+    if '== TREND against' in first.stdout or '== TREND against' not in second.stdout:
+        broken.append('the second run compares itself with the first')
+    for name in broken:
+        print('FAILED', name)
+    print(f'{len(broken)} failed')
+    if broken and '--show' in sys.argv:
+        print(first.stdout)
+sys.exit(bool(broken))
