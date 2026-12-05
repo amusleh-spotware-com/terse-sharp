@@ -2164,7 +2164,7 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
     public async Task EditText_WithAnElidedMiddle_ReplacesThroughTheNextMatchAndSaysHowManyLines()
     {
         const string Probe = "terse-elided-probe.md";
-        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "start\r\nfirst\r\ntwo\r\nthree\r\nlast\r\nend\r\n" });
+        await File.WriteAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, Probe), "start\r\nfirst\r\ntwo\r\nthree\r\nlast\r\nend\r\n", TestContext.Current.CancellationToken);
         try
         {
             var edited = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "first\n...\nlast", ["newText"] = "one\nline" });
