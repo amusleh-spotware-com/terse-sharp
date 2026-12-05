@@ -89,10 +89,10 @@ public static class RefactorService
             .AddDocument(id, name + ".cs", text, DocumentPlacement.Folders(document.Project, full), full);
         var applied = await EditGate.ApplyAsync(workspace, solution, [document.Id, id], options, cancellationToken).ConfigureAwait(false);
 
-        return applied.IsOk ? Result.Ok(applied.Value + Retired(workspace, document, options.DryRun)) : applied;
+        return applied.IsOk ? Result.Ok(applied.Value + await RetiredAsync(workspace, document, options.DryRun, cancellationToken).ConfigureAwait(false)) : applied;
     }
 
-    private static string Retired(LoadedWorkspace workspace, Document document, bool dryRun)
+    private static async Task<string> RetiredAsync(LoadedWorkspace workspace, Document document, bool dryRun, CancellationToken cancellationToken)
     {
         if (document.FilePath is not { Length: > 0 } old)
             return string.Empty;
@@ -101,7 +101,9 @@ public static class RefactorService
 
         if (!dryRun && File.Exists(old))
         {
-            File.Delete(old);
+            if (await FileRetirement.DeleteAsync(old, cancellationToken).ConfigureAwait(false) is { } failure)
+                return string.Create(CultureInfo.InvariantCulture, $"\nWARNING kept  {relative} - deleting it failed: {failure}; the type now lives in its new file as well, so delete this one");
+
             workspace.ForgetHistory("move_type_to_file moved " + relative + " whole, which undo cannot restore - move the type back with move_type_to_file");
         }
 

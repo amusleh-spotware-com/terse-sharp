@@ -103,6 +103,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
         var original = System.IO.Path.Combine(directory, "TwinBravo.cs");
         var renamed = System.IO.Path.Combine(directory, "TwinCharlie.cs");
         var stamp = File.GetLastWriteTimeUtc(original);
+        var content = await File.ReadAllBytesAsync(original, TestContext.Current.CancellationToken);
         var preview = await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinBravo", ["newName"] = "TwinCharlie", ["renameFile"] = true, ["dryRun"] = true });
 
         try
@@ -114,12 +115,69 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
             Assert.True(File.Exists(renamed), text);
             Assert.False(File.Exists(original), text);
             Assert.Contains("public sealed class TwinCharlie", await File.ReadAllTextAsync(renamed, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+            var restored = await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinCharlie", ["newName"] = "TwinBravo", ["renameFile"] = true });
+
+            Assert.True(File.Exists(original), restored);
+            Assert.False(File.Exists(renamed), restored);
         }
         finally
         {
-            await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinCharlie", ["newName"] = "TwinBravo", ["renameFile"] = true });
-            File.SetLastWriteTimeUtc(original, stamp);
+            await PutBackAsync(original, renamed, content, stamp);
         }
+    }
+
+    [Fact]
+    public async Task RenameSymbol_WithRenameFile_WhenTheFileItRetiresIsBrieflyHeld_StillDeletesIt()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var directory = System.IO.Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading");
+        var original = System.IO.Path.Combine(directory, "TwinBravo.cs");
+        var renamed = System.IO.Path.Combine(directory, "TwinCharlie.cs");
+        var stamp = File.GetLastWriteTimeUtc(original);
+        var content = await File.ReadAllBytesAsync(original, cancellation);
+
+        try
+        {
+            await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinBravo", ["newName"] = "TwinCharlie", ["renameFile"] = true });
+            var held = new FileStream(renamed, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var call = server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinCharlie", ["newName"] = "TwinBravo", ["renameFile"] = true });
+            await ReleasedOnceRecreatedAsync(held, original, call, cancellation);
+            var text = await call;
+
+            Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
+            Assert.Contains("TwinCharlie.cs - the type was its only declaration", text, StringComparison.Ordinal);
+            Assert.False(File.Exists(renamed), text);
+        }
+        finally
+        {
+            await PutBackAsync(original, renamed, content, stamp);
+        }
+    }
+
+    private static async Task ReleasedOnceRecreatedAsync(FileStream held, string recreated, Task call, CancellationToken cancellationToken)
+    {
+        await using (held)
+        {
+            while (!File.Exists(recreated) && !call.IsCompleted)
+                await Task.Delay(10, cancellationToken);
+
+            if (!call.IsCompleted)
+                await Task.Delay(100, cancellationToken);
+        }
+    }
+
+    private static async Task PutBackAsync(string original, string renamed, byte[] content, DateTime stamp)
+    {
+        if (File.Exists(renamed))
+            File.Delete(renamed);
+
+        var current = File.Exists(original) ? await File.ReadAllBytesAsync(original) : [];
+
+        if (!content.AsSpan().SequenceEqual(current))
+            await File.WriteAllBytesAsync(original, content);
+
+        File.SetLastWriteTimeUtc(original, stamp);
     }
 
     [Fact]

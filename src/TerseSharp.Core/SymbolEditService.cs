@@ -1979,7 +1979,7 @@ public static class SymbolEditService
         var applied = await EditGate.ApplyAsync(workspace, solution, changed, options, cancellationToken).ConfigureAwait(false);
 
         return applied.IsOk && emptied.Count > 0
-            ? Result.Ok(applied.Value + Retired(workspace, emptied, options.DryRun))
+            ? Result.Ok(applied.Value + await RetiredAsync(workspace, emptied, options.DryRun, cancellationToken).ConfigureAwait(false))
             : applied;
     }
 
@@ -2010,14 +2010,14 @@ public static class SymbolEditService
     private static bool Hollow(MemberDeclarationSyntax member) =>
         member is BaseNamespaceDeclarationSyntax { Externs.Count: 0 } namespaced && namespaced.Members.All(Hollow);
 
-    private static string Retired(LoadedWorkspace workspace, List<Document> emptied, bool dryRun)
+    private static async Task<string> RetiredAsync(LoadedWorkspace workspace, List<Document> emptied, bool dryRun, CancellationToken cancellationToken)
     {
         var lines = new StringBuilder(emptied.Count * 128);
         var deleted = false;
 
         foreach (var document in emptied)
         {
-            var (line, gone) = Discarded(PositionFormat.Relative(workspace.Root, document.FilePath!), document, dryRun);
+            var (line, gone) = await DiscardedAsync(PositionFormat.Relative(workspace.Root, document.FilePath!), document, dryRun, cancellationToken).ConfigureAwait(false);
 
             lines.Append('\n').Append(line);
             deleted |= gone;
@@ -2029,7 +2029,7 @@ public static class SymbolEditService
         return lines.ToString();
     }
 
-    private static (string Line, bool Deleted) Discarded(string relative, Document document, bool dryRun)
+    private static async Task<(string Line, bool Deleted)> DiscardedAsync(string relative, Document document, bool dryRun, CancellationToken cancellationToken)
     {
         if (!Globbed(document))
             return (string.Create(CultureInfo.InvariantCulture, $"kept  {relative} - it declares nothing now, but it is not a file only its own project compiles by glob, so deleting it could break a build; remove the file and the item that names it together"), false);
@@ -2037,16 +2037,9 @@ public static class SymbolEditService
         if (dryRun)
             return (string.Create(CultureInfo.InvariantCulture, $"would delete  {relative} - it declared nothing but what this call deleted, so the file would go too"), false);
 
-        try
-        {
-            File.Delete(document.FilePath!);
-
-            return (string.Create(CultureInfo.InvariantCulture, $"deleted  {relative} - it declared nothing but what this call deleted, so the file went too"), true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return (string.Create(CultureInfo.InvariantCulture, $"kept  {relative} emptied - deleting it failed: {exception.Message}"), false);
-        }
+        return await FileRetirement.DeleteAsync(document.FilePath!, cancellationToken).ConfigureAwait(false) is { } failure
+            ? (string.Create(CultureInfo.InvariantCulture, $"kept  {relative} emptied - deleting it failed: {failure}"), false)
+            : (string.Create(CultureInfo.InvariantCulture, $"deleted  {relative} - it declared nothing but what this call deleted, so the file went too"), true);
     }
 
     private static bool Globbed(Document document) =>
