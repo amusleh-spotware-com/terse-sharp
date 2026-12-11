@@ -83,17 +83,24 @@ public static class ToolProfile
 
     public static WorkspaceMarkup Served(WorkspaceRegistry registry)
     {
-        var loaded = registry.All();
+        var leases = registry.LeaseAll();
 
-        if (loaded.Count is 0)
-            return WorkspaceMarkup.Every;
+        try
+        {
+            if (leases.Length is 0)
+                return WorkspaceMarkup.Every;
 
-        var served = default(WorkspaceMarkup);
+            var served = default(WorkspaceMarkup);
 
-        foreach (var workspace in loaded)
-            served = served.Union(workspace.Indexes.MarkupFamilies());
+            foreach (var lease in leases)
+                served = served.Union(lease.Workspace.Indexes.MarkupFamilies());
 
-        return served;
+            return served;
+        }
+        finally
+        {
+            Released(leases);
+        }
     }
 
     private static string Located(ToolOverrides overrides) => overrides.Path ?? ToolSettings.FileName;
@@ -136,17 +143,24 @@ public static class ToolProfile
 
     public static async Task<WorkspaceMarkup> ServedAsync(WorkspaceRegistry registry, CancellationToken cancellationToken)
     {
-        var loaded = registry.All();
+        var leases = registry.LeaseAll();
 
-        if (loaded.Count is 0)
-            return WorkspaceMarkup.Every;
+        try
+        {
+            if (leases.Length is 0)
+                return WorkspaceMarkup.Every;
 
-        var served = default(WorkspaceMarkup);
+            var served = default(WorkspaceMarkup);
 
-        foreach (var workspace in loaded)
-            served = served.Union(await ServedByAsync(workspace, cancellationToken).ConfigureAwait(false));
+            foreach (var lease in leases)
+                served = served.Union(await ServedByAsync(lease.Workspace, cancellationToken).ConfigureAwait(false));
 
-        return served;
+            return served;
+        }
+        finally
+        {
+            Released(leases);
+        }
     }
 
     private static async Task<WorkspaceMarkup> ServedByAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
@@ -166,6 +180,12 @@ public static class ToolProfile
         {
             return families;
         }
+    }
+
+    private static void Released(WorkspaceLease[] leases)
+    {
+        foreach (var lease in leases)
+            lease.Dispose();
     }
 
     public const string ToolsOptionDescription = "Which tools to advertise: core, a ~20-tool subset, or all, the whole surface. Unset, it advertises the families the loaded solution holds - the default - and an unrecognised value falls back to that. Every other tool still answers when called by name; only the advertised list shrinks, which is the measured lever on tool-selection accuracy. TERSE_TOOLS does the same.";

@@ -125,4 +125,23 @@ public sealed class ErrorCodeAttributionTests
         Assert.Contains("remedy: retry once that process closes it", text, StringComparison.Ordinal);
         Assert.DoesNotContain("InvalidArgument", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Boundary_AnObjectDisposedException_AnswersInternalRatherThanAnArgumentError()
+    {
+        var text = ToolBoundary.Run(() => throw new ObjectDisposedException("System.Threading.SemaphoreSlim"));
+
+        Assert.StartsWith("ERROR Internal: ObjectDisposedException: ", text, StringComparison.Ordinal);
+        Assert.Contains("this is a server defect, not a bad call", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("check the arguments", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Boundary_AnObjectDisposedExceptionInsideAnAggregate_AnswersInternalRatherThanAnArgumentError()
+    {
+        var text = await ToolBoundary.RunAsync(() => Task.FromException<string>(new AggregateException(new ObjectDisposedException("System.Threading.SemaphoreSlim"))));
+
+        Assert.StartsWith("ERROR Internal: ObjectDisposedException: ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("InvalidArgument", text, StringComparison.Ordinal);
+    }
 }

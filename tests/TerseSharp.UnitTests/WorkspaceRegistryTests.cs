@@ -1150,4 +1150,21 @@ public sealed class WorkspaceRegistryTests
 
         Assert.True(SuppressedDiagnostics.Diagnosed(compilation));
     }
+
+    [Fact]
+    public async Task ReloadAsync_WhileLeaseAllHoldsTheOldWorkspace_LeavesItsIndexesUsable()
+    {
+        using var registry = new WorkspaceRegistry();
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        var leases = registry.LeaseAll();
+
+        await registry.ReloadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.NotSame(leases[0].Workspace, registry.All()[0]);
+        Assert.True(leases[0].Workspace.Indexes.MarkupFamilies().Complete);
+
+        leases[0].Dispose();
+    }
 }

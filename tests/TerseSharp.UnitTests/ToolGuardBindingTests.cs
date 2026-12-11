@@ -166,10 +166,38 @@ public sealed class ToolGuardBindingTests
     [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nSCRATCH/lease.sh take")]
     [InlineData("S=SCRATCH/r.sh\ncat > \"$S\" <<'EOF'\ncat src/notes.md\nEOF\n\"$S\"")]
     [InlineData("go() { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\ngo")]
+    [InlineData("function go { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\ngo")]
     [InlineData("cat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\nsetsid SCRATCH/r.sh")]
     [InlineData("cat > src/lease.sh <<'EOF'\necho hi\nEOF")]
     [InlineData("# ; cat > SCRATCH/lease.sh <<'EOF'\ncat README.md\nEOF")]
     public void Guard_ForAHeredocTheShellExpandsOrRunsOrThatLandsInTheTree_StillDeniesIt(string template) =>
+        Assert.True(Judge(template).Denied, template);
+
+    [Theory]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\nfunction go { cat src/notes.md; }\nEOF")]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ngo() { cat src/notes.md; }\nEOF")]
+    public void Guard_ForAFunctionDefinedOnlyInsideAStoredQuotedHeredoc_StillNeverReadsItsBody(string template)
+    {
+        var verdict = Judge(template);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData("S=\"SCRATCH\"; sed -i \"s/^A=.*/A=re.compile(r'(?m)(a\\\\|b)  +(?=\\\\S)')/\" \"$S/t.py\"; echo done")]
+    [InlineData("S=\"SCRATCH\"; sed -i \"s/a/\\\\S/\" \"$S/t.py\"; echo done")]
+    [InlineData("S=\"SCRATCH\"\nsed -i \"s/a/x\\\\S/\" \"$S/t.py\"")]
+    public void Guard_ForAnAssignedVariableWhoseNameFollowsABackslashInsideAnArgument_StillResolvesItsLiteral(string template)
+    {
+        var verdict = Judge(template);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData("S=\"SCRATCH\"\nread \\S\ncat \"$S/notes.md\"")]
+    [InlineData("S=\"SCRATCH\"; declare \\S=src; cat \"$S/notes.md\"")]
+    public void Guard_ForAVariableABackslashedWordRebinds_StillDeniesTheRead(string template) =>
         Assert.True(Judge(template).Denied, template);
 
     [Theory]

@@ -3150,17 +3150,10 @@ public static partial class ToolGuard
         return false;
     }
 
-    private static GuardVerdict Refusal(string segment, string? cwd, bool compound, string unfenceable)
-    {
-        var trimmed = segment.Trim();
-
-        if (WriteTarget(segment) is { Length: > 0 } written && TreeRelative(written, cwd) is var target)
-            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Priced + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
-
-        var reason = Covered(trimmed) ? Reason("Bash", trimmed) : InTree(trimmed) + Unassigned(segment);
-
-        return new GuardVerdict(true, reason + Priced + Nothing(compound, unfenceable), BashRouting(trimmed), Replacement(TextKind(segment), trimmed));
-    }
+    private static GuardVerdict Refusal(string segment, string? cwd, bool compound, string unfenceable) =>
+        Unassigned(segment).Length > 0
+            ? Refused(segment, cwd, compound, unfenceable) with { Routing = null, Replaces = null }
+            : Refused(segment, cwd, compound, unfenceable);
 
     private static bool Untreed(string path)
     {
@@ -3258,7 +3251,7 @@ public static partial class ToolGuard
         Bound(command) && Iterating(command, cwd, Allowed) is { Denied: false } passes ? passes : null;
 
     private static bool Binds(string command, int at, int length) =>
-        Bounded(command, at, length) ? !Inert(command.AsSpan(0, at)) : AttachedFlag.Binds(command.AsSpan(0, at), command.AsSpan(at + length));
+        Bounded(command, at, length) ? !Inert(command.AsSpan(0, at)) && !Escaped(command.AsSpan(0, at)) : AttachedFlag.Binds(command.AsSpan(0, at), command.AsSpan(at + length));
 
     private static bool Sources(string command) =>
         Pipelines(command).Exists(pipeline => Tokenized(Unkeyworded(pipeline.Text)) is ["source" or "." or "eval", ..]);
@@ -3308,6 +3301,7 @@ public static partial class ToolGuard
         command.Contains('`')
             || command.Contains("$(", StringComparison.Ordinal)
             || command.Contains("()", StringComparison.Ordinal)
+            || Defines(command)
         || Array.Exists(Detached(Stages(command)), static stage => Launches(stage.Text));
 
     private static bool Launches(string stage) => Command(Unkeyworded(stage)) switch
@@ -3339,6 +3333,24 @@ public static partial class ToolGuard
 
     private static string? Exported(ReadOnlySpan<char> name) =>
         name is "HOME" ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : Environment.GetEnvironmentVariable(name.ToString());
+
+    private static bool Escaped(ReadOnlySpan<char> before) =>
+        before is [.., var lead, '\\'] && !char.IsWhiteSpace(lead) && lead is not (';' or '&' or '|' or '(' or '{' or '`' or '"' or '\'');
+
+    private static bool Defines(string command) =>
+        Pipelines(command).Exists(static pipeline => Array.Exists(Tokenized(pipeline.Text), static token => token is "function"));
+
+    private static GuardVerdict Refused(string segment, string? cwd, bool compound, string unfenceable)
+    {
+        var trimmed = segment.Trim();
+
+        if (WriteTarget(segment) is { Length: > 0 } written && TreeRelative(written, cwd) is var target)
+            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Priced + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
+
+        var reason = Covered(trimmed) ? Reason("Bash", trimmed) : InTree(trimmed) + Unassigned(segment);
+
+        return new GuardVerdict(true, reason + Priced + Nothing(compound, unfenceable), BashRouting(trimmed), Replacement(TextKind(segment), trimmed));
+    }
 }
 
 public readonly record struct GuardCoverage(string Detail, bool Complete);

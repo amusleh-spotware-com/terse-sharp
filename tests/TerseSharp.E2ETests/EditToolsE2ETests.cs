@@ -2218,4 +2218,32 @@ public sealed class RegionTail
         Assert.Contains("BookProbe", replayed, StringComparison.Ordinal);
         Assert.Contains("ServiceProbe", replayed, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AddMember_HoldingASpanAcrossAnAwait_IsRolledBackForTheErrorOnlyTheBuildReports()
+    {
+        var text = await server.CallAsync("add_member", new()
+        {
+            ["typeSymbolId"] = "T:Fixture.Trading.OrderService",
+            ["declaration"] = "public async Task<int> SpanAcrossAwaitAsync()\n{\n    ReadOnlySpan<byte> bytes = stackalloc byte[1];\n    await Task.Yield();\n    return bytes.Length;\n}",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back", text, StringComparison.Ordinal);
+        Assert.Contains("CS4007", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddMember_UsingASpanOnlyAfterItsAwait_StillLandsWithNoNewError()
+    {
+        var text = await server.CallAsync("add_member", new()
+        {
+            ["typeSymbolId"] = "T:Fixture.Trading.OrderService",
+            ["declaration"] = "public async Task<int> SpanAfterAwaitAsync()\n{\n    await Task.Yield();\n    ReadOnlySpan<byte> bytes = stackalloc byte[1];\n    return bytes.Length;\n}",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("errors=0 (+0)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("would be rolled back", text, StringComparison.Ordinal);
+    }
 }

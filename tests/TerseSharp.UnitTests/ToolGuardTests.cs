@@ -1333,6 +1333,17 @@ public sealed class ToolGuardTests
     }
 
     [Fact]
+    public void Guard_ForASedOfAVariableThisCommandNeverAssigns_NamesNoReplacementCallCarryingTheVariable()
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "sed -i \"s/a/b/\" \"$S/t.py\"" }, Fixtures.RepositoryRoot);
+
+        Assert.True(verdict.Denied);
+        Assert.Contains("'$S/t.py' is not assigned in this command", verdict.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("$S", verdict.Routing ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("$S", verdict.Replaces ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Guard_ForATextReadOfALiteralPathInsideTheTree_DeniesItWithoutAnUnassignedNote()
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "ls -la src" }, Fixtures.RepositoryRoot);

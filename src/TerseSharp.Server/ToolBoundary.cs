@@ -32,9 +32,9 @@ public static class ToolBoundary
     {
         AggregateException aggregate => aggregate.Flatten().InnerExceptions.All(IsExpected),
         OperationCanceledException => true,
+        ObjectDisposedException => false,
         ArgumentException or InvalidOperationException or InvalidCastException or NotSupportedException
-            or IOException or UnauthorizedAccessException or RegexMatchTimeoutException or FormatException
-            or ObjectDisposedException => true,
+            or IOException or UnauthorizedAccessException or RegexMatchTimeoutException or FormatException => true,
         _ => false,
     };
 

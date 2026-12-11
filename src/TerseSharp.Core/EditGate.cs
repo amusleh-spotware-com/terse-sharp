@@ -202,7 +202,11 @@ public static class EditGate
         var realization = Realization.Measured(before, projects, discard);
         var baseline = await TallyAsync(before, projects, root, cancellationToken).ConfigureAwait(false);
         var realized = Stopwatch.GetTimestamp();
-        var current = await TallyAsync(after, projects, root, cancellationToken).ConfigureAwait(false);
+        var compiledTally = await TallyAsync(after, projects, root, cancellationToken).ConfigureAwait(false);
+        var current = Collect(
+            compiledTally,
+            await EmitGate.ErrorsAsync(before, after, changed, diagnostic => compiledTally.Errors.ContainsKey(Key(diagnostic, diagnostic.Location.GetLineSpan(), root)), cancellationToken).ConfigureAwait(false),
+            root);
         var compiled = Stopwatch.GetTimestamp();
         var appeared = current.Errors.Where(entry => Appeared(baseline.Errors, entry)).Select(entry => entry.Key).ToArray();
         var arrived = Arrived(before, after, changed, root);
@@ -324,13 +328,15 @@ public static class EditGate
         return tally with { ErrorCount = errors, WarningCount = warnings, InfoCount = infos };
     }
 
+    private static string Key(Diagnostic diagnostic, FileLinePositionSpan span, string root) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{diagnostic.Id} {PositionFormat.Relative(root, span.Path)}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
+
     private static int Record(Dictionary<string, int> errors, Dictionary<string, List<int>> lines, Diagnostic diagnostic, string root)
     {
         var span = diagnostic.Location.GetLineSpan();
-
-        var key = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{diagnostic.Id} {PositionFormat.Relative(root, span.Path)}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
+        var key = Key(diagnostic, span, root);
 
         errors[key] = errors.GetValueOrDefault(key) + 1;
         Note(lines, key, span.StartLinePosition.Line + 1);
