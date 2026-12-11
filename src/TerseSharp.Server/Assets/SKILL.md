@@ -24,7 +24,7 @@ this table once.
 | **Workspace** | running a command to find out whether the guard allows it | `workspace_status(guards: ["<command>", ...])` — each verdict and replacing call, executing nothing |
 | **Workspace** | what one tool's schema costs | `workspace_status(tools: true)` — one line per tool, tokens descending |
 | **Workspace** | globbing for `*.sln` | `load_workspace(path, discover: true)` |
-| **Workspace** | — | `load_workspace` |
+| **Workspace** | — | `load_workspace` (`name=` → `workspace=`) |
 | **Workspace** | — | `list_workspaces` |
 | **Workspace** | — | `unload_workspace(path)` |
 | **Workspace** | — | `list_projects(filter)` |
@@ -89,7 +89,7 @@ this table once.
 | **Files** | scratch probes outside every workspace root | `write_text(files: [...], force: true)` |
 | **Files** | `Bash: rm file` · `Bash: rmdir` | `write_text(path, delete: true)` — an EMPTY directory is removed too |
 | **Files** | `Bash: rm -r folder` | `write_text(path, delete: true, recursive: true)` — refused when the tree holds a file this workspace compiles, unless `force: true`; the workspace root and any `.git` are refused outright |
-| **Edit text** | `Edit` a `.md` section | `edit_text(path, section: "## Commands", newText: …)` — no `oldText` needed |
+| **Edit text** | `Edit` a `.md` section | `edit_text(path, section: "## Commands", newText: …)` — or `"## A > ### B"` |
 | **Edit text** | re-reading a file to see what an edit landed | `edit_text(path, oldText, newText, context: 2)` — POST-edit lines, not a diff |
 | **Edit text** | reading a section out of one file and writing it into another | `edit_text(path, section: "## Open", toPath: "other.md")` |
 | **Edit text** | anchoring on `### Added` to add a changelog entry | `edit_text(path, section: "### Added", occurrence: 1, place: "prepend", newText: …)` — `read_text` takes `occurrence=` too |
@@ -104,7 +104,7 @@ this table once.
 | **Edit text** | typing a long anchor out in full | `oldText: "<first lines>\n...\n<last lines>"` — `...` skips to the next match |
 | **Edit text** | `Edit`/`Write` a non-`.cs` file | `edit_text` · `write_text` |
 | **Edit text** | re-reading a file because an anchor copied from `get_symbol_source` did not match | `edit_text` handles it — dedented or blank-stripped anchors match |
-| **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content, force: true)` |
+| **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content)` — `force` only outside every project |
 | **Edit text** | re-sending text after a rollback, a landing `dryRun` or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText: "<corrected>")` — the payload is held |
 | **Edit text** | rewriting a whole `.cs` file | `write_text(path, content)` — compile-gated, no `force` once a project compiles it; replacing an unrelated file needs `overwrite: true` |
 | **Edit code** | `Edit` a `.cs` file | `replace_symbol_body` · `replace_symbol` · `add_member` · `delete_symbol` |
@@ -496,7 +496,7 @@ ASSUMPTION.
 
 **A missing path is answered, not just refused.** `get_file_outline` and `read_text` on a path named
 after a type the workspace declares elsewhere name the file that declares it, and `add_member path=`
-on a `.cs` file nobody has written yet names `write_text path=… force=true` — neither sends you to
+on a `.cs` file nobody has written yet names `write_text path=…` — neither sends you to
 `find_files`, which cannot find a type that does not name its file.
 
 **`replace_symbol` replaces the whole declaration, attributes included, and says when yours dropped
@@ -753,7 +753,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    **When every new error is a missing implementation (`CS0535`/`CS0534`) the remedy names the types
    that owe it** — `the new member is declared in no implementation: Fixture.Trading.NullOrderRepository`
    — then: retry with `allowErrors=true` and the token, then one `add_member` per named type, next.
-   **A `CS0117`/`CS1061` member no file declares yet** is named with the one call that lands both: `edits=`, `files=` or `add=`.
+   **A `CS0117`/`CS1061`/`CS0103`/`CS0246` name nothing declares yet** names the call landing both.
    **A token belongs to the workspace it was rejected in, and to the tool that issued it**: replaying
    it against another workspace - a sibling worktree where the same symbol id resolves - is refused
    naming both roots, instead of landing the held declaration in the wrong tree, and replaying it with
@@ -792,7 +792,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
 9. **External edits are picked up automatically.** A file you or the user just created or changed —
    through `write_text`, an IDE, `git checkout`, a formatter — is visible to every semantic tool on
    the next call. Never re-`Read` a file to check, never reload "just in case". Creating a `.cs` file
-   is `write_text(path, content, force: true)`; `add_member` and `replace_symbol` work on it
+   is `write_text(path, content)` under a project; `add_member` and `replace_symbol` work on it
    immediately. When `undo_last_change` answers `nothing to undo - N snapshot(s) were dropped after an
    external change to …`, that is the server refusing to overwrite someone else's edit — re-apply the
    change deliberately instead of retrying the undo.
@@ -1178,7 +1178,7 @@ dotnet "<path to terse.dll>" call <tool> --workspace <path to the solution> --js
 solution rather than the one under test. `doctor` prints the running server's assembly path and this
 exact command shape on its `version` line, so the path never has to be guessed, and
 `workspace_status` prints `terse=<version>` — read one of them before saying what a tool does or does
-not do. The probe costs about 3 s against 13 s for the narrowest filtered E2E run.
+not do. `--json @file` and `--json -` read it from a file and stdin.
 
 The probe binds `--json` through the **same argument filter the stdio client goes through**, so an
 argument the server would refuse is refused there too, instead of being dropped silently and proving
