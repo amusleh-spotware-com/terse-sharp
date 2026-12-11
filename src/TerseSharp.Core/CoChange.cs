@@ -61,6 +61,6 @@ public static class CoChange
             .OrderByDescending(pair => pair.Value)
             .ThenBy(pair => pair.Key, StringComparer.Ordinal)
             .Take(Shown)
-            .Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Key.Replace('/', Path.DirectorySeparatorChar)}  HEURISTIC  co-changed  commits={pair.Value}")),
+            .Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Key.Replace('/', Path.DirectorySeparatorChar)}  HEURISTIC co-changed  commits={pair.Value}")),
     ];
 }

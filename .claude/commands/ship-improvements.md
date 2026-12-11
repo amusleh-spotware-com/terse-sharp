@@ -130,6 +130,12 @@ history, list_projects, and any edit tool ONLY with dryRun=true. You may NOT wri
 tests, format, cleanup or gate.
 Call ceiling: 25. If you exceed it, return the best plan you have and say so.
 
+Code health is a gate, not a style note: `.terse.json` rejects an edit that LOWERS a file's code
+health below 9 (TERSE114) and a NEW file scoring below 9, and `allowPolicy=true` is refused in some
+files. Plan new members into a new file - a partial of the type when they need its privates - with at
+most 5 parameters, 3 condition operands and 10 statements per method, and a parameter object
+instead of a sixth argument. Read every policy WARNING your dryRun prints and fix it in the plan.
+
 OBSERVE-RED is RUN, never predicted. Observe the pre-fix state yourself with read-only means -
 workspace_status guard=, an edit tool with dryRun=true, a read call against the installed server,
 load_workspace of a fixture - and return the call with its answer. Every fixture fact the plan
@@ -137,7 +143,11 @@ relies on (a project count, a file's content, a symbol's existence) cites the ca
 it. "Predicted from source" is allowed only when no read-only call can observe the state, and the
 plan must say so and why.
 
-Hand over every edit as a complete declaration (attributes included) or an exact, unique edit_text
+DRY-RUN every edit you hand over and return the `retryWith=rN` token its dryRun prints: the main
+thread replays the token instead of re-sending the text. Never hand back a token whose edits overlap
+one you also spell out - a replayed anchor that still matches after the first application lands
+twice. Where no dryRun can land (its callee does not exist yet), hand over every edit as a complete
+declaration (attributes included) or an exact, unique edit_text
 anchor copied from a read - never "verbatim from HEAD except X", which costs the main thread a re-read
 and a surgical patch. A premise about a build artifact or packaging (a RuntimeIdentifiers entry, an
 apphost, a pack layout) is RUN, not assumed: say exactly which command the main thread must run to

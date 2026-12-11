@@ -9,7 +9,7 @@ public sealed class CoChangeTests
     [Fact]
     public void Lines_ForFilesThatChangedWithTheDeclaringFile_RanksThemByCommitCountAndCountsOnlyCommitsThatTouchedIt() =>
         Assert.Equal(
-            [Path.Join("src", "Often.cs") + "  HEURISTIC  co-changed  commits=3", Path.Join("src", "Twice.cs") + "  HEURISTIC  co-changed  commits=2"],
+            [Path.Join("src", "Often.cs") + "  HEURISTIC co-changed  commits=3", Path.Join("src", "Twice.cs") + "  HEURISTIC co-changed  commits=2"],
             CoChange.Lines(Log, [Path.Join("src", "Own.cs")], []));
 
     [Fact]
@@ -19,7 +19,7 @@ public sealed class CoChangeTests
     [Fact]
     public void Lines_ForAFileTheSemanticListAlreadyNames_LeavesItOut() =>
         Assert.Equal(
-            [Path.Join("src", "Twice.cs") + "  HEURISTIC  co-changed  commits=2"],
+            [Path.Join("src", "Twice.cs") + "  HEURISTIC co-changed  commits=2"],
             CoChange.Lines(Log, ["src/Own.cs"], [Path.Join("src", "Often.cs")]));
 
     [Fact]
@@ -28,7 +28,7 @@ public sealed class CoChangeTests
         var commit = "\0\n\nOwn.cs\nA.cs\nB.cs\nC.cs\nD.cs\nE.cs\nF.cs\n";
         var lines = CoChange.Lines(commit + commit + "\0\n\nOwn.cs\nF.cs\n", ["Own.cs"], []);
 
-        Assert.Equal(["F.cs  HEURISTIC  co-changed  commits=3", "A.cs  HEURISTIC  co-changed  commits=2", "B.cs  HEURISTIC  co-changed  commits=2", "C.cs  HEURISTIC  co-changed  commits=2", "D.cs  HEURISTIC  co-changed  commits=2"], lines);
+        Assert.Equal(["F.cs  HEURISTIC co-changed  commits=3", "A.cs  HEURISTIC co-changed  commits=2", "B.cs  HEURISTIC co-changed  commits=2", "C.cs  HEURISTIC co-changed  commits=2", "D.cs  HEURISTIC co-changed  commits=2"], lines);
     }
 
     [Fact]

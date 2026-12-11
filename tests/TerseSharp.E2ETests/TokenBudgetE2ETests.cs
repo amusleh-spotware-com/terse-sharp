@@ -695,4 +695,17 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("@@", text, StringComparison.Ordinal);
         Assert.True(Tokens(text) <= 300, Report("delete_symbol", text));
     }
+
+    [Fact]
+    public async Task SearchSymbolsAndFindUsages_WriteOneSpaceAfterAClosedTag_AndKeepTheRunThatEndsAPath()
+    {
+        var symbols = await server.CallAsync("search_symbols", new() { ["queries"] = new[] { "Order", "Service" } });
+        var usages = await server.CallAsync("find_usages", new() { ["symbolId"] = "T:Fixture.Trading.Order" });
+
+        Assert.DoesNotContain("EXACT  ", symbols, StringComparison.Ordinal);
+        Assert.DoesNotContain(symbols.Split('\n'), line => line.StartsWith('q') && line.AsSpan(line.IndexOf(' ')).StartsWith("  ", StringComparison.Ordinal));
+        Assert.DoesNotContain("EXACT  ", usages, StringComparison.Ordinal);
+        Assert.DoesNotContain("  src  ", usages, StringComparison.Ordinal);
+        Assert.Contains(usages.Split('\n'), line => line.Contains(".cs  EXACT ", StringComparison.Ordinal) && line.Contains("  src ", StringComparison.Ordinal));
+    }
 }

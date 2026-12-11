@@ -144,8 +144,8 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
             ["symbolId"] = "M:Fixture.Trading.OrderService.Submit(Fixture.Trading.Order)",
         });
 
-        Assert.Contains("  src  ", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("  test  ", text, StringComparison.Ordinal);
+        Assert.Contains("  src ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("  test ", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1297,9 +1297,9 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         var text = await server.CallAsync("search_symbols", new() { ["queries"] = new[] { "OrderService", "OrderRouter" }, ["kind"] = "class" });
         var lines = text.Split('\n');
 
-        Assert.Contains(lines, line => line.StartsWith("q1  ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("q2  ", StringComparison.Ordinal) && line.Contains("OrderRouter.cs", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, line => line.StartsWith("q2  ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("q1 ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("q2 ", StringComparison.Ordinal) && line.Contains("OrderRouter.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.StartsWith("q2 ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1307,7 +1307,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
     {
         var text = await server.CallAsync("search_symbols", new() { ["queries"] = new[] { "OrderService", "Service" }, ["kind"] = "class" });
 
-        Assert.Single(text.Split('\n'), line => line.StartsWith("q1,q2  ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
+        Assert.Single(text.Split('\n'), line => line.StartsWith("q1,q2 ", StringComparison.Ordinal) && line.Contains("OrderService.cs", StringComparison.Ordinal));
     }
 
     [Fact]

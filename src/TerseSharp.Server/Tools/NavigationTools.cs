@@ -383,7 +383,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{SymbolFormat.Location(workspace.Root, symbol)}  EXACT  {SymbolId.From(symbol)}  {detail}");
+            $"{SymbolFormat.Location(workspace.Root, symbol)}  EXACT {SymbolId.From(symbol)}  {detail}");
     }
 
     private Task<string> OutlinedAsync(
@@ -452,7 +452,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         {
             response.Line(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{MetadataSearch.Origin(type)}  EXACT  {SymbolId.From(type).Value}  {SymbolFormat.Kind(type)} {SymbolFormat.Accessibility(type)} {SymbolFormat.Describe(type)}"));
+                $"{MetadataSearch.Origin(type)}  EXACT {SymbolId.From(type).Value}  {SymbolFormat.Kind(type)} {SymbolFormat.Accessibility(type)} {SymbolFormat.Describe(type)}"));
         }
 
         return response.ToString();
@@ -589,7 +589,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
             FellBackEach(response, queries, found);
 
         foreach (var (symbol, tags) in tagged.Take(shown))
-            response.Line(string.Create(CultureInfo.InvariantCulture, $"{tags}  {Describe(workspace, symbol)}"));
+            response.Line(string.Create(CultureInfo.InvariantCulture, $"{tags} {Describe(workspace, symbol)}"));
 
         return response.ToString();
     }

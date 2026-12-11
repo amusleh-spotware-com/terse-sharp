@@ -626,13 +626,13 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
 
         var text = await solution.CallAsync("find_usages", new() { ["symbolId"] = "OrderService.Submit", ["impact"] = true });
         var lines = text.ReplaceLineEndings("\n").Split('\n');
-        var coChanged = lines.Where(line => line.Contains("  HEURISTIC  co-changed  ", StringComparison.Ordinal)).ToArray();
+        var coChanged = lines.Where(line => line.Contains("  HEURISTIC co-changed  ", StringComparison.Ordinal)).ToArray();
 
         Assert.Equal(
-            [Path.Join("src", "Fixture.Trading", "OrderBook.cs") + "  HEURISTIC  co-changed  commits=3", Path.Join("src", "Fixture.Trading", "Gateway.cs") + "  HEURISTIC  co-changed  commits=2"],
+            [Path.Join("src", "Fixture.Trading", "OrderBook.cs") + "  HEURISTIC co-changed  commits=3", Path.Join("src", "Fixture.Trading", "Gateway.cs") + "  HEURISTIC co-changed  commits=2"],
             coChanged);
         Assert.Contains("2 affected files", text, StringComparison.Ordinal);
-        Assert.True(Array.FindLastIndex(lines, line => line.Contains("  EXACT  ", StringComparison.Ordinal)) < Array.IndexOf(lines, coChanged[0]));
+        Assert.True(Array.FindLastIndex(lines, line => line.Contains("  EXACT ", StringComparison.Ordinal)) < Array.IndexOf(lines, coChanged[0]));
     }
 
     private static async Task CoChangedAsync(string root)

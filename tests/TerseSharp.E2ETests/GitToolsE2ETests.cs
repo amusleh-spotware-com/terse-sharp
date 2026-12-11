@@ -39,9 +39,9 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         if (text.StartsWith("ERROR", StringComparison.Ordinal))
             return;
 
-        foreach (var record in text.Split('\n').Where(line => line.Contains("  EXACT  ", StringComparison.Ordinal)))
+        foreach (var record in text.Split('\n').Where(line => line.Contains("  EXACT ", StringComparison.Ordinal)))
         {
-            var symbolId = record[(record.IndexOf("  EXACT  ", StringComparison.Ordinal) + 9)..].Trim();
+            var symbolId = record[(record.IndexOf("  EXACT ", StringComparison.Ordinal) + 8)..].Trim();
             var resolved = await server.CallAsync("get_symbol", new() { ["symbolId"] = symbolId });
 
             Assert.DoesNotContain("ERROR", resolved, StringComparison.Ordinal);
@@ -696,11 +696,11 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
             await File.WriteAllTextAsync(path, edited, TestContext.Current.CancellationToken);
 
             var text = await server.CallAsync("diff_symbols", new() { ["path"] = Probe });
-            var mapped = text.Split('\n').Where(line => line.Contains("  EXACT  ", StringComparison.Ordinal)).ToArray();
+            var mapped = text.Split('\n').Where(line => line.Contains("  EXACT ", StringComparison.Ordinal)).ToArray();
 
             var folded = Assert.Single(mapped, record => record.Contains("LargestVolume", StringComparison.Ordinal));
 
-            Assert.Contains(",", folded.Split("  EXACT  ")[0], StringComparison.Ordinal);
+            Assert.Contains(",", folded.Split("  EXACT ")[0], StringComparison.Ordinal);
             Assert.Equal(mapped.Length, mapped.Distinct(StringComparer.Ordinal).Count());
             Assert.DoesNotContain("3 declarations", text, StringComparison.Ordinal);
         }
@@ -836,7 +836,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
 
             var text = await server.CallAsync("diff_symbols", new() { ["path"] = Probe });
 
-            Assert.Contains("notes.md  2 hunks  HEURISTIC  not a C# document in this workspace", text, StringComparison.Ordinal);
+            Assert.Contains("notes.md  2 hunks  HEURISTIC not a C# document in this workspace", text, StringComparison.Ordinal);
             Assert.DoesNotContain("notes.md:", text, StringComparison.Ordinal);
             Assert.Contains("diff_text path=" + Probe, text, StringComparison.Ordinal);
         }
@@ -1141,7 +1141,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
 
             var text = await server.CallAsync("diff_symbols", new() { ["path"] = Probe });
 
-            Assert.Contains("  EXACT  F:Fixture.Trading.OrderBook.bySymbol", text, StringComparison.Ordinal);
+            Assert.Contains("  EXACT F:Fixture.Trading.OrderBook.bySymbol", text, StringComparison.Ordinal);
             Assert.DoesNotContain("the declaration has no symbol", text, StringComparison.Ordinal);
         }
         finally

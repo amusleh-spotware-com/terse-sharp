@@ -297,7 +297,7 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
     public async Task SearchSymbols_NeverEmitsMoreRecordsThanMaxResults()
     {
         var text = await server.CallAsync("search_symbols", new() { ["query"] = "Order", ["maxResults"] = 3 });
-        var records = text.Split('\n').Count(line => line.Contains("  EXACT  ", StringComparison.Ordinal));
+        var records = text.Split('\n').Count(line => line.Contains("  EXACT ", StringComparison.Ordinal));
 
         Assert.True(records <= 3, text);
     }

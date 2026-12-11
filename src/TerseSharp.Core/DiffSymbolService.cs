@@ -53,7 +53,7 @@ public static class DiffSymbolService
             Place(folded, records, seen, Declared(root, model, text, path, hunk, cancellationToken), hunk);
 
         foreach (var entry in folded)
-            Add(records, seen, string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}  EXACT  {entry.Id}"));
+            Add(records, seen, string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}  EXACT {entry.Id}"));
     }
 
     private static void Add(List<string> records, HashSet<string> seen, string record)
@@ -107,7 +107,7 @@ public static class DiffSymbolService
 
     private static string Raw(string path, DiffHunk hunk, string reason) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{path}:{hunk.Start}-{hunk.End}  HEURISTIC  {reason}");
+        $"{path}:{hunk.Start}-{hunk.End}  HEURISTIC {reason}");
 
     private const int MaxSteeredPaths = 3;
 
@@ -115,7 +115,7 @@ public static class DiffSymbolService
     {
         var unmapped = records
             .Capped(maxResults)
-            .Where(record => record.Contains("  HEURISTIC  ", StringComparison.Ordinal))
+            .Where(record => record.Contains("  HEURISTIC ", StringComparison.Ordinal))
             .Select(Addressed)
             .Distinct(StringComparer.Ordinal)
             .Take(MaxSteeredPaths)
@@ -154,10 +154,10 @@ public static class DiffSymbolService
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{path}  {count} hunk{(count is 1 ? string.Empty : "s")}  HEURISTIC  not a C# document in this workspace");
+            $"{path}  {count} hunk{(count is 1 ? string.Empty : "s")}  HEURISTIC not a C# document in this workspace");
     }
 
-    private static string Addressed(string record)
+    internal static string Addressed(string record)
     {
         var marker = record.IndexOf("  ", StringComparison.Ordinal);
         var head = marker > 0 ? record.AsSpan(0, marker) : record.AsSpan();

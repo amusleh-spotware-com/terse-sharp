@@ -83,7 +83,7 @@ public static class ReferenceService
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{SymbolFormat.Location(root, symbol)}  EXACT  {SymbolId.From(symbol)}  {detail}");
+            $"{SymbolFormat.Location(root, symbol)}  EXACT {SymbolId.From(symbol)}  {detail}");
     }
 
     private static async Task<string> RenderAsync(
@@ -185,7 +185,7 @@ public static class ReferenceService
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{group.Path}  {group.Confidence}  {group.Kind}  {group.Scope}  {container}{Positions(locations)}");
+            $"{group.Path}  {group.Confidence} {group.Kind}  {group.Scope} {container}{Positions(locations)}");
     }
 
     private static string DescribeXaml(XamlUsage usage) => string.Create(
