@@ -30,14 +30,17 @@ public static class TextPolicyGate
         if (!options.Active || GeneratedCode.IsGenerated(directory, source.Path))
             return PolicyVerdict.Clean with { Overridden = overridden, Notice = PolicySettings.Notice(loaded) };
 
-        var introduced = PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken));
+        var introduced = Introduced(source, display, options, cancellationToken);
 
         return new PolicyVerdict(
             [.. introduced.Where(finding => finding.Action is PolicyAction.Reject)],
             [.. introduced.Where(finding => finding.Action is PolicyAction.Warn)],
             options.AllowOverride,
             overridden,
-            PolicySettings.Notice(loaded));
+            PolicySettings.Notice(loaded))
+        {
+            Relaxed = PolicyScope.Matched(options, display) is null ? [] : PolicyScope.Relaxed(Introduced(source, display, options.Unscoped, cancellationToken), introduced, options),
+        };
     }
 
     private static (string Directory, string Display) Located(string? root, string path) =>
@@ -47,4 +50,7 @@ public static class TextPolicyGate
 
     private static IReadOnlyList<PolicyFinding> Inspected(string text, string display, PolicyOptions options, CancellationToken cancellationToken) =>
         PolicyService.Inspect(CSharpSyntaxTree.ParseText(text, cancellationToken: cancellationToken).GetRoot(cancellationToken), display, options);
+
+    private static PolicyFinding[] Introduced(PolicySource source, string display, PolicyOptions options, CancellationToken cancellationToken) =>
+        PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken));
 }

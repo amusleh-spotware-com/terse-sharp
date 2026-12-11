@@ -17,8 +17,13 @@ public sealed record PolicyVerdict(
 
     public bool Bypassed => !Rejected.IsEmpty && Overridden && AllowOverride;
 
+    public ImmutableArray<PolicyFinding> Relaxed { get; init; } = [];
+
     public PolicyVerdict Joined(PolicyVerdict other) =>
-        new([.. Rejected, .. other.Rejected], [.. Warned, .. other.Warned], AllowOverride && other.AllowOverride, Overridden, Notice ?? other.Notice);
+        new([.. Rejected, .. other.Rejected], [.. Warned, .. other.Warned], AllowOverride && other.AllowOverride, Overridden, Notice ?? other.Notice)
+        {
+            Relaxed = [.. Relaxed, .. other.Relaxed],
+        };
 
     public IEnumerable<string> Lines(bool dryRun)
     {
@@ -28,6 +33,9 @@ public sealed record PolicyVerdict(
         foreach (var finding in Warned)
             yield return string.Create(CultureInfo.InvariantCulture, $"WARNING policy  {finding.Render()}");
 
+        foreach (var finding in Relaxed)
+            yield return Relaxation(finding);
+
         foreach (var finding in Bypassed ? Rejected : [])
             yield return string.Create(CultureInfo.InvariantCulture, $"WARNING policy overridden  {finding.Render()}");
 
@@ -35,8 +43,9 @@ public sealed record PolicyVerdict(
             yield return string.Create(CultureInfo.InvariantCulture, $"WARNING would be rolled back by policy  {finding.Explain()}");
     }
 
-    public string Prefixed(bool dryRun, string response) =>
-        Notice is null && Warned.IsEmpty && Rejected.IsEmpty
-            ? response
-            : string.Join('\n', [.. Lines(dryRun), response]);
+    private static string Relaxation(PolicyFinding finding) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"NOTE policy override {finding.Override} relaxed {(finding with { Override = null }).Render()} - {(finding.Action is PolicyAction.Reject ? "rejected" : "warned")} without it");
+
+    public string Prefixed(bool dryRun, string response) => Lines(dryRun).ToArray() is [_, ..] lines ? string.Join('\n', [.. lines, response]) : response;
 }

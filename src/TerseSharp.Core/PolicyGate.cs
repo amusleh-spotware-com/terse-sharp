@@ -20,16 +20,19 @@ public static class PolicyGate
         if (!options.Active)
             return PolicyVerdict.Clean with { Notice = notice };
 
-        var baseline = await FindingsAsync(workspace.Solution, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
-        var current = await FindingsAsync(after, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
-        var introduced = Introduced(baseline, current);
+        var introduced = await IntroducedAsync(workspace, after, changed, options, cancellationToken).ConfigureAwait(false);
 
         return new PolicyVerdict(
             [.. introduced.Where(finding => finding.Action is PolicyAction.Reject)],
             [.. introduced.Where(finding => finding.Action is PolicyAction.Warn)],
             options.AllowOverride,
             overridden,
-            notice);
+            notice)
+        {
+            Relaxed = !Overridden(after, changed, workspace.Root, options)
+                ? []
+                : PolicyScope.Relaxed(await IntroducedAsync(workspace, after, changed, options.Unscoped, cancellationToken).ConfigureAwait(false), introduced, options),
+        };
     }
 
     public static async Task<IReadOnlyList<PolicyFinding>> ScanAsync(
@@ -113,4 +116,21 @@ public static class PolicyGate
         counts[key] = left - 1;
         return true;
     }
+
+    private static async Task<PolicyFinding[]> IntroducedAsync(
+            LoadedWorkspace workspace,
+            Solution after,
+            IReadOnlyList<DocumentId> changed,
+            PolicyOptions options,
+            CancellationToken cancellationToken)
+    {
+        var baseline = await FindingsAsync(workspace.Solution, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
+        var current = await FindingsAsync(after, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
+
+        return Introduced(baseline, current);
+    }
+
+    private static bool Overridden(Solution solution, IReadOnlyList<DocumentId> changed, string root, PolicyOptions options) =>
+        !options.Overrides.IsEmpty
+            && changed.Any(id => solution.GetDocument(id)?.FilePath is { } path && PolicyScope.Matched(options, PositionFormat.Relative(root, path)) is not null);
 }

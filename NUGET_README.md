@@ -96,7 +96,17 @@ method name length, meaningless suffixes, naming, `async void`, condition operan
 nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`), code health
 (`TERSE114`), duplicated string literals (`TERSE115`), fields per type (`TERSE116`) and locals per method
 (`TERSE117`). Each is `reject`, `warn` or `off`, every rule that is on by default warns, and only what an edit
-**introduces** counts. The rules hold on every C# write, `force=true` and `allowErrors=true` included. The file cascades like `.editorconfig`, a linked git worktree inherits the main checkout's policy, and `terse install` writes your home copy.
+**introduces** counts. The rules hold on every C# write, `force=true` and `allowErrors=true` included. The file cascades like `.editorconfig` from your home down to the repository root, a linked git worktree inherits the main checkout's policy, and `terse install` writes your home copy.
+
+**Scope a rule to part of the tree with `overrides`.** A `.terse.json` below the repository root is not read, so a folder gets its own rules this way:
+
+```json
+{ "policy": {
+    "rules": { "codeHealth": { "action": "reject", "limit": 9 } },
+    "overrides": [ { "paths": ["UnitTests/", "/*.Tests/**"], "rules": { "codeHealth": { "action": "warn" } } } ] } }
+```
+
+Paths are globs relative to the workspace root. One entry applies to a file - the most specific match, the later one on a tie - and it changes only the rules it names. The nearest file that declares `overrides` replaces the list, and `allowOverride: false` in your home `.terse.json` stops every other file from declaring one. A finding an override relaxed is tagged `override=<glob>`, and one it removed is named in a `NOTE policy override` line. An unknown policy key is named back in a `WARNING`, never dropped.
 
 **One call for the whole quality gate.** `gate` runs `analyze` → `format` → `cleanup` → `analyze` on
 the files you changed and answers one line. `cleanup verify=true fix=ci` checks both CI format commands

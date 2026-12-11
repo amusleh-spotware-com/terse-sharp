@@ -33,7 +33,7 @@ public sealed record PolicyOptions(
         Naming = NamingDefaults.Patterns,
     };
 
-    public bool Active => Enabled && Rules.Any(entry => entry.Value.Action is not PolicyAction.Off);
+    public bool Active => Enabled && (!Overrides.IsEmpty || Rules.Any(entry => entry.Value.Action is not PolicyAction.Off));
 
     public PolicyLimit Limit(PolicyRule rule) =>
         Rules.TryGetValue(rule, out var limit) ? limit : new PolicyLimit(PolicyAction.Off, PolicyRules.Of(rule).Default);
@@ -53,6 +53,12 @@ public sealed record PolicyOptions(
 
     public bool Configured { get; init; }
 
+    public ImmutableArray<PolicyOverride> Overrides { get; init; } = [];
+
+    public bool OverridesBarred { get; init; }
+
+    public PolicyOptions Unscoped => Overrides.IsEmpty ? this : this with { Overrides = [] };
+
     public static PolicyOptions Ambient { get; } = Off with
     {
         Enabled = true,
@@ -68,5 +74,5 @@ public sealed record PolicyOptions(
     private static PolicyLimit Defaulted(PolicyRule rule) =>
         new(PolicyRules.Of(rule).Action, PolicyRules.Of(rule).Default);
 
-    public IEnumerable<string> EnforcedIds() => PolicyRules.All.Where(info => Enforces(info.Rule)).Select(info => info.Id);
+    public IEnumerable<string> EnforcedIds() => PolicyRules.All.Where(info => PolicyScope.MayEnforce(this, info.Rule)).Select(info => info.Id);
 }

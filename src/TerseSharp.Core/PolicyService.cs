@@ -9,11 +9,13 @@ public static partial class PolicyService
 {
     public static IReadOnlyList<PolicyFinding> Inspect(SyntaxNode root, string path, PolicyOptions options)
     {
-        if (!options.Active)
+        var scoped = PolicyScope.For(options, path);
+
+        if (!scoped.Options.Active)
             return [];
 
         var found = new List<PolicyFinding>();
-        var scope = new Scope(path, options, found);
+        var scope = new Scope(path, scoped.Options, found, scoped.Match);
 
         foreach (var type in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             Types(type, scope);
@@ -281,7 +283,7 @@ public static partial class PolicyService
 
     private readonly record struct Measure(string Measured, string Allowed, string Relation = "exceeds", double? Health = null, string? Exit = null);
 
-    private sealed record Scope(string Path, PolicyOptions Options, List<PolicyFinding> Found)
+    private sealed record Scope(string Path, PolicyOptions Options, List<PolicyFinding> Found, PolicyMatch? Match)
     {
         public int Limit(PolicyRule rule) => Options.Limit(rule).Value;
 
@@ -303,7 +305,8 @@ public static partial class PolicyService
                 found.Allowed,
                 found.Relation,
                 found.Health,
-                found.Exit));
+                found.Exit,
+                Match?.Label(rule)));
         }
 
         private static string Declaration(SyntaxNode node) => node.AncestorsAndSelf()

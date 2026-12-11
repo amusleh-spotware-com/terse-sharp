@@ -43,7 +43,7 @@ public static class TerseConfigFile
         CultureInfo.InvariantCulture,
         $"it is {length} bytes, past the {MaxBytes}-byte ceiling");
 
-    private static string? Global(string? home)
+    internal static string? Global(string? home)
     {
         if (home is not { Length: > 0 })
             return null;

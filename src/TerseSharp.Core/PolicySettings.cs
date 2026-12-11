@@ -7,6 +7,10 @@ namespace TerseSharp.Core;
 
 public static class PolicySettings
 {
+    private const string LimitKey = "limit";
+
+    private const string ActionKey = "action";
+
     public static async Task<PolicyOptions> LoadAsync(string directory, CancellationToken cancellationToken) =>
         await LoadAsync(await TerseConfigFile.PolicyChainAsync(directory, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
@@ -19,7 +23,7 @@ public static class PolicySettings
             $"terse: {options.Path} policy could not be read - {failure}; {(options.Effective.Active && options.Configured ? "the rules already in force still apply" : "policy is off")}"),
         { Ignored: [_, ..] ignored } => string.Create(
             CultureInfo.InvariantCulture,
-            $"terse: policy ignored {string.Join(", ", ignored)} - rules are {PolicyRules.Keys()}, naming kinds are {NamingDefaults.Keys()}"),
+            $"terse: policy ignored {string.Join(", ", ignored)} - policy keys are {string.Join(", ", PolicyKeys.Order())}, rules are {PolicyRules.Keys()}, naming kinds are {NamingDefaults.Keys()}"),
         _ => null,
     };
 
@@ -29,22 +33,32 @@ public static class PolicySettings
             return seed;
 
         if (Flag(policy, "enabled") is false)
-            return PolicyOptions.Off with { Configured = true };
+            return PolicyOptions.Off with { Configured = true, OverridesBarred = seed.OverridesBarred };
 
-        var ignored = ImmutableArray.CreateBuilder<string>();
-
-        ignored.AddRange(seed.Ignored);
-
+        var ignored = Ignoring(seed, policy);
         var inherited = Seeded(seed, policy);
 
         var options = inherited with
         {
             Configured = true,
+            OverridesBarred = seed.OverridesBarred,
             AllowOverride = Flag(policy, "allowOverride") ?? inherited.AllowOverride,
             CognitiveThreshold = Number(policy, "cognitiveThreshold") ?? inherited.CognitiveThreshold,
         };
 
-        return Sections(Uniform(options, policy, ignored), policy, ignored) with { Ignored = ignored.ToImmutable() };
+        var sectioned = Sections(Uniform(options, policy, ignored), policy, ignored);
+
+        return PolicyOverrideSettings.With(sectioned, policy, ignored) with { Ignored = ignored.ToImmutable() };
+    }
+
+    private static ImmutableArray<string>.Builder Ignoring(PolicyOptions seed, JsonObject policy)
+    {
+        var ignored = ImmutableArray.CreateBuilder<string>();
+
+        ignored.AddRange(seed.Ignored);
+        ignored.AddRange(policy.Select(static entry => entry.Key).Where(static key => !PolicyKeys.Contains(key)));
+
+        return ignored;
     }
 
     private static PolicyOptions Sections(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored) =>
@@ -52,12 +66,12 @@ public static class PolicySettings
 
     private static PolicyOptions Uniform(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
     {
-        if (policy["action"] is not { } declared)
+        if (policy[ActionKey] is not { } declared)
             return options;
 
         if (declared.GetValueKind() is not JsonValueKind.String || ParseAction(declared.GetValue<string>()) is not { } action)
         {
-            ignored.Add("action");
+            ignored.Add(ActionKey);
 
             return options;
         }
@@ -91,46 +105,38 @@ public static class PolicySettings
         PolicyOptions options,
         ImmutableArray<string>.Builder ignored)
     {
-        if (PolicyRules.ByKey(entry.Key) is not { } info)
-        {
+        ignored.AddRange(Unrecognised(entry.Value).Select(part => entry.Key + "." + part));
+
+        if (PolicyRules.ByKey(entry.Key) is { } info && Limit(entry.Value, options.Limit(info.Rule), info) is { } limit)
+            rules[info.Rule] = limit;
+        else
             ignored.Add(entry.Key);
-
-            return;
-        }
-
-        if (Limit(entry.Value, options.Limit(info.Rule), info) is not { } limit)
-        {
-            ignored.Add(entry.Key);
-
-            return;
-        }
-
-        rules[info.Rule] = limit;
     }
 
-    private static PolicyLimit? Limit(JsonNode? node, PolicyLimit current, PolicyRuleInfo info) => node?.GetValueKind() switch
+    private static PolicyLimit? Limit(JsonNode? node, PolicyLimit current, PolicyRuleInfo info) =>
+        Delta(node, info)?.Applied(current);
+
+    internal static IEnumerable<string> Unrecognised(JsonNode? node) => node is JsonObject declared
+        ? declared.Select(pair => pair.Key).Where(key => key switch { ActionKey => false, LimitKey => Number(declared, key) is null, _ => true })
+        : [];
+
+    internal static PolicyRuleDelta? Delta(JsonNode? node, PolicyRuleInfo info) => node?.GetValueKind() switch
     {
-        JsonValueKind.False => current with { Action = PolicyAction.Off },
-        JsonValueKind.True => current with { Action = Enabled(current.Action, info) },
-        JsonValueKind.Number when node.AsValue().TryGetValue<int>(out var value) && value >= 0 =>
-            new PolicyLimit(Enabled(current.Action, info), value),
-        JsonValueKind.Object => Detailed(node.AsObject(), current, info),
+        JsonValueKind.False => new PolicyRuleDelta(info.Rule, PolicyAction.Off, null),
+        JsonValueKind.True => new PolicyRuleDelta(info.Rule, null, null),
+        JsonValueKind.Number when node.AsValue().TryGetValue<int>(out var value) && value >= 0 => new PolicyRuleDelta(info.Rule, null, value),
+        JsonValueKind.Object => Detailed(node.AsObject(), info),
         _ => null,
     };
 
-    private static PolicyAction Enabled(PolicyAction action, PolicyRuleInfo info) =>
-        action is PolicyAction.Off ? info.Action : action;
-
-    private static PolicyLimit? Detailed(JsonObject declared, PolicyLimit current, PolicyRuleInfo info)
+    private static PolicyRuleDelta? Detailed(JsonObject declared, PolicyRuleInfo info)
     {
-        var action = declared["action"] is { } named
-            ? named.GetValueKind() is JsonValueKind.String ? ParseAction(named.GetValue<string>()) : null
-            : Enabled(current.Action, info);
+        if (declared[ActionKey] is not { } named)
+            return new PolicyRuleDelta(info.Rule, null, Number(declared, LimitKey));
 
-        if (action is not { } resolved)
-            return null;
-
-        return new PolicyLimit(resolved, Number(declared, "limit") ?? current.Value);
+        return named.GetValueKind() is JsonValueKind.String && ParseAction(named.GetValue<string>()) is { } action
+            ? new PolicyRuleDelta(info.Rule, action, Number(declared, LimitKey))
+            : null;
     }
 
     private static PolicyOptions WithSuffixes(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
@@ -252,7 +258,10 @@ public static class PolicySettings
         _ => PolicyOptions.Defaults,
     };
 
-    public static async Task<PolicyOptions> LoadAsync(IReadOnlyList<string> chain, CancellationToken cancellationToken)
+    public static Task<PolicyOptions> LoadAsync(IReadOnlyList<string> chain, CancellationToken cancellationToken) =>
+        LoadAsync(chain, TerseConfigFile.Global(TerseConfigFile.Home()), cancellationToken);
+
+    public static async Task<PolicyOptions> LoadAsync(IReadOnlyList<string> chain, string? home, CancellationToken cancellationToken)
     {
         var options = PolicyOptions.Off;
 
@@ -262,6 +271,9 @@ public static class PolicySettings
 
             if (options.Failure is not null)
                 return options;
+
+            if (string.Equals(path, home, StringComparison.OrdinalIgnoreCase))
+                options = options with { OverridesBarred = !options.AllowOverride };
         }
 
         return options;

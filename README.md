@@ -149,7 +149,21 @@ off in `.terse.json`:
 ### Eighteen policy rules, your standards
 
 A `policy` section in `.terse.json` checks every edit against your team's rules. It cascades like
-`.editorconfig`: your home file sets your defaults, and a project overrides only what it changes.
+`.editorconfig` from your home file down to the repository root: your home file sets your defaults,
+and a project overrides only what it changes. A `.terse.json` below the repository root is not read;
+scope a rule to part of the tree with `overrides` instead:
+
+```json
+{ "policy": {
+    "rules": { "codeHealth": { "action": "reject", "limit": 9 } },
+    "overrides": [ { "paths": ["UnitTests/", "/*.Tests/**"], "rules": { "codeHealth": { "action": "warn" } } } ] } }
+```
+
+Paths are globs relative to the workspace root. One entry applies to a file - the most specific match,
+the later one on a tie - and it changes only the rules it names. The nearest file that declares
+`overrides` replaces the list, and `allowOverride: false` in your home `.terse.json` stops every other
+file from declaring one. A finding an override relaxed is tagged `override=<glob>`, and one it removed is named in a
+`NOTE policy override` line. An unknown policy key is named back in a `WARNING`, never dropped.
 A linked git worktree also inherits the main checkout's policy, so a local, untracked policy covers every worktree.
 `terse install` writes the home file for you.
 

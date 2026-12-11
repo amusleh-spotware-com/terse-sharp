@@ -10,7 +10,7 @@ public static class HistoryHealth
         ["--no-optional-locks", "-c", "core.quotePath=false", "log", "--max-count=200", "--no-renames", "--no-color", "--relative", "--name-only", "--format=%x00%aN"];
 
     public static bool Wanted(PolicyOptions options, IReadOnlyList<string> ids) =>
-        options.Enforces(PolicyRule.CodeHealth) && Admits(ids);
+        PolicyScope.MayEnforce(options, PolicyRule.CodeHealth) && Admits(ids);
 
     public static bool Holds(string root, string head) =>
         Logs.TryGetValue(root, out var cached) && cached.Head.Equals(head, StringComparison.Ordinal);
@@ -21,18 +21,21 @@ public static class HistoryHealth
     {
         var options = await PolicyCache.ForAsync(workspace.Root, cancellationToken).ConfigureAwait(false);
 
-        return options.Enforces(PolicyRule.CodeHealth) && Logs.TryGetValue(workspace.Root, out var cached)
-            ? Findings(cached.Log, workspace.Root, scope.Files ?? Documents(workspace), options.Limit(PolicyRule.CodeHealth).Action)
+        return PolicyScope.MayEnforce(options, PolicyRule.CodeHealth) && Logs.TryGetValue(workspace.Root, out var cached)
+            ? Findings(cached.Log, workspace.Root, scope.Files ?? Documents(workspace), ActionOf(options))
             : [];
     }
 
-    public static IReadOnlyList<string> Findings(string log, string root, IEnumerable<string> files, PolicyAction action)
+    public static IReadOnlyList<string> Findings(string log, string root, IEnumerable<string> files, PolicyAction action) =>
+        Findings(log, root, files, _ => action);
+
+    public static IReadOnlyList<string> Findings(string log, string root, IEnumerable<string> files, Func<string, PolicyAction> actionOf)
     {
         var tracked = HistoryScan.Tracked(root, files);
 
         HistoryScan.Scan(log.AsSpan(), tracked.GetAlternateLookup<ReadOnlySpan<char>>());
 
-        return [.. tracked.Values.SelectMany(history => HistorySmells.Found(root, history, action))];
+        return [.. tracked.Values.SelectMany(history => HistorySmells.Found(root, history, actionOf))];
     }
 
     private static bool Admits(IReadOnlyList<string> ids) =>
@@ -42,6 +45,8 @@ public static class HistoryHealth
         workspace.Solution.Projects.SelectMany(project => project.Documents).Select(document => document.FilePath).OfType<string>();
 
     private sealed record HistoryLog(string Head, string Log);
+
+    public static Func<string, PolicyAction> ActionOf(PolicyOptions options) => path => PolicyScope.For(options, path).Options.Limit(PolicyRule.CodeHealth).Action;
 }
 
 internal static class HistoryScan
@@ -121,9 +126,13 @@ internal static class HistorySmells
 
     private const int CoupledPercent = 50;
 
-    public static IEnumerable<string> Found(string root, FileHistory history, PolicyAction action)
+    public static IEnumerable<string> Found(string root, FileHistory history, Func<string, PolicyAction> actionOf)
     {
         var path = PositionFormat.Relative(root, history.File);
+        var action = actionOf(path);
+
+        if (action is PolicyAction.Off)
+            yield break;
 
         if (history.Authors.Count > CongestedAuthors)
             yield return Congestion(path, history.Authors.Count, action);

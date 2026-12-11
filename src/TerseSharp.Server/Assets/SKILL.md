@@ -892,30 +892,27 @@ comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.j
 HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git. Then
 repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`).
 Each is `reject`, `warn` or `off`; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success.
-Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so a score above 15
-fails: `cognitive complexity 21 (210% of threshold 10) exceeds 150% (15)`.
+Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so above 15 fails.
 
 **`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate
 takes it - `replace_symbol_body`, `replace_symbol`, `add_member`, `delete_symbol`, `rename_symbol`,
 `write_text`, `edit_text`, `extract_interface`, `move_type_to_file`, `move_type_to_namespace` and
 `change_signature`; the edit lands with `WARNING policy overridden` naming every rule bypassed.
-`"allowOverride": false` refuses it. `force`/`allowErrors` skip the compile gate, not policy. A rejection also names a `retryWith` token holding your
-declaration, so the corrected retry costs a token, not the payload.
+`"allowOverride": false` refuses it. `force`/`allowErrors` skip the compile gate, not policy. A rejection holds your
+declaration behind a `retryWith` token.
 
 ```json
-{
-  "policy": {
-    "action": "reject",
-    "cognitiveThreshold": 10,
-    "rules": { "cognitiveComplexity": 150, "methodStatements": { "limit": 10, "action": "warn" } },
-    "naming": { "interface": "^I[A-Z][A-Za-z0-9]*$" }
-  }
-}
+{ "policy": { "action": "reject", "cognitiveThreshold": 10,
+  "rules": { "cognitiveComplexity": 150, "methodStatements": { "limit": 10, "action": "warn" } },
+  "naming": { "interface": "^I[A-Z][A-Za-z0-9]*$" } } }
 ```
 
 A top-level `"action"` sets every rule at once - the one switch between declining an edit and warning.
-An unknown rule key, a bad regex or an unrecognised action is **named back on the next edit** as a
-`WARNING`, never silently dropped. The policy half of the file is re-read whenever it changes; the
+An unknown key, a bad regex or an unrecognised action is **named back on the next edit** as a `WARNING`.
+
+**`overrides`** scope rules by root-relative glob (nested `.terse.json` is NOT read):
+`"overrides":[{"paths":["UnitTests/"],"rules":{"codeHealth":false}}]`; most specific wins, only its named
+rules change, home `allowOverride:false` bars them, tagged `override=`. The policy half of the file is re-read whenever it changes; the
 `tools` half below is read once at startup.
 
 
