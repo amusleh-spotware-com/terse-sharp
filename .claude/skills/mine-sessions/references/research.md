@@ -55,6 +55,10 @@ shares no data with M2 and has no reason to wait for it.
 | **A remedy must name the exact call**: a generic "wait before retrying" recovered 6%, a rewrite naming the call to repeat a mean of 88%; a step the agent has no tool for is worse than no hint | arXiv 2609.35381, extracted summary 2026-12-04 | re-read before citing |
 | **Subagents cost "up to 3.8 times" a single agent** and "in other runs, subagents mainly add cost" | arXiv 2611.33893, extracted summary 2026-12-04 | re-read before citing |
 | **No single-file metric is missing from `TERSE100`-`TERSE117`**: file and method length, cyclomatic complexity, Bumpy Road and LCOM4 are inside `TERSE114`; the maintainability index has thresholds (20 and 10) but its inputs track size, and `CA1505` already ships it | search of 2026-12-04 | not adopted — reopen with a defect study that controls for size |
+| **Content anchors fail loudly, location anchors silently**: "Content-anchored formats such as search/replace and diff fail cleanly" while "location-anchored formats fail silently"; line numbers corrupted 99.1% of files under a one-line shift, function-name edits hit the wrong function 12.7% of the time | arXiv 2609.11957 abstract, agent-quoted 2026-12-11 | confirmed for the abstract — an anchor that is an address (the `fusion.md` line-range seed) needs a content check, or it is the silent kind |
+| **Over-editing is measurable and promptable**: "over-editing is widespread even among strong models"; a preserve-the-original instruction cut excess Levenshtein distance 0.195 to 0.131 and added cognitive complexity by 26.6% | arXiv 2609.04061 abstract, agent-quoted 2026-12-11 | abstract only; synthetic bugs on 400 problems — the COLLATERAL counter is the local check |
+| **A changed tool list rewrites the cache**: "the cache invalidates when the set of tool definitions in the request changes between turns", and with deferral "Claude Code keeps the tool list from the conversation's first request for the whole conversation" | Claude Code prompt-caching page, agent-quoted 2026-12-11 | confirmed — the premise of `I817`; a `list_changed` under deferral costs no rewrite |
+| **Two coding agents on one task do worse**: "agents achieve on average 30% lower success rates when working together compared to performing both tasks individually" | CooperBench, arXiv 2601.13295 abstract, agent-quoted 2026-12-11 | confirmed for the abstract — fan-out stays negative for coupled code changes |
 
 Anything in that table is a premise, not a research task. A row marked `UNVERIFIED` or "extracted summary"
 is the first thing the next run re-reads.
@@ -172,6 +176,8 @@ hit. This sweep runs **every time**, as one of M7.3's subagents, briefed with th
 | blackwell-systems/agent-lsp | 2026-12-04 | `blast_radius`, simulated and verified edits: already true here (`impact=true`, `dryRun=true`, the compile gate). Nothing new |
 | aovestdipaperino/tokensave | 2026-12-04 | a core tool list plus a "more" tool, savings printed on every answer (banned here; its own issue says they cost tokens). Nothing new |
 | Mibayy/token-savior | 2026-12-04 | withdrew a benchmark because deferred tools were almost never called; that led to pricing `alwaysLoad`, refuted in `I970` |
+| nikolai-vysotskyi/trace-mcp | 2026-12-11 | "Four of 23 tools return more tokens than they replace" in its own 18 329-call production sample, and 13 of 60 PR reviews cost more than reading the files - per-tool net saving against the replaced built-in is the measurement; nothing new to log beside the `carried` ranking |
+| 2026-12-11 sweep: token-optimizer, token-savior, tokensave, agent-lsp, roslyn-lens | 2026-12-11 | no README number dated after 2026-12-04 found; nothing new |
 | Darylmcd/Roslyn-Backed-MCP | 2026-12-04 | 171 tools, preview tokens before every apply: already true here (`dryRun=true` with `retryWith=`). Nothing new |
 
 ## M7.4 — Conversion
