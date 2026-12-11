@@ -72,4 +72,13 @@ public sealed class RollbackHintsTests
         Assert.Contains("usings=[\"System.Collections.Immutable\"]", error.Remedy, StringComparison.Ordinal);
         Assert.DoesNotContain("never assigned", error.Remedy, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CompileRegression_ForATypeNothingDeclaresAndNoImport_NamesTheWriteTextSequence()
+    {
+        var error = Errors.CompileRegression(["CS0246 src/OrderService.cs: The type or namespace name 'PendingProbe' could not be found"], tool: "add_member");
+
+        Assert.Contains("a type a new file declares: write_text it first with force=true", error.Remedy, StringComparison.Ordinal);
+        Assert.DoesNotContain("replace_symbol symbolIds/declarations batch", error.Remedy, StringComparison.Ordinal);
+    }
 }

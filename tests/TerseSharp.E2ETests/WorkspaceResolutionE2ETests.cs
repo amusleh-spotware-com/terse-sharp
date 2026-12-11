@@ -70,4 +70,19 @@ public sealed class WorkspaceResolutionE2ETests
             "<Solution>\n  <Project Path=\"../src/Fixture.Trading/Fixture.Trading.csproj\" />\n</Solution>\n",
             Token);
     }
+
+    [Fact]
+    public async Task LoadWorkspace_WithAName_PrintsItResolvesLaterCallsByItAndRefusesItToARivalSolution()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, Token);
+
+        var loaded = await solution.CallAsync("load_workspace", new() { ["path"] = Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"), ["name"] = "fx" });
+        var status = await solution.CallAsync("workspace_status", new() { ["workspace"] = "fx" });
+        var rival = await solution.CallAsync("load_workspace", new() { ["path"] = solution.Root, ["name"] = "fx", ["reload"] = true });
+
+        Assert.Contains("workspace=fx", loaded, StringComparison.Ordinal);
+        Assert.StartsWith("FixtureSolution.slnx  worktree=", status, StringComparison.Ordinal);
+        Assert.StartsWith("ERROR InvalidArgument", rival, StringComparison.Ordinal);
+        Assert.Contains("FixtureSolution.slnx", rival, StringComparison.Ordinal);
+    }
 }

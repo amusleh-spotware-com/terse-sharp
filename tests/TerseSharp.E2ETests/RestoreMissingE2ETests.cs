@@ -47,4 +47,24 @@ public sealed class RestoreMissingE2ETests : IAsyncLifetime
         Assert.Contains("Fresh.csproj", text, StringComparison.Ordinal);
         Assert.DoesNotContain("restore=missing", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task WorkspaceStatus_OnAProjectNeverRestored_NamesItAndOnceItsAssetsAppearSaysToReload()
+    {
+        var project = Path.Combine(Fresh, "Fresh.csproj");
+
+        await server.CallAsync("load_workspace", new() { ["path"] = project }, TestContext.Current.CancellationToken);
+
+        var before = await server.CallAsync("workspace_status", [], TestContext.Current.CancellationToken);
+
+        Directory.CreateDirectory(Path.Combine(Fresh, "obj"));
+        await File.WriteAllTextAsync(Path.Combine(Fresh, "obj", "project.assets.json"), "{}", TestContext.Current.CancellationToken);
+
+        var after = await server.CallAsync("workspace_status", [], TestContext.Current.CancellationToken);
+
+        Assert.Contains("restore=missing in 1 project(s): Fresh.csproj", before, StringComparison.Ordinal);
+        Assert.DoesNotContain("restore=missing", after, StringComparison.Ordinal);
+        Assert.Contains("restore=done since load in 1 project(s): Fresh.csproj", after, StringComparison.Ordinal);
+        Assert.Contains("load_workspace reload=true picks them up", after, StringComparison.Ordinal);
+    }
 }

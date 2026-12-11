@@ -32,7 +32,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
     var uninstall = new Command("uninstall", "Remove TerseSharp from your MCP clients.") { clientOption };
     var doctor = new Command("doctor", "Verify SDK, MSBuild, client registration and workspace load.") { workspaceOption };
     var toolArgument = new Argument<string>("tool") { Description = "MCP tool name, e.g. get_file_outline." };
-    var jsonOption = new Option<string?>("--json") { Description = "Tool arguments as a JSON object, e.g. '{\"path\": \"src/App.cs\"}'. Omit for none." };
+    var jsonOption = new Option<string?>("--json") { Description = "Tool arguments as a JSON object, e.g. '{\"path\": \"src/App.cs\"}'. @<file> reads the object from a file and - from standard input, for a batch past the command-line length limit. Omit for none." };
     var call = new Command("call", "Call one MCP tool of this binary from the shell and print its response, so a claim about a freshly built terse can be tested without hand-writing JSON-RPC.") { toolArgument, workspaceOption, jsonOption };
 
     serve.SetAction(async (result, cancellationToken) =>
@@ -71,6 +71,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
             result.GetValue(toolArgument)!,
             result.GetValue(workspaceOption),
             result.GetValue(jsonOption),
+            Console.In,
             Console.Out,
             Console.Error,
             cancellationToken));
@@ -94,5 +95,5 @@ static async Task<int> CommandLineAsync(string[] arguments)
         ? ["serve", .. arguments]
         : arguments;
 
-    return await root.Parse(invocation).InvokeAsync().ConfigureAwait(false);
+    return await root.Parse(invocation, new ParserConfiguration { ResponseFileTokenReplacer = null }).InvokeAsync().ConfigureAwait(false);
 }

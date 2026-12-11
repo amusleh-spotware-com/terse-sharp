@@ -2,35 +2,52 @@ namespace TerseSharp.Core;
 
 internal static class UndeclaredMembers
 {
-    public static string[]? Hint(string[] errors)
-    {
-        if (errors.Length is 0)
-            return null;
+    private const string OnAnotherType = "; a member of a type you are not rewriting: add_member it, then retry with the retryWith token below - or, when it needs a type this edit declares, retry with allowErrors=true beside the token first, then add_member it: its gate sees both";
 
-        var members = new SortedSet<string>(StringComparer.Ordinal);
-
-        foreach (var error in errors)
-        {
-            if (Member(error) is not { } member)
-                return null;
-
-            members.Add(member);
-        }
-
-        return [.. members];
-    }
+    public static string[]? Hint(string[] errors) => Collected(errors, Member) ?? UnwrittenNames.Hint(errors);
 
     public static string Remedy(IReadOnlyList<string> members, string? tool) =>
-        "the edit uses " + string.Join(", ", members) + ", which nothing declares - a typo is fixed in the edit; a member another pending edit adds: " + tool switch
-        {
-            "replace_symbol" => "retry with the retryWith token below plus add=[\"<that declaration>\"] addTo=\"<its type>\", so both land in ONE compile-gated edit",
-            "edit_text" => "send the edit that declares it in the same edits=[...] batch: every .cs entry shares ONE compile gate",
-            "write_text" => "send the file that declares it in the same files=[...] batch: every .cs entry shares ONE compile gate",
-            _ => "declare it first with add_member, then retry with the retryWith token below",
-        };
+        members is [var first, ..] && first.Contains('.', StringComparison.Ordinal)
+            ? Declared(members, tool)
+            : UnwrittenNames.Remedy(members, tool);
 
     public static bool AnyIn(IReadOnlyList<string> errors) => errors.Any(static error =>
         error.StartsWith("CS0103 ", StringComparison.Ordinal) || Member(error) is not null);
+
+    public static string[]? Collected(IReadOnlyList<string> errors, Func<string, string?> read)
+    {
+        if (errors.Count is 0)
+            return null;
+
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (var error in errors)
+        {
+            if (read(error) is not { } name)
+                return null;
+
+            names.Add(name);
+        }
+
+        return [.. names];
+    }
+
+    public static string? FirstQuoted(string error)
+    {
+        var message = error.AsSpan();
+        var name = Quoted(ref message);
+
+        return name.IsEmpty ? null : name.ToString();
+    }
+
+    private static string Declared(IReadOnlyList<string> members, string? tool) =>
+        "the edit uses " + string.Join(", ", members) + ", which nothing declares - a typo is fixed in the edit; a member another pending edit adds: " + tool switch
+        {
+            "replace_symbol" => "retry with the retryWith token below plus add=[\"<that declaration>\"] addTo=\"<its type>\", so both land in ONE compile-gated edit",
+            "edit_text" => "send the edit that declares it in the same edits=[...] batch: every .cs entry shares ONE compile gate" + OnAnotherType,
+            "write_text" => "send the file that declares it in the same files=[...] batch: every .cs entry shares ONE compile gate" + OnAnotherType,
+            _ => "declare it first with add_member, then retry with the retryWith token below",
+        };
 
     private static string? Member(string error) =>
         error.StartsWith("CS0117 ", StringComparison.Ordinal) || error.StartsWith("CS1061 ", StringComparison.Ordinal)

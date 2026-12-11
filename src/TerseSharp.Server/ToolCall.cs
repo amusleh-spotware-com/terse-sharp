@@ -13,13 +13,21 @@ internal static class ToolCall
         string tool,
         string? workspace,
         string? json,
+        TextReader input,
         TextWriter output,
         TextWriter timing,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await CalledAsync(tool, workspace, json, output, timing, cancellationToken).ConfigureAwait(false);
+            var text = await CallArguments.ResolveAsync(json, input, cancellationToken).ConfigureAwait(false);
+
+            if (text.IsOk)
+                return await CalledAsync(tool, workspace, text.Value, output, timing, cancellationToken).ConfigureAwait(false);
+
+            await output.WriteLineAsync(text.Error!.Render().AsMemory(), cancellationToken).ConfigureAwait(false);
+
+            return 1;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

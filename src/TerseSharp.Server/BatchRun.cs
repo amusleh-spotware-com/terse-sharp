@@ -8,6 +8,9 @@ internal static class BatchRun
 {
     internal const string DirectoryName = "batch-run";
     internal const string LogFileName = "batch-plural.log";
+    internal const string ShellTool = "Bash";
+    internal const string ShellNudge =
+        "Two Bash calls in a row, each sent alone. Send independent shell commands in ONE message as parallel Bash calls, or chain them with ; in one command - each call sent alone pays a full model round trip.";
 
     internal static async Task<string?> PluralAsync(string home, JsonObject root, CancellationToken cancellationToken)
     {
@@ -35,13 +38,21 @@ internal static class BatchRun
 
         await BatchRunStore.StoreAsync(folder, path, next, cancellationToken).ConfigureAwait(false);
 
-        return next is { Count: RepeatSteer.Threshold } now && previous is { } before ? Replayed(before, now) : null;
+        return (next, previous) switch
+        {
+            ({ Count: RepeatSteer.Threshold, Tool: ShellTool }, not null) => ShellNudge,
+            ({ Count: RepeatSteer.Threshold } now, { } before) => Replayed(before, now),
+            _ => null,
+        };
     }
 
-    private static RunCall? Called(string? name, JsonObject? input) =>
-        Short(name) is { } tool && input is not null && Batchable(new CallToolRequestParams { Name = tool, Arguments = Arguments(input) }) is { } parameters
+    private static RunCall? Called(string? name, JsonObject? input) => name switch
+    {
+        ShellTool => new RunCall(ShellTool, string.Empty, string.Empty, 1),
+        _ => Short(name) is { } tool && input is not null && Batchable(new CallToolRequestParams { Name = tool, Arguments = Arguments(input) }) is { } parameters
             ? new RunCall(tool, RepeatSteer.Argument(parameters, tool) ?? string.Empty, RepeatSteer.Mode(parameters), 1)
-            : null;
+            : null,
+    };
 
     private static CallToolRequestParams? Batchable(CallToolRequestParams parameters) =>
         RepeatSteer.Batched(parameters, parameters.Name) || RepeatSteer.Unbatchable(parameters, parameters.Name) ? null : parameters;

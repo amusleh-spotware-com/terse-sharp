@@ -2246,4 +2246,63 @@ public sealed class RegionTail
         Assert.Contains("errors=0 (+0)", text, StringComparison.Ordinal);
         Assert.DoesNotContain("would be rolled back", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ReplaceSymbolBody_CallingAHelperNothingDeclaresYet_NamesReplaceSymbolWithAdd()
+    {
+        var text = await server.CallAsync("replace_symbol_body", new()
+        {
+            ["symbolId"] = UnusedMethod,
+            ["body"] = "=> NotWrittenYetHelper();",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back", text, StringComparison.Ordinal);
+        Assert.Contains("the edit uses NotWrittenYetHelper, which nothing in scope declares", text, StringComparison.Ordinal);
+        Assert.Contains("replace_symbol symbolId=\"<this member>\" declaration=\"<the whole member>\" add=[\"<its declaration>\"]", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReplaceSymbol_CallingAHelperNothingDeclaresYet_NamesAddBesideTheRetryToken()
+    {
+        var text = await server.CallAsync("replace_symbol", new()
+        {
+            ["symbolId"] = UnusedMethod,
+            ["declaration"] = "public int Unused() => Doubled(21);",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("the edit uses Doubled, which nothing in scope declares", text, StringComparison.Ordinal);
+        Assert.Contains("retry with the retryWith token below plus add=[\"<its declaration>\"]", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WriteText_ANewFileUsingAMemberAnExistingTypeLacks_NamesTheAllowErrorsThenAddMemberSequence()
+    {
+        var text = await server.CallAsync("write_text", new()
+        {
+            ["path"] = "src/Fixture.Trading/PendingProbe.cs",
+            ["content"] = "namespace Fixture.Trading;\n\npublic static class PendingProbe\n{\n    public static int Read() => OrderService.NotYetDeclared;\n}\n",
+            ["force"] = true,
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back", text, StringComparison.Ordinal);
+        Assert.Contains("the edit uses OrderService.NotYetDeclared, which nothing declares", text, StringComparison.Ordinal);
+        Assert.Contains("retry with allowErrors=true beside the token first, then add_member it: its gate sees both", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddMember_UsingATypeANewFileWillDeclare_NamesTheWriteTextSequence()
+    {
+        var text = await server.CallAsync("add_member", new()
+        {
+            ["typeSymbolId"] = "Fixture.Trading.OrderService",
+            ["declaration"] = "public PendingProbe Probe() => new();",
+        });
+
+        Assert.Contains("ERROR CompileRegression", text, StringComparison.Ordinal);
+        Assert.Contains("the edit uses PendingProbe, which nothing declares - a typo is fixed in the edit; a type a new file declares: write_text it first with force=true", text, StringComparison.Ordinal);
+        Assert.Contains("retry with allowErrors=true beside the token first, then write_text it", text, StringComparison.Ordinal);
+    }
 }

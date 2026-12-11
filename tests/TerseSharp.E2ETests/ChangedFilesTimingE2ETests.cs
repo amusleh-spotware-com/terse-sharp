@@ -50,4 +50,38 @@ public sealed class ChangedFilesTimingE2ETests : IAsyncLifetime
         Assert.Matches(@"^timing index=\d+ scan=\d+ files=[1-9]\d*$", Assert.Single(literal.Split('\n'), line => line.StartsWith("timing ", StringComparison.Ordinal)));
         Assert.Matches(@"^timing index=\d+ scan=\d+ files=[1-9]\d*$", Assert.Single(expression.Split('\n'), line => line.StartsWith("timing ", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public async Task ChangedFiles_OnACleanRoot_AnswersZeroFilesFromTheProbeAlone_AndADirtyRootStillListsEveryKind()
+    {
+        var root = Directory.CreateTempSubdirectory("terse-e2e-probe-").FullName;
+
+        try
+        {
+            await GitToolsE2ETests.RunGitAsync(root, "init", "--quiet", "--initial-branch=main");
+            await File.WriteAllTextAsync(Path.Combine(root, "a.md"), "one\n", TestContext.Current.CancellationToken);
+            await GitToolsE2ETests.RunGitAsync(root, "-c", "core.autocrlf=false", "add", "-A");
+            await GitToolsE2ETests.RunGitAsync(root, "-c", "user.email=terse@example.com", "-c", "user.name=terse", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "commit", "--no-verify", "--quiet", "-m", "base");
+
+            var clean = await CallAsync("changed_files", new() { ["root"] = root });
+
+            await File.AppendAllTextAsync(Path.Combine(root, "a.md"), "two\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "b.md"), "new\n", TestContext.Current.CancellationToken);
+
+            var dirty = await CallAsync("changed_files", new() { ["root"] = root });
+
+            Assert.StartsWith("0 files", clean, StringComparison.Ordinal);
+            Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=0 name-status=0 ls-files=0$", clean);
+            Assert.Contains("a.md  +1 -0  M", dirty, StringComparison.Ordinal);
+            Assert.Contains("b.md  +1 -0  ?", dirty, StringComparison.Ordinal);
+            Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=\d+ name-status=\d+ ls-files=\d+$", dirty);
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

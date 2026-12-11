@@ -1167,4 +1167,44 @@ public sealed class WorkspaceRegistryTests
 
         leases[0].Dispose();
     }
+
+    [Fact]
+    public async Task Alias_BoundAfterTheLoad_ResolvesCaseInsensitivelyRefusesARivalRootAndIsForgottenOnUnload()
+    {
+        using var registry = new WorkspaceRegistry();
+
+        var loaded = await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var full = Path.GetFullPath(loaded.SolutionPath);
+        var rival = Path.Combine(Path.GetTempPath(), "Rival.slnx");
+
+        Assert.True(registry.Alias("fx", loaded.SolutionPath));
+
+        using (var lease = registry.Resolve("FX", null).Value!)
+            Assert.Equal(full, Path.GetFullPath(lease.Workspace.SolutionPath));
+
+        Assert.Equal(full, registry.AliasHolder("fx", rival));
+        Assert.Null(registry.AliasHolder("fx", loaded.SolutionPath));
+        Assert.True(registry.Unload(loaded.SolutionPath));
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(registry.Resolve("fx", null).Error);
+    }
+
+    [Fact]
+    public async Task Alias_AcrossALockReleasingUnloadAndReload_StillResolves()
+    {
+        using var registry = new WorkspaceRegistry();
+
+        var loaded = await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.True(registry.Alias("fx", loaded.SolutionPath));
+        Assert.True(registry.Unload(loaded.SolutionPath, reclaim: false));
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        using var lease = registry.Resolve("fx", null).Value!;
+
+        Assert.Equal(Path.GetFullPath(loaded.SolutionPath), Path.GetFullPath(lease.Workspace.SolutionPath));
+    }
 }

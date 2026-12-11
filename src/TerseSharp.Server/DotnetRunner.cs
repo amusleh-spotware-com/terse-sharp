@@ -223,7 +223,7 @@ public static partial class DotnetRunner
             AppendCommand(response, run);
 
         AppendWarnings(response, run, report, request.Filter, request.Timeout);
-        AppendFailures(response, report, shown);
+        AppendFailures(response, report, shown, request.Verbose);
         AppendTimings(response, report, request);
         AppendRerun(response, report);
 
@@ -313,18 +313,20 @@ public static partial class DotnetRunner
         ? string.Create(CultureInfo.InvariantCulture, $"WARNING no test matched filter '{filter}'; this is not a green run")
         : "WARNING no test was discovered; this is not a green run";
 
-    private static void AppendFailures(ResponseBuilder response, TestRunReport report, int shown)
+    private static void AppendFailures(ResponseBuilder response, TestRunReport report, int shown, bool verbose)
     {
+        var fold = verbose ? null : new RepeatedLineFold();
         for (var index = 0; index < shown; index++)
-            AppendFailure(response, report.Failures[index]);
+            AppendFailure(response, report.Failures[index], index + 1, fold);
     }
 
-    private static void AppendFailure(ResponseBuilder response, TestFailure failure)
+    private static void AppendFailure(ResponseBuilder response, TestFailure failure, int ordinal, RepeatedLineFold? fold)
     {
         response.Note(string.Empty);
         response.Note(string.Create(CultureInfo.InvariantCulture, $"FAIL {failure.Name} ({failure.DurationMs} ms)"));
 
-        foreach (var line in MessageLines(failure.Message))
+        var lines = MessageLines(failure.Message);
+        foreach (var line in fold?.Fold(lines, ordinal) ?? lines)
             response.Line("  " + line);
 
         if (failure.Frame is { Length: > 0 } frame)

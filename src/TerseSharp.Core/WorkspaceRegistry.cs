@@ -62,9 +62,14 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
                 return false;
 
             if (reclaim)
+            {
                 carriedEpochs.Remove(full);
+                Forget(full);
+            }
             else
+            {
                 carriedEpochs[full] = workspace.ChangedSinceUtc;
+            }
         }
 
         FixerCatalog.Clear();
@@ -89,7 +94,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
                 return Result.Fail<WorkspaceLease>(Errors.NotLoaded());
 
             if (!string.IsNullOrWhiteSpace(workspaceHint))
-                return ByHint(loaded, workspaceHint, semantic);
+                return Aliased(workspaceHint) is { } aliased ? Ok(aliased, semantic) : ByHint(loaded, workspaceHint, semantic);
 
             return ByPath(loaded, pathHint, semantic) ?? Housed(loaded, workingDirectory, semantic) ?? Single(loaded, semantic);
         }
@@ -105,7 +110,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
                 return Result.Fail<WorkspaceLease>(Errors.NotLoaded());
 
             if (!string.IsNullOrWhiteSpace(workspaceHint))
-                return ByHint(loaded, workspaceHint, semantic: false);
+                return Aliased(workspaceHint) is { } aliased ? Ok(aliased, semantic: false) : ByHint(loaded, workspaceHint, semantic: false);
 
             return Housed(loaded, workingDirectory, semantic: false) ?? Ok(MostRecent(loaded)!, semantic: false);
         }
@@ -487,8 +492,16 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
     private const int Fragment = 5;
 
-    public LoadedWorkspace[] Named(string hint) =>
-        Best([.. Snapshot().Where(workspace => Matched(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint) < Fragment)], hint);
+    public LoadedWorkspace[] Named(string hint)
+    {
+        lock (map)
+        {
+            if (Aliased(hint) is { } aliased)
+                return [aliased];
+        }
+
+        return Best([.. Snapshot().Where(workspace => Matched(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint) < Fragment)], hint);
+    }
 
     public Result<WorkspaceLease> ResolveSelecting(string? workspaceHint, bool semantic, Func<LoadedWorkspace, bool> answers)
     {
@@ -627,4 +640,43 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
     internal static CompilationDiscard Cause(LoadedWorkspace workspace, TimeSpan idleFor, bool squeezed) =>
         squeezed && workspace.Idle < idleFor ? CompilationDiscard.Pressure : CompilationDiscard.Idle;
+
+    private readonly Dictionary<string, string> aliases = [with(StringComparer.OrdinalIgnoreCase)];
+
+    public string? AliasHolder(string name, string solutionPath)
+    {
+        lock (map)
+            return Held(name, Path.GetFullPath(solutionPath));
+    }
+
+    public bool Alias(string name, string solutionPath)
+    {
+        var full = Path.GetFullPath(solutionPath);
+
+        lock (map)
+        {
+            if (!workspaces.ContainsKey(full) || Held(name, full) is not null)
+                return false;
+
+            Forget(full);
+            aliases[name] = full;
+
+            return true;
+        }
+    }
+
+    private string? Held(string name, string full) =>
+        aliases.TryGetValue(name, out var held) && workspaces.ContainsKey(held) && !Same(held, full) ? held : null;
+
+    private LoadedWorkspace? Aliased(string hint) =>
+        aliases.TryGetValue(hint, out var full) && workspaces.TryGetValue(full, out var workspace) ? workspace : null;
+
+    private void Forget(string full)
+    {
+        foreach (var (name, held) in aliases)
+        {
+            if (Same(held, full))
+                aliases.Remove(name);
+        }
+    }
 }

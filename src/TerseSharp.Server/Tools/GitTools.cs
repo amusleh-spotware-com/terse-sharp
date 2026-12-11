@@ -7,7 +7,7 @@ using ModelContextProtocol.Server;
 namespace TerseSharp.Server.Tools;
 
 [McpServerToolType]
-public sealed class GitTools(ToolContext context, ListingMemo listings)
+public sealed partial class GitTools(ToolContext context, ListingMemo listings)
 {
     private const string EndOfOptions = "--end-of-options";
     private const int MaxDiffLines = 3000;
@@ -147,7 +147,7 @@ public sealed class GitTools(ToolContext context, ListingMemo listings)
         return listing.Timing.Appended(listing.Text, listings.SlowAfter);
     }
 
-    private static async Task<Listing> ListTimedAsync(
+    private static Task<Listing> ListTimedAsync(
         string root,
         string? baseRef,
         IReadOnlyList<string> paths,
@@ -156,35 +156,17 @@ public sealed class GitTools(ToolContext context, ListingMemo listings)
         string? outside,
         ChangeScope scope,
         bool chosen,
-        CancellationToken cancellationToken)
-    {
-        var command = scope.Command;
-        var started = Stopwatch.GetTimestamp();
-        var numstat = await GitRunner.ReadAsync(root, Arguments([.. command, "--numstat"], baseRef, paths), cancellationToken).ConfigureAwait(false);
-        var numstatDone = Stopwatch.GetTimestamp();
-        var status = numstat.IsOk ? await GitRunner.ReadAsync(root, Arguments([.. command, "--name-status"], baseRef, paths), cancellationToken).ConfigureAwait(false) : numstat;
-        var statusDone = Stopwatch.GetTimestamp();
-        var untracked = status.IsOk ? await UntrackedAsync(root, baseRef, paths, scope, cancellationToken).ConfigureAwait(false) : status;
-        var timing = new GitTiming(TimeSpan.Zero, Stopwatch.GetElapsedTime(started, numstatDone), Stopwatch.GetElapsedTime(numstatDone, statusDone), Stopwatch.GetElapsedTime(statusDone));
-
-        return untracked.IsOk
-            ? new Listing(await RenderAsync(numstat.Value!, status.Value!, untracked.Value!, exclude, paths, maxResults, outside, scope.Staged ? null : Steer(baseRef, paths), chosen, new ListingRoot(root, baseRef?.Contains("..", StringComparison.Ordinal) is not true), cancellationToken).ConfigureAwait(false), timing)
-            : new Listing(untracked.Error!.Render(), default);
-    }
-
-    private static async Task<Result<string>> UntrackedAsync(string root, string? baseRef, IReadOnlyList<string> paths, ChangeScope scope, CancellationToken cancellationToken) =>
-        baseRef is { Length: > 0 } || scope.Staged || !scope.Untracked
-            ? Result.Ok(string.Empty)
-            : await GitRunner.ReadAsync(root, [.. OthersCommand, .. (paths.Count is 0 ? WholeTree : paths)], cancellationToken).ConfigureAwait(false);
+        CancellationToken cancellationToken) =>
+        ProbedListingAsync(new ListingQuery(root, baseRef, paths, scope), new ListingShape(exclude, maxResults, outside, chosen), cancellationToken);
 
     private readonly record struct Listing(string Text, GitTiming Timing);
 
-    internal readonly record struct GitTiming(TimeSpan Stamp, TimeSpan NumStat, TimeSpan NameStatus, TimeSpan LsFiles)
+    internal readonly record struct GitTiming(TimeSpan Stamp, GitWait Wait, TimeSpan NumStat, TimeSpan NameStatus, TimeSpan LsFiles)
     {
-        public TimeSpan Total => Stamp + NumStat + NameStatus + LsFiles;
+        public TimeSpan Total => Stamp + Wait.Probe + NumStat + NameStatus + LsFiles;
 
         public string Appended(string response, TimeSpan slowAfter) => Total > slowAfter
-            ? string.Create(CultureInfo.InvariantCulture, $"{response}\ntiming stamp={WholeMilliseconds(Stamp)} numstat={WholeMilliseconds(NumStat)} name-status={WholeMilliseconds(NameStatus)} ls-files={WholeMilliseconds(LsFiles)}")
+            ? string.Create(CultureInfo.InvariantCulture, $"{response}\ntiming stamp={WholeMilliseconds(Stamp)} probe={WholeMilliseconds(Wait.Probe)} queue={WholeMilliseconds(Wait.Queue)} numstat={WholeMilliseconds(NumStat)} name-status={WholeMilliseconds(NameStatus)} ls-files={WholeMilliseconds(LsFiles)}")
             : response;
 
         private static long WholeMilliseconds(TimeSpan span) => (long)span.TotalMilliseconds;

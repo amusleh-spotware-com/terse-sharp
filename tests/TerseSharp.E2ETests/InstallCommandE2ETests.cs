@@ -526,4 +526,33 @@ public sealed class InstallCommandE2ETests : IDisposable
         Assert.Contains("OrderService.cs", output, StringComparison.Ordinal);
         Assert.Contains("bound name -> query", output, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Call_WithTheArgumentsInAFile_AnswersExactlyAsTheInlineObjectDoes()
+    {
+        Directory.CreateDirectory(home);
+        var arguments = Path.Combine(home, "call-arguments.json");
+        await File.WriteAllTextAsync(arguments, "{\"path\": \"src/Fixture.Trading/OrderService.cs\"}", TestContext.Current.CancellationToken);
+
+        var output = await RunAsync(
+            "call",
+            "get_file_outline",
+            "--workspace",
+            Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
+            "--json",
+            "@" + arguments);
+
+        Assert.Contains("OrderService.Submit", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ERROR", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_WithTheArgumentsInAFileThatDoesNotExist_RefusesItBeforeLoadingAnything()
+    {
+        var (output, error) = await SeparatedAsync(Start(["call", "get_file_outline", "--json", "@" + Path.Combine(home, "absent.json")]));
+
+        Assert.Contains("ERROR InvalidArgument", output, StringComparison.Ordinal);
+        Assert.Contains("absent.json: file not found", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("timing", error, StringComparison.Ordinal);
+    }
 }

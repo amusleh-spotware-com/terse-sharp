@@ -96,6 +96,7 @@ public static class Errors
         { Implementers: { Count: > 0 } implementers } => Unimplemented(implementers, tool),
         { Fields: { Count: > 0 } fields } => Unassigned(fields, tool),
         { Undeclared: { Count: > 0 } members } => UndeclaredMembers.Remedy(members, tool),
+        _ when UnwrittenNames.TypeRemedy(diagnostics, tool) is { } types => types,
         _ => UndeclaredMembers.AnyIn(diagnostics) ? Unhinted(tool) + Override(tool) : Unhinted(tool),
     };
 
@@ -402,6 +403,11 @@ public static class Errors
         $"it is not loaded - {(unloaded.Count is 1 ? "load_workspace path=" + unloaded[0] : "load_workspace path= one of " + string.Join(", ", unloaded))} loads it; find_files, search_text, search_regex and changed_files answer it without a load with root={Path.GetDirectoryName(unloaded[0])}");
 
     private static bool IsRunId(ReadOnlySpan<char> id) => id is ['t', _, ..] && !id[1..].ContainsAnyExceptInRange('0', '9');
+
+    public static TerseError WorkspaceNameTaken(string name, string holder) => new(
+        TerseErrorCode.InvalidArgument,
+        "workspace name '" + name + "' is already held by " + holder,
+        "pass another name=, or unload_workspace " + Path.GetFileName(holder) + " first; nothing was loaded");
 }
 
 public readonly record struct RollbackHints(
