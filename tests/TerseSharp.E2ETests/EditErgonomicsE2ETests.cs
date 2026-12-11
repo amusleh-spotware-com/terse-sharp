@@ -971,16 +971,16 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
     [Fact]
     public async Task WriteText_WithAPerEntryForce_LandsACSharpEntryBesideAMarkdownOneAndNamesEveryUnforcedPath()
     {
-        const string Code = "src/Fixture.Trading/PerEntryForceProbe.cs";
-        const string Other = "src/Fixture.Trading/SecondForceProbe.cs";
+        const string Code = "PerEntryForceProbe.cs";
+        const string Other = "SecondForceProbe.cs";
         const string Notes = "terse-per-entry-force.md";
-        const string Declaration = "namespace Fixture.Trading;\n\npublic sealed class PerEntryForceProbe;\n";
+        const string Declaration = "namespace Fixture;\n\npublic sealed class PerEntryForceProbe;\n";
         var refused = await server.WriteAsync(new()
         {
             ["files"] = new List<Dictionary<string, object?>>
             {
                 new() { ["path"] = Code, ["content"] = Declaration },
-                new() { ["path"] = Other, ["content"] = "namespace Fixture.Trading;\n\npublic sealed class SecondForceProbe;\n" },
+                new() { ["path"] = Other, ["content"] = "namespace Fixture;\n\npublic sealed class SecondForceProbe;\n" },
                 new() { ["path"] = Notes, ["content"] = "probe\n" },
             },
         });

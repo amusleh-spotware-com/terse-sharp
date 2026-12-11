@@ -407,20 +407,20 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task WriteText_ANewFileWhoseContentUsesTheOtherLineEnding_SaysWhichEndingItWrote()
+    public async Task WriteText_ANewFileWhoseCrlfContentIsFlattenedToLf_SaysSo_AndLfContentNeverDoes()
     {
         var root = Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", "FixtureSolution");
         var solution = await File.ReadAllTextAsync(Path.Combine(root, "FixtureSolution.slnx"), TestContext.Current.CancellationToken);
         var windows = solution.AsSpan().Count("\r\n");
         var workspaceCrlf = solution.AsSpan().Count('\n') - windows <= windows;
-        var (written, given, other, own) = workspaceCrlf ? ("crlf", "lf", "\n", "\r\n") : ("lf", "crlf", "\r\n", "\n");
+        const string Probe = "I983Probe.md";
 
-        var converted = await server.CallAsync("write_text", new() { ["path"] = "I983Probe.md", ["content"] = "one" + other + "two" + other, ["dryRun"] = true });
-        var kept = await server.CallAsync("write_text", new() { ["path"] = "I983Probe.md", ["content"] = "one" + own + "two" + own, ["dryRun"] = true });
+        var crlf = await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "one\r\ntwo\r\n", ["dryRun"] = true });
+        var lf = await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "one\ntwo\n", ["dryRun"] = true });
 
-        Assert.Contains("NOTE lineEndings=" + written + " (content was " + given + ")", converted, StringComparison.Ordinal);
-        Assert.DoesNotContain("lineEndings=", kept, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(root, "I983Probe.md")));
+        Assert.Equal(!workspaceCrlf, crlf.Contains("NOTE lineEndings=lf (content was crlf)", StringComparison.Ordinal));
+        Assert.DoesNotContain("lineEndings=", lf, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(root, Probe)));
     }
 
     [Fact]

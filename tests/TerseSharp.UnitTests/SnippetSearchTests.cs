@@ -515,4 +515,12 @@ public sealed class SnippetSearchTests
     [InlineData(null)]
     public void Within_ForAHeadingTheTextLacks_AnswersNoSpan(string? heading) =>
         Assert.Equal(-1, SectionSpan.Within("# T\n## A\na\n", heading, null, 0).Start);
+
+    [Fact]
+    public void Within_ForASectionPath_SpansTheChildInsideItsParent()
+    {
+        var span = SectionSpan.Within("# T\n## A\n### B\nb\n## C\n### B\nc\n", "## C > ### B", null, 0);
+
+        Assert.Equal((22, 8), (span.Start, span.Length));
+    }
 }

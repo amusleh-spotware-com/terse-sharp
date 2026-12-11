@@ -96,17 +96,11 @@ public static class LineEndings
     public static string? Converted(ReadOnlySpan<char> content, string written)
     {
         var (windows, unix) = Count(content);
-        var crlf = string.Equals(written, Windows, StringComparison.Ordinal);
 
-        return (crlf ? unix : windows) is 0
+        return windows is 0 || string.Equals(written, Windows, StringComparison.Ordinal)
             ? null
-            : string.Create(CultureInfo.InvariantCulture, $"NOTE lineEndings={(crlf ? "crlf" : "lf")} (content was {Given(windows, unix)}) - a new file takes the workspace's line ending");
+            : string.Create(CultureInfo.InvariantCulture, $"NOTE lineEndings=lf (content was {Given(unix)}) - a new file takes the workspace's line ending");
     }
 
-    private static string Given(int windows, int unix) => (windows, unix) switch
-    {
-        (_, 0) => "crlf",
-        (0, _) => "lf",
-        _ => "mixed",
-    };
+    private static string Given(int unix) => unix is 0 ? "crlf" : "mixed";
 }

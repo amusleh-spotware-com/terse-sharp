@@ -162,7 +162,6 @@ internal static class ParameterAliases
         new("get_type_outline", "symbols", "symbolIds"),
         new("get_symbol", "symbols", "symbolIds"),
         new("get_symbol_source", "symbols", "symbolIds"),
-        new("load_workspace", "name", "path"),
         new("add_member", "code", "declaration"),
         new("add_member", "content", "declaration"),
         new("add_member", "symbolIds", "typeSymbolIds"),

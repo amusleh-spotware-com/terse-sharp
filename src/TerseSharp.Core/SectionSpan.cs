@@ -7,12 +7,12 @@ internal static class SectionSpan
         if (heading is not { Length: > 0 })
             return new SnippetMatch(-1, 0, 0, false);
 
-        var located = DocumentOutline.Locate(DocumentOutline.Headings(text), heading, occurrence);
+        var located = DocumentOutline.Resolve(DocumentOutline.Headings(text), heading, occurrence, create: false);
 
         if (!located.IsOk)
             return new SnippetMatch(-1, 0, 0, false);
 
-        var (keep, resume) = Lines(text, located.Value!, place);
+        var (keep, resume) = Lines(text, located.Value.Section, place);
         var start = Offset(text, keep);
 
         return new SnippetMatch(start, Offset(text, resume) - start, 1, false);

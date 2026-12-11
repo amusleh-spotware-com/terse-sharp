@@ -9,8 +9,12 @@ public sealed class LineEndingsConvertedTests
         Assert.Equal("NOTE lineEndings=lf (content was crlf) - a new file takes the workspace's line ending", LineEndings.Converted("a\r\nb\r\n", "\n"));
 
     [Fact]
-    public void Converted_MixedContentOntoACrlfWorkspace_SaysMixed() =>
-        Assert.Contains("lineEndings=crlf (content was mixed)", LineEndings.Converted("a\r\nb\nc", "\r\n"), StringComparison.Ordinal);
+    public void Converted_MixedContentOntoAnLfWorkspace_SaysMixed() =>
+        Assert.Contains("lineEndings=lf (content was mixed)", LineEndings.Converted("a\r\nb\nc", "\n"), StringComparison.Ordinal);
+
+    [Fact]
+    public void Converted_LfContentOntoACrlfWorkspace_IsNullBecauseLfIsWhatEveryCallerSends() =>
+        Assert.Null(LineEndings.Converted("a\nb\n", "\r\n"));
 
     [Fact]
     public void Converted_ContentAlreadyInTheWrittenEnding_IsNull() =>

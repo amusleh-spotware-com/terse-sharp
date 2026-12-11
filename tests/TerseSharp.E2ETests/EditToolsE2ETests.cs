@@ -2305,4 +2305,24 @@ public sealed class RegionTail
         Assert.Contains("the edit uses PendingProbe, which nothing declares - a typo is fixed in the edit; a type a new file declares: write_text it first with force=true", text, StringComparison.Ordinal);
         Assert.Contains("retry with allowErrors=true beside the token first, then write_text it", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ReplaceSymbolBody_InAMemberThatAlreadyHoldsASpanAcrossAnAwait_IsNotBlamedForTheErrorItFound()
+    {
+        const string Broken = "namespace Fixture.Trading;\n\npublic sealed class AlreadyBroken\n{\n    public async Task<int> HoldAsync()\n    {\n        ReadOnlySpan<byte> bytes = stackalloc byte[1];\n        await Task.Yield();\n        return bytes.Length;\n    }\n}\n";
+        await using var solution = await TerseTempSolution.StartAsync(
+            watch: false,
+            TestContext.Current.CancellationToken,
+            root => File.WriteAllTextAsync(Path.Combine(root, "src", "Fixture.Trading", "AlreadyBroken.cs"), Broken, TestContext.Current.CancellationToken));
+
+        var edited = await solution.CallAsync("replace_symbol_body", new()
+        {
+            ["symbolId"] = "Fixture.Trading.AlreadyBroken.HoldAsync",
+            ["body"] = "{\n    ReadOnlySpan<byte> bytes = stackalloc byte[2];\n    await Task.Yield();\n    return bytes.Length;\n}",
+            ["dryRun"] = true,
+        });
+
+        Assert.DoesNotContain("would be rolled back", edited, StringComparison.Ordinal);
+        Assert.DoesNotContain("ERROR", edited, StringComparison.Ordinal);
+    }
 }

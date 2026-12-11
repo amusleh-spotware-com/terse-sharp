@@ -20,7 +20,7 @@ internal static class EmitGate
         foreach (var projectId in suspending.Select(static member => member.Document.ProjectId).Distinct())
         {
             if (after.GetProject(projectId) is { } project && await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
-                errors.AddRange(compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(diagnostic => Introduced(after, suspending, diagnostic) && !reported(diagnostic)));
+                errors.AddRange(await FreshAsync(before.GetProject(projectId), compilation, diagnostic => Introduced(after, suspending, diagnostic) && !reported(diagnostic), cancellationToken).ConfigureAwait(false));
         }
 
         return [.. errors];
@@ -91,4 +91,36 @@ internal static class EmitGate
         member.DescendantTokens().Any(static token => token.IsKind(SyntaxKind.AwaitKeyword) || token.IsKind(SyntaxKind.YieldKeyword));
 
     private readonly record struct SuspendingMember(DocumentId Document, TextSpan Span);
+
+    private static async Task<IEnumerable<Diagnostic>> FreshAsync(Project? old, Compilation compilation, Func<Diagnostic, bool> inScope, CancellationToken cancellationToken)
+    {
+        var compiled = compilation.GetDiagnostics(cancellationToken).Select(Placed).ToHashSet(StringComparer.Ordinal);
+        Diagnostic[] candidates = [.. compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(diagnostic => inScope(diagnostic) && !compiled.Contains(Placed(diagnostic)))];
+
+        return candidates.Length is 0 || old is null ? candidates : Unmatched(candidates, await EmittedAsync(old, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task<List<string>> EmittedAsync(Project old, CancellationToken cancellationToken) =>
+        await old.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation
+            ? [.. compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).Select(Shape)]
+            : [];
+
+    private static List<Diagnostic> Unmatched(Diagnostic[] candidates, List<string> before)
+    {
+        List<Diagnostic> introduced = [];
+
+        foreach (var candidate in candidates)
+        {
+            if (!before.Remove(Shape(candidate)))
+                introduced.Add(candidate);
+        }
+
+        return introduced;
+    }
+
+    private static string Placed(Diagnostic diagnostic) =>
+        string.Create(CultureInfo.InvariantCulture, $"{diagnostic.Id} {diagnostic.Location.SourceTree?.FilePath} {diagnostic.Location.SourceSpan.Start}");
+
+    private static string Shape(Diagnostic diagnostic) =>
+        string.Create(CultureInfo.InvariantCulture, $"{diagnostic.Id} {diagnostic.Location.SourceTree?.FilePath} {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
 }

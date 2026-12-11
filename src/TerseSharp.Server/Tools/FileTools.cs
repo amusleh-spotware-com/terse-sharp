@@ -230,7 +230,7 @@ bool verbose) =>
     [Description("Path, absolute or workspace-relative. With edits=, the default target of every entry carrying no path of its own.")] string? path = null,
     [Description("Replacement text. With section=, the whole new section including its heading, unless place= writes inside it. With row=, the row as it should read in the target.")] string? newText = null,
         [Description("Exact unique text to replace; a line of only ... stands for the lines between.")] string? oldText = null,
-        [Description("Markdown only: replace this whole section, e.g. '## Commands' or '## A > ### B', which place= creates when absent. No oldText needed.")] string? section = null,
+        [Description("Markdown only: replace this whole section, e.g. '## Commands' or '## A > ### B' (place= creates B). No oldText needed.")] string? section = null,
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Edit a .cs file no project compiles.")] bool force = false,
         [Description("Write a .cs edit even if it breaks the build.")] bool allowErrors = false,
