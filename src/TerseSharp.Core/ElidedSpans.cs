@@ -72,7 +72,7 @@ internal static class ElidedSpans
 
     private static void Close(ReadOnlySpan<char> whole, ElidedSpan opened, ReadOnlySpan<char> tail, List<ElidedSpan> spans)
     {
-        var text = whole[..Bound(whole, opened, tail)];
+        var text = whole[..(Bodiless(whole, opened, tail) ? Math.Min(opened.End + 1, whole.Length) : Bound(whole, opened, tail))];
         var floor = opened.Indent?.Length ?? 0;
         var at = opened.End + 1;
 
@@ -113,4 +113,16 @@ internal static class ElidedSpans
     private static bool Same(ReadOnlySpan<char> line, ReadOnlySpan<char> wanted, ReadOnlySpan<char> indent) => wanted.IsEmpty
         ? line.IsEmpty
         : line.StartsWith(indent, StringComparison.Ordinal) && line[indent.Length..].SequenceEqual(wanted);
+
+    private static bool Bodiless(ReadOnlySpan<char> text, ElidedSpan opened, ReadOnlySpan<char> tail) =>
+        SnippetSearch.Lead(tail).Length + (opened.Indent?.Length ?? 0) > opened.Depth && Complete(text, opened);
+
+    private static bool Complete(ReadOnlySpan<char> text, ElidedSpan opened)
+    {
+        var line = text[(text[..opened.End].LastIndexOf('\n') + 1)..opened.End].TrimEnd();
+
+        return SnippetSearch.Depth(line) <= opened.Depth && (line.EndsWith(';') || Braced(line));
+    }
+
+    private static bool Braced(ReadOnlySpan<char> line) => line.EndsWith('}') && line.Count('{') is > 0 and var opens && opens == line.Count('}');
 }

@@ -93,6 +93,8 @@ INSERTS = {'add_member', 'xaml_add_element', 'razor_add_element'}
 REPLACERS = {'replace_symbol', 'replace_symbol_body', 'edit_text', 'xaml_set_property',
              'resx_set', 'razor_set_attribute', 'project_set_property'}
 WRITES = EDIT | INSERTS | REPLACERS | {'Bash'}
+WATCHED = {'edited_text_file', 'edited_image_file'}
+HUMAN = {'AskUserQuestion'}
 
 LEGACY = (
     ('collection expression [] (IDE0300/IDE0301)',
@@ -282,7 +284,7 @@ types = collections.Counter()
 calls = collections.Counter(); errors = collections.Counter(); error_codes = collections.Counter()
 result_chars = collections.Counter(); input_chars = collections.Counter()
 steers = collections.Counter(); structured_trunc = collections.Counter()
-durations = collections.defaultdict(list); dupes = collections.Counter()
+durations = collections.defaultdict(list); dupes = collections.Counter(); wall = collections.Counter()
 per_project = collections.defaultdict(collections.Counter)
 bash_kind = collections.Counter()
 attach = collections.Counter(); attach_n = collections.Counter()
@@ -297,7 +299,7 @@ unspent = collections.Counter(); unspent_gap = []; batch_missed = collections.Co
 single_read = collections.Counter(); single_read_multi = collections.Counter()
 tools_per_session = []
 verify_ms = collections.Counter(); verify_n = collections.Counter(); scoped = collections.Counter()
-repeat_gap = []; agent_ms = []; gaps = []; first_call = []
+repeat_gap = []; repeat_changed = 0; agent_ms = []; gaps = []; first_call = []
 cycles_s = []; cycles_c = []; tail_s = []; tail_c = []; body_s = []; body_c = []; lead_s = []; lead_c = []
 billed = set(); usage_records = 0
 economy = Economy(short, READONLY | EDIT | VERIFY, EDIT, VERIFY)
@@ -378,7 +380,7 @@ for path, project, spilled in walk():
     ledger, message_gap = {}, {}
     pending, seen_calls, order, events, marks = {}, collections.Counter(), [], [], []
     failed_calls, call_at, full_names = {}, {}, {}
-    by_message = collections.Counter(); ms_by_message = collections.defaultdict(float)
+    by_message = collections.Counter(); ms_by_message = collections.defaultdict(float); tool_wall = {}
     msg_order = []; msg_calls = {}; arg_order = []; result_text = {}; result_at = {}; session_tools = set()
     edited = collections.Counter(); last_tool = None
     user_turns = assistant_turns = session_edits = session_gates = session_steers = session_writes = 0
@@ -432,6 +434,8 @@ for path, project, spilled in walk():
             attach_n[label] += 1
             attach[label] += len(json.dumps(body))
             economy.attachment(body)
+            if label in WATCHED:
+                session_writes += 1
         meta = record.get('mcpMeta')
         if isinstance(meta, dict) and meta.get('structuredContent') is not None:
             mcp_structured += 1
@@ -536,7 +540,7 @@ for path, project, spilled in walk():
                 pending[block.get('id')] = (tool, at, mid, arguments)
                 encoded = json.dumps(arguments, sort_keys=True)
                 input_chars[tool] += len(encoded)
-                seen_calls[(tool, encoded[:4000], session_writes if tool in VERIFY else -1)] += 1
+                seen_calls[(tool, encoded[:4000], -1 if tool in WRITES else session_writes)] += 1
                 if tool in WRITES:
                     session_writes += 1
                 order.append((tool, pick(arguments, TARGET_KEYS)))
@@ -678,8 +682,12 @@ for path, project, spilled in walk():
                 if not started or not at or at < started:
                     continue
                 ms = (at - started) * 1000
+                events.append((started, tool, tool in MUTATE, ms,
+                               json.dumps(arguments, sort_keys=True) if tool in VERIFY else ''))
+                if tool in HUMAN:
+                    continue
                 durations[tool].append(ms)
-                events.append((started, tool, tool in MUTATE, ms))
+                tool_wall[(mid_of, tool)] = max(tool_wall.get((mid_of, tool), 0.0), ms)
                 ms_by_message[mid_of] += ms
                 if tool in VERIFY:
                     verify_ms[tool] += ms
@@ -726,6 +734,8 @@ for path, project, spilled in walk():
     for (tool, _, _), count in seen_calls.items():
         if count > 1:
             dupes[tool] += count - 1
+    for (_, tool), ms in tool_wall.items():
+        wall[tool] += ms
     steps, produced = [], ''
     for message_id in msg_order:
         _, uses, turn_of = msg_calls[message_id]
@@ -810,13 +820,15 @@ for path, project, spilled in walk():
             refetch[tuple(sorted(group))] += 1
     events.sort()
     last = {}
-    for when, tool, _, _ in events:
+    for when, tool, _, _, spelled in events:
         if tool in WRITES:
             last.clear()
         elif tool in VERIFY:
-            if tool in last:
-                repeat_gap.append(when - last[tool])
-            last[tool] = when
+            if tool in last and last[tool][1] == spelled:
+                repeat_gap.append(when - last[tool][0])
+            elif tool in last:
+                repeat_changed += 1
+            last[tool] = (when, spelled)
     for index, start in enumerate(marks):
         end = marks[index + 1] if index + 1 < len(marks) else (events[-1][0] if events else start)
         span = [e for e in events if start <= e[0] <= end]
@@ -864,6 +876,7 @@ assert total_calls == len(counted_use) + anonymous_uses, (
 total_chars = sum(result_chars.values())
 builtin = sum(c for t, c in calls.items() if t in BUILTIN)
 tool_ms = sum(sum(v) for v in durations.values())
+wall_ms = sum(wall.values())
 turn_ms = sum(turns); gap_ms = sum(gaps); gp50 = q(gaps, .5)
 msgs = sum(parallel.values())
 multi = sum(v for k, v in parallel.items() if k > 1)
@@ -914,7 +927,7 @@ for tool, chars in result_chars.most_common(25):
     print(f'  {tool:<40}{calls[tool]:>5}x  {chars:>10,} ch  {chars // n:>7,} ch/call  '
           f'in={input_chars[tool] // n:>5} ch/call  p50={q(spent, .5):>7.0f}ms  '
           f'p90={q(spent, .9):>8.0f}ms  p99={q(spent, .99):>9.0f}ms  '
-          f'tot={sum(spent) / 60000:>6.1f}m  err={errors[tool] * 100 / n:>5.1f}%  '
+          f'tot={wall[tool] / 60000:>6.1f}m  err={errors[tool] * 100 / n:>5.1f}%  '
           f'steer={steers[tool]}  dup={dupes[tool]}')
 
 print('\n== trim ledger: tokens that carried no information (estimates, see M3 for the tokenizer)')
@@ -1007,10 +1020,11 @@ for bucket in sorted(single_read):
           f'n={n:,}  baseline 26.2%')
 
 print('\n== tools ranked by TOTAL WALL TIME (the speed lever, not the token lever)')
-for tool, spent in sorted(durations.items(), key=lambda kv: -sum(kv[1]))[:25]:
+for tool in sorted(wall, key=lambda name: -wall[name])[:25]:
+    spent = durations[tool]
     n = max(calls[tool], 1)
-    print(f'  {tool:<34}{calls[tool]:>6}x  tot={sum(spent) / 3.6e6:>6.2f}h  '
-          f'{sum(spent) * 100 / max(tool_ms, 1):>5.1f}%  p50={q(spent, .5):>7.0f}  '
+    print(f'  {tool:<34}{calls[tool]:>6}x  tot={wall[tool] / 3.6e6:>6.2f}h  sum={sum(spent) / 3.6e6:>6.2f}h  '
+          f'{wall[tool] * 100 / max(wall_ms, 1):>5.1f}%  p50={q(spent, .5):>7.0f}  '
           f'p90={q(spent, .9):>8.0f}  p99={q(spent, .99):>9.0f}  '
           f'err={errors[tool] * 100 / n:>4.1f}%  dup={dupes[tool]}')
 
@@ -1023,8 +1037,9 @@ print(f'  TOTAL {sum(verify_n.values())}x {verify_total / 3.6e6:.2f}h = '
       f'{verify_total * 100 / max(tool_ms, 1):.0f}% of tool time, '
       f'{sum(verify_n.values()) / max(cycles, 1):.1f} verification calls per task cycle')
 print(f'  scoped vs whole: {dict(sorted(scoped.items()))}')
-print(f'  verification re-run with no write or Bash between: n={len(repeat_gap):,}  '
-      f'median gap={q(repeat_gap, .5) / 60:.1f} min  under 5 min apart={sum(1 for g in repeat_gap if g < 300):,}')
+print(f'  verification re-run with no write or Bash between: same arguments n={len(repeat_gap):,}  '
+      f'median gap={q(repeat_gap, .5) / 60:.1f} min  under 5 min apart={sum(1 for g in repeat_gap if g < 300):,}  '
+      f'different arguments n={repeat_changed:,}')
 
 print('\n== duplicate calls (identical args, one session) = pure wasted round trips')
 dup_calls = sum(dupes.values())

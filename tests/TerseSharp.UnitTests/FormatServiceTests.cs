@@ -48,16 +48,20 @@ public sealed class FormatServiceTests
     [Fact]
     public async Task Format_WithADirectory_TargetsEveryDocumentUnderIt()
     {
-        var text = await RunAsync("src/Fixture.Trading/Views", FixMode.None);
+        using var files = await IsolatedFixtureAsync();
+
+        var text = await RunAsync(files.SolutionPath, "src/Fixture.Trading/Views", FixMode.None);
 
         Assert.Equal("clean", text);
     }
 
-    private static async Task<string> RunAsync(string? path, FixMode mode)
+    private static Task<string> RunAsync(string? path, FixMode mode) => RunAsync(Fixtures.SolutionPath, path, mode);
+
+    private static async Task<string> RunAsync(string solutionPath, string? path, FixMode mode)
     {
         using var registry = new WorkspaceRegistry();
 
-        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        await registry.LoadAsync(solutionPath, TestContext.Current.CancellationToken);
 
         using var lease = registry.Resolve(null, null).Value!;
 
@@ -72,6 +76,19 @@ public sealed class FormatServiceTests
 
         return result.Value!;
     }
+
+    private static async Task<TemporarySolution> IsolatedFixtureAsync()
+    {
+        var files = TemporarySolution.Create();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var own = Path.Combine(files.Root, ".editorconfig");
+        var inherited = await File.ReadAllTextAsync(Path.Combine(Fixtures.RepositoryRoot, ".editorconfig"), cancellationToken);
+
+        await File.WriteAllTextAsync(own, inherited + "\n" + await File.ReadAllTextAsync(own, cancellationToken), cancellationToken);
+
+        return files;
+    }
+
     [Fact]
     public async Task Format_WithChangedOnly_AndNothingTouchedSinceLoad_RefusesInsteadOfSweepingEverything()
     {

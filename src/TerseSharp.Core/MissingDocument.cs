@@ -18,7 +18,7 @@ public static class MissingDocument
         IsUnwrittenSource(workspace, path)
             ? Errors.DocumentNotFound(
                 path,
-                string.Create(CultureInfo.InvariantCulture, $"no file exists there yet - create it with write_text path={path} force=true"))
+                string.Create(CultureInfo.InvariantCulture, $"no file exists there yet - create it with write_text path={path}{(SourceFile.Creatable(workspace, Path.GetFullPath(Path.Combine(workspace.Root, path))) ? string.Empty : " force=true")}"))
             : Errors.DocumentNotFound(path);
 
     private static async Task<string?> DeclaringFileAsync(LoadedWorkspace workspace, string path, CancellationToken cancellationToken)

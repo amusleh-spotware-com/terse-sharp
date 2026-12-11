@@ -86,6 +86,19 @@ public sealed class ProjectFileTests : IDisposable
         Assert.True(result.IsOk, result.Error?.Message);
         Assert.Contains("""Include="Serilog" Version="4.0.0" """, File.ReadAllText(project), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AddPackage_WithDryRun_NamesTheProjectRelativeToTheRootRatherThanByItsAbsolutePath()
+    {
+        var project = Project("src");
+
+        var result = await ProjectFile.AddPackage(root, project, "Serilog", "4.0.0", dryRun: true);
+
+        Assert.True(result.IsOk, result.Error?.Message);
+        Assert.Contains("--- " + Path.GetRelativePath(root, project), result.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(root, result.Value, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task AddPackage_WhenDirectoryPackagesPropsExistsButCentralManagementIsOff_WritesTheVersionOnTheReference()
     {

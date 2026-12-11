@@ -11,10 +11,10 @@ public static class SkillBudget
     public static int Used(ReadOnlySpan<char> text) => Estimated(Characters(text));
 
     public static string Stamp(ReadOnlySpan<char> path, bool requested, ReadOnlySpan<char> text) =>
-        requested && IsShippedSkill(path) ? Rendered(text, "\n") : string.Empty;
+        requested && IsShippedSkill(path) ? Rendered(text, "\n", previous: null) : string.Empty;
 
-    public static string Trailer(ReadOnlySpan<char> path, ReadOnlySpan<char> text) =>
-        IsShippedSkill(path) ? Rendered(text, "  ") : string.Empty;
+    public static string Trailer(ReadOnlySpan<char> path, ReadOnlySpan<char> before, ReadOnlySpan<char> after) =>
+        IsShippedSkill(path) ? Rendered(after, "  ", Used(before)) : string.Empty;
 
     public static bool IsShippedSkill(ReadOnlySpan<char> path) =>
         Segment(ref path, "SKILL.md") && Segment(ref path, "Assets") && Segment(ref path, "TerseSharp.Server");
@@ -28,13 +28,13 @@ public static class SkillBudget
         return name.Equals(expected, StringComparison.Ordinal);
     }
 
-    private static string Rendered(ReadOnlySpan<char> text, string lead)
+    private static string Rendered(ReadOnlySpan<char> text, string lead, int? previous)
     {
         var characters = Characters(text);
         var used = Estimated(characters);
 
         return used <= Tokens
             ? string.Create(CultureInfo.InvariantCulture, $"{lead}budget={Tokens} used={used} left={Tokens - used}")
-            : string.Create(CultureInfo.InvariantCulture, $"{lead}budget={Tokens} used={used} over={used - Tokens} cut={characters - (Tokens * 4)} chars");
+            : string.Create(CultureInfo.InvariantCulture, $"{lead}budget={Tokens} used={used} over={used - Tokens} cut={characters - (Tokens * 4)} chars{(previous is null ? string.Empty : " added=")}{used - previous}");
     }
 }

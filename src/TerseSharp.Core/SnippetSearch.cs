@@ -539,4 +539,32 @@ public static class SnippetSearch
             ? found
             : found with { Start = lineStart, Length = found.Length + prefix.Length, Indent = prefix.ToString(), Interior = true };
     }
+
+    private static SnippetMatch LineStarted(ReadOnlySpan<char> text, ReadOnlySpan<char> value)
+    {
+        var (chosen, count, start) = (-1, 0, 0);
+
+        while (start < text.Length && text[start..].IndexOf(value, StringComparison.Ordinal) is var offset and >= 0)
+        {
+            var at = start + offset;
+
+            if (at is 0 || text[at - 1] is '\n')
+                (chosen, count) = (at, count + 1);
+
+            start = at + 1;
+        }
+
+        return new SnippetMatch(count is 1 ? chosen : -1, value.Length, count, false);
+    }
+
+    public static SnippetMatch AtOwnIndent(string haystack, string needle)
+    {
+        if (needle.Length is 0 || needle[0] is not (' ' or '\t'))
+            return new SnippetMatch(-1, needle.Length, 0, false);
+
+        var text = LineEndings.Normalize(haystack);
+        var found = LineStarted(text, LineEndings.Normalize(needle));
+
+        return found.Start < 0 || ReferenceEquals(text, haystack) ? found : Mapped(haystack, found);
+    }
 }

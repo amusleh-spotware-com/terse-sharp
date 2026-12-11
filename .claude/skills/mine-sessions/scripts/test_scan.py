@@ -160,6 +160,39 @@ def check_habits(output):
     return failures
 
 
+def counters():
+    records = prompt('counters')
+    for n in range(2):
+        records += assistant(f'k-cf{n}', [call(f'k-cf{n}-0', TERSE + 'changed_files')]) + answer(f'k-cf{n}-0', '1 files')
+    records += assistant('k-edit', [call('k-edit-0', TERSE + 'edit_text', path='src/A.cs', oldText='int a;', newText='int b;')])
+    records += answer('k-edit-0', 'A.cs  changedLines=1')
+    records += assistant('k-cf2', [call('k-cf2-0', TERSE + 'changed_files')]) + answer('k-cf2-0', '1 files')
+    records += attachment(type='edited_text_file', filename='src/A.cs')
+    records += assistant('k-cf3', [call('k-cf3-0', TERSE + 'changed_files')]) + answer('k-cf3-0', '1 files')
+    records += assistant('k-find', [call(f'k-find-{n}', TERSE + 'find_files', glob=f'*.{n}') for n in range(3)])
+    for n in range(3):
+        records += answer(f'k-find-{n}', '1 files')
+    for n, project in enumerate(('UnitTests', 'E2ETests', 'E2ETests')):
+        records += assistant(f'k-run{n}', [call(f'k-run{n}-0', TERSE + 'run_tests', project=project)])
+        records += answer(f'k-run{n}-0', 'run_tests PASSED')
+    records += assistant('k-ask', [call('k-ask-0', 'AskUserQuestion', questions=['which one?'])])
+    records += answer('k-ask-0', 'the first one')
+    return records
+
+
+def check_counters(output):
+    expected = {
+        'a call repeated after a write or a watcher event is no duplicate': r'\n  changed_files +4x [^\n]*dup=1(?!\d)',
+        'concurrent calls of one message cost the longest of them': r'\n  find_files +3x [^\n]*tot= +0\.5m',
+        'a verification re-run is split by its arguments': r'same arguments n=1 [^\n]*different arguments n=1(?!\d)',
+    }
+    failures = [name for name, pattern in expected.items() if not re.search(pattern, output)]
+    ranked = output.partition('== tools ranked by TOTAL WALL TIME')[2].split('\n==')[0]
+    if 'find_files' not in ranked or 'AskUserQuestion' in ranked:
+        failures.append('a human answer was ranked as tool wall time')
+    return failures
+
+
 with tempfile.TemporaryDirectory() as root:
     folder = os.path.join(root, 'projects', 'sample')
     os.makedirs(folder)
@@ -179,6 +212,12 @@ with tempfile.TemporaryDirectory() as root:
                               for record in session(f's{n}', CYCLES + ([SINGLES, ASSERTIONS] if n == 0 else [])))
     third = subprocess.run(command[:-1] + [habits, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
     broken += check_habits(third.stdout) if third.returncode == 0 else [third.stderr[-1500:]]
+    counted = os.path.join(root, 'counters')
+    os.makedirs(os.path.join(counted, 'sample'))
+    with open(os.path.join(counted, 'sample', 'one.jsonl'), 'w', encoding='utf-8') as handle:
+        handle.writelines(json.dumps(record) + '\n' for record in counters())
+    fourth = subprocess.run(command[:-1] + [counted, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
+    broken += check_counters(fourth.stdout) if fourth.returncode == 0 else [fourth.stderr[-1500:]]
     for name in broken:
         print('FAILED', name)
     print(f'{len(broken)} failed')

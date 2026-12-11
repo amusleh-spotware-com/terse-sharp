@@ -112,4 +112,54 @@ public sealed class DocumentOutlineTests
 
         return (located.StartLine, located.EndLine);
     }
+
+    [Fact]
+    public void Resolve_ForAPathWhoseChildTitleRepeatsInAnotherVersion_AnswersTheOneInsideTheParent()
+    {
+        var resolved = DocumentOutline.Resolve(DocumentOutline.Headings(Changelog), "## [1.0.0] > ### Added", 0, create: false);
+
+        Assert.True(resolved.IsOk);
+        Assert.Equal(11, resolved.Value.Section.StartLine);
+        Assert.Null(resolved.Value.Created);
+    }
+
+    [Fact]
+    public void Resolve_ForAnAbsentChildThatMayBeCreated_AnswersTheParentAndTheHeadingToCreate()
+    {
+        var resolved = DocumentOutline.Resolve(DocumentOutline.Headings(Changelog), "## [Unreleased] > ### Fixed", 0, create: true);
+
+        Assert.True(resolved.IsOk);
+        Assert.Equal(3, resolved.Value.Section.StartLine);
+        Assert.Equal("### Fixed", resolved.Value.Created);
+    }
+
+    [Fact]
+    public void Resolve_ForAnAbsentChildThatMayNotBeCreated_NamesTheParentAndTheHeadingsItHolds()
+    {
+        var resolved = DocumentOutline.Resolve(DocumentOutline.Headings(Changelog), "## [Unreleased] > ### Fixed", 0, create: false);
+
+        Assert.False(resolved.IsOk);
+        Assert.Equal("no section titled '### Fixed' under '## [Unreleased]'", resolved.Error!.Message);
+        Assert.Contains("place=append", resolved.Error.Remedy, StringComparison.Ordinal);
+        Assert.Contains("headings: ### Added", resolved.Error.Remedy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Resolve_ForAChildNoDeeperThanItsParent_IsRefusedEvenWhenItMayBeCreated()
+    {
+        var resolved = DocumentOutline.Resolve(DocumentOutline.Headings(Changelog), "## [Unreleased] > ## Fixed", 0, create: true);
+
+        Assert.False(resolved.IsOk);
+        Assert.Contains("e.g. '## [Unreleased] > ### Fixed'", resolved.Error!.Remedy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Resolve_ForAHeadingWhoseTitleCarriesAnAngleBracket_IsLookedUpWhole()
+    {
+        var resolved = DocumentOutline.Resolve(DocumentOutline.Headings("## A > B\n\ntext\n"), "## A > B", 0, create: false);
+
+        Assert.True(resolved.IsOk);
+        Assert.Equal(1, resolved.Value.Section.StartLine);
+        Assert.Null(resolved.Value.Created);
+    }
 }

@@ -162,7 +162,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task AddMember_WithAFilePath_AppendsANamespaceLevelType()
+    public async Task AddMember_WithAFileSectionPathAppendsANamespaceLevelType()
     {
         var text = await server.CallAsync("add_member", new()
         {
@@ -608,7 +608,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task WriteText_WithFilesAndATopLevelPath_IsRefusedRatherThanDroppingOne()
+    public async Task WriteText_WithFilesAndATopLevelSectionPathIsRefusedRatherThanDroppingOne()
     {
         var text = await server.CallAsync("write_text", new()
         {
@@ -1780,7 +1780,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchSymbols_WithPath_AnswersOnlyTheDeclarationsThatFileHolds()
+    public async Task SearchSymbols_WithSectionPathAnswersOnlyTheDeclarationsThatFileHolds()
     {
         var everywhere = await server.CallAsync("search_symbols", new() { ["query"] = "Add" });
         var inFile = await server.CallAsync("search_symbols", new()
@@ -2508,7 +2508,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task ReadText_WithAnArchiveEntryPath_ReadsThatEntrysText()
+    public async Task ReadText_WithAnArchiveEntrySectionPathReadsThatEntrysText()
     {
         var archive = await PackedArchiveAsync();
 
@@ -2782,7 +2782,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchSymbols_WithADirectoryPath_KeepsOnlyTheDeclarationsUnderItAndNeverFallsBackToMetadata()
+    public async Task SearchSymbols_WithADirectorySectionPathKeepsOnlyTheDeclarationsUnderItAndNeverFallsBackToMetadata()
     {
         var label = Path.Combine("src", "Fixture.Trading");
         var scoped = await server.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "src/Fixture.Trading" });
@@ -2797,7 +2797,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchSymbols_WithAProjectNamePath_ScopesToThatProjectAndAnUnknownOneNamesTheClosestProject()
+    public async Task SearchSymbols_WithAProjectNameSectionPathScopesToThatProjectAndAnUnknownOneNamesTheClosestProject()
     {
         var byProject = await server.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "Fixture.Trading" });
         var unknown = await server.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "Fixture.Tradng" });
@@ -2893,5 +2893,117 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
         Assert.StartsWith("1/12 files", text, StringComparison.Ordinal);
         Assert.DoesNotContain("PARTIAL 10 of 12", text, StringComparison.Ordinal);
         Assert.Contains("Missing11.cs", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditText_WithASectionPathWhoseChildIsAbsent_CreatesItAtTheEndOfTheParentAndAppendsIntoItOnceItExists()
+    {
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading", "subsection-probe.md");
+        const string Probe = "src/Fixture.Trading/subsection-probe.md";
+        const string SectionPath = "## [Unreleased] > ### Fixed";
+
+        await File.WriteAllTextAsync(full, "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- added\n\n## [1.0.0]\n\n### Fixed\n\n- old\n", TestContext.Current.CancellationToken);
+
+        try
+        {
+            var created = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["section"] = SectionPath, ["place"] = "append", ["newText"] = "- first fix" });
+            var appended = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["section"] = SectionPath, ["place"] = "append", ["newText"] = "- second fix" });
+            var after = await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken);
+
+            Assert.DoesNotContain("ERROR", created, StringComparison.Ordinal);
+            Assert.DoesNotContain("ERROR", appended, StringComparison.Ordinal);
+            Assert.Equal(
+                "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- added\n\n### Fixed\n\n- first fix\n- second fix\n\n## [1.0.0]\n\n### Fixed\n\n- old\n",
+                after.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            File.Delete(full);
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithASectionPathWhoseChildIsAbsentAndNoPlace_IsRefusedByNameAndWritesNothing()
+    {
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading", "subsection-refusal-probe.md");
+        const string Before = "## [Unreleased]\n\n### Added\n\n- added\n";
+
+        await File.WriteAllTextAsync(full, Before, TestContext.Current.CancellationToken);
+
+        try
+        {
+            var refused = await server.CallAsync("edit_text", new()
+            {
+                ["path"] = "src/Fixture.Trading/subsection-refusal-probe.md",
+                ["section"] = "## [Unreleased] > ### Fixed",
+                ["newText"] = "### Fixed\n\n- fix",
+            });
+
+            Assert.Contains("no section titled '### Fixed' under '## [Unreleased]'", refused, StringComparison.Ordinal);
+            Assert.Contains("place=append", refused, StringComparison.Ordinal);
+            Assert.Equal(Before, (await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            File.Delete(full);
+        }
+    }
+
+    [Fact]
+    public async Task EditText_AppendingANewTextThatOpensWithAHeading_KeepsOneBlankLineAboveIt()
+    {
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading", "heading-append-probe.md");
+
+        await File.WriteAllTextAsync(full, "## [Unreleased]\n\n### Added\n\n- added\n\n## [1.0.0]\n", TestContext.Current.CancellationToken);
+
+        try
+        {
+            await server.CallAsync("edit_text", new()
+            {
+                ["path"] = "src/Fixture.Trading/heading-append-probe.md",
+                ["section"] = "## [Unreleased]",
+                ["place"] = "append",
+                ["newText"] = "### Changed\n\n- changed",
+            });
+
+            var after = await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken);
+
+            Assert.Equal("## [Unreleased]\n\n### Added\n\n- added\n\n### Changed\n\n- changed\n\n## [1.0.0]\n", after.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            File.Delete(full);
+        }
+    }
+
+    [Fact]
+    public async Task EditText_ABatchWhoseOtherEntryInsertsADeeperCopyOfTheAnchor_TakesTheLineAtTheAnchorsOwnIndent()
+    {
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading", "own-indent-probe.md");
+
+        await File.WriteAllTextAsync(full, "# Probe\n\n    first();\n    last();\n", TestContext.Current.CancellationToken);
+
+        try
+        {
+            var applied = await server.CallAsync("edit_text", new()
+            {
+                ["path"] = "src/Fixture.Trading/own-indent-probe.md",
+                ["edits"] = new object[]
+                {
+                    new Dictionary<string, object?> { ["oldText"] = "    last();", ["newText"] = "    last();\n        first();" },
+                    new Dictionary<string, object?> { ["oldText"] = "    first();", ["newText"] = "    first(1);" },
+                },
+            });
+
+            var after = await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken);
+
+            Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+            Assert.Contains("edits=2/2", applied, StringComparison.Ordinal);
+            Assert.Equal("# Probe\n\n    first(1);\n    last();\n        first();\n", after.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            File.Delete(full);
+        }
     }
 }

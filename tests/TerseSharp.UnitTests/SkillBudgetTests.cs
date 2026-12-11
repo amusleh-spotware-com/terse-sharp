@@ -5,6 +5,8 @@ namespace TerseSharp.UnitTests;
 
 public sealed class SkillBudgetTests
 {
+    private const string Skill = "src/TerseSharp.Server/Assets/SKILL.md";
+
     [Theory]
     [InlineData(@"C:\repo\src\TerseSharp.Server\Assets\SKILL.md", true)]
     [InlineData("/repo/src/TerseSharp.Server/Assets/SKILL.md", true)]
@@ -63,7 +65,29 @@ public sealed class SkillBudgetTests
     {
         Assert.Equal(
             string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used=2 left={SkillBudget.Tokens - 2}"),
-            SkillBudget.Trailer("src/TerseSharp.Server/Assets/SKILL.md", "ab\r\ncd\r\n"));
-        Assert.Equal(string.Empty, SkillBudget.Trailer("/repo/README.md", "ab\ncd\n"));
+            SkillBudget.Trailer(Skill, string.Empty, "ab\r\ncd\r\n"));
+        Assert.Equal(string.Empty, SkillBudget.Trailer("/repo/README.md", string.Empty, "ab\ncd\n"));
+    }
+
+    [Fact]
+    public void Trailer_OverTheBudget_NamesTheTokensTheEditAdded()
+    {
+        var before = new string('x', (SkillBudget.Tokens - 10) * 4);
+        var after = new string('x', (SkillBudget.Tokens + 2) * 4);
+
+        Assert.Equal(
+            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 2} over=2 cut=8 chars added=12"),
+            SkillBudget.Trailer(Skill, before, after));
+    }
+
+    [Fact]
+    public void Trailer_ForANetCutThatStaysOver_ReportsANegativeAddition()
+    {
+        var before = new string('x', (SkillBudget.Tokens + 5) * 4);
+        var after = new string('x', (SkillBudget.Tokens + 1) * 4);
+
+        Assert.Equal(
+            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1 cut=4 chars added=-4"),
+            SkillBudget.Trailer(Skill, before, after));
     }
 }

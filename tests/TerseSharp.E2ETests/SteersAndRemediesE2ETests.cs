@@ -31,7 +31,8 @@ public sealed class SteersAndRemediesE2ETests(TerseServerFixture server)
             ["declaration"] = "public sealed record Unwritten(int Value);",
         });
 
-        Assert.Contains("write_text path=src/Fixture.Trading/NeverWritten.cs force=true", text, StringComparison.Ordinal);
+        Assert.Contains("create it with write_text path=src/Fixture.Trading/NeverWritten.cs", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("NeverWritten.cs force=true", text, StringComparison.Ordinal);
         Assert.DoesNotContain("use find_files to locate it", text, StringComparison.Ordinal);
     }
 

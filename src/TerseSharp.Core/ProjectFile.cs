@@ -5,12 +5,12 @@ namespace TerseSharp.Core;
 
 public static class ProjectFile
 {
-    public static async Task<Result<string>> Create(string projectPath, string kind, string? targetFramework, bool dryRun, bool verbose)
+    public static async Task<Result<string>> Create(ProjectTarget project, string kind, string? targetFramework, bool dryRun, bool verbose)
     {
-        var full = Path.GetFullPath(projectPath);
+        var full = Path.GetFullPath(project.Path);
 
         if (File.Exists(full))
-            return Result.Fail<string>(Errors.Invalid($"'{projectPath}' already exists", "pick another path"));
+            return Result.Fail<string>(Errors.Invalid($"'{project.Path}' already exists", "pick another path"));
 
         var document = new XElement("Project", new XAttribute("Sdk", Sdk(kind)));
         var properties = Properties(kind, targetFramework);
@@ -24,14 +24,14 @@ public static class ProjectFile
             await AtomicWrite.TextAsync(full, document.ToString() + Environment.NewLine).ConfigureAwait(false);
         }
 
-        return Rendered("project_create", projectPath, projectPath, string.Empty, document.ToString(), dryRun, verbose);
+        return Rendered("project_create", project.Shown, project.Shown, string.Empty, document.ToString(), dryRun, verbose);
     }
 
-    public static Task<Result<string>> AddReference(string projectPath, string targetProject, bool dryRun, bool verbose) =>
-        AddItem(projectPath, "ProjectReference", Relative(projectPath, targetProject), dryRun, verbose, "project_add_reference");
+    public static Task<Result<string>> AddReference(ProjectTarget project, string targetProject, bool dryRun, bool verbose) =>
+        AddItem(project, "ProjectReference", Relative(project.Path, targetProject), dryRun, verbose, "project_add_reference");
 
-    public static Task<Result<string>> RemoveReference(string projectPath, string targetProject, bool dryRun, bool verbose) =>
-        RemoveItem(projectPath, "ProjectReference", Relative(projectPath, targetProject), dryRun, verbose, "project_remove_reference");
+    public static Task<Result<string>> RemoveReference(ProjectTarget project, string targetProject, bool dryRun, bool verbose) =>
+        RemoveItem(project, "ProjectReference", Relative(project.Path, targetProject), dryRun, verbose, "project_remove_reference");
 
     public static Task<Result<string>> AddPackage(
         string root,
@@ -54,14 +54,14 @@ public static class ProjectFile
         }
 
         return central is null
-            ? AddItem(projectPath, "PackageReference", package, dryRun, verbose, "package_add", version)
-            : AddCentralPackage(projectPath, central, package, version, dryRun, verbose);
+            ? AddItem(new ProjectTarget(projectPath, root), "PackageReference", package, dryRun, verbose, "package_add", version)
+            : AddCentralPackage(new ProjectTarget(projectPath, root), central, package, version, dryRun, verbose);
     }
 
-    public static Task<Result<string>> RemovePackage(string projectPath, string package, bool dryRun, bool verbose) =>
+    public static Task<Result<string>> RemovePackage(ProjectTarget project, string package, bool dryRun, bool verbose) =>
         string.IsNullOrWhiteSpace(package)
             ? Task.FromResult(Result.Fail<string>(Errors.Blank("package")))
-            : RemoveItem(projectPath, "PackageReference", package, dryRun, verbose, "package_remove");
+            : RemoveItem(project, "PackageReference", package, dryRun, verbose, "package_remove");
 
     public static Result<string> ListPackages(string projectPath)
     {
@@ -125,10 +125,10 @@ public static class ProjectFile
         return Result.Ok(response.ToString());
     }
 
-    public static async Task<Result<string>> SetProperty(string projectPath, string name, string value, bool dryRun, bool verbose)
+    public static async Task<Result<string>> SetProperty(ProjectTarget project, string name, string value, bool dryRun, bool verbose)
     {
-        if (await SourceAsync(projectPath).ConfigureAwait(false) is not { } source)
-            return Result.Fail<string>(Errors.DocumentNotFound(projectPath));
+        if (await SourceAsync(project.Path).ConfigureAwait(false) is not { } source)
+            return Result.Fail<string>(Errors.DocumentNotFound(project.Path));
 
         var existing = source.Document.Descendants(name).FirstOrDefault();
 
@@ -137,11 +137,11 @@ public static class ProjectFile
         else
             existing.Value = value;
 
-        return await Save(projectPath, source.Document, source.Text, dryRun, verbose, "project_set_property", name + "=" + value).ConfigureAwait(false);
+        return await Save(project, source.Document, source.Text, dryRun, verbose, "project_set_property", name + "=" + value).ConfigureAwait(false);
     }
 
     private static async Task<Result<string>> AddCentralPackage(
-        string projectPath,
+        ProjectTarget project,
         string centralPath,
         string package,
         string? version,
@@ -166,15 +166,15 @@ public static class ProjectFile
         if (!dryRun)
             await AtomicWrite.TextAsync(centralPath, after).ConfigureAwait(false);
 
-        var added = await AddItem(projectPath, "PackageReference", package, dryRun, verbose, "package_add").ConfigureAwait(false);
+        var added = await AddItem(project, "PackageReference", package, dryRun, verbose, "package_add").ConfigureAwait(false);
 
         return added.IsOk
-            ? Result.Ok(added.Value + "\n" + Central(projectPath, centralPath, central.Text, after, dryRun, verbose))
+            ? Result.Ok(added.Value + "\n" + Central(project.Path, centralPath, central.Text, after, dryRun, verbose))
             : added;
     }
 
     private static async Task<Result<string>> AddItem(
-        string projectPath,
+        ProjectTarget project,
         string itemName,
         string include,
         bool dryRun,
@@ -182,8 +182,8 @@ public static class ProjectFile
         string tool,
         string? version = null)
     {
-        if (await SourceAsync(projectPath).ConfigureAwait(false) is not { } source)
-            return Result.Fail<string>(Errors.DocumentNotFound(projectPath));
+        if (await SourceAsync(project.Path).ConfigureAwait(false) is not { } source)
+            return Result.Fail<string>(Errors.DocumentNotFound(project.Path));
 
         if (Items(source.Document, itemName).Contains(include, StringComparer.OrdinalIgnoreCase))
             return Result.Fail<string>(Errors.Invalid($"'{include}' is already referenced", "nothing to add"));
@@ -195,19 +195,19 @@ public static class ProjectFile
 
         Append(ItemGroup(source.Document, itemName), element);
 
-        return await Save(projectPath, source.Document, source.Text, dryRun, verbose, tool, include).ConfigureAwait(false);
+        return await Save(project, source.Document, source.Text, dryRun, verbose, tool, include).ConfigureAwait(false);
     }
 
     private static async Task<Result<string>> RemoveItem(
-        string projectPath,
+        ProjectTarget project,
         string itemName,
         string include,
         bool dryRun,
         bool verbose,
         string tool)
     {
-        if (await SourceAsync(projectPath).ConfigureAwait(false) is not { } source)
-            return Result.Fail<string>(Errors.DocumentNotFound(projectPath));
+        if (await SourceAsync(project.Path).ConfigureAwait(false) is not { } source)
+            return Result.Fail<string>(Errors.DocumentNotFound(project.Path));
 
         var element = source.Document.Descendants(itemName).FirstOrDefault(candidate => Named(candidate, include));
 
@@ -216,7 +216,7 @@ public static class ProjectFile
 
         Detach(element);
 
-        return await Save(projectPath, source.Document, source.Text, dryRun, verbose, tool, include).ConfigureAwait(false);
+        return await Save(project, source.Document, source.Text, dryRun, verbose, tool, include).ConfigureAwait(false);
     }
 
     private static bool Named(XElement element, string include) =>
@@ -332,7 +332,7 @@ public static class ProjectFile
     }
 
     private static async Task<Result<string>> Save(
-        string projectPath,
+        ProjectTarget project,
         XDocument document,
         string before,
         bool dryRun,
@@ -343,9 +343,9 @@ public static class ProjectFile
         var after = Serialized(document, before);
 
         if (!dryRun)
-            await AtomicWrite.TextAsync(Path.GetFullPath(projectPath), after).ConfigureAwait(false);
+            await AtomicWrite.TextAsync(Path.GetFullPath(project.Path), after).ConfigureAwait(false);
 
-        return Rendered(tool, argument, projectPath, before, after, dryRun, verbose);
+        return Rendered(tool, argument, project.Shown, before, after, dryRun, verbose);
     }
 
     private static Result<string> Rendered(

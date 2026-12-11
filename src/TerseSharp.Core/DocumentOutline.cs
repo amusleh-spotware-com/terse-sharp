@@ -5,6 +5,8 @@ public readonly record struct DocumentSection(string Heading, int Level, int Sta
     public string Title => Heading.TrimStart('#').Trim();
 }
 
+public readonly record struct SectionTarget(DocumentSection Section, string? Created);
+
 public static class DocumentOutline
 {
     public static bool IsMarkdown(ReadOnlySpan<char> path) => Path.GetExtension(path) switch
@@ -62,6 +64,44 @@ public static class DocumentOutline
     }
 
     private const int MaxListedSections = 12;
+
+    public static bool IsHeading(ReadOnlySpan<char> line) => Level(line) > 0;
+
+    public static Result<SectionTarget> Resolve(IReadOnlyList<DocumentSection> sections, string heading, int occurrence, bool create)
+    {
+        var split = heading.LastIndexOf(" > ", StringComparison.Ordinal);
+
+        if (split < 0 || !IsHeading(heading.AsSpan(split + 3).Trim()))
+            return Targeted(Locate(sections, heading, occurrence));
+
+        var parent = Resolve(sections, heading[..split].TrimEnd(), occurrence, create: false);
+
+        return parent.IsOk ? Child(sections, parent.Value.Section, heading[(split + 3)..].Trim(), create) : parent;
+    }
+
+    private static Result<SectionTarget> Child(IReadOnlyList<DocumentSection> sections, DocumentSection parent, string child, bool create)
+    {
+        DocumentSection[] inside = [.. sections.Where(section => section.StartLine > parent.StartLine && section.StartLine <= parent.EndLine)];
+        var wanted = child.TrimStart('#').Trim();
+
+        if (inside.Any(section => Matches(section, wanted, child)))
+            return Targeted(Locate(inside, child));
+
+        return create && Level(child) > parent.Level
+            ? Result.Ok(new SectionTarget(parent, child))
+            : Result.Fail<SectionTarget>(Absent(inside, parent, child, create));
+    }
+
+    private static Result<SectionTarget> Targeted(Result<DocumentSection> located) =>
+        located.IsOk ? Result.Ok(new SectionTarget(located.Value, null)) : Result.Fail<SectionTarget>(located.Error!);
+
+    private static TerseError Absent(DocumentSection[] inside, DocumentSection parent, string child, bool create) => Errors.Invalid(
+        string.Create(CultureInfo.InvariantCulture, $"no section titled '{child}' under '{parent.Heading}'"),
+        create
+            ? string.Create(CultureInfo.InvariantCulture, $"a section created inside '{parent.Heading}' needs more than {parent.Level} #, e.g. '{parent.Heading} > {new string('#', parent.Level + 1)} {child.TrimStart('#').Trim()}'")
+            : inside.Length is 0
+                ? "pass place=append or place=prepend to create it at the end of its parent"
+                : "pass place=append or place=prepend to create it at the end of its parent; " + Nearest(inside));
 
     private static string Starts(DocumentSection[] matches)
     {

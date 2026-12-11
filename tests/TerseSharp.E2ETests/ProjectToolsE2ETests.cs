@@ -93,6 +93,24 @@ public sealed class ProjectToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task ProjectSetProperty_WithDryRun_HeadsTheDiffWithTheWorkspaceRelativePath()
+    {
+        var text = await server.CallAsync("project_set_property", new()
+        {
+            ["project"] = Project,
+            ["name"] = "Description",
+            ["value"] = "x",
+            ["dryRun"] = true,
+        });
+
+        var relative = Project.Replace('/', Path.DirectorySeparatorChar);
+
+        Assert.Contains("--- " + relative, text, StringComparison.Ordinal);
+        Assert.Contains("+++ " + relative, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(TerseServerFixture.FixtureRoot, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task PackageList_ReportsReferences()
     {
         var text = await server.CallAsync("package_list", new() { ["project"] = Project });
@@ -330,7 +348,8 @@ public sealed class ProjectToolsE2ETests(TerseServerFixture server)
             var after = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
 
             Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
-            Assert.Contains("changedLines=1", text, StringComparison.Ordinal);
+            Assert.Contains(relative + "  changedLines=1", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(TerseServerFixture.FixtureRoot, text, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(["        <Nullable>annotations</Nullable>"], DifferentLines(StyledProject, after));
         }
         finally

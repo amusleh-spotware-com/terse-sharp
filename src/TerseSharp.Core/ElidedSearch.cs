@@ -63,4 +63,26 @@ internal static class ElidedSearch
 
         return new SnippetMatch(span.Start, SnippetSearch.Closed(text, span.End, trailing) - span.Start, spans.Count, false) { Indent = span.Indent };
     }
+
+    public static bool Literal(ReadOnlySpan<char> path)
+    {
+        var extension = Path.GetExtension(path);
+
+        foreach (var literal in LiteralExtensions)
+        {
+            if (extension.Equals(literal, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static TerseError? Stub(string before, string? oldText, int occurrence) =>
+        oldText is { Length: > 0 } && Halves(oldText) is not null && SnippetSearch.Find(before, oldText, Math.Max(occurrence, 1)) is { Elided: true }
+            ? Errors.Invalid(
+                "oldText matched 0 times, expected exactly 1 - in a .py, .pyi, .yml or .yaml file a line of only ... is content, so it stands for itself, not for the lines between",
+                "copy the lines as they read now from read_text, or write the anchor out in full")
+            : null;
+
+    private static readonly string[] LiteralExtensions = [".py", ".pyi", ".yml", ".yaml"];
 }

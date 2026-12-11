@@ -87,24 +87,6 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task WriteText_ANewCsFile_IsStillRefusedWithoutForce()
-    {
-        var text = await server.CallAsync("write_text", new()
-        {
-            ["path"] = "src/Fixture.Trading/NeverForcedProbe.cs",
-            ["content"] = "namespace Fixture.Trading;\n\npublic sealed class NeverForcedProbe;\n",
-            ["dryRun"] = true,
-        });
-
-        Assert.Contains("ERROR InvalidArgument", text, StringComparison.Ordinal);
-        Assert.Contains("is a C# file", text, StringComparison.Ordinal);
-        Assert.Contains("create it with write_text force=true", text, StringComparison.Ordinal);
-        Assert.Contains("the retry is retryWith=<the token below> plus the one flag the remedy names", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("write_text(path, content", text, StringComparison.Ordinal);
-        Assert.Contains("\nretryWith=r", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task FindFiles_WhenMoreMatchThanTheCap_ReportsTheRealTotal()
     {
         var capped = await server.CallAsync("find_files", new() { ["glob"] = "*.cs", ["maxResults"] = 2 });
@@ -276,6 +258,8 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
     [Fact]
     public async Task WorkspaceStatus_Verbose_RanksTheToolsWhoseParameterDescriptionsCostMost()
     {
+        await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
         var text = await server.CallAsync("workspace_status", new() { ["verbose"] = true });
         const string Marker = "parameterDescriptions, costliest first: ";
         var at = text.IndexOf(Marker, StringComparison.Ordinal);
@@ -408,8 +392,8 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
     {
         var refused = await server.CallAsync("write_text", new()
         {
-            ["path"] = "src/Fixture.Trading/TokenForcedProbe.cs",
-            ["content"] = "namespace Fixture.Trading;\n\npublic sealed class TokenForcedProbe;\n",
+            ["path"] = "TokenForcedProbe.cs",
+            ["content"] = "namespace Fixture;\n\npublic sealed class TokenForcedProbe;\n",
         });
         var token = refused[(refused.LastIndexOf("retryWith=", StringComparison.Ordinal) + "retryWith=".Length)..].Trim();
 
@@ -419,6 +403,69 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("ERROR", replayed, StringComparison.Ordinal);
         Assert.Contains("TokenForcedProbe.cs", replayed, StringComparison.Ordinal);
         Assert.Contains("+public sealed class TokenForcedProbe;", replayed, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(TerseServerFixture.FixtureRoot, "src", "Fixture.Trading", "TokenForcedProbe.cs")));
+        Assert.False(File.Exists(Path.Combine(TerseServerFixture.FixtureRoot, "TokenForcedProbe.cs")));
+    }
+
+    [Fact]
+    public async Task WriteText_ANewFileWhoseContentUsesTheOtherLineEnding_SaysWhichEndingItWrote()
+    {
+        var root = Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", "FixtureSolution");
+        var solution = await File.ReadAllTextAsync(Path.Combine(root, "FixtureSolution.slnx"), TestContext.Current.CancellationToken);
+        var windows = solution.AsSpan().Count("\r\n");
+        var workspaceCrlf = solution.AsSpan().Count('\n') - windows <= windows;
+        var (written, given, other, own) = workspaceCrlf ? ("crlf", "lf", "\n", "\r\n") : ("lf", "crlf", "\r\n", "\n");
+
+        var converted = await server.CallAsync("write_text", new() { ["path"] = "I983Probe.md", ["content"] = "one" + other + "two" + other, ["dryRun"] = true });
+        var kept = await server.CallAsync("write_text", new() { ["path"] = "I983Probe.md", ["content"] = "one" + own + "two" + own, ["dryRun"] = true });
+
+        Assert.Contains("NOTE lineEndings=" + written + " (content was " + given + ")", converted, StringComparison.Ordinal);
+        Assert.DoesNotContain("lineEndings=", kept, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(root, "I983Probe.md")));
+    }
+
+    [Fact]
+    public async Task WriteText_ANewCsFileAProjectGlobs_IsCompileGatedWithoutForce()
+    {
+        const string Probe = "src/Fixture.Trading/NeverForcedProbe.cs";
+        var landing = await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "namespace Fixture.Trading;\n\npublic sealed class NeverForcedProbe;\n", ["dryRun"] = true });
+        var broken = await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "namespace Fixture.Trading;\n\npublic sealed class NeverForcedProbe\n{\n    public int Broken => MissingHelperNobodyDeclares();\n}\n", ["dryRun"] = true });
+
+        Assert.DoesNotContain("ERROR", landing, StringComparison.Ordinal);
+        Assert.DoesNotContain("is a C# file", landing, StringComparison.Ordinal);
+        Assert.Contains("NeverForcedProbe", landing, StringComparison.Ordinal);
+        Assert.DoesNotContain("is a C# file", broken, StringComparison.Ordinal);
+        Assert.Contains("would be rolled back", broken, StringComparison.Ordinal);
+        Assert.Contains("MissingHelperNobodyDeclares", broken, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", "FixtureSolution", "src", "Fixture.Trading", "NeverForcedProbe.cs")));
+    }
+
+    [Fact]
+    public async Task WriteText_ANewCsFileNoProjectCompiles_IsStillRefusedWithoutForce()
+    {
+        var text = await server.CallAsync("write_text", new() { ["path"] = "NeverForcedProbe.cs", ["content"] = "namespace Fixture;\n\npublic sealed class NeverForcedProbe;\n", ["dryRun"] = true });
+
+        Assert.Contains("ERROR InvalidArgument", text, StringComparison.Ordinal);
+        Assert.Contains("'NeverForcedProbe.cs' is a C# file", text, StringComparison.Ordinal);
+        Assert.Contains("no loaded project compiles this path", text, StringComparison.Ordinal);
+        Assert.Contains("create it with write_text force=true", text, StringComparison.Ordinal);
+        Assert.Contains("\nretryWith=r", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WriteText_ABatchOfNewCsFilesAProjectGlobs_LandsWithoutForce()
+    {
+        var text = await server.CallAsync("write_text", new()
+        {
+            ["files"] = new object[]
+            {
+                new Dictionary<string, object?> { ["path"] = "src/Fixture.Trading/BatchProbeOne.cs", ["content"] = "namespace Fixture.Trading;\n\npublic sealed class BatchProbeOne;\n" },
+                new Dictionary<string, object?> { ["path"] = "src/Fixture.Trading/BatchProbeTwo.cs", ["content"] = "namespace Fixture.Trading;\n\npublic sealed class BatchProbeTwo;\n" },
+            },
+            ["dryRun"] = true,
+        });
+
+        Assert.DoesNotContain("only with force", text, StringComparison.Ordinal);
+        Assert.Contains("BatchProbeOne.cs", text, StringComparison.Ordinal);
+        Assert.Contains("BatchProbeTwo.cs", text, StringComparison.Ordinal);
     }
 }

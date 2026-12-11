@@ -55,7 +55,7 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
         Guarded(workspace, project, dryRun, loaded =>
-            ProjectFile.Create(Resolve(loaded, project), kind ?? "classlib", targetFramework, dryRun, verbose));
+            ProjectFile.Create(Target(loaded, project), kind ?? "classlib", targetFramework, dryRun, verbose));
 
     [McpServerTool(Name = "project_properties", ReadOnly = true)]
     [Description("Read a project's MSBuild properties as MSBuild itself evaluated them - the winning value of each, with the file that set it - so a property a Directory.Build.props declares is answered, not the empty list the project file's own XML would give. Properties defined outside the workspace root, which is the SDK's own hundreds, are left out.")]
@@ -75,7 +75,7 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
-        Guarded(workspace, project, dryRun, loaded => ProjectFile.SetProperty(Resolve(loaded, project), name, value, dryRun, verbose));
+        Guarded(workspace, project, dryRun, loaded => ProjectFile.SetProperty(Target(loaded, project), name, value, dryRun, verbose));
 
     [McpServerTool(Name = "project_add_reference")]
     [Description("Add a ProjectReference from one project to another.")]
@@ -85,7 +85,7 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
-        Guarded(workspace, project, dryRun, loaded => ProjectFile.AddReference(Resolve(loaded, project), Resolve(loaded, target), dryRun, verbose));
+        Guarded(workspace, project, dryRun, loaded => ProjectFile.AddReference(Target(loaded, project), Resolve(loaded, target), dryRun, verbose));
 
     [McpServerTool(Name = "project_remove_reference", Destructive = true)]
     [Description("Remove a ProjectReference from a project.")]
@@ -95,7 +95,7 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
-        Guarded(workspace, project, dryRun, loaded => ProjectFile.RemoveReference(Resolve(loaded, project), Resolve(loaded, target), dryRun, verbose));
+        Guarded(workspace, project, dryRun, loaded => ProjectFile.RemoveReference(Target(loaded, project), Resolve(loaded, target), dryRun, verbose));
 
     [McpServerTool(Name = "package_list", ReadOnly = true)]
     [Description("Replaces Bash dotnet list package. Lists the package and project references a project declares; vulnerable=true or outdated=true answers from the restored graph instead, which is the question the project file cannot answer - a known advisory or a newer version - so the last dependency question needs no shell. outdated=true falls back to nuget.org when the CLI fails. The two are mutually exclusive, exactly as the CLI's own flags are.")]
@@ -138,7 +138,10 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
-        Guarded(workspace, project, dryRun, loaded => ProjectFile.RemovePackage(Resolve(loaded, project), package, dryRun, verbose));
+        Guarded(workspace, project, dryRun, loaded => ProjectFile.RemovePackage(Target(loaded, project), package, dryRun, verbose));
+
+    private static ProjectTarget Target(LoadedWorkspace workspace, string path) =>
+        new(Resolve(workspace, path), workspace.Root);
 
     private static string Resolve(LoadedWorkspace workspace, string path) =>
         Path.IsPathRooted(path) ? path : Path.Combine(workspace.Root, path);

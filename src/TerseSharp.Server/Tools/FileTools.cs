@@ -133,7 +133,7 @@ bool verbose) =>
         NavigationTools.Unwrap(await read.ConfigureAwait(false));
 
     [McpServerTool(Name = "write_text")]
-    [Description("Create or overwrite a file atomically - a new .cs file needs force=true -, delete one with delete=true, or restore one from a git ref (ref=HEAD). files=[{path,content,force}, ...] writes up to 25 files under ONE compile gate. A .cs file is compile-gated like replace_symbol - rolled back on a new error unless allowErrors=true - except a CS0246/CS0234 a NEW file cannot resolve, which lands as UNRESOLVED; a rollback, a force refusal or a landing dryRun ends with a retryWith token holding the content. A .cs file no project globs stays ungated. force=true also writes outside every workspace root, never into another loaded one. delete=true removes a file or an EMPTY directory, recursive=true the tree. stage=true writes the git index instead.")]
+    [Description("Create or overwrite a file atomically, delete one with delete=true, or restore one from a git ref (ref=HEAD). files=[{path,content,force}, ...] writes up to 25 files under ONE compile gate. A .cs file is compile-gated like replace_symbol - rolled back on a new error unless allowErrors=true - except a CS0246/CS0234 a NEW file cannot resolve, which lands as UNRESOLVED; a rollback, a force refusal or a landing dryRun ends with a retryWith token holding the content. A new .cs file no project globs needs force=true and stays ungated. force=true also writes outside every workspace root, never into another loaded one. delete=true removes a file or an EMPTY directory, recursive=true the tree. stage=true writes the git index instead.")]
     public Task<string> WriteText(
         [Description("Path, absolute or workspace-relative.")] string? path = null,
         [Description("Full new content. Omit only with delete=true, ref= or retryWith=; an empty write needs allowEmpty=true.")] string? content = null,
@@ -143,7 +143,7 @@ bool verbose) =>
         [Description("Git ref to restore the file's content from, e.g. HEAD. Not with content, files or delete; the restored write is gated like any other.")] string? @ref = null,
         [Description("Permit writing empty content, which truncates the file. Default false.")] bool allowEmpty = false,
         [Description("Diff only, write nothing.")] bool dryRun = false,
-        [Description("Allow creating or deleting a .cs file, writing one no project compiles, and a write outside every workspace root. Compile-gated when a project compiles it.")] bool force = false,
+        [Description("Allow creating a .cs file no project globs or deleting one, writing one no project compiles, and a write outside every workspace root. Compile-gated when a project compiles it.")] bool force = false,
         [Description("Apply a .cs write even if it introduces compile errors.")] bool allowErrors = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null,
@@ -230,7 +230,7 @@ bool verbose) =>
     [Description("Path, absolute or workspace-relative. With edits=, the default target of every entry carrying no path of its own.")] string? path = null,
     [Description("Replacement text. With section=, the whole new section including its heading, unless place= writes inside it. With row=, the row as it should read in the target.")] string? newText = null,
         [Description("Exact unique text to replace; a line of only ... stands for the lines between.")] string? oldText = null,
-        [Description("Markdown only: replace this whole section, e.g. '## Commands', no oldText needed.")] string? section = null,
+        [Description("Markdown only: replace this whole section, e.g. '## Commands'; '## A > ### B' is B inside A, created by place= when absent. No oldText needed.")] string? section = null,
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Edit a .cs file no project compiles.")] bool force = false,
         [Description("Write a .cs edit even if it breaks the build.")] bool allowErrors = false,
@@ -252,7 +252,7 @@ bool verbose) =>
     {
         if (retryWith is { Length: > 0 } token)
         {
-            return Bounded(context) is { } bounded
+            return (Bounded(context) ?? Unreplayable(path, ifUnchangedSince)) is { } bounded
                 ? Task.FromResult(bounded.Render())
                 : Reedited(
                     token,
@@ -1577,4 +1577,16 @@ context.RejectWrite() is { } rejection
         site.Reference is { Length: > 0 } reference
             ? context.WithWorkspaceAsync(site.Workspace, path, loaded => RefRead.TextAsync(loaded, path, reference, request, whole, cancellationToken), semantic: false, cancellationToken)
             : ReadOneAsync(path, request, whole, site.Workspace, cancellationToken);
+
+    private static TerseError? Unreplayable(string? path, string? ifUnchangedSince) => (path is { Length: > 0 }, ifUnchangedSince is { Length: > 0 }) switch
+    {
+        (false, false) => null,
+        (true, false) => Ignored("path"),
+        (false, true) => Ignored("ifUnchangedSince"),
+        _ => Ignored("path and ifUnchangedSince"),
+    };
+
+    private static TerseError Ignored(string named) => Errors.Invalid(
+        named + " cannot ride beside retryWith= - the token replays the file it was issued for and checks no stamp, so the argument would be ignored",
+        "drop " + named + " to replay the token as issued, or send the edit again without retryWith= to target another file or guard it with a stamp");
 }

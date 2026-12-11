@@ -92,4 +92,21 @@ public static class LineEndings
 
         return builder.Append(span[index..]).ToString();
     }
+
+    public static string? Converted(ReadOnlySpan<char> content, string written)
+    {
+        var (windows, unix) = Count(content);
+        var crlf = string.Equals(written, Windows, StringComparison.Ordinal);
+
+        return (crlf ? unix : windows) is 0
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $"NOTE lineEndings={(crlf ? "crlf" : "lf")} (content was {Given(windows, unix)}) - a new file takes the workspace's line ending");
+    }
+
+    private static string Given(int windows, int unix) => (windows, unix) switch
+    {
+        (_, 0) => "crlf",
+        (0, _) => "lf",
+        _ => "mixed",
+    };
 }

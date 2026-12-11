@@ -419,4 +419,100 @@ public sealed class SnippetSearchTests
 
         Assert.Equal(expected, SnippetSearch.Find(Text, needle, 1).Occurrences);
     }
+
+    [Fact]
+    public void AtOwnIndent_ForAnIndentedAnchorADeeperCopyAlsoContains_AnswersOnlyTheLineThatStartsWithIt()
+    {
+        const string Text = "class A\n{\n    int V = 1;\n    void M()\n    {\n        int V = 1;\n    }\n}\n";
+        const string Anchor = "    int V = 1;";
+
+        var all = SnippetSearch.Find(Text, Anchor, 1);
+        var own = SnippetSearch.AtOwnIndent(Text, Anchor);
+
+        Assert.Equal(2, all.Occurrences);
+        Assert.True(own.IsUnique);
+        Assert.Equal(Text.IndexOf(Anchor, StringComparison.Ordinal), own.Start);
+        Assert.Equal(Anchor.Length, own.Length);
+    }
+
+    [Fact]
+    public void AtOwnIndent_ForTwoLinesThatBothStartWithTheAnchor_CountsBothSoTheEditStaysRefused()
+    {
+        var own = SnippetSearch.AtOwnIndent("    int V = 1;\n    int V = 1;\n        int V = 1;\n", "    int V = 1;");
+
+        Assert.Equal(2, own.Occurrences);
+        Assert.Equal(-1, own.Start);
+    }
+
+    [Fact]
+    public void AtOwnIndent_ForAnAnchorWithNoIndentation_LeavesTheChoiceToTheExactSearch()
+    {
+        var own = SnippetSearch.AtOwnIndent("int V = 1;\n    int V = 1;\n", "int V = 1;");
+
+        Assert.Equal(0, own.Occurrences);
+        Assert.Equal(-1, own.Start);
+    }
+
+    [Fact]
+    public void AtOwnIndent_ForACrlfFile_MapsTheLineStartBackOntoTheOriginalOffset()
+    {
+        const string Text = "{\r\n    a();\r\n    {\r\n        a();\r\n    }\r\n}\r\n";
+
+        var own = SnippetSearch.AtOwnIndent(Text, "    a();");
+
+        Assert.True(own.IsUnique);
+        Assert.Equal(3, own.Start);
+        Assert.Equal(8, own.Length);
+    }
+
+    [Theory]
+    [InlineData("    public int X => 1;\n...\n        Check(1);\n    }", 0)]
+    [InlineData("    public int P { get; set; }\n...\n        Check(1);\n    }", 0)]
+    [InlineData("    void B()\n...\n        Check(1);\n    }", 1)]
+    [InlineData("    public int X => 1;\n...\n    }", 1)]
+    public void Find_ForAnElidedAnchorWhoseHeadIsAOneLineMember_DoesNotReachIntoTheNextMember(string needle, int expected)
+    {
+        const string Text = "class T\n{\n    public int X => 1;\n\n    public int P { get; set; }\n\n    void B()\n    {\n        Check(1);\n    }\n}\n";
+
+        Assert.Equal(expected, SnippetSearch.Find(Text, needle, 1).Occurrences);
+    }
+
+    [Theory]
+    [InlineData("probe.py", true)]
+    [InlineData("probe.PYI", true)]
+    [InlineData("ci.yml", true)]
+    [InlineData("ci.yaml", true)]
+    [InlineData("notes.md", false)]
+    [InlineData("Order.cs", false)]
+    public void Literal_ForEachExtension_AnswersWhetherALoneEllipsisIsContent(string path, bool expected) =>
+        Assert.Equal(expected, ElidedSearch.Literal(path));
+
+    [Fact]
+    public void Stub_ForAStaleStubAnchorWhoseBodyWasWrittenSince_RefusesItAndForTheStubItselfAnswersNothing()
+    {
+        const string Written = "def f():\n    return 1\n\ndef g():\n    pass\n";
+        const string Stubbed = "def f():\n    ...\n\ndef g():\n    pass\n";
+        const string Anchor = "def f():\n    ...\n\ndef g():";
+
+        Assert.Contains("a line of only ... is content", ElidedSearch.Stub(Written, Anchor, 0)?.Message, StringComparison.Ordinal);
+        Assert.Null(ElidedSearch.Stub(Stubbed, Anchor, 0));
+        Assert.Null(ElidedSearch.Stub(Written, "def f():\n    return 1", 0));
+    }
+
+    [Theory]
+    [InlineData(null, 4, 11)]
+    [InlineData("prepend", 9, 0)]
+    [InlineData("append", 15, 0)]
+    public void Within_ForEachPlacement_SpansTheTextTheSectionEditRewrites(string? place, int start, int length)
+    {
+        var span = SectionSpan.Within("# T\n## A\na\nend\n## B\nkeep\n", "## A", place, 0);
+
+        Assert.Equal((start, length), (span.Start, span.Length));
+    }
+
+    [Theory]
+    [InlineData("## Missing")]
+    [InlineData(null)]
+    public void Within_ForAHeadingTheTextLacks_AnswersNoSpan(string? heading) =>
+        Assert.Equal(-1, SectionSpan.Within("# T\n## A\na\n", heading, null, 0).Start);
 }

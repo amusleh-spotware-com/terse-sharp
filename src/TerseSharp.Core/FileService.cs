@@ -103,7 +103,9 @@ public static class FileService
 
         var before = await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false);
         var notes = new List<string>();
-        var rewritten = Rewrite(before, request, notes);
+        var rewritten = ElidedSearch.Stub(before, ElidedSearch.Literal(path) ? request.OldText : null, request.Occurrence) is { } stub
+            ? Result.Fail<string>(stub)
+            : Rewrite(before, request, notes);
 
         return rewritten.IsOk
             ? await ApplyAsync(workspace, full, path, before, Imported(path, rewritten.Value!, request), request, notes, cancellationToken).ConfigureAwait(false)
@@ -130,7 +132,7 @@ public static class FileService
         if (oldText.Length is 0)
             return Result.Fail<string>(Errors.Blank("oldText"));
 
-        var match = SnippetSearch.Find(before, oldText, occurrence > 0 ? occurrence : 1);
+        var match = Picked(before, oldText, occurrence);
         var selected = occurrence > 0 ? match.Start >= 0 : match.IsUnique;
 
         if (!selected)
@@ -159,17 +161,18 @@ public static class FileService
 
     private static Result<string> Section(string before, string heading, string newText, string? place, int occurrence)
     {
-        var located = DocumentOutline.Locate(DocumentOutline.Headings(before), heading, occurrence);
+        var located = DocumentOutline.Resolve(DocumentOutline.Headings(before), heading, occurrence, place is Append or Prepend);
 
         if (!located.IsOk)
             return Result.Fail<string>(located.Error!);
 
         var ending = LineEndings.Dominant(before);
         var lines = before.ReplaceLineEndings(ending).Split(ending);
-        var (keep, resume) = Placed(lines, located.Value!, place);
+        var target = located.Value;
+        var (keep, resume) = Placed(lines, target.Section, target.Created is null ? place : Append);
 
         return Result.Ok(string.Join(ending, lines.Take(keep)
-            .Concat(LineEndings.Adopt(newText, ending).Split(ending))
+            .Concat(Inserted(LineEndings.Adopt(newText, ending).Split(ending), target.Created, place))
             .Concat(lines.Skip(resume))));
     }
 
@@ -823,7 +826,7 @@ public static class FileService
         var report = full ? UnifiedDiff.Report(path, before, after) : new DiffReport(string.Empty, UnifiedDiff.ChangedLines(before, after));
         var summary = string.Create(
             CultureInfo.InvariantCulture,
-            $"{label}  changedLines={report.ChangedLines}  edits={applied}/{total}{SkillBudget.Trailer(path, after)}");
+            $"{label}  changedLines={report.ChangedLines}  edits={applied}/{total}{SkillBudget.Trailer(path, before, after)}");
 
         if (!request.DryRun && !request.Verbose && failures.Count is 0 && notes.Count is 0)
             return Windowed(response.Line(summary), before, after, request.Context);
@@ -859,7 +862,7 @@ public static class FileService
 
         var (full, before) = opened.Value;
         List<string> notes = workspace.Contains(full) ? [] : ["outside-workspace  " + full];
-        var (after, failed, applied, missed) = Rewritten(before, edits, request, notes);
+        var (after, failed, applied, missed) = Rewritten(before, edits, request, notes, ElidedSearch.Literal(path));
 
         return Result.Ok(new BatchEdit(Pending(workspace, path, full, before, applied > 0 ? Imported(path, after, request) : after), new BatchTally(failed, notes, applied, edits.Count, missed), request));
     }
@@ -1524,10 +1527,10 @@ public static class FileService
     {
         var exists = File.Exists(full);
         var before = exists ? await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
-        var adopted = LineEndings.Adopt(content, exists ? LineEndings.Dominant(before) : workspace.LineEnding);
-        var (after, note) = await FileEnding.KeptAsync(full, exists, before, adopted, cancellationToken).ConfigureAwait(false);
+        var ending = exists ? LineEndings.Dominant(before) : workspace.LineEnding;
+        var (after, note) = await FileEnding.KeptAsync(full, exists, before, LineEndings.Adopt(content, ending), cancellationToken).ConfigureAwait(false);
 
-        return (before, after, note);
+        return (before, after, exists ? note : LineEndings.Converted(content, ending));
     }
 
     private static async Task<Result<string>> InsideAsync(
@@ -2015,7 +2018,7 @@ public static class FileService
 
     private static string Condensed(ResponseBuilder response, string path, int changed, string before, string after, int context)
     {
-        response.Line(string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(path.AsSpan())}  changedLines={changed}{SkillBudget.Trailer(path, after)}"));
+        response.Line(string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(path.AsSpan())}  changedLines={changed}{SkillBudget.Trailer(path, before, after)}"));
 
         return Windowed(response, before, after, context);
     }
@@ -2034,7 +2037,7 @@ public static class FileService
 
         response.Line(report.Text);
 
-        return response.Line(string.Create(CultureInfo.InvariantCulture, $"changedLines={report.ChangedLines}{SkillBudget.Trailer(path, after)}")).ToString();
+        return response.Line(string.Create(CultureInfo.InvariantCulture, $"changedLines={report.ChangedLines}{SkillBudget.Trailer(path, before, after)}")).ToString();
     }
 
     private static string Windowed(ResponseBuilder response, string before, string after, int context)
@@ -2422,7 +2425,10 @@ public static class FileService
     private static PrunedText? Pruned(PendingWrite write) =>
         write is { IsNew: false, Document: { } document } && SourceFile.IsCSharp(write.Path) ? new PrunedText(document, write.Path, write.After) : null;
 
-    private static bool Uncompiled(LoadedWorkspace workspace, string path) => SourceFile.IsCSharp(path) && DocumentLookup.Find(workspace, path) is null;
+    private static bool Uncompiled(LoadedWorkspace workspace, string path) =>
+        SourceFile.IsCSharp(path)
+        && DocumentLookup.Find(workspace, path) is null
+        && !SourceFile.Creatable(workspace, Path.GetFullPath(Path.Combine(workspace.Root, path)));
 
     private static TerseError? Unforced(LoadedWorkspace workspace, IReadOnlyList<FileWrite> files, bool force)
     {
@@ -2465,7 +2471,7 @@ public static class FileService
         if (edits.Count < 2 || !edits.Any(edit => ByText(edit) && ElidedSearch.Halves(edit.OldText!) is not null))
             return failed;
 
-        SnippetMatch[] matches = [.. edits.Select(edit => ByText(edit) ? SnippetSearch.Find(before, edit.OldText!, Ordinal(edit)) : new SnippetMatch(-1, 0, 0, false))];
+        SnippetMatch[] matches = [.. edits.Select(edit => ByText(edit) ? SnippetSearch.Find(before, edit.OldText!, Ordinal(edit)) : SectionSpan.Within(before, edit.Section, edit.Place, edit.Occurrence))];
 
         for (var index = 0; index < matches.Length; index++)
         {
@@ -2482,9 +2488,9 @@ public static class FileService
     private static TextEdit[] Unlanded(IReadOnlyList<TextEdit> edits, string?[] failed, int applied) =>
         [.. edits.Where((_, index) => failed[index] is not null).Select(edit => applied > 0 ? HeldEdits.Recounted(edit) : edit)];
 
-    private static (string After, List<string> Failed, int Applied, TextEdit[] Missed) Rewritten(string before, IReadOnlyList<TextEdit> edits, EditRequest request, List<string> notes)
+    private static (string After, List<string> Failed, int Applied, TextEdit[] Missed) Rewritten(string before, IReadOnlyList<TextEdit> edits, EditRequest request, List<string> notes, bool literal = false)
     {
-        var failed = Swallowing(before, edits);
+        var failed = literal ? new string?[edits.Count] : Swallowing(before, edits);
         var after = before;
         var applied = 0;
 
@@ -2492,7 +2498,9 @@ public static class FileService
         {
             var rewritten = edits[index].NewText is null
                 ? Result.Fail<string>(Errors.Blank("newText"))
-                : Rewrite(after, Requested(edits[index], request), notes);
+                : ElidedSearch.Stub(after, literal ? edits[index].OldText : null, edits[index].Occurrence) is { } stub
+                    ? Result.Fail<string>(stub)
+                    : Rewrite(after, Requested(edits[index], request), notes);
 
             if (rewritten.IsOk)
             {
@@ -2764,5 +2772,17 @@ public static class FileService
             lines.Insert(0, string.Create(CultureInfo.InvariantCulture, $"{total - refused} of {total} written - {refused} refused"));
 
         return string.Join('\n', lines);
+    }
+
+    private static string[] Inserted(string[] added, string? created, string? place) =>
+        created is not null ? ["", created, "", .. added]
+        : place is Append && added is [var first, ..] && DocumentOutline.IsHeading(first) ? ["", .. added]
+        : added;
+
+    private static SnippetMatch Picked(string before, string oldText, int occurrence)
+    {
+        var match = SnippetSearch.Find(before, oldText, occurrence > 0 ? occurrence : 1);
+
+        return occurrence is 0 && match.Occurrences > 1 && SnippetSearch.AtOwnIndent(before, oldText) is { IsUnique: true } own ? own : match;
     }
 }

@@ -1876,8 +1876,8 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
     [Fact]
     public async Task WriteText_ForABatchOfNewCSharpFilesWithoutForce_HoldsTheBatchSoTheRetryIsTheTokenPlusForce()
     {
-        const string First = "src/Fixture.Trading/HeldForceProbe.cs";
-        const string Second = "src/Fixture.Trading/HeldForceProbeTwo.cs";
+        const string First = "HeldForceProbe.cs";
+        const string Second = "HeldForceProbeTwo.cs";
         var refused = await server.CallAsync("write_text", new()
         {
             ["files"] = new List<Dictionary<string, object?>>
@@ -2231,6 +2231,78 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
             Assert.Contains("edits=1/2", text, StringComparison.Ordinal);
             Assert.Contains("FAILED edit 1", text, StringComparison.Ordinal);
             Assert.Equal("start\nb\nfin\nkeep\nend\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_WithASectionEntryInsideAnotherEntrysElidedSpan_FailsTheElidedOneInsteadOfSwallowingTheSection()
+    {
+        const string Probe = "terse-elided-section-probe.md";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "# T\n## A\na\nend\n## B\nkeep\n" });
+        try
+        {
+            var section = new Dictionary<string, object?> { ["section"] = "## A", ["place"] = "prepend", ["newText"] = "added" };
+            var text = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = new object[] { section, Entry("## A\n...\nend", "X") } });
+
+            Assert.Contains("edits=1/2", text, StringComparison.Ordinal);
+            Assert.Contains("FAILED edit 2", text, StringComparison.Ordinal);
+            Assert.Equal("# T\n## A\nadded\na\nend\n## B\nkeep\n", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Theory]
+    [InlineData("terse-literal-ellipsis-probe.py", false)]
+    [InlineData("terse-literal-ellipsis-probe.yaml", true)]
+    public async Task EditText_InAPythonOrYamlFile_TakesALoneEllipsisAsContentAndRefusesAStaleStubAnchor(string probe, bool batched)
+    {
+        const string Content = "def f():\n    return 1\n\ndef g():\n    pass\n";
+        const string Stale = "def f():\n    ...\n\ndef g():";
+        const string Replacement = "def f():\n    return 2\n\ndef g():";
+        await server.CallAsync("write_text", new() { ["path"] = probe, ["content"] = Content });
+        try
+        {
+            var text = batched
+                ? await server.CallAsync("edit_text", new() { ["path"] = probe, ["edits"] = new object[] { Entry(Stale, Replacement) } })
+                : await server.CallAsync("edit_text", new() { ["path"] = probe, ["oldText"] = Stale, ["newText"] = Replacement });
+
+            Assert.Contains("a line of only ... is content", text, StringComparison.Ordinal);
+            Assert.Equal(Content, await OnDiskAsync(probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_RetryWithBesidePathOrIfUnchangedSince_IsRefusedNamingThemAndWritesNothing()
+    {
+        const string Probe = "terse-retry-arguments-probe.md";
+        const string Stamp = "2000-01-01T00:00:00.0000000Z";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha\n" });
+        try
+        {
+            var preview = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "alpha", ["newText"] = "beta", ["dryRun"] = true });
+            var token = preview[(preview.LastIndexOf("retryWith=", StringComparison.Ordinal) + "retryWith=".Length)..].Split(' ', '\n')[0].Trim();
+
+            var pathed = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["path"] = "other.md" });
+            var stamped = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["ifUnchangedSince"] = Stamp });
+            var both = await server.CallAsync("edit_text", new() { ["retryWith"] = token, ["path"] = "other.md", ["ifUnchangedSince"] = Stamp });
+
+            Assert.Contains("ERROR InvalidArgument: path cannot ride beside retryWith=", pathed, StringComparison.Ordinal);
+            Assert.Contains("ERROR InvalidArgument: ifUnchangedSince cannot ride beside retryWith=", stamped, StringComparison.Ordinal);
+            Assert.Contains("path and ifUnchangedSince cannot ride beside retryWith=", both, StringComparison.Ordinal);
+            Assert.Equal("alpha\n", await OnDiskAsync(Probe));
+            Assert.DoesNotContain("ERROR", await server.CallAsync("edit_text", new() { ["retryWith"] = token }), StringComparison.Ordinal);
+            Assert.Equal("beta\n", await OnDiskAsync(Probe));
         }
         finally
         {
