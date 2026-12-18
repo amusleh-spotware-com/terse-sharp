@@ -45,7 +45,7 @@ internal static class BatchRunStore
             var stored = JsonElement.Parse(text);
 
             return Field(stored, "tool") is { } tool && stored.TryGetProperty("count", out var count) && count.TryGetInt32(out var runs)
-                ? new RunCall(tool, Field(stored, "value") ?? string.Empty, Field(stored, "mode") ?? string.Empty, runs)
+                ? new RunCall(tool, Field(stored, "value") ?? string.Empty, Field(stored, "mode") ?? string.Empty, runs, Field(stored, "answer") ?? string.Empty)
                 : null;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
@@ -75,5 +75,6 @@ internal static class BatchRunStore
         ["value"] = call.Value,
         ["mode"] = call.Mode,
         ["count"] = call.Count,
+        ["answer"] = call.Answer,
     }.ToJsonString();
 }

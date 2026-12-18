@@ -1754,6 +1754,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
 
             Assert.Contains("EXCLUDED", excluded, StringComparison.Ordinal);
             Assert.Contains("'node_modules'", excluded, StringComparison.Ordinal);
+            Assert.Contains("find_files root=\"" + scratch.Replace('\\', '/') + "\" glob=\"index.js\" stamps=true", excluded, StringComparison.Ordinal);
             Assert.Contains("ABSENT", absent, StringComparison.Ordinal);
             Assert.DoesNotContain("EXCLUDED", absent, StringComparison.Ordinal);
         }
@@ -1761,6 +1762,23 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         {
             Directory.Delete(Path.Combine(TerseServerFixture.FixtureRoot, "node_modules"), recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task SearchText_TruncatedInsideOneFile_NamesTheTailReadInsteadOfANarrowerGlob()
+    {
+        var clipped = await server.CallAsync("search_text", new() { ["query"] = "Submit", ["glob"] = "src/Fixture.Trading/OrderService.cs", ["maxResults"] = 1 });
+        var whole = await server.CallAsync("search_text", new() { ["query"] = "Submit", ["glob"] = "src/Fixture.Trading/OrderService.cs" });
+
+        Assert.Contains("truncated", clipped, StringComparison.Ordinal);
+        Assert.Contains("every match is in ONE file", clipped, StringComparison.Ordinal);
+        Assert.Contains("OrderService.cs\" tail=N", clipped, StringComparison.Ordinal);
+        Assert.DoesNotContain("every match is in ONE file", whole, StringComparison.Ordinal);
+
+        var spread = await server.CallAsync("search_text", new() { ["query"] = "Submit", ["glob"] = "src/**/*.cs", ["maxResults"] = 1 });
+
+        Assert.Contains("truncated", spread, StringComparison.Ordinal);
+        Assert.DoesNotContain("every match is in ONE file", spread, StringComparison.Ordinal);
     }
 
     [Fact]

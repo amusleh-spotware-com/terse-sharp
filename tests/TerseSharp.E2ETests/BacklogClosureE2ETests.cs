@@ -1065,7 +1065,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
 
         Assert.Contains("OrderService.Submit", entries);
         Assert.Contains("OrderService.SubmitTwice", entries);
-        Assert.Contains("M:Fixture.Trading.OrderService.#ctor(Fixture.Trading.IOrderRepository)", entries);
+        Assert.Contains("OrderService.#ctor", entries);
 
         var resolved = await server.CallAsync("get_symbol_source", new() { ["symbolIds"] = entries });
 

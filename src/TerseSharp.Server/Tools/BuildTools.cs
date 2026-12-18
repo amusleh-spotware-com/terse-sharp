@@ -397,18 +397,19 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         if (!context.Registry.Unload(target.SolutionPath, reclaim: false))
             return first.Response;
 
-        var second = await run().ConfigureAwait(false);
-        var reloaded = await ReloadAsync(target.SolutionPath, cancellationToken).ConfigureAwait(false);
-        var trailer = second.Locked
-            ? await StillLockedAsync(operation, second.Response, target.Root, cancellationToken).ConfigureAwait(false)
-            : Recovered(operation);
-
-        return second.Response + trailer + (reloaded ? string.Empty : ReloadFailed);
+        try
+        {
+            return await RetriedAsync(target, operation, run, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            context.Registry.Settled(target.SolutionPath);
+        }
     }
 
     private static string Recovered(string operation) => string.Create(
         CultureInfo.InvariantCulture,
-        $"\nNOTE the workspace held MSBuild file locks; it was unloaded, the {operation} retried, and the workspace reloaded. Symbol ids are unchanged; undo_last_change history was discarded.");
+        $"\nNOTE the workspace held MSBuild file locks; it was unloaded, the {operation} retried, and the workspace reloaded. Symbol ids are unchanged; undo_last_change history was carried over.");
 
     internal static async Task<string> StillLockedAsync(string operation, string output, string root = "", CancellationToken cancellationToken = default)
     {
@@ -914,4 +915,19 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
     }
 
     private static readonly SearchValues<char> FilterOperators = SearchValues.Create("|&=!~()");
+
+    private async Task<string> RetriedAsync(
+        WorkspaceTarget target,
+        string operation,
+        Func<Task<LockedRun>> run,
+        CancellationToken cancellationToken)
+    {
+        var second = await run().ConfigureAwait(false);
+        var reloaded = await ReloadAsync(target.SolutionPath, cancellationToken).ConfigureAwait(false);
+        var trailer = second.Locked
+            ? await StillLockedAsync(operation, second.Response, target.Root, cancellationToken).ConfigureAwait(false)
+            : Recovered(operation);
+
+        return second.Response + trailer + (reloaded ? string.Empty : ReloadFailed);
+    }
 }

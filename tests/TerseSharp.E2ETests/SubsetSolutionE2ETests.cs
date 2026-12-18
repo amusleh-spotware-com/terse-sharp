@@ -33,6 +33,8 @@ public sealed class SubsetSolutionE2ETests
 
             Assert.Contains("WARNING subset - SelectionSolution.slnx beside it holds 2 project(s) SelectionSolution.Core.slnf does not load (Selection.Core.Tests, Selection.Other.Tests)", status, StringComparison.Ordinal);
             Assert.Contains("NOTE incomplete - SelectionSolution.slnx beside it holds 2 project(s)", usages, StringComparison.Ordinal);
+            Assert.Contains("AdderTests.cs:", usages, StringComparison.Ordinal);
+            Assert.Contains("text match in Selection.Core.Tests (SelectionSolution.slnx), which is not loaded - verify it", usages, StringComparison.Ordinal);
             Assert.Contains("exists on disk but is not a document of the loaded SelectionSolution.Core.slnf: it belongs to Selection.Core.Tests, which SelectionSolution.slnx beside it holds", missing, StringComparison.Ordinal);
         }
         finally

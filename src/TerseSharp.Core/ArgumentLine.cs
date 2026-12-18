@@ -23,6 +23,21 @@ public static class ArgumentLine
         return ordered.Count < 2 ? null : Rendered("paths", ordered);
     }
 
+    public static string? SinglePath(IEnumerable<string> records)
+    {
+        string? single = null;
+
+        foreach (var record in records)
+        {
+            if (PathOf(record) is not { Length: > 0 } path || (single is not null && !string.Equals(single, path, StringComparison.OrdinalIgnoreCase)))
+                return null;
+
+            single = path;
+        }
+
+        return single;
+    }
+
     public static string? Ids(IReadOnlyList<string> ids) =>
         ids.Count is < 2 or > MaxPaths ? null : Rendered("symbolIds", ids);
 

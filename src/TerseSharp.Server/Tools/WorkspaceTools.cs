@@ -46,7 +46,7 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
                     ? await context.Registry.ReloadAsync(target, cancellationToken).ConfigureAwait(false)
                     : await context.Registry.LoadAsync(target, targetFramework, cancellationToken).ConfigureAwait(false);
 
-                var rendered = AssetBanner.Appended(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + RoslynGapLine());
+                var rendered = await AssetBanner.RefreshedAsync(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + RoslynGapLine(), Path.GetDirectoryName(result.SolutionPath), cancellationToken).ConfigureAwait(false);
 
                 await context.AnnounceAsync(before, cancellationToken).ConfigureAwait(false);
 
@@ -172,7 +172,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
             null,
             async loaded => Judging(guard, guards)
                 ? Judged(guard, guards, loaded.Root, verbose)
-                : AssetBanner.Appended(await RenderStatusAsync(loaded, verbose, tools, context.Surface, await context.AdvertisedAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)),
+                : await AssetBanner.RefreshedAsync(await RenderStatusAsync(loaded, verbose, tools, context.Surface, await context.AdvertisedAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false), loaded.Root, cancellationToken).ConfigureAwait(false),
             cancellationToken: cancellationToken);
 
     [McpServerTool(Name = "list_projects", ReadOnly = true)]
@@ -401,8 +401,12 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
             return;
         }
 
+        response.Line(string.Create(
+            CultureInfo.InvariantCulture,
+            $"{warnings.Count} MSBuild message(s) from project(s) that loaded - advisories, not load failures:"));
+
         foreach (var warning in warnings)
-            response.Line("MSBUILD " + LoadFailureSummary.Relative(warning, root));
+            response.Line("MSBUILD advisory " + LoadFailureSummary.Relative(warning, root));
     }
 
     private static string DescribeSync(WorkspaceSync sync) => string.Create(
@@ -732,7 +736,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         response.Note("pass workspace= for one workspace's full status");
         response.Note(Version());
 
-        return AssetBanner.Appended(response.ToString());
+        return await AssetBanner.RefreshedAsync(response.ToString(), leases[0].Workspace.Root, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task AppendEachAsync(ResponseBuilder response, LoadedWorkspace workspace, CancellationToken cancellationToken)

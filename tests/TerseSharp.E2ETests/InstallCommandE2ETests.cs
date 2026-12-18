@@ -420,6 +420,40 @@ public sealed class InstallCommandE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task TheFirstNonStatusAnswer_CarriesTheAbsentGuardWarningOnce()
+    {
+        var server = await TerseServerProcess.StartAsync(
+            TerseServerFixture.FixtureRoot,
+            [
+                TerseServerFixture.ServerAssemblyPath(),
+            "serve",
+            "--workspace",
+            Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
+            ],
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["TERSE_HOME"] = home,
+                ["CLAUDE_CONFIG_DIR"] = ConfigDirectory,
+                ["TERSE_UPDATE"] = "0",
+                ["TERSE_FIRST_NOTICE"] = "1",
+            },
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var first = await server.CallAsync("find_files", new() { ["glob"] = "*.slnx" }, TestContext.Current.CancellationToken);
+            var second = await server.CallAsync("find_files", new() { ["glob"] = "*.slnx" }, TestContext.Current.CancellationToken);
+
+            Assert.Contains("WARNING guard=absent", first, StringComparison.Ordinal);
+            Assert.DoesNotContain("WARNING guard=absent", second, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Call_WorkspaceStatus_AnswersWhatTheAdvertisedSurfaceCostsWithoutAnMcpSession()
     {
         var solution = Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx");

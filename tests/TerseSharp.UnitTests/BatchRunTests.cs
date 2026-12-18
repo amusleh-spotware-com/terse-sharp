@@ -132,6 +132,57 @@ public sealed class BatchRunTests
     }
 
     [Fact]
+    public async Task RunAsync_ForASecondBashCallNamingWhatTheFirstPrinted_InjectsNoShellNudge()
+    {
+        var home = Directory.CreateTempSubdirectory("terse-plural-");
+
+        try
+        {
+            Assert.Null(await ContextAfterAsync(home.FullName, ShellAnswered("abc", "b1", "git status --short", " M src/Views/GdiHost.cs")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b2", "git log -3 -- src/Views/GdiHost.cs")));
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_ForASecondBashCallThatIsNotReadOnly_InjectsNoShellNudge()
+    {
+        var home = Directory.CreateTempSubdirectory("terse-plural-");
+
+        try
+        {
+            Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b1", "echo a")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b2", "dotnet pack src/App")));
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_ForTwoIndependentReadOnlyBashCallsWithAnswers_StillInjectsTheShellNudge()
+    {
+        var home = Directory.CreateTempSubdirectory("terse-plural-");
+
+        try
+        {
+            Assert.Null(await ContextAfterAsync(home.FullName, ShellAnswered("abc", "b1", "git status --short", " M src/Views/GdiHost.cs")));
+            Assert.Equal(BatchRun.ShellNudge, await ContextAfterAsync(home.FullName, Shell("abc", "b2", "git log -3")));
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    private static string ShellAnswered(string session, string id, string command, string response) =>
+        $$$"""{"session_id":"{{{session}}}","tool_calls":[{"tool_name":"Bash","tool_use_id":"{{{id}}}","tool_input":{"command":"{{{command}}}"},"tool_response":{"stdout":"{{{response}}}"}}]}""";
+
+    [Fact]
     public async Task RunAsync_ForABashCallAfterATerseRead_InjectsNoShellNudge()
     {
         var home = Directory.CreateTempSubdirectory("terse-plural-");

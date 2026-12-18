@@ -66,4 +66,15 @@ public sealed class TemporaryWorkspace : IDisposable
     }
 
     private readonly List<Microsoft.CodeAnalysis.Text.SourceText> materialised = [];
+
+    public async Task SuspendAsync(Action<WorkspaceRegistry> whileUnloaded, CancellationToken cancellationToken)
+    {
+        lease.Dispose();
+        registry.Unload(files.SolutionPath, reclaim: false);
+        whileUnloaded(registry);
+
+        await registry.LoadAsync(files.SolutionPath, cancellationToken);
+
+        lease = registry.Resolve(null, null).Value!;
+    }
 }

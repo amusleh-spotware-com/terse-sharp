@@ -108,7 +108,7 @@ public static class FileService
             : Rewrite(before, request, notes);
 
         return rewritten.IsOk
-            ? await ApplyAsync(workspace, full, path, before, Imported(path, rewritten.Value!, request), request, notes, cancellationToken).ConfigureAwait(false)
+            ? await ApplyAsync(workspace, full, path, before, await ImportedAsync(workspace, path, rewritten.Value!, request, cancellationToken).ConfigureAwait(false), request, notes, cancellationToken).ConfigureAwait(false)
             : Result.Fail<string>(rewritten.Error!);
     }
 
@@ -864,7 +864,9 @@ public static class FileService
         List<string> notes = workspace.Contains(full) ? [] : ["outside-workspace  " + full];
         var (after, failed, applied, missed) = Rewritten(before, edits, request, notes, ElidedSearch.Literal(path));
 
-        return Result.Ok(new BatchEdit(Pending(workspace, path, full, before, applied > 0 ? Imported(path, after, request) : after), new BatchTally(failed, notes, applied, edits.Count, missed), request));
+        var imported = applied > 0 ? await ImportedAsync(workspace, path, after, request, cancellationToken).ConfigureAwait(false) : after;
+
+        return Result.Ok(new BatchEdit(Pending(workspace, path, full, before, imported), new BatchTally(failed, notes, applied, edits.Count, missed), request));
     }
 
     private static int ReachableLines(LineSelection selection) =>
@@ -2414,8 +2416,17 @@ public static class FileService
         }
     }
 
-    private static string Imported(string path, string after, EditRequest request) =>
-        request.Usings is { Count: > 0 } usings && SourceFile.IsCSharp(path) ? WriteRetry.WithUsings(after, Needed(usings, request, path)) : after;
+    private static async Task<string> ImportedAsync(LoadedWorkspace workspace, string path, string after, EditRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Usings is not { Count: > 0 } usings || !SourceFile.IsCSharp(path))
+            return after;
+
+        var needed = Needed(usings, request, path);
+
+        return needed.All(name => UsingDirectives.IsNamespace(name)) && workspace.Solution.GetDocumentIdsWithFilePath(Path.GetFullPath(Path.Combine(workspace.Root, path))) is [var id, ..] && workspace.Solution.GetDocument(id) is { } document
+            ? await UsingDirectives.ImportedTextAsync(document, after, [.. needed], cancellationToken).ConfigureAwait(false)
+            : WriteRetry.WithUsings(after, needed);
+    }
 
     private static IReadOnlyList<string> Needed(IReadOnlyList<string> usings, EditRequest request, string path) =>
         request.Unneeded is { } unneeded && unneeded.TryGetValue(path, out var dropped)

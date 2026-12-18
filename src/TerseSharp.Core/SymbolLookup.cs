@@ -143,7 +143,7 @@ public static class SymbolLookup
         return new string(arity < 0 ? name : name[..arity]);
     }
     internal static string Addressable(ISymbol symbol) =>
-            SymbolReference.RoundTrips(symbol) ? SymbolReference.Brief(symbol) : SymbolId.From(symbol).Value;
+        SymbolReference.RoundTrips(symbol) ? SymbolReference.Abbreviated(symbol, overloaded: true) : SymbolId.From(symbol).Value;
 
     private static async Task<SymbolResolution> ByIdAsync(
         LoadedWorkspace workspace,

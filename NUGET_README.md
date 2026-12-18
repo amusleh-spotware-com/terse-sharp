@@ -116,6 +116,8 @@ in one call.
 
 - **The guard.** `terse install --guard` blocks `Read`, `Grep`, `cat` and `dotnet build` on C# - in `Bash` and `PowerShell` alike - and
   hands the agent the exact TerseSharp call to make instead, with the `ToolSearch select:` that loads its schema.
+- **Folder rules.** Nested `CLAUDE.md` files reach the agent the first time it touches that folder -
+  a path a tool merely mentions does not count.
 - **Read-only mode.** `terse serve --read-only` makes every write refuse.
 - **The right solution.** With several in one folder, the one named for your OS loads first;
   `.terse.json` `workspace.path` pins it per OS. A rewritten compound command names what the guard removed on stderr.

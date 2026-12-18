@@ -69,7 +69,8 @@ public sealed class LoadFailureE2ETests : IAsyncLifetime
     {
         var text = await CallAsync("workspace_status", new() { ["verbose"] = true });
 
-        Assert.Contains("MSBUILD ", text, StringComparison.Ordinal);
+        Assert.Contains("MSBUILD advisory ", text, StringComparison.Ordinal);
+        Assert.Contains("MSBuild message(s) from project(s) that loaded - advisories, not load failures:", text, StringComparison.Ordinal);
         Assert.Contains("known high severity vulnerability", text, StringComparison.Ordinal);
         Assert.DoesNotContain("FAILED Present.csproj", text, StringComparison.Ordinal);
         Assert.DoesNotContain("WARNING Msbuild", text, StringComparison.Ordinal);

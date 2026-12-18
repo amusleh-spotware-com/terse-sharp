@@ -70,16 +70,21 @@ public static class SiblingSolutions
             ? "WARNING subset - " + subset + " - find_usages and find_implementations cannot see those projects; load_workspace path=<that solution> replace=true serves them"
             : null;
 
-    public static async Task<string> NotedAsync(LoadedWorkspace workspace, Task<string> answer, CancellationToken cancellationToken)
+    public static async Task<string> NotedAsync(LoadedWorkspace workspace, Task<string> answer, CancellationToken cancellationToken, string? name = null)
     {
         var text = await answer.ConfigureAwait(false);
 
         if (text.StartsWith("ERROR", StringComparison.Ordinal))
             return text;
 
-        return Describe(await WiderAsync(workspace, cancellationToken).ConfigureAwait(false), workspace.SolutionPath) is { } subset
-            ? text + "\nNOTE incomplete - " + subset + "; references from those projects are not counted"
-            : text;
+        var wider = await WiderAsync(workspace, cancellationToken).ConfigureAwait(false);
+
+        if (Describe(wider, workspace.SolutionPath) is not { } subset)
+            return text;
+
+        var hits = name is { Length: >= SiblingHits.MinNameLength } ? await SiblingHits.FindAsync(workspace, wider, name, cancellationToken).ConfigureAwait(false) : [];
+
+        return text + "\nNOTE incomplete - " + subset + "; references from those projects are not counted" + string.Concat(hits.Select(hit => "\n" + hit));
     }
 
     private static string Names(IReadOnlyList<string> projects)

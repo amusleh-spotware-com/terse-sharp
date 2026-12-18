@@ -48,6 +48,24 @@ public sealed class FolderRulesTests : IDisposable
         Assert.Contains("FOO RULES", Context(await HookAsync(call)), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task PostToolUse_ForAPathAStatusAnswerOnlyQuotes_InjectsNothing()
+    {
+        var call = Call("PostToolUse", "mcp__terse-sharp__workspace_status", new() { ["verbose"] = true });
+        call["tool_response"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "MSBUILD Msbuild failed when processing the file 'UnitTests\\Foo\\Foo.csproj' with message: Package X has a known vulnerability" });
+
+        Assert.Null(await HookAsync(call));
+    }
+
+    [Fact]
+    public async Task PostToolUse_ForAReadOfAFileWhoseTextNamesAnotherFolder_InjectsNothingForThatFolder()
+    {
+        var call = Call("PostToolUse", "mcp__terse-sharp__read_text", new() { ["path"] = "notes.md", ["lines"] = "1-3" });
+        call["tool_response"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "3 lines\nUnitTests/Foo/BarTests.cs:12 is where the fixture lives\nsee UnitTests/Foo/BarTests.cs" });
+
+        Assert.Null(await HookAsync(call));
+    }
+
     [Theory]
     [InlineData("Read")]
     [InlineData("mcp__other-server__read_text")]

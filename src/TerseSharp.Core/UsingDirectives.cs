@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
@@ -147,6 +148,25 @@ public static class UsingDirectives
         }
 
         return kept.Count == usings.Length ? usings : kept.ToImmutable();
+    }
+
+    public static async Task<string> ImportedTextAsync(Document document, string text, ImmutableArray<string> usings, CancellationToken cancellationToken)
+    {
+        var edited = document.WithText(SourceText.From(text));
+        var imports = await UnimportedAsync(edited, usings, cancellationToken).ConfigureAwait(false);
+        var root = await edited.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+
+        if (imports.IsDefaultOrEmpty || root is null)
+            return text;
+
+        var ensured = Ensured(root, imports);
+
+        if (ensured == root)
+            return text;
+
+        var formatted = await Formatter.FormatAsync(edited.WithSyntaxRoot(ensured), Formatter.Annotation, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return (await formatted.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
     }
 
     private static async Task<HashSet<string>> GlobalImportsAsync(Compilation compilation, CancellationToken cancellationToken)

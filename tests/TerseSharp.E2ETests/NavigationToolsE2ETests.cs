@@ -52,7 +52,8 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
     {
         var text = await server.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/Awkward.cs" });
 
-        Assert.Contains("M:Fixture.Trading.Awkward.#ctor(System.Int32)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("M:Fixture.Trading.Awkward.#ctor", text, StringComparison.Ordinal);
+        Assert.Contains("  Awkward.#ctor", text, StringComparison.Ordinal);
         Assert.Contains("M:Fixture.Trading.Awkward.Echo", text, StringComparison.Ordinal);
         Assert.Contains("M:Fixture.Trading.Awkward.op_Addition", text, StringComparison.Ordinal);
         Assert.Contains("  Awkward.Ordinary  ", text, StringComparison.Ordinal);
@@ -972,7 +973,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         var text = await server.CallAsync("get_symbol_source", new() { ["symbolId"] = "OrderRouter.Constructor" });
 
         Assert.Contains("declares no such member", text, StringComparison.Ordinal);
-        Assert.Contains("M:Fixture.Trading.OrderRouter.#ctor(Fixture.Trading.OrderService)", text, StringComparison.Ordinal);
+        Assert.Contains("OrderRouter.#ctor(OrderService)", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1416,5 +1417,16 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         Assert.Equal(3, text.Split('\n').Count(line => line.StartsWith("overload Reconciler.Reconcile(", StringComparison.Ordinal)));
         Assert.Contains(Submit + "\n", text, StringComparison.Ordinal);
         Assert.Contains("NOT_RESOLVED Reconciler.Reconcile\nERROR AmbiguousSymbol", impact, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetFileOutline_WithContainsCarryingAlternatives_KeepsEveryMemberAnyAlternativeNames()
+    {
+        var text = await server.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["contains"] = "PendingCount|SubmitTwice|#ctor" });
+
+        Assert.Contains("OrderService.PendingCount", text, StringComparison.Ordinal);
+        Assert.Contains("OrderService.SubmitTwice", text, StringComparison.Ordinal);
+        Assert.Contains("OrderService.#ctor", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(" 0 of ", text, StringComparison.Ordinal);
     }
 }

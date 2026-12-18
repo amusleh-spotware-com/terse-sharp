@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
-public static class TextSearchService
+public static partial class TextSearchService
 {
     private const int MaxLineLength = 200;
 
@@ -281,13 +281,13 @@ public static class TextSearchService
         foreach (var file in perFile)
             shown.AddRange(file.Hits.Take(Math.Max(0, cap - shown.Count)));
 
-        var tally = new SearchTally(shown.Count, total, skipped, firstSkipped);
+        var tally = new SearchTally(shown.Count, total, skipped, firstSkipped, perFile.Count(file => file.Total > 0));
 
         return request.Unique
             ? Write(response, Collapsed(shown), request, tally)
             : Write(response, shown, request, tally);
     }
-    private readonly record struct SearchTally(int Shown, int Total, int Skipped, string? FirstSkipped = null);
+    private readonly record struct SearchTally(int Shown, int Total, int Skipped, string? FirstSkipped = null, int Files = 0);
 
     private static List<string> Collapsed(List<string> shown)
     {
@@ -326,6 +326,8 @@ public static class TextSearchService
 
         if (request.Root is not { Length: > 0 } && ArgumentLine.Paths(records) is { } batch)
             response.Note(batch);
+
+        SingleFileTail(response, records, tally);
 
         if (Containable(request, records.Count))
             response.Offer("containers", "containers=true names the C# declaration each hit sits in, so a hit is an id get_symbol_source takes");
@@ -1108,7 +1110,7 @@ public static class TextSearchService
             return string.Create(CultureInfo.InvariantCulture, $"ABSENT  '{glob}' is not on disk");
 
         return WorkspaceFiles.ExcludedBy(probe, root) is { } rule
-            ? string.Create(CultureInfo.InvariantCulture, $"EXCLUDED  '{glob}' is on disk; the walk skips '{rule}' - read it with read_text, which reads any path")
+            ? string.Create(CultureInfo.InvariantCulture, $"EXCLUDED  '{glob}' is on disk; the walk skips '{rule}' - for its time and size call find_files root=\"{Path.GetDirectoryName(probe)?.Replace('\\', '/')}\" glob=\"{Path.GetFileName(probe)}\" stamps=true; read_text reads any path")
             : string.Create(CultureInfo.InvariantCulture, $"EXISTS  '{glob}' is on disk but this listing did not select it{Filtering(name, tracked)}");
     }
 
@@ -1328,4 +1330,5 @@ public static class TextSearchService
 
         return false;
     }
+
 }

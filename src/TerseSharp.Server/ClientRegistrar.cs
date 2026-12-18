@@ -371,7 +371,7 @@ public static class ClientRegistrar
     {
         var skill = SkillPath();
         var settings = SettingsPath();
-        var root = File.Exists(settings) ? Parse(settings) : null;
+        var root = File.Exists(settings) ? await ParseAsync(settings, cancellationToken).ConfigureAwait(false) : null;
         var installed = File.Exists(skill);
 
         return new AssetState(
@@ -443,6 +443,18 @@ public static class ClientRegistrar
     private static JsonObject[] FolderRulesEntries(string matcher, bool enabled) => enabled ? [FolderRulesEntry(matcher)] : [];
 
     private static JsonObject[] BatchEntries(bool enabled) => enabled ? [BatchEntry()] : [];
+
+    private static async Task<JsonObject?> ParseAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return JsonNode.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 public sealed record ClientTarget(string Name, string ConfigPath);

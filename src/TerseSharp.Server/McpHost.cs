@@ -45,6 +45,8 @@ public static class McpHost
                 filters.AddCallToolFilter(ToolArgumentFilter.Structured);
                 filters.AddCallToolFilter(WriteSerializer.Filter);
                 filters.AddCallToolFilter(RepeatSteer.Filter());
+                if (AssetBanner.FirstNoticeEnabled(Environment.GetEnvironmentVariable(AssetBanner.Variable)))
+                    filters.AddCallToolFilter(AssetBanner.Filter());
                 filters.AddListToolsFilter(AdvertisedCost.Filter());
                 filters.AddListToolsFilter(ToolExamples.Filter());
 
@@ -63,7 +65,7 @@ public static class McpHost
             await Console.Error.WriteLineAsync(notice, cancellationToken).ConfigureAwait(false);
 
         if (await ClientRegistrar.ProbeAsync(cancellationToken).ConfigureAwait(false) is { } assets)
-            AssetBanner.Publish(assets);
+            AssetBanner.Publish(await ProjectGuard.WithAsync(assets, Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false));
 
         Preload(host.Services, workspace ?? await WorkspaceSetting.DefaultAsync(Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false), cancellationToken);
         BeginMaintenance(cancellationToken);

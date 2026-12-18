@@ -33,7 +33,7 @@ this table once.
 | **Navigate** | `Read` a `.cs` file | `get_file_outline(path)` |
 | **Navigate** | `read_text` a `.cs` file no project compiles | `get_file_outline(path)` — parsed from its own text, tagged `HEURISTIC` |
 | **Navigate** | `Read` **several** `.cs` files | `get_file_outline(paths: [...])` |
-| **Navigate** | a type wider than the 40-member cap | `get_file_outline(path)` — answers the grouped member NAMES per accessibility, which is what `contains=` (members, fields and constants alike) or a `symbolIds=` batch is chosen from |
+| **Navigate** | a type wider than the 40-member cap | `get_file_outline(path)` — answers the grouped member NAMES per accessibility, which is what `contains=` (members, fields, constants; `a|b`) or a `symbolIds=` batch is chosen from |
 | **Navigate** | `read_text` a whole `.cs` file | it already answers the outline; `verbose: true` or a line range for the text — and a verbose whole-file read prices itself against the outline it skipped |
 | **Navigate** | `Read` a whole class's source | `get_symbol_source(symbolId, verbose: true)` on a **type** id — the default answers its member outline |
 | **Navigate** | `Read` to see one method | `get_symbol_source(symbolId, path)` - with its file, a member reads from syntax and realizes no compilation |
@@ -309,7 +309,7 @@ what it needs, then warms the rest in the background. While the startup load run
 text, file and git tools already answer. On a **multi-targeted** solution pass
 `load_workspace(targetFramework: "net11.0")`: without it MSBuild picks, and an `#if NET6_0` branch can
 be invisible to `find_usages` with every gate green; whatever was chosen is printed as
-`targetFramework=`; an outline names members an inactive `#if` hides. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete`); `load_workspace replace=true` swaps to it. A `WARNING config-mapping` line names a project the solution builds at another Configuration|Platform: its warnaserror and nowarn severities are re-read at that configuration.
+`targetFramework=`; an outline names members an inactive `#if` hides. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
 Unloading ends with a compacting collection (about a second; skipped by the locked-output retry, and - `the workspace was NOT unloaded` - when every named holder is another live process). A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.
@@ -336,7 +336,7 @@ other read cannot detect, because they all answer from the same in-memory snapsh
 or `load_workspace reload=true`. `verbose=true` prints the clean verdict too - `disk=in-sync`, or
 `disk=not probed` when this server has written nothing since the load.
 
-**A `WARNING guard=absent` or `skill=absent` line on `workspace_status` or `load_workspace` is for the
+**A `WARNING guard=absent` or `skill=absent` line on `workspace_status`, `load_workspace` or a session's first answer is for the
 user.** Without the `PreToolUse` guard nothing stops an agent answering with `Read`, `Grep`, `cat` or
 `dotnet build`. Tell the user to run
 `terse install --guard`; do not run it yourself, because it writes their settings file.
@@ -669,8 +669,8 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    every tool taking a `symbolId` accepts that, the full documentation id
    (`M:Trading.OrderService.Submit(Trading.Order)`; one typed with `(string)`, or with no parameter list for a lone overload, resolves by name and says `resolved from name:`), a bare `Submit`, or any qualifier in between.
    A name matching several symbols returns `AmbiguousSymbol` listing their ids — **pick one, never
-   guess**; a read answers ≤5 overloads of one member whole, `find_usages` too. Constructors, operators, indexers, generics and explicit interface implementations keep
-   their documentation id in outlines, because a name cannot address them. `Type.#ctor` and `Type..ctor` address constructors; a primary one answers its type header. Every one of those tools
+   guess**; a read answers ≤5 overloads of one member whole, `find_usages` too. A constructor prints `Type.#ctor(Order)`. Static constructors, operators, indexers, generics and explicit interface implementations keep
+   their documentation id, as a name cannot address them. `Type.#ctor` and `Type..ctor` address constructors; a primary one answers its type header. Every one of those tools
    also accepts `symbol:` as an alias for `symbolId:`, and none of them declares the parameter
    required — a call with neither answers `ERROR InvalidArgument` naming `symbolId`.
    `add_member` addresses a *containing type*, so its canonical name is `typeSymbolId:` — but it
@@ -888,7 +888,7 @@ constructor dependencies, parameter count, method-name length, meaningless suffi
 declaration kind (a `[Fact]`-style method uses the `testMethod` key), `async void`, condition operands, chained references (off), nesting (3),
 comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.json` - and **code health
 (`TERSE114`)**: each file scored 1-10 from ten CodeScene biomarkers; a file the edit leaves below
-`limit` (9) is flagged when new, newly below, or lower, naming each smell. `analyze` alone adds
+`limit` (9) is flagged when new, newly below, or lower with a new smell, naming it. `analyze` alone adds
 HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git. Then
 repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`).
 Each is `reject`, `warn` or `off`; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success.

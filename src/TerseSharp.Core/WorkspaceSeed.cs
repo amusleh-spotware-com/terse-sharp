@@ -5,7 +5,8 @@ internal readonly record struct WorkspaceSeed(
     bool Watch,
     string? UndoNote,
     string? TargetFramework = null,
-    DateTimeOffset? ChangedSinceUtc = null)
+    DateTimeOffset? ChangedSinceUtc = null,
+    IReadOnlyList<LoadedWorkspace.HistoryEntry>? History = null)
 {
     public static WorkspaceSeed Fresh(bool watch) => new(default, watch, null);
 

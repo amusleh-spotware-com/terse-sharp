@@ -14,7 +14,7 @@ public sealed partial class XamlTools(ToolContext context)
         [Description("Which elements to list: all (default), named or keyed.")] string? filter = null,
         [Description("Workspace or worktree name.")] string? workspace = null) =>
         context.WithWorkspace(workspace, path, loaded =>
-            NavigationTools.Unwrap(XamlService.Outline(loaded, path, depth <= 0 ? 4 : depth, filter ?? "all")));
+            NavigationTools.Unwrap(XamlService.Outline(loaded, path, depth <= 0 ? 4 : depth, filter ?? "all")), semantic: false);
 
     [McpServerTool(Name = "xaml_names", ReadOnly = true)]
     [Description("Every x:Name and x:Uid in a XAML file with its element type and location.")]

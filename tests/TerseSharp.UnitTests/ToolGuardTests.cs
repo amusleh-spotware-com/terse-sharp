@@ -3192,4 +3192,37 @@ public sealed class ToolGuardTests
 
         Assert.True(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot).Denied, command);
     }
+
+    [Theory]
+    [InlineData("ls -l --time-style=+%H:%M:%S bin/Debug/Views.dll src/Views/GdiHost.cs")]
+    [InlineData("ls -la src/Views/GdiHost.cs")]
+    [InlineData("ls --full-time src/Views")]
+    public void Inspect_ForALongListing_RoutesToFindFilesWithStampsNotToAnOutline(string command)
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command });
+
+        Assert.True(verdict.Denied);
+        Assert.Contains("find_files", verdict.Routing, StringComparison.Ordinal);
+        Assert.Contains("stamps=true", verdict.Routing, StringComparison.Ordinal);
+        Assert.DoesNotContain("get_file_outline", verdict.Routing, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Inspect_ForAPlainListingOfASourceFile_StillRoutesToItsOutline()
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "ls src/Views/GdiHost.cs" });
+
+        Assert.Contains("get_file_outline", verdict.Routing, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Inspect_ForACompoundCommand_LeavesTheWeeklyTelemetryOutOfTheDenial()
+    {
+        var single = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cat src/Views/GdiHost.cs" });
+        var compound = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cat src/Views/GdiHost.cs && grep -n Dpi src/Views/Chart.cs" });
+
+        Assert.Contains("Measured over one week", single.Reason, StringComparison.Ordinal);
+        Assert.True(compound.Denied);
+        Assert.DoesNotContain("Measured over one week", compound.Reason, StringComparison.Ordinal);
+    }
 }

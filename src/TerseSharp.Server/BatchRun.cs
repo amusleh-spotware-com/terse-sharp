@@ -18,7 +18,7 @@ internal static class BatchRun
             return null;
 
         var call = BatchNudge.Single(root);
-        var steer = await FollowAsync(home, session, BatchNudge.Text(call?["tool_name"] ?? call?["name"]), (call?["tool_input"] ?? call?["input"]) as JsonObject, cancellationToken).ConfigureAwait(false);
+        var steer = await FollowAsync(home, session, call, cancellationToken).ConfigureAwait(false);
 
         if (steer is null)
             return null;
@@ -29,12 +29,14 @@ internal static class BatchRun
         return verdict.Arm is NudgeArm.Nudged ? steer : null;
     }
 
-    private static async Task<string?> FollowAsync(string home, string session, string? tool, JsonObject? input, CancellationToken cancellationToken)
+    private static async Task<string?> FollowAsync(string home, string session, JsonObject? call, CancellationToken cancellationToken)
     {
+        var tool = BatchNudge.Text(call?["tool_name"] ?? call?["name"]);
+        var input = (call?["tool_input"] ?? call?["input"]) as JsonObject;
         var folder = Path.Join(home, ".terse", DirectoryName);
         var path = Path.Join(folder, FolderRuleLedger.FileName(session));
         var previous = await BatchRunStore.ReadAsync(path, cancellationToken).ConfigureAwait(false);
-        var next = Advanced(previous, Called(tool, input));
+        var next = Advanced(previous, Called(tool, input, call?["tool_response"] ?? call?["output"]));
 
         await BatchRunStore.StoreAsync(folder, path, next, cancellationToken).ConfigureAwait(false);
 
@@ -46,9 +48,9 @@ internal static class BatchRun
         };
     }
 
-    private static RunCall? Called(string? name, JsonObject? input) => name switch
+    private static RunCall? Called(string? name, JsonObject? input, JsonNode? response) => name switch
     {
-        ShellTool => new RunCall(ShellTool, string.Empty, string.Empty, 1),
+        ShellTool => ShellRun.Called(input, response),
         _ => Short(name) is { } tool && input is not null && Batchable(new CallToolRequestParams { Name = tool, Arguments = Arguments(input) }) is { } parameters
             ? new RunCall(tool, RepeatSteer.Argument(parameters, tool) ?? string.Empty, RepeatSteer.Mode(parameters), 1)
             : null,
@@ -91,7 +93,7 @@ internal static class BatchRun
     };
 
     private static bool Continues(RunCall before, RunCall now) =>
-        string.Equals(before.Tool, now.Tool, StringComparison.Ordinal) && string.Equals(before.Mode, now.Mode, StringComparison.Ordinal);
+        SameKind(before, now) && !(now.Tool is ShellTool && ShellRun.Follows(before, now));
 
     private static string? Replayed(RunCall before, RunCall now)
     {
@@ -102,6 +104,9 @@ internal static class BatchRun
     }
 
     private static string? Valued(string value) => value.Length > 0 ? value : null;
+
+    private static bool SameKind(RunCall before, RunCall now) =>
+        string.Equals(before.Tool, now.Tool, StringComparison.Ordinal) && string.Equals(before.Mode, now.Mode, StringComparison.Ordinal);
 }
 
 internal static class BatchContext
@@ -130,7 +135,7 @@ internal static class BatchContext
     }.ToJsonString();
 }
 
-internal readonly record struct RunCall(string Tool, string Value, string Mode, int Count);
+internal readonly record struct RunCall(string Tool, string Value, string Mode, int Count, string Answer = "");
 
 internal static class BatchPayload
 {

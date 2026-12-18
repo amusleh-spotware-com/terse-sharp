@@ -4,6 +4,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 {
     private readonly Dictionary<string, LoadedWorkspace> workspaces = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, DateTimeOffset> carriedEpochs = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, IReadOnlyList<LoadedWorkspace.HistoryEntry>> carriedHistory = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Lock map = new();
     private readonly int maxWorkspaces = maxWorkspaces;
@@ -64,11 +65,13 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             if (reclaim)
             {
                 carriedEpochs.Remove(full);
+                carriedHistory.Remove(full);
                 Forget(full);
             }
             else
             {
                 carriedEpochs[full] = workspace.ChangedSinceUtc;
+                carriedHistory[full] = workspace.CarriedHistory();
             }
         }
 
@@ -91,7 +94,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             var loaded = workspaces.Values.ToArray();
 
             if (loaded.Length is 0)
-                return Result.Fail<WorkspaceLease>(Errors.NotLoaded());
+                return Result.Fail<WorkspaceLease>(NothingLoaded());
 
             if (!string.IsNullOrWhiteSpace(workspaceHint))
                 return Aliased(workspaceHint) is { } aliased ? Ok(aliased, semantic) : ByHint(loaded, workspaceHint, semantic);
@@ -107,7 +110,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             var loaded = workspaces.Values.ToArray();
 
             if (loaded.Length is 0)
-                return Result.Fail<WorkspaceLease>(Errors.NotLoaded());
+                return Result.Fail<WorkspaceLease>(NothingLoaded());
 
             if (!string.IsNullOrWhiteSpace(workspaceHint))
                 return Aliased(workspaceHint) is { } aliased ? Ok(aliased, semantic: false) : ByHint(loaded, workspaceHint, semantic: false);
@@ -160,7 +163,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
     private async Task<LoadedWorkspace> AddAsync(string full, WorkspaceSeed seed, CancellationToken cancellationToken)
     {
-        var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full) }, cancellationToken).ConfigureAwait(false);
+        var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full), History = seed.History ?? CarriedHistory(full) }, cancellationToken).ConfigureAwait(false);
         var evicted = Store(full, loaded);
 
         if (evicted.Length > 0)
@@ -180,6 +183,23 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         lock (map)
             return carriedEpochs.Remove(full, out var epoch) ? epoch : null;
     }
+
+    private IReadOnlyList<LoadedWorkspace.HistoryEntry>? CarriedHistory(string full)
+    {
+        lock (map)
+            return carriedHistory.Remove(full, out var history) ? history : null;
+    }
+
+    public void Settled(string path)
+    {
+        var full = Path.GetFullPath(path);
+
+        lock (map)
+            carriedHistory.Remove(full);
+    }
+
+    private TerseError NothingLoaded() =>
+        carriedHistory.Keys.FirstOrDefault() is { } suspended ? Errors.Suspended(Path.GetFileName(suspended)) : Errors.NotLoaded();
 
     internal static void Reclaim()
     {

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -281,7 +282,9 @@ public static partial class PolicyService
         _ => null,
     };
 
-    private readonly record struct Measure(string Measured, string Allowed, string Relation = "exceeds", double? Health = null, string? Exit = null);
+    private readonly record struct Measure(string Measured, string Allowed, string Relation = "exceeds", HealthReading? Health = null);
+
+    private readonly record struct HealthReading(double Score, string? Exit, ImmutableArray<string> Smells);
 
     private sealed record Scope(string Path, PolicyOptions Options, List<PolicyFinding> Found, PolicyMatch? Match)
     {
@@ -304,9 +307,10 @@ public static partial class PolicyService
                 found.Measured,
                 found.Allowed,
                 found.Relation,
-                found.Health,
-                found.Exit,
-                Match?.Label(rule)));
+                found.Health?.Score,
+                found.Health?.Exit,
+                Match?.Label(rule),
+                found.Health?.Smells ?? default));
         }
 
         private static string Declaration(SyntaxNode node) => node.AncestorsAndSelf()
@@ -427,6 +431,6 @@ public static partial class PolicyService
 
         return health.Score >= threshold
             ? null
-            : new Measure(health.Describe(), threshold.ToString(CultureInfo.InvariantCulture), "is below", health.Score, health.Exit);
+            : new Measure(health.Describe(), threshold.ToString(CultureInfo.InvariantCulture), "is below", new HealthReading(health.Score, health.Exit, health.Labels()));
     }
 }

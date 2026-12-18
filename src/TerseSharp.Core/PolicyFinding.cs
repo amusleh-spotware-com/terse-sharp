@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 
 namespace TerseSharp.Core;
 
@@ -13,7 +14,8 @@ public sealed record PolicyFinding(
     string Relation = "exceeds",
     double? Health = null,
     string? Exit = null,
-    string? Override = null)
+    string? Override = null,
+    ImmutableArray<string> Smells = default)
 {
     public string Key => string.Create(
             CultureInfo.InvariantCulture,

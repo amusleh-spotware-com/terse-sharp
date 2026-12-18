@@ -27,7 +27,7 @@ public static class OutlineService
             return refusal;
 
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        var model = await ColdOutline.ModelAsync(document, ids, cancellationToken).ConfigureAwait(false);
 
         if (root is null || model is null)
             return Result.Fail<string>(Errors.DocumentNotFound(path));
@@ -35,9 +35,9 @@ public static class OutlineService
         var declarations = Declarations(root);
         var format = new OutlineFormat(signatures, ids, usings ? Usings(root) : null, parameterNames, contains, All: all, Collapse: true);
 
-        return Result.Ok(declarations.Length is 0 && TopLevel(root) is { } note
+        return Result.Ok(ColdOutline.Noted(model, declarations.Length is 0 && TopLevel(root) is { } note
             ? note
-            : Render("get_file_outline", path, declarations, model, format));
+            : Render("get_file_outline", path, declarations, model, format)));
     }
 
     public static async Task<Result<string>> TypeAsync(
@@ -215,7 +215,7 @@ public static class OutlineService
         if (string.Equals(ids, "full", StringComparison.OrdinalIgnoreCase) || !SymbolReference.RoundTrips(symbol))
             return SymbolId.From(symbol).Value;
 
-        return overloaded.Contains(symbol.Name) ? SymbolReference.Brief(symbol) : SymbolReference.Simple(symbol);
+        return SymbolReference.Abbreviated(symbol, overloaded.Contains(symbol.Name));
     }
 
     private static HashSet<string> Overloaded(MemberDeclarationSyntax declaration, SemanticModel model)
@@ -426,10 +426,7 @@ public static class OutlineService
         return members;
     }
 
-    private static bool Wanted(ISymbol member, string? contains) =>
-            contains is not { Length: > 0 } text
-            || member.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-            || NamesConstructor(member, text);
+    private static bool Wanted(ISymbol member, string? contains) => NameFilter.AnyTerm(contains, member, NamesTerm);
 
     private static bool Listable(ISymbol member) =>
         !member.IsImplicitlyDeclared && member is not IMethodSymbol { AssociatedSymbol: not null };
@@ -590,15 +587,18 @@ public static class OutlineService
         return created;
     }
 
-    private static bool NamesConstructor(ISymbol member, string text)
+    private static bool NamesConstructor(ISymbol member, ReadOnlySpan<char> text)
     {
         if (member is not IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor })
             return false;
 
-        var wanted = text.AsSpan().Trim().TrimEnd('(').TrimStart("#.");
+        var wanted = text.Trim().TrimEnd('(').TrimStart("#.");
 
         return wanted.Equals("ctor", StringComparison.OrdinalIgnoreCase)
             || wanted.Equals("cctor", StringComparison.OrdinalIgnoreCase)
             || wanted.Equals(member.ContainingType.Name, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool NamesTerm(ISymbol member, ReadOnlySpan<char> term) =>
+        member.Name.AsSpan().Contains(term, StringComparison.OrdinalIgnoreCase) || NamesConstructor(member, term);
 }

@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis.Text;
+using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
 
@@ -98,5 +99,50 @@ public sealed class LoadedWorkspaceUndoTests
         var text = await loaded.Document("OrderService.cs").GetTextAsync(TestContext.Current.CancellationToken);
 
         return text.ToString();
+    }
+
+    [Fact]
+    public async Task Undo_AfterTheServersOwnUnloadAndReloadForALockedBuild_StillRevertsTheEdit()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var before = await TextOfAsync(loaded);
+
+        await EditAsync(loaded, "// Edited\n");
+        await loaded.SuspendAsync(_ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("reverted the last change", await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(before, await TextOfAsync(loaded));
+    }
+
+    [Fact]
+    public async Task Resolve_WhileABuildHasTheWorkspaceUnloaded_SaysSoAndSteersAwayFromLoadWorkspace()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        TerseError? refusal = null;
+
+        await loaded.SuspendAsync(registry => refusal = registry.Resolve(null, null).Error, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(refusal);
+        Assert.Contains("is unloaded while a build or test run releases its MSBuild file locks", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("do NOT call load_workspace", refusal.Remedy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Resolve_AfterARunSettledWithoutReloading_SteersBackToLoadWorkspace()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        TerseError? refusal = null;
+
+        await loaded.SuspendAsync(
+            registry =>
+            {
+                registry.Settled(loaded.Files.SolutionPath);
+                refusal = registry.Resolve(null, null).Error;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(refusal);
+        Assert.Equal("no workspace is loaded", refusal.Message);
+        Assert.Contains("call load_workspace", refusal.Remedy, StringComparison.Ordinal);
     }
 }

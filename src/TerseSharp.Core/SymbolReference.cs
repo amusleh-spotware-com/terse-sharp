@@ -32,7 +32,7 @@ public static class SymbolReference
 
     private static bool IsAddressableName(ISymbol symbol) => symbol switch
     {
-        IMethodSymbol method => method.MethodKind is MethodKind.Ordinary && method.ExplicitInterfaceImplementations.IsEmpty,
+        IMethodSymbol method => method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor && method.ExplicitInterfaceImplementations.IsEmpty,
         IPropertySymbol property => !property.IsIndexer && property.ExplicitInterfaceImplementations.IsEmpty,
         IEventSymbol @event => @event.ExplicitInterfaceImplementations.IsEmpty,
         IFieldSymbol or INamedTypeSymbol => true,
@@ -331,4 +331,23 @@ public static class SymbolReference
 
     internal static bool SameSpelling(ReadOnlySpan<char> left, ReadOnlySpan<char> right) =>
             SameType(left, right) || SameType(right, left);
+
+    public static string Abbreviated(ISymbol symbol, bool overloaded) => symbol switch
+    {
+        IMethodSymbol { MethodKind: MethodKind.Constructor } constructor => ConstructorReference(constructor, overloaded),
+        _ when overloaded => Brief(symbol),
+        _ => Simple(symbol),
+    };
+
+    private static string ConstructorReference(IMethodSymbol constructor, bool overloaded)
+    {
+        var type = constructor.ContainingType.ToDisplayString(Named);
+
+        if (!overloaded)
+            return string.Concat(type, ".#ctor");
+
+        var brief = constructor.ToDisplayString(Compact);
+
+        return string.Concat(type, ".#ctor", brief.AsSpan(brief.IndexOf('(', StringComparison.Ordinal)));
+    }
 }

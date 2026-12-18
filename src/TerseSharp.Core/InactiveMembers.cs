@@ -15,7 +15,7 @@ public static class InactiveMembers
             return null;
 
         var active = type.Members.Select(Name).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var inactive = Names(type).Where(name => !active.Contains(name) && (contains is not { Length: > 0 } || name.Contains(contains, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.Ordinal).ToList();
+        var inactive = Names(type).Where(name => !active.Contains(name) && NameFilter.Matches(name, contains)).Distinct(StringComparer.Ordinal).ToList();
 
         return inactive.Count is 0
             ? null

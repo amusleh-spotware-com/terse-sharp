@@ -415,6 +415,23 @@ public sealed class AnchoredBatchE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("+using System.Linq;", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EditText_WithAGloballyImportedUsingBesideOneTheFileNeeds_LandsOnlyTheNeededOne()
+    {
+        var text = await server.CallAsync("edit_text", new()
+        {
+            ["path"] = "src/Fixture.Trading/TwinAlpha.cs",
+            ["oldText"] = "public int Count() => 1;",
+            ["newText"] = "public int Count() => new StringBuilder(\"a\").Length + Enumerable.Range(0, 1).Sum();",
+            ["usings"] = new[] { "System.Linq", "System.Text" },
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("+using System.Text;", text, StringComparison.Ordinal);
+        Assert.Contains("errors=0 (+0)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("+using System.Linq;", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("T:Fixture.Trading.Scattered", "before", "M:Fixture.Trading.Scattered.Pick(System.String)~System.Int32", 44, 46)]
     [InlineData("T:Fixture.Trading.Scattered", "after", "M:Fixture.Trading.Scattered.Pick(System.Int32)~System.Int32", 43, 45)]

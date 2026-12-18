@@ -32,6 +32,7 @@ public sealed class LoadedWorkspace : IDisposable
         ChangedSinceUtc = seed.ChangedSinceUtc ?? LoadedUtc;
         Solution = Forked();
         dropped = seed.UndoNote;
+        history.AddRange(Carried(Solution, seed.History));
         Sync = new WorkspaceSync(Root, seed.Generations);
         Indexes = new WorkspaceIndexes(Root, Sync);
         watcher = WorkspaceWatcher.Create(Root, ProjectDirectories(), Sync, seed.Watch);
@@ -263,6 +264,30 @@ public sealed class LoadedWorkspace : IDisposable
     {
         lock (historyGate)
             return history.Count is 0 ? dropped : Describe(history.Count, "the workspace reloaded");
+    }
+
+    internal IReadOnlyList<HistoryEntry> CarriedHistory()
+    {
+        lock (historyGate)
+            return [.. history];
+    }
+
+    private static IEnumerable<HistoryEntry> Carried(Solution solution, IReadOnlyList<HistoryEntry>? carried) =>
+        carried is null ? [] : carried.Select(entry => Remapped(solution, entry)).OfType<HistoryEntry>();
+
+    private static HistoryEntry? Remapped(Solution solution, HistoryEntry entry)
+    {
+        var documents = new List<DocumentRevision>(entry.Documents.Count);
+
+        foreach (var revision in entry.Documents)
+        {
+            if (solution.GetDocumentIdsWithFilePath(revision.FilePath) is not [var id, ..])
+                return null;
+
+            documents.Add(revision with { Id = id });
+        }
+
+        return entry with { Documents = documents };
     }
 
     internal void Release()
@@ -545,14 +570,14 @@ public sealed class LoadedWorkspace : IDisposable
         }
     }
 
-    private readonly record struct DocumentRevision(
+    internal readonly record struct DocumentRevision(
         DocumentId Id,
         SourceText Text,
         string Name,
         IReadOnlyList<string> Folders,
         string FilePath);
 
-    private sealed record HistoryEntry(IReadOnlyList<DocumentRevision> Documents, string[] Paths)
+    internal sealed record HistoryEntry(IReadOnlyList<DocumentRevision> Documents, string[] Paths)
     {
         public bool Covers(IReadOnlyList<string> paths) =>
             Paths.Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));

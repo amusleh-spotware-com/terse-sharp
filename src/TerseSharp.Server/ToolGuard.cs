@@ -643,17 +643,14 @@ public static partial class ToolGuard
 
     private static string BashRouting(string segment)
     {
-        foreach (var token in Tokens(segment))
-        {
-            var bare = Bare(token);
+        var kind = TextKind(segment);
 
-            if (Covered(bare))
-                return Call(OutlineTool(bare), "path", bare);
-        }
+        if (kind is not "Size" && CoveredOperand(segment) is { } covered)
+            return Call(OutlineTool(covered), "path", covered);
 
         var operand = PathOperands(segment) is [var first, ..] ? Bare(first) : "<path>";
 
-        return TextKind(segment) switch
+        return kind switch
         {
             "Grep" when SearchesAPattern(segment) => "search_text query=\"<the literal>\" glob=\"" + operand + "\"",
             "Glob" => Call("find_files", "glob", operand),
@@ -855,6 +852,7 @@ public static partial class ToolGuard
         {
             _ when Rewrites(name, command) => "Edit",
             "wc" when Array.Exists(command, token => token is "-c" or "--bytes") => "Size",
+            "ls" when Array.Exists(command, LongListing) => "Size",
             _ when SearchCommands.Contains(name, StringComparer.OrdinalIgnoreCase) => "Grep",
             _ when ListCommands.Contains(name, StringComparer.OrdinalIgnoreCase) => "Glob",
             _ => "Read",
@@ -3066,7 +3064,7 @@ public static partial class ToolGuard
 
     private static GuardVerdict ShellEdit(string segment, string target, bool compound, string unfenceable) => new(
         true,
-        ShellEditReason(segment, target) + Priced + Nothing(compound, unfenceable),
+        ShellEditReason(segment, target) + Price(compound) + Nothing(compound, unfenceable),
         ShellEditRouting(segment, target),
         ShellEditor(target));
 
@@ -3345,12 +3343,33 @@ public static partial class ToolGuard
         var trimmed = segment.Trim();
 
         if (WriteTarget(segment) is { Length: > 0 } written && TreeRelative(written, cwd) is var target)
-            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Priced + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
+            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Price(compound) + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
 
         var reason = Covered(trimmed) ? Reason("Bash", trimmed) : InTree(trimmed) + Unassigned(segment);
 
-        return new GuardVerdict(true, reason + Priced + Nothing(compound, unfenceable), BashRouting(trimmed), Replacement(TextKind(segment), trimmed));
+        return new GuardVerdict(true, reason + Price(compound) + Nothing(compound, unfenceable), BashRouting(trimmed), Replacement(TextKind(segment), trimmed));
     }
+
+    private static string? CoveredOperand(string segment)
+    {
+        foreach (var token in Tokens(segment))
+        {
+            var bare = Bare(token);
+
+            if (Covered(bare))
+                return bare;
+        }
+
+        return null;
+    }
+
+    private static bool LongListing(string token) =>
+        token is "--full-time" || token.StartsWith("--time-style", StringComparison.Ordinal) || ShortFlags(token, 'l');
+
+    private static string Price(bool compound) => compound ? string.Empty : Priced;
+
+    private static bool ShortFlags(string token, char flag) =>
+        token is ['-', not '-', ..] && token.AsSpan(1).Contains(flag);
 }
 
 public readonly record struct GuardCoverage(string Detail, bool Complete);

@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
@@ -123,4 +125,38 @@ public sealed class SymbolReferenceTests
     [InlineData("A.B.F(string)")]
     public void AsName_ForAnIdTheNamePathCannotProve_ReturnsNull(string id) =>
         Assert.Null(SymbolReference.AsName(id));
+
+    [Fact]
+    public void Abbreviated_ForAnOverloadedConstructor_NamesTheTypeAndItsShortParameterTypesThatParseBackToTheSameConstructor()
+    {
+        var constructor = Constructors("namespace A.B { public sealed class Order { } public sealed class Service { public Service(Order order, int count) { } public Service() { } } }", "A.B.Service")[0];
+        var reference = SymbolReference.Abbreviated(constructor, overloaded: true);
+        var query = SymbolReference.Parse(reference)!.Value;
+
+        Assert.Equal("Service.#ctor(Order, int)", reference);
+        Assert.True(SymbolReference.Matches(constructor, query));
+    }
+
+    [Fact]
+    public void Abbreviated_ForTheOnlyConstructor_IsTheTypeAndTheConstructorMarkerAlone()
+    {
+        var constructor = Constructors("namespace A { public sealed class Outer { public sealed class Inner { public Inner(string name) { } } } }", "A.Outer+Inner")[0];
+
+        Assert.Equal("Outer.Inner.#ctor", SymbolReference.Abbreviated(constructor, overloaded: false));
+        Assert.True(SymbolReference.RoundTrips(constructor));
+    }
+
+    [Fact]
+    public void RoundTrips_ForAStaticConstructor_IsFalseSoItKeepsItsDocumentationId()
+    {
+        var holder = Compiled("public sealed class Holder { static Holder() { } }").GetTypeByMetadataName("Holder")!;
+
+        Assert.False(SymbolReference.RoundTrips(holder.StaticConstructors[0]));
+    }
+
+    private static IMethodSymbol[] Constructors(string source, string type) =>
+        [.. Compiled(source).GetTypeByMetadataName(type)!.InstanceConstructors];
+
+    private static CSharpCompilation Compiled(string source) =>
+        CSharpCompilation.Create("references", [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)], [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
 }

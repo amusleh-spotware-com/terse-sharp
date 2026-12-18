@@ -55,7 +55,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Also list the file's own using directives, so a new member's header can be written without reading source.")] bool usings = false,
         [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names.")] bool parameterNames = true,
-        [Description("Keep only the members whose name contains this text, case-insensitively, under their declaring type with an 'N of M members' line.")] string? contains = null,
+        [Description("Keep only the members whose name contains this text, case-insensitively, under their declaring type with an 'N of M members' line; | separates alternatives.")] string? contains = null,
         [Description("List every member instead of the first 40 of each type; the default counts the rest.")] bool all = false,
         [Description("Git ref to outline the files at, e.g. main or HEAD~3, instead of shelling out for that revision's text. Applies to every path, and the members are parsed from that revision's own text.")] string? @ref = null,
         CancellationToken cancellationToken = default)
@@ -88,7 +88,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         [Description("Alias for symbolId.")] string? symbol = null,
         [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names.")] bool parameterNames = true,
         [Description("File the name lives in. A name is resolved inside it first and only falls back to the solution when the file has no match, and a path naming no document answers DocumentNotFound; a full documentation id ignores it, because it already addresses one symbol.")] string? path = null,
-        [Description("Keep only the members whose name contains this text, case-insensitively, with an 'N of M members' line so nothing is dropped silently.")] string? contains = null,
+        [Description("Keep only the members whose name contains this text, case-insensitively, with an 'N of M members' line; | separates alternatives.")] string? contains = null,
         [Description("List every member instead of the first 40; the default counts the rest.")] bool all = false,
         [Description("Several types in ONE response, at most 20. Replaces one call per type: each under its own header line, an id that does not resolve reported inline as NOT_RESOLVED.")] string[]? symbolIds = null,
         [Description("Also outline every base class up to System.Object, each under an 'inherited from' line, so an inherited member needs no second call. Default false.")] bool inherited = false,
@@ -223,7 +223,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
             requested,
             (loaded, resolved) => SiblingSolutions.NotedAsync(loaded, impact
                 ? ImpactAsync(loaded, resolved, Cap(maxResults, 200), tests, cancellationToken)
-                : ReferenceService.FindUsagesAsync(loaded, resolved, Cap(maxResults, 100), containers, maxResults > 0, cancellationToken, half), cancellationToken),
+                : ReferenceService.FindUsagesAsync(loaded, resolved, Cap(maxResults, 100), containers, maxResults > 0, cancellationToken, half), cancellationToken, SearchedName(resolved)),
             cancellationToken,
             unresolved: (loaded, error) => impact
                 ? Task.FromResult(error.Render())
@@ -736,4 +736,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
             "drop scope= with impact=true, or drop impact=true").Render(),
         _ => null,
     };
+
+    private static string SearchedName(ISymbol symbol) =>
+        symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor ? constructor.ContainingType.Name : symbol.Name;
 }

@@ -19,6 +19,11 @@ public static class Errors
         "no workspace is loaded",
         "call load_workspace(path) or start the server inside a solution directory");
 
+    public static TerseError Suspended(string solution) => new(
+        TerseErrorCode.WorkspaceNotLoaded,
+        string.Create(CultureInfo.InvariantCulture, $"{solution} is unloaded while a build or test run releases its MSBuild file locks, and it reloads when that run ends - its undo history is carried over"),
+        "retry this same call once that run has answered (run_tests status=<id> waitSeconds=N for a detached run); do NOT call load_workspace, which races the run that unloaded it");
+
     public static TerseError WorkspaceNotFound(string hint, IReadOnlyList<string> loaded, IReadOnlyList<string> unloaded) => new(
         TerseErrorCode.WorkspaceNotFound,
         string.Create(CultureInfo.InvariantCulture, $"no loaded workspace matches '{hint}'"),

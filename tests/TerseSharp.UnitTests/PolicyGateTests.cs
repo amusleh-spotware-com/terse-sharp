@@ -369,6 +369,29 @@ public sealed class PolicyGateTests
     public void Introduced_ForAFileThatDroppedBelowTheThresholdForTheFirstTime_ChargesIt() =>
         Assert.Single(PolicyGate.Introduced([], [Health(8.9)]));
 
+    [Fact]
+    public void Introduced_ForAScoreThatDroppedWithNoNewSmell_ChargesNothingBecauseEverySmellWasAlreadyThere()
+    {
+        PolicyFinding[] before = [Smelly(8.8, "Low Cohesion GdiHost", "Complex Method GdiHost.OnSizeChanged")];
+        PolicyFinding[] after = [Smelly(8.6, "Low Cohesion GdiHost", "Complex Method GdiHost.OnSizeChanged")];
+
+        Assert.Empty(PolicyGate.Introduced(before, after));
+    }
+
+    [Fact]
+    public void Introduced_ForAScoreThatDroppedWithANewSmell_ChargesItNamingOnlyTheNewSmell()
+    {
+        PolicyFinding[] before = [Smelly(8.9, "Low Cohesion GdiHost")];
+        PolicyFinding[] after = [Smelly(8.8, "Low Cohesion GdiHost", "Complex Conditional GdiHost.OnSizeChanged")];
+
+        var charged = Assert.Single(PolicyGate.Introduced(before, after));
+
+        Assert.Equal("code health 8.8 - this edit introduced Complex Conditional GdiHost.OnSizeChanged; 1 smell(s) were already there", charged.Measured);
+    }
+
+    private static PolicyFinding Smelly(double score, params string[] smells) =>
+        Health(score) with { Smells = [.. smells] };
+
     private static PolicyFinding Health(double score) =>
         new(PolicyRule.CodeHealth, PolicyAction.Warn, "src/Plumbing.cs", 1, 1, "<file>", string.Create(CultureInfo.InvariantCulture, $"code health {score}"), "9", "is below", score);
 

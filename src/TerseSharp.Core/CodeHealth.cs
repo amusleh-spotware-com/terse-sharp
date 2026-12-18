@@ -14,6 +14,8 @@ public sealed record CodeHealthScore(double Score, ImmutableArray<CodeSmell> Sme
 
     public string? Exit => Smells.Any(static smell => smell.Name is CodeHealth.LargeFileName) ? LargeFileExit : null;
 
+    public ImmutableArray<string> Labels() => [.. Smells.Select(static smell => smell.Name + " " + smell.Member)];
+
     public string Describe()
     {
         var worst = Smells.OrderByDescending(smell => smell.Penalty).Take(Named).Select(smell => smell.Name + " " + smell.Member);

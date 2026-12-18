@@ -16,7 +16,7 @@ public static class Doctor
                 Check("MSBuild", MsBuildBootstrap.Ensure(), true, "install the .NET SDK or Visual Studio Build Tools"),
                 RoslynLine(),
                 ClientLine(),
-                await AssetsLineAsync(cancellationToken).ConfigureAwait(false),
+                await AssetsLineAsync(Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false),
                 GuardCoverageLine(target),
                 await UpdateLineAsync(cancellationToken).ConfigureAwait(false),
                 WatcherLine(),
@@ -154,9 +154,9 @@ public static class Doctor
             "run: dotnet tool update -g TerseSharp");
     }
 
-    private static async Task<string> AssetsLineAsync(CancellationToken cancellationToken)
+    private static async Task<string> AssetsLineAsync(string? root, CancellationToken cancellationToken)
     {
-        var state = await ClientRegistrar.AssetsAsync(cancellationToken).ConfigureAwait(false);
+        var state = await ProjectGuard.WithAsync(await ClientRegistrar.AssetsAsync(cancellationToken).ConfigureAwait(false), root, cancellationToken).ConfigureAwait(false);
 
         return Check(
             "assets",
@@ -366,7 +366,7 @@ public static class Doctor
     public static async Task<string[]> SelfChecksAsync(LoadedWorkspace workspace, WorkspaceRegistry registry, CancellationToken cancellationToken) =>
             [
                 Guarded("roslyn", RoslynLine),
-                await GuardedAsync("assets", () => AssetsLineAsync(cancellationToken)).ConfigureAwait(false),
+                await GuardedAsync("assets", () => AssetsLineAsync(workspace.Root, cancellationToken)).ConfigureAwait(false),
                 Guarded("guard coverage", () => GuardCoverageLine(workspace.SolutionPath)),
                 Guarded("memory", () => MemoryLine(registry)),
                 Guarded("retired", () =>

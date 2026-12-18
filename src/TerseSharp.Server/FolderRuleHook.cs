@@ -48,7 +48,12 @@ internal sealed record FolderRuleHook(string Event, string Session, string Cwd, 
             .Concat(ItemKeys.SelectMany(key => (Input[key] as JsonArray)?.OfType<JsonObject>().Select(item => Text(item["path"])) ?? []))
             .OfType<string>();
 
-    internal List<string> Mentioned() => ResponsePaths.Mentioned(Payload["tool_response"]);
+    internal List<string> Mentioned() => Tool switch
+    {
+        { } tool when FolderRules.Listings.Contains(tool) => ResponsePaths.Mentioned(Payload["tool_response"]),
+        _ when Targets().Any() => [],
+        _ => ResponsePaths.Located(Payload["tool_response"]),
+    };
 
     internal IReadOnlyList<string> Bases() => FolderRuleBases.For(Cwd, Text(Input["workspace"]));
 
