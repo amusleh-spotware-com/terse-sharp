@@ -69,14 +69,15 @@ internal static class EmitGate
     private static async Task<IEnumerable<SuspendingMember>> SuspendingAsync(Document? old, Document edited, CancellationToken cancellationToken)
     {
         var root = await edited.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        var model = await edited.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
         var text = await edited.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var spans = old is null
             ? [new TextSpan(0, text.Length)]
             : EditedSpans(await old.GetTextAsync(cancellationToken).ConfigureAwait(false), text);
 
-        return root is null
+        return root is null || model is null
             ? []
-            : spans.SelectMany(span => Touched(root, span)).Where(Suspends).Distinct().Select(member => new SuspendingMember(edited.Id, member.Span));
+            : spans.SelectMany(span => Touched(root, span)).Where(Suspends).Distinct().Where(member => ByRefHazard.Carries(member, model)).Select(member => new SuspendingMember(edited.Id, member.Span));
     }
 
     private static IEnumerable<SyntaxNode> Touched(SyntaxNode root, TextSpan span) =>

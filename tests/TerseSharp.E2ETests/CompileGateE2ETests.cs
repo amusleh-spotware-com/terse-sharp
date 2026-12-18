@@ -1277,4 +1277,35 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
         Assert.Contains("retryWith=", rejected, StringComparison.Ordinal);
         Assert.InRange(helper, 0, healthy - 1);
     }
+
+    [Fact]
+    public async Task TwoEditsBesideTheSamePreExistingErrors_ListTheFilesOnceThenAnswerUnchanged()
+    {
+        var first = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+        var second = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+
+        Assert.Contains("Calculator.cs 1", first, StringComparison.Ordinal);
+        Assert.Contains("errors in scope: unchanged (1)", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("Calculator.cs 1", second, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnEditAfterARolledBackOne_ListsTheFilesAgain()
+    {
+        await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+        var rolledBack = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return NotDeclaredAnywhere; }", ["dryRun"] = true });
+        var text = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+
+        Assert.Contains("would be rolled back", rolledBack, StringComparison.Ordinal);
+        Assert.Contains("Calculator.cs 1", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AVerboseEditBesideTheSameErrors_StillListsTheFiles()
+    {
+        await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+        var text = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true, ["verbose"] = true });
+
+        Assert.Contains("Calculator.cs 1", text, StringComparison.Ordinal);
+    }
 }

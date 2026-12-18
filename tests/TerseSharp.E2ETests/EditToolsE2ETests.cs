@@ -2234,6 +2234,34 @@ public sealed class RegionTail
     }
 
     [Fact]
+    public async Task AddMember_HoldingARefLocalAcrossAnAwait_IsRolledBackThoughNoRefStructIsInvolved()
+    {
+        var text = await server.CallAsync("add_member", new()
+        {
+            ["typeSymbolId"] = "T:Fixture.Trading.OrderService",
+            ["declaration"] = "public async Task<int> RefLocalAcrossAwaitAsync()\n{\n    var numbers = new int[1];\n    ref int first = ref numbers[0];\n    await Task.Yield();\n    return first;\n}",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back", text, StringComparison.Ordinal);
+        Assert.Contains("CS9217", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddMember_AwaitingInsideARefReturningCallsExpression_IsRolledBackThoughNoRefStructIsInvolved()
+    {
+        var text = await server.CallAsync("add_member", new()
+        {
+            ["typeSymbolId"] = "T:Fixture.Trading.OrderService",
+            ["declaration"] = "private static int[] probeNumbers = new int[1];\nprivate static ref int ProbeFirst() => ref probeNumbers[0];\npublic async Task ProbeRefReturnAcrossAwaitAsync()\n{\n    ProbeFirst() += await Task.FromResult(1);\n}",
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back", text, StringComparison.Ordinal);
+        Assert.Contains("CS8178", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AddMember_UsingASpanOnlyAfterItsAwait_StillLandsWithNoNewError()
     {
         var text = await server.CallAsync("add_member", new()

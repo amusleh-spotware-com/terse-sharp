@@ -1217,7 +1217,6 @@ public sealed class ToolGuardTests
     [InlineData("git commit -q -F - <<EOF\nsubject\nEOF\ngit log --oneline -3")]
     [InlineData("git commit -q -F - <<'EOF'\nsubject\ngit log --oneline -3")]
     [InlineData("bash <<'EOF'\necho hi\nEOF\ngit log --oneline -3")]
-    [InlineData("git commit -q -F - <<'EOF'\ngit log --oneline -3\nEOF\nnpm test")]
     [InlineData("git log --oneline -3 && npm test ${X:-$(date)}")]
     [InlineData("git log --oneline -3 && echo $1 && npm test")]
     [InlineData("git log --oneline -3 && npm test $'a;b'")]
@@ -1228,7 +1227,6 @@ public sealed class ToolGuardTests
     [InlineData("cat src/Foo.cs; cp $_ /tmp/x")]
     [InlineData("git log --oneline -3\necho $LINENO")]
     [InlineData("git add x && cat README.md 2>/dev/null")]
-    [InlineData("git add x && git log -1 | head -1")]
     [InlineData("git add x && sed -n 1,5p README.md")]
     [InlineData("cd src && cat appsettings.json")]
     [InlineData("git status && git commit -m x")]
@@ -2427,6 +2425,28 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
+    [InlineData("git commit -q -F - <<'EOF'\nfix: guard\n\nls -l src/TerseSharp.Server routes to find_files stamps=true\nEOF")]
+    [InlineData("git add -u && git commit -q -F - <<'EOF'\nfix: guard\n\nls -l src/TerseSharp.Server routes to find_files stamps=true\nEOF")]
+    [InlineData("git add -u\ngit commit -q -F - <<'EOF'\nfix: guard\nls -l src routes to find_files stamps=true\ncat CHANGELOG.md\nEOF")]
+    [InlineData("git commit -q -F - <<'EOF'\nfix: guard\n\ncat src/App/OrderService.cs\nEOF")]
+    [InlineData("git commit -q -F - <<'EOF'\ngit log --oneline -3\nEOF\nnpm test")]
+    public void Guard_ForACommandLineInsideASealedHeredocBody_JudgesItAsTextNotAsACommand(string command) =>
+        Assert.False(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot).Denied, command);
+
+    [Fact]
+    public void Guard_ForAHeredocBodyFedToAShell_StillJudgesEveryLineAsACommand() =>
+        Assert.True(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "bash <<'EOF'\ncat src/App/OrderService.cs\nEOF" }, Fixtures.RepositoryRoot).Denied);
+
+    [Fact]
+    public void Guard_ForARealReadAfterASealedHeredoc_DeniesOnlyThatRead()
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git commit -q -F - <<'EOF'\nfix: guard\n\ncat src/App/OrderService.cs\nEOF\ncat README.md" }, Fixtures.RepositoryRoot);
+
+        Assert.True(verdict.Denied);
+        Assert.StartsWith("read_text path=\"README.md\"", verdict.Routing, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("cd 'PLAIN' && git init -q && git diff -w --numstat")]
     [InlineData("cd 'PLAIN'; git status --porcelain")]
     [InlineData("cd 'PLAIN'; python s.py > dump.txt; wc -l dump.txt")]
@@ -2457,6 +2477,53 @@ public sealed class ToolGuardTests
     [InlineData("cd 'PLAIN' & git status")]
     [InlineData("cd 'PLAIN'; cat Foo.cs")]
     public void Guard_ForACdTheGuardCannotFollow_KeepsJudgingTheWorkingDirectory(string template)
+    {
+        var plain = Directory.CreateTempSubdirectory("terse-guard-cd");
+
+        try
+        {
+            var command = template.Replace("PLAIN", plain.FullName, StringComparison.Ordinal);
+
+            Assert.True(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot).Denied, command);
+        }
+        finally
+        {
+            plain.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("cd PLAIN || exit 1; tail -5 log.txt")]
+    [InlineData("cd PLAIN || exit; cat a.txt")]
+    [InlineData("cd PLAIN || exit 1\ncat a.txt")]
+    [InlineData("cd PLAIN 2>/dev/null && cat a.txt")]
+    [InlineData("cd -- PLAIN && cat a.txt")]
+    [InlineData("cd -P PLAIN && wc -l a.txt")]
+    [InlineData("cd PLAIN >/dev/null 2>&1; grep -n ERROR log.txt")]
+    public void Guard_ForAReadAfterACdThatEitherLandsOutOfTheTreeOrEndsTheShell_JudgesItInThatDirectory(string template)
+    {
+        var plain = Directory.CreateTempSubdirectory("terse-guard-cd");
+
+        try
+        {
+            var command = template.Replace("PLAIN", plain.FullName.Replace('\\', '/'), StringComparison.Ordinal);
+            var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
+
+            Assert.False(verdict.Denied, NotHermetic(plain.FullName, verdict.Reason));
+        }
+        finally
+        {
+            plain.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("cd src/terse-not-there-yet || exit 1; cat appsettings.json")]
+    [InlineData("cd 'PLAIN' || cd src; cat notes.md")]
+    [InlineData("cd 'PLAIN' || true; cat notes.md")]
+    [InlineData("cd 'PLAIN' | exit; cat notes.md")]
+    [InlineData("cd 'PLAIN' || exit 1 | true; cat notes.md")]
+    public void Guard_ForACdWhoseFailureDoesNotEndTheShell_KeepsJudgingTheWorkingDirectory(string template)
     {
         var plain = Directory.CreateTempSubdirectory("terse-guard-cd");
 
@@ -2640,6 +2707,11 @@ public sealed class ToolGuardTests
     [InlineData("git stash push -u -m \"msg\" -- src/a.cs && git status --short", "git stash push -u -m \"msg\" -- src/a.cs")]
     [InlineData("git fetch && git status --short && git log --oneline -3", "git fetch")]
     [InlineData("git commit -m y && cat README.md", "git commit -m y")]
+    [InlineData("git add -- src/a.cs && git commit -m \"x\" && git show --stat --oneline HEAD | tail -20", "git add -- src/a.cs && git commit -m \"x\"")]
+    [InlineData("git add a && git commit -m x && git log --oneline -3 | cat", "git add a && git commit -m x")]
+    [InlineData("git add a && git commit -m x && cat CHANGELOG.md | head -5", "git add a && git commit -m x")]
+    [InlineData("git commit -m y && git diff HEAD~1 | grep -n foo", "git commit -m y")]
+    [InlineData("git add x && git log -1 | head -1", "git add x")]
     public void Guard_ForAnAndChainWhoseReplacedLinksAreOnlyATrailingRead_RunsTheChainWithoutThem(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2663,6 +2735,17 @@ public sealed class ToolGuardTests
         Assert.Contains("history maxResults=1", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Render_ForAnAndChainWithAPipedTrailingRead_EmitsTheChainWithoutItAndNamesHistory()
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && git commit -m y && git show --stat --oneline HEAD | tail -20" }, Fixtures.RepositoryRoot);
+
+        var hook = JsonNode.Parse(ToolGuard.Render(verdict))!["hookSpecificOutput"]!.AsObject();
+
+        Assert.EndsWith("' >&2\ngit add x && git commit -m y", hook["updatedInput"]!["command"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("history", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("git status && git add x")]
     [InlineData("git add x && git status --short && git commit -m y")]
@@ -2681,6 +2764,10 @@ public sealed class ToolGuardTests
     [Theory]
     [InlineData("git add x && git diff --cached --output=staged.patch")]
     [InlineData("git commit -m y && git log -1 --output=last.txt")]
+    [InlineData("git add a && git commit -m x && git show --stat HEAD | tee out.txt")]
+    [InlineData("git add a && git commit -m x && git show --stat HEAD | tail -20 > out.txt")]
+    [InlineData("git add a && git commit -m x && git log -1 | sh")]
+    [InlineData("git add a && git commit -m x && git log -1 | git apply")]
     public void Guard_ForAnAndChainEndingInAGitReadThatWritesAFile_IsNeverRewrittenAsATrailingRead(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);

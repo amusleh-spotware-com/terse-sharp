@@ -239,7 +239,7 @@ public static class EditGate
             [.. pending.Take(10)],
             RestoreHint(after, changed, root, regressions),
             narrowed is not null && narrowed.Length < dependents.Length,
-            ErrorSites.Describe(current.Errors, regressions.Length),
+            ErrorSites.Remembered(root, current.Errors, regressions.Length, options.Verbose),
             timing);
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 namespace TerseSharp.Core;
 
 internal static class ErrorSites
@@ -17,6 +18,28 @@ internal static class ErrorSites
         return ranked.Length > Shown
             ? string.Create(CultureInfo.InvariantCulture, $"errors in scope: {shown} +{ranked.Length - Shown} more file(s)")
             : "errors in scope: " + shown;
+    }
+
+    private static readonly ConcurrentDictionary<string, string> Previous = new(PathBoundary.Comparer);
+
+    public static string? Remembered(string root, IReadOnlyDictionary<string, int> errors, int introduced, bool verbose)
+    {
+        var sites = Describe(errors, introduced);
+        var previous = Swapped(root, sites);
+
+        return verbose || sites is null || !string.Equals(previous, sites, StringComparison.Ordinal)
+            ? sites
+            : string.Create(CultureInfo.InvariantCulture, $"errors in scope: unchanged ({errors.Values.Sum()})");
+    }
+
+    private static string? Swapped(string root, string? sites)
+    {
+        Previous.TryRemove(root, out var previous);
+
+        if (sites is not null)
+            Previous[root] = sites;
+
+        return previous;
     }
 
     private const int IntroducedShown = 5;

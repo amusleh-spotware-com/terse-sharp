@@ -1059,6 +1059,7 @@ public static partial class ToolGuard
     private static GuardVerdict Blocking(Stage[] stages, string command, string? cwd, string? origin = null)
     {
         var judged = Detached(stages);
+        var bodies = Embodied(judged, command);
         var compound = judged.Length > 1;
         var unfenceable = compound ? Unfenceable(command) : string.Empty;
         var directories = Directories(command, cwd, judged.Length);
@@ -1073,7 +1074,7 @@ public static partial class ToolGuard
         {
             var stage = judged[index];
             var directory = directories is null ? new StageDirectory(cwd, false) : directories[index];
-            var verdict = Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = directory.Adrift }, directory.Here, compound, unfenceable);
+            var verdict = bodies[index] ? Allowed : Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = directory.Adrift }, directory.Here, compound, unfenceable);
 
             attached = Listed(allowed, placed[index], attached, verdict.Denied);
 
@@ -2287,10 +2288,10 @@ public static partial class ToolGuard
         {
             var anded = pipeline.Lead.AsSpan().Trim() is "&&";
             var current = !anded && conditional ? new StageDirectory(cwd, false) : here;
-            var piped = Stages(pipeline.Text).Length;
-            var entered = piped > 1 ? current : Entered(Remembered(pipeline, values), current, cwd);
+            var stages = Stages(pipeline.Text);
+            var entered = Entering(pipeline, stages) is { } step ? Entered(Remembered(step, values), current, cwd) : current;
 
-            directories.Add((current, piped));
+            directories.Add((current, stages.Length));
             (here, conditional) = Walking(entered, current, conditional && anded, anded);
         }
 
@@ -2305,7 +2306,7 @@ public static partial class ToolGuard
         var trimmed = statement.AsSpan().Trim();
         var gap = trimmed.IndexOfAny(' ', '\t');
         var verb = gap < 0 ? trimmed : trimmed[..gap];
-        var operand = gap < 0 ? "~" : trimmed[gap..].Trim();
+        var operand = gap < 0 ? "~" : Destination(trimmed[gap..]);
 
         return verb switch
         {
@@ -2700,7 +2701,7 @@ public static partial class ToolGuard
 
     private static GuardVerdict? Trailing(string command, string? cwd)
     {
-        if (!OnlyAnded(command))
+        if (!AndedOrPiped(command))
             return null;
 
         var judged = Judging(Pipelines(command).FindAll(static pipeline => !pipeline.Text.AsSpan().IsWhiteSpace()), command, cwd);
@@ -2720,7 +2721,7 @@ public static partial class ToolGuard
     private static bool Settled(List<Judgement> kept, List<Judgement> dropped) =>
         dropped.TrueForAll(Strippable) && Working(kept) && !Unsplittable(kept, dropped);
 
-    private static bool Strippable(Judgement entry) => entry.Verdict.Denied && ReadOnly(entry.Pipeline.Text);
+    private static bool Strippable(Judgement entry) => entry.Verdict.Denied && Drained(entry.Pipeline.Text);
 
     private static bool Working(List<Judgement> kept) =>
         kept.Exists(entry => !Idle(entry.Pipeline.Text)) && !kept.Exists(entry => IsSleepCall(entry.Pipeline.Text));
