@@ -59,6 +59,9 @@ shares no data with M2 and has no reason to wait for it.
 | **Over-editing is measurable and promptable**: "over-editing is widespread even among strong models"; a preserve-the-original instruction cut excess Levenshtein distance 0.195 to 0.131 and added cognitive complexity by 26.6% | arXiv 2609.04061 abstract, agent-quoted 2026-12-11 | abstract only; synthetic bugs on 400 problems — the COLLATERAL counter is the local check |
 | **A changed tool list rewrites the cache**: "the cache invalidates when the set of tool definitions in the request changes between turns", and with deferral "Claude Code keeps the tool list from the conversation's first request for the whole conversation" | Claude Code prompt-caching page, agent-quoted 2026-12-11 | confirmed — the premise of `I817`; a `list_changed` under deferral costs no rewrite |
 | **Two coding agents on one task do worse**: "agents achieve on average 30% lower success rates when working together compared to performing both tasks individually" | CooperBench, arXiv 2601.13295 abstract, agent-quoted 2026-12-11 | confirmed for the abstract — fan-out stays negative for coupled code changes |
+| **Usage-based tool pruning per deployment** cut charge 15.0-24.2% at equal completion on 20-50 tasks, and "The 95% cost interval includes both an increase and a reduction" | arXiv 2612.08852 (2026-12-05), extracted summary 2026-12-18 | re-read before citing - same mechanism as closed `I816` |
+| **Code-health guidance pays only above a break-even**: guided refactoring gained 21-26 points at 3-5x tokens, and "The benefit depends on initial code quality, with language-dependent break-even points" (CodeHealth 4.9-7.1) | arXiv 2610.33343 abstract, agent-quoted 2026-12-18 | abstract only - bears on `TERSE114` at `reject`: a low-health file is where guidance regresses |
+| **The harness, not the model, drives cost**: "For a fixed model, the harness has little effect on success rate but a much larger effect on cost"; subagents in one harness cost 3.0x with no success gain | arXiv 2612.05657 (2026-12-03), fetched page | UNVERIFIED against the PDF |
 
 Anything in that table is a premise, not a research task. A row marked `UNVERIFIED` or "extracted summary"
 is the first thing the next run re-reads.
@@ -179,6 +182,10 @@ hit. This sweep runs **every time**, as one of M7.3's subagents, briefed with th
 | nikolai-vysotskyi/trace-mcp | 2026-12-11 | "Four of 23 tools return more tokens than they replace" in its own 18 329-call production sample, and 13 of 60 PR reviews cost more than reading the files - per-tool net saving against the replaced built-in is the measurement; nothing new to log beside the `carried` ranking |
 | 2026-12-11 sweep: token-optimizer, token-savior, tokensave, agent-lsp, roslyn-lens | 2026-12-11 | no README number dated after 2026-12-04 found; nothing new |
 | Darylmcd/Roslyn-Backed-MCP | 2026-12-04 | 171 tools, preview tokens before every apply: already true here (`dryRun=true` with `retryWith=`). Nothing new |
+| anvanster/compressor | 2026-12-18 | `PostToolUse` output compression with recoverable truncation and the first 3 re-reads passed through; reports its own null and negative results ("~0 on moderate output, and slightly negative on dense code files"); repository date UNVERIFIED. Recoverable truncation is already true here (`next: startLine=`). Nothing new |
+| Digital-Threads/token-pilot | 2026-12-18 | outline-first reads and `PreToolUse` redirects, deny by default: already true here (`read_text` outline on `.cs`, `ToolGuard`); its 92% figure measures outline size only, no task outcome. Nothing new |
+| MarcelRoozekrans/roslyn-codelens-mcp | 2026-12-18 | 67 Roslyn tools, a list envelope with `truncated`/`totalCount`, a per-tool latency table, no token or task numbers; last activity about September 2026. Nothing new |
+| RobsonSavage/RoslynMcp | 2026-12-18 | persistent per-solution graph, knowledge-base and memory tools, no benchmarks; learned repository facts were `I813`, closed. Nothing new |
 
 ## M7.4 — Conversion
 
