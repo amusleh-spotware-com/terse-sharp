@@ -609,7 +609,7 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
             }
 
             Assert.StartsWith("run_tests PASSED", repeat, StringComparison.Ordinal);
-            Assert.Single(repeat.Split('\n'), line => line.StartsWith("NOTE re-ran: stamp moved ", StringComparison.Ordinal));
+            Assert.DoesNotContain("NOTE re-ran", repeat, StringComparison.Ordinal);
         }
         finally
         {
@@ -619,7 +619,7 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task RunTests_RepeatedAfterAnEditMadeOutsideTerse_SaysTheWatcherSawItInsteadOfNothingWasWritten()
+    public async Task RunTests_RepeatedAfterAnEditMadeOutsideTerse_AnswersNoRepeatNoteBecauseItIsACorrectReRun()
     {
         var arguments = new Dictionary<string, object?>
         {
@@ -643,8 +643,9 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
 
             var repeat = await server.CallAsync("run_tests", [with(arguments)]);
 
-            Assert.Contains("nothing was written through terse, but the file watcher reported", repeat, StringComparison.Ordinal);
-            Assert.DoesNotContain("nothing was written in between", repeat, StringComparison.Ordinal);
+            Assert.Contains("passed=", repeat, StringComparison.Ordinal);
+            Assert.DoesNotContain("repeat #", repeat, StringComparison.Ordinal);
+            Assert.DoesNotContain("file watcher reported", repeat, StringComparison.Ordinal);
         }
         finally
         {
@@ -720,5 +721,17 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
         Assert.StartsWith("1/2 projects", text, StringComparison.Ordinal);
         Assert.Contains("Fixture.Trading.Tests\n", text, StringComparison.Ordinal);
         Assert.Contains("NoSuchProject\nERROR", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunTests_RedTwiceForTheSameScope_EndsTheSecondAnswerWithRerunFailed()
+    {
+        var arguments = new Dictionary<string, object?> { ["project"] = TestProject, ["test"] = FailingTest, ["timeoutSeconds"] = 420 };
+
+        await server.CallAsync("run_tests", [with(arguments)]);
+        var second = await server.CallAsync("run_tests", [with(arguments)]);
+
+        Assert.Contains("failed=1", second, StringComparison.Ordinal);
+        Assert.Contains("\n\nnext: rerun_failed", second, StringComparison.Ordinal);
     }
 }

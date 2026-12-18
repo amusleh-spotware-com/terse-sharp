@@ -952,7 +952,7 @@ public sealed class DotnetRunnerTests
     }
 
     [Fact]
-    public void RenderTest_ForARedRun_EndsWithTheBareRerunFailedCall()
+    public void RenderTest_ForARedRun_LeavesTheRerunFailedCallToTheRunThatFollowsIt()
     {
         var text = DotnetRunner.RenderTest(
             new ProcessRun(1, string.Empty, 3000),
@@ -960,7 +960,23 @@ public sealed class DotnetRunnerTests
             new TestRunRequest("sln", null, false, false, 0, TimeSpan.FromSeconds(600)),
             "C:/repo");
 
-        Assert.EndsWith("\nnext: rerun_failed", text.TrimEnd(), StringComparison.Ordinal);
+        Assert.DoesNotContain("next: rerun_failed", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RerunSteered_ForARedRunThatFollowsARedRunOfTheSameScope_EndsWithTheBareRerunFailedCall() =>
+        Assert.Equal(
+            "2 failures\n\nnext: rerun_failed",
+            DotnetRunner.RerunSteered("2 failures\n", new TestRunReport(1, 2, 0, 3, 120, [new("Ns.A.Fails", "boom", null, 10)], []), followsRed: true));
+
+    [Fact]
+    public void RerunSteered_ForAFirstRedRunOrAGreenOne_LeavesTheAnswerAsItIs()
+    {
+        var red = new TestRunReport(1, 2, 0, 3, 120, [new("Ns.A.Fails", "boom", null, 10)], []);
+        var green = new TestRunReport(3, 0, 0, 3, 120, [], []);
+
+        Assert.Equal("2 failures", DotnetRunner.RerunSteered("2 failures", red, followsRed: false));
+        Assert.Equal("run_tests PASSED", DotnetRunner.RerunSteered("run_tests PASSED", green, followsRed: true));
     }
 
     [Fact]

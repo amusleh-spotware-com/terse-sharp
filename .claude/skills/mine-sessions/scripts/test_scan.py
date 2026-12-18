@@ -193,6 +193,71 @@ def check_counters(output):
     return failures
 
 
+EARLIER_WINDOW = {'at': '2000-01-02T03:04:05', 'weeks': 1.0, 'calls': 1.0}
+
+
+def lines_of(path):
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding='utf-8') as handle:
+        return handle.readlines()
+
+
+def shells(base):
+    """Shell text calls into a .NET tree, another tree and a removed folder; ranged reads; row moves; lift lines."""
+    dotnet = os.path.join(base, 'dotnet')
+    os.makedirs(os.path.join(dotnet, 'src'))
+    os.makedirs(os.path.join(base, 'web'))
+    open(os.path.join(dotnet, 'App.slnx'), 'w', encoding='utf-8').close()
+    commands = (f'cd "{os.path.join(dotnet, "src")}" && grep -rn Ledger .',
+                f'cd "{os.path.join(base, "web")}" && cat package.json',
+                f'cd "{os.path.join(base, "gone")}" && ls', 'tail -n 5 notes.txt')
+    records = prompt('shells')
+    for n, command in enumerate(commands):
+        records += assistant(f'sh{n}', [call(f'sh{n}-0', 'Bash', command=command)]) + answer(f'sh{n}-0', 'ok')
+    records += assistant('lift0', [call('lift0-0', TERSE + 'search_text', query='Ledger')])
+    records += answer('lift0-0', 'src/A.cs:1 Ledger\nsrc/B.cs:2 Ledger\npaths=["src/A.cs","src/B.cs"]')
+    records += assistant('lift1', [call('lift1-0', TERSE + 'read_text', paths=['src/A.cs', 'src/B.cs'])]) + answer('lift1-0', 'ok')
+    records += assistant('lift2', [call('lift2-0', TERSE + 'get_file_outline', path='src/A.cs')])
+    records += answer('lift2-0', 'class A\nsymbolIds=["A.One","A.Two"]')
+    records += assistant('lift3', [call('lift3-0', TERSE + 'get_symbol_source', symbolId='A.One')]) + answer('lift3-0', 'ok')
+    records += assistant('lift4', [call('lift4-0', TERSE + 'find_files', glob='*.cs')]) + answer('lift4-0', 'ok')
+    moves = {'path': 'IMPROVEMENTS.md', 'toPath': 'IMPROVEMENTS-ARCHIVE.md'}
+    uses = [('read_text', {'path': 'src/A.cs', 'lines': '1-5'}), ('read_text', {'path': 'src/A.cs', 'lines': '40-45'}),
+            ('find_files', {'glob': '*.md'}),
+            ('read_text', {'path': 'src/A.cs', 'lines': '1-5'}), ('read_text', {'path': 'src/B.cs', 'lines': '1-5'}),
+            ('find_files', {'glob': '*.txt'}),
+            ('edit_text', dict(moves, row='I1')), ('edit_text', dict(moves, row='I2')),
+            ('find_files', {'glob': '*.json'}),
+            ('edit_text', dict(moves, rows=[{'row': 'I3'}])), ('edit_text', dict(moves, rows=[{'row': 'I4'}]))]
+    records += session('rows', [[[use] for use in uses]])
+    return [dict(record, cwd=dotnet) for record in records]
+
+
+def solution_above(folder):
+    """The first folder at or above this one holding a solution or project - a stray one under %TEMP% makes every temp tree .NET."""
+    parent = os.path.dirname(folder)
+    if any(re.search(r'\.(?:sln|slnx|slnf|csproj)$', name, re.I) for name in os.listdir(folder)):
+        return folder
+    return None if parent == folder else solution_above(parent)
+
+
+def check_shells(output, base):
+    polluted = solution_above(base)
+    if polluted:
+        print('NOTE not hermetic: a solution sits in', polluted, '- the other-tree call is judged .NET, as the guard judges it')
+    expected = {
+        'a shell text call is placed by its leading cd, else by the session folder': r"'shell text \.NET tree': " + ('3' if polluted else '2'),
+        'a cd into another tree is not .NET work': r"'shell text other tree': 1" if not polluted else r"^(?![\s\S]*'shell text other tree')",
+        'a cd into a removed folder is its own bucket': r"'shell text dir gone': 1",
+        'ranged reads of one file are a missed ranges=': r'\n  read_text 2 calls paths\|ranges= unused',
+        'row moves are a missed rows=, a rows= batch is none': r'\n  edit_text 2 calls edits\|rows= unused',
+        'a lift line taken whole is followed': r'\n  lift search_text paths=\[\.\.\.\] 1x ~\d+ tok followed=100%',
+        'a lift line not taken is not followed': r'\n  lift get_file_outline symbolIds=\[\.\.\.\] 1x ~\d+ tok followed=0%',
+    }
+    return [name for name, pattern in expected.items() if not re.search(pattern, output)]
+
+
 with tempfile.TemporaryDirectory() as root:
     folder = os.path.join(root, 'projects', 'sample')
     os.makedirs(folder)
@@ -200,10 +265,16 @@ with tempfile.TemporaryDirectory() as root:
         handle.writelines(json.dumps(record) + '\n' for record in transcript())
     command = [sys.executable, '-B', os.path.join(HERE, 'scan.py'), '1', '--root', os.path.join(root, 'projects')]
     first = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    store = os.path.join(root, 'mine-sessions-history.jsonl')
+    written = lines_of(store)
+    with open(store, 'w', encoding='utf-8') as handle:
+        handle.writelines([json.dumps(EARLIER_WINDOW) + '\n'] + written)
     second = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=60)
     broken = check(first.stdout) if first.returncode == 0 else [first.stderr[-1500:]]
-    if '== TREND against' in first.stdout or '== TREND against' not in second.stdout:
+    if '== TREND against' in first.stdout or f'== TREND against {EARLIER_WINDOW["at"]}' not in second.stdout:
         broken.append('the second run compares itself with the first')
+    if len(written) != 1 or len(lines_of(store)) != 2:
+        broken.append('a second scan over the same window appended a second history line')
     habits = os.path.join(root, 'habits')
     os.makedirs(os.path.join(habits, 'sample'))
     for n in range(5):
@@ -218,6 +289,12 @@ with tempfile.TemporaryDirectory() as root:
         handle.writelines(json.dumps(record) + '\n' for record in counters())
     fourth = subprocess.run(command[:-1] + [counted, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
     broken += check_counters(fourth.stdout) if fourth.returncode == 0 else [fourth.stderr[-1500:]]
+    shelled = os.path.join(root, 'shells')
+    os.makedirs(os.path.join(shelled, 'sample'))
+    with open(os.path.join(shelled, 'sample', 'one.jsonl'), 'w', encoding='utf-8') as handle:
+        handle.writelines(json.dumps(record) + '\n' for record in shells(os.path.join(root, 'trees')))
+    fifth = subprocess.run(command[:-1] + [shelled, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
+    broken += check_shells(fifth.stdout, os.path.join(root, 'trees')) if fifth.returncode == 0 else [fifth.stderr[-1500:]]
     for name in broken:
         print('FAILED', name)
     print(f'{len(broken)} failed')

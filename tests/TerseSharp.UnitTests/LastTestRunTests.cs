@@ -5,6 +5,21 @@ namespace TerseSharp.UnitTests;
 
 public sealed class LastTestRunTests
 {
+    [Fact]
+    public void FollowsRed_IsTrueOnlyWhileARedRunOfTheSameTargetIsRemembered()
+    {
+        var runs = new LastTestRun();
+
+        runs.Remember("C:/repo", "C:/repo/a.slnx", ["Ns.A.Fails"], solutionPath: "C:/repo/a.slnx");
+
+        Assert.True(runs.Recall("C:/repo/a.slnx").FollowsRed("C:/repo", "C:/repo/a.slnx", default));
+        Assert.False(runs.Recall("C:/repo/a.slnx").FollowsRed("C:/repo", "C:/repo/tests/A.csproj", default));
+
+        runs.Remember("C:/repo", "C:/repo/a.slnx", [], passedTests: ["Ns.A.Fails"], solutionPath: "C:/repo/a.slnx");
+
+        Assert.False(runs.Recall("C:/repo/a.slnx").FollowsRed("C:/repo", "C:/repo/a.slnx", default));
+    }
+
     private const string Root = "C:\\repo";
 
     [Fact]

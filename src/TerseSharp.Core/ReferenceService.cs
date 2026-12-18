@@ -133,9 +133,6 @@ public static class ReferenceService
         foreach (var record in records)
             response.Line(record);
 
-        if (ArgumentLine.Paths(records) is { } batch)
-            response.Note(batch);
-
         return response.ToString();
     }
 

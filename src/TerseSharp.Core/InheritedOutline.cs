@@ -33,4 +33,37 @@ public static class InheritedOutline
 
         return string.Create(CultureInfo.InvariantCulture, $"\ninherited from {SymbolId.From(type.OriginalDefinition).Value}\n{(outline.IsOk ? outline.Value!.TrimEnd('\n') : outline.Error!.Render())}");
     }
+
+    public static async Task<string> AmbiguousOrRefusalAsync(
+        LoadedWorkspace workspace,
+        SourceService.AmbiguousRead read,
+        OutlineService.TypeOutlineFormat format,
+        CancellationToken cancellationToken)
+    {
+        var types = read.Error.Code is TerseErrorCode.AmbiguousSymbol
+            ? await SymbolLookup.TypesOfOneNameAsync(workspace, read.SymbolId, read.Path, cancellationToken).ConfigureAwait(false)
+            : [];
+
+        return types.Count is 0
+            ? read.Error.Render()
+            : await EachAsync(workspace, types, format, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<string> EachAsync(
+        LoadedWorkspace workspace,
+        IReadOnlyList<ISymbol> types,
+        OutlineService.TypeOutlineFormat format,
+        CancellationToken cancellationToken)
+    {
+        var response = new ResponseBuilder("get_type_outline", types[0].Name);
+
+        foreach (var type in types)
+        {
+            var outline = await WithBasesAsync(workspace, type, format, cancellationToken).ConfigureAwait(false);
+            response.Note("type " + type.GetDocumentationCommentId());
+            response.Note(outline.IsOk ? outline.Value!.TrimEnd('\n') : outline.Error!.Render());
+        }
+
+        return response.Answered(types.Count, types.Count, "types").ToString();
+    }
 }

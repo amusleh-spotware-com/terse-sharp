@@ -31,12 +31,12 @@ public sealed class ListingMemoTests
     }
 
     [Fact]
-    public void Remember_AfterAListingUnderADifferentStamp_NamesTheComponentThatMoved()
+    public void Remember_AfterAListingUnderADifferentStamp_AnswersNothingBecauseTheReRunIsCorrect()
     {
         var memo = new ListingMemo();
 
         Assert.Null(memo.Remember("key", "generations=c1/p0 events=4 index=10:5", null, "1 files", 0));
-        Assert.Equal("NOTE re-ran: stamp moved index 10:5->11:5", memo.Remember("key", "generations=c1/p0 events=4 index=11:5", null, "1 files", 1));
+        Assert.Null(memo.Remember("key", "generations=c1/p0 events=4 index=11:5", null, "1 files", 1));
     }
 
     [Fact]

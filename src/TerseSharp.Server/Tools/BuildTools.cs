@@ -450,6 +450,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
 
     private Task<string> RunAsync(WorkspaceTarget workspace, TestRunRequest request, CancellationToken cancellationToken) => RecoveredAsync(workspace, "test run", async () =>
 {
+    var followsRed = lastRun.Recall(workspace.SolutionPath).FollowsRed(workspace.Root, request.Target, request.Scope);
     var result = await DotnetRunner.TestAsync(workspace, request, cancellationToken).ConfigureAwait(false);
 
     lastRun.Remember(
@@ -462,7 +463,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         solutionPath: workspace.SolutionPath,
         unbuilt: result.BuildFailed ? new UnbuiltRun(request.Filter, request.Targets) : null);
 
-    return new LockedRun(result.Response, result.Locked);
+    return new LockedRun(DotnetRunner.RerunSteered(result.Response, result.Report, followsRed), result.Locked);
 }, cancellationToken);
 
     internal static Result<string?> Selection(string? test, string?[]? tests, string? filter)
@@ -803,10 +804,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         if (!force && unchanged.Replay(tool, key, stamp, now) is { } previous)
             return previous;
 
-        var note = force ? null : unchanged.RerunNote(key, stamp);
-        var text = await Memoized(green, key, stamp, run.InvokeAsync, Miss(force, key, stamp)).ConfigureAwait(false);
-
-        return StampMove.Appended(text, note);
+        return await Memoized(green, key, stamp, run.InvokeAsync, Miss(force, key, stamp)).ConfigureAwait(false);
     }
 
     private async Task<string> Memoized(string green, string key, string stamp, Func<Task<string>> run, string miss)

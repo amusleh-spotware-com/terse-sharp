@@ -16,6 +16,9 @@ public sealed record TestRunMemory(
     public bool Replayable(string workspaceRoot) =>
         Unbuilt is not null && FailedTests.IsDefaultOrEmpty && WorkspaceRoot.Equals(workspaceRoot, PathBoundary.Comparison);
 
+    public bool FollowsRed(string workspaceRoot, string target, BuildScope scope) =>
+        Covers(workspaceRoot) && Target.Equals(target, StringComparison.Ordinal) && SameScope(Scope, scope);
+
     public TestRunMemory After(TestRunMemory run, IEnumerable<string> passedTests, int limit) =>
         Outstanding(run.WorkspaceRoot, passedTests) switch
         {

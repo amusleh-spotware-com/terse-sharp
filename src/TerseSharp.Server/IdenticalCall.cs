@@ -42,19 +42,14 @@ public static class IdenticalCall
             Calls.Clear();
     }
 
-    private static string Rendered(string tool, Seen seen, long timestamp, int pulse, int observed) =>
-            string.Create(
+    private static string? Rendered(string tool, Seen seen, long timestamp, int pulse, int observed) =>
+        pulse == seen.Pulse && observed == seen.Observed
+            ? string.Create(
                 CultureInfo.InvariantCulture,
-                $"repeat #{seen.Count + 1} of this exact {tool} call {Seconds(timestamp - seen.Timestamp)}s ago - previous verdict: {seen.Verdict}; {Documents(pulse - seen.Pulse, observed - seen.Observed)}");
+                $"repeat #{seen.Count + 1} of this exact {tool} call {Seconds(timestamp - seen.Timestamp)}s ago - previous verdict: {seen.Verdict}; nothing was written in between")
+            : null;
 
     private static long Seconds(long ticks) => Math.Max(0, ticks) / Stopwatch.Frequency;
-
-    private static string Documents(int changed, int observed) => (changed, observed) switch
-    {
-        ( > 0, _) => string.Create(CultureInfo.InvariantCulture, $"{changed} document(s) changed since"),
-        (_, > 0) => string.Create(CultureInfo.InvariantCulture, $"nothing was written through terse, but the file watcher reported {observed} change(s) on disk since - an external edit, a delete or a checkout"),
-        _ => "nothing was written in between",
-    };
 
     internal static string Key(string tool, CallToolRequestParams parameters)
     {

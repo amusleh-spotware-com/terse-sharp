@@ -90,7 +90,7 @@ public sealed class WorktreeE2ETests : IAsyncLifetime
         ["-c", "user.email=terse@example.com", "-c", "user.name=terse", "-c", "commit.gpgsign=false", .. arguments]);
 
     [Fact]
-    public async Task ChangedFiles_InALinkedWorktreeRepeatedAfterAWrite_NamesWhyItReRan()
+    public async Task ChangedFiles_InALinkedWorktreeRepeatedAfterAWrite_ReRunsWithoutANote()
     {
         var arguments = new Dictionary<string, object?> { ["path"] = "moved.txt" };
 
@@ -106,7 +106,7 @@ public sealed class WorktreeE2ETests : IAsyncLifetime
             moved = await CallAsync(arguments);
         }
 
-        Assert.Contains("moved.txt", moved, StringComparison.Ordinal);
-        Assert.Contains("NOTE re-ran: ", moved, StringComparison.Ordinal);
+        Assert.Contains("moved.txt  +2 -0 ?", moved, StringComparison.Ordinal);
+        Assert.DoesNotContain("NOTE re-ran: ", moved, StringComparison.Ordinal);
     }
 }

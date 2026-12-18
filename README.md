@@ -210,7 +210,7 @@ the consumer you broke elsewhere in the solution.
   a path a tool merely mentions does not count.
 - **Read-only mode.** `terse serve --read-only` makes every write refuse.
 - **The right solution.** With several in one folder, the one named for your OS loads first
-  (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `workspace.path` pins it per OS.
+  (`App.sln` over `App.Mac.slnx` on Windows), a directory path too; `.terse.json` `workspace.path` pins it per OS.
 - **A smaller surface.** A solution with no XAML, Razor or `.resx` advertises **55 tools, ≤25,700 tokens**.
   The full list stays under a **31,100-token ceiling**, checked on every push. `--tools core` narrows
   it further, and `.terse.json` can hide any group or tool.

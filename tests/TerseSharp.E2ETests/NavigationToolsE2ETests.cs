@@ -1328,7 +1328,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
             ["glob"] = "src/Fixture.Trading/Awkward.cs",
             ["containers"] = true,
         });
-        var containers = hits.Split('\n').Where(line => line.Contains("Awkward.cs:", StringComparison.Ordinal)).Select(line => line.Split("  ")[2]).ToArray();
+        var containers = hits.Split('\n').Where(line => line.Contains("Awkward.cs:", StringComparison.Ordinal)).Select(line => line.Split("  ")[1]).Select(tagged => tagged[(tagged.IndexOf(' ', StringComparison.Ordinal) + 1)..]).ToArray();
         var text = await server.CallAsync("get_symbol_source", new() { ["symbolIds"] = containers });
 
         Assert.Equal(3, containers.Length);
@@ -1428,5 +1428,25 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         Assert.Contains("OrderService.SubmitTwice", text, StringComparison.Ordinal);
         Assert.Contains("OrderService.#ctor", text, StringComparison.Ordinal);
         Assert.DoesNotContain(" 0 of ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetTypeOutline_ForABareNameTwoNamespacesDeclare_OutlinesEachTypeUnderItsOwnIdInsteadOfRefusing()
+    {
+        var text = await server.CallAsync("get_type_outline", new() { ["symbolId"] = "DuplicatedName" });
+
+        Assert.DoesNotContain("AmbiguousSymbol", text, StringComparison.Ordinal);
+        Assert.Contains("2 types", text, StringComparison.Ordinal);
+        Assert.Contains("type T:Fixture.Trading.Alpha.DuplicatedName", text, StringComparison.Ordinal);
+        Assert.Contains("type T:Fixture.Trading.Beta.DuplicatedName", text, StringComparison.Ordinal);
+        Assert.Equal(2, text.Split('\n').Count(line => line.StartsWith("DuplicatedName  class public", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task GetTypeOutline_ForANameOnlyMembersShare_StillRefuses()
+    {
+        var text = await server.CallAsync("get_type_outline", new() { ["symbolId"] = "Submit" });
+
+        Assert.StartsWith("ERROR AmbiguousSymbol", text, StringComparison.Ordinal);
     }
 }

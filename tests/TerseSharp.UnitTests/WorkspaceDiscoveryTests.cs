@@ -110,4 +110,51 @@ public sealed class WorkspaceDiscoveryTests : IDisposable
 
     [Fact]
     public void Configured_APathThatDoesNotExist_IsIgnored() => Assert.Null(WorkspaceSetting.Configured("{\"workspace\":{\"path\":\"Missing.sln\"}}", directory.FullName, HostSystem.Windows));
+
+    [Fact]
+    public async Task SolutionIn_ASolutionBesideItsOwnMacTwin_AnswersTheOneTheHostCanBuild()
+    {
+        var windows = await TouchAsync("App.sln");
+        var mac = await TouchAsync("App.Mac.slnx");
+
+        Assert.Equal(HostSystem.Name is HostSystem.MacOs ? mac : windows, WorkspaceDiscovery.SolutionIn(directory.FullName).Value);
+    }
+
+    [Theory]
+    [InlineData(HostSystem.Windows, "App.sln")]
+    [InlineData(HostSystem.MacOs, "App.Mac.slnx")]
+    [InlineData(HostSystem.Linux, "App.sln")]
+    public void HostPick_ASolutionBesideOneNamedForAnotherSystem_PicksTheOneTheHostCanBuild(string host, string expected) =>
+        Assert.Equal(expected, WorkspaceDiscovery.HostPick(["App.Mac.slnx", "App.sln"], host));
+
+    [Fact]
+    public void HostPick_TwoSolutionsNamedForNoSystem_PicksNeither() =>
+        Assert.Null(WorkspaceDiscovery.HostPick(["One.slnx", "Two.sln"], HostSystem.Windows));
+
+    [Fact]
+    public void HostPick_TwoSolutionsBothNamedForAnotherSystem_PicksNeither() =>
+        Assert.Null(WorkspaceDiscovery.HostPick(["App.Mac.slnx", "App.Linux.slnx"], HostSystem.Windows));
+
+    [Fact]
+    public async Task HostSkippedLine_ForADirectoryTheHostRuleResolved_NamesThePickAndBothSkipped()
+    {
+        await TouchAsync("App.Windows.slnx");
+        await TouchAsync("App.Mac.slnx");
+        await TouchAsync("App.Linux.slnx");
+        var picked = HostSystem.Name switch { HostSystem.Windows => "App.Windows.slnx", HostSystem.MacOs => "App.Mac.slnx", _ => "App.Linux.slnx" };
+
+        var line = WorkspaceDiscovery.HostSkippedLine(directory.FullName);
+
+        Assert.StartsWith("\nhost=" + HostSystem.Name + " picked=" + picked + " skipped=", line, StringComparison.Ordinal);
+        Assert.Equal(2, line[(line.IndexOf("skipped=", StringComparison.Ordinal) + "skipped=".Length)..].Split(',').Length);
+    }
+
+    [Fact]
+    public async Task HostSkippedLine_ForASolutionBesideItsFilter_IsEmpty()
+    {
+        await TouchAsync("Repo.slnx");
+        await TouchAsync("Repo.slnf");
+
+        Assert.Equal(string.Empty, WorkspaceDiscovery.HostSkippedLine(directory.FullName));
+    }
 }

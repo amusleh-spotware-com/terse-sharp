@@ -73,6 +73,7 @@ public static class WorkspaceDiscovery
             [] => Result.Fail<string>(Errors.Invalid(
                 string.Create(CultureInfo.InvariantCulture, $"'{directory}' is a directory with no .slnx, .sln, .slnf or .csproj directly in it"),
                 string.Create(CultureInfo.InvariantCulture, $"load_workspace path={directory} discover=true lists the candidates below it"))),
+            _ when HostPick(candidates, HostSystem.Name) is { } picked => Result.Ok(picked),
             _ => Result.Fail<string>(Errors.Invalid(
                 string.Create(CultureInfo.InvariantCulture, $"'{directory}' is a directory holding {candidates.Length} candidates"),
                 "pass one of them as path=: " + string.Join(" | ", candidates.Select(candidate => Path.Join(directory.AsSpan(), Path.GetFileName(candidate.AsSpan())))))),
@@ -88,4 +89,23 @@ public static class WorkspaceDiscovery
 
     private static bool IsWholeSolution(string path) =>
         !path.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase);
+
+    public static string? HostPick(string[] candidates, string host)
+    {
+        var ranked = Ranked(candidates, host);
+
+        return ranked is [var first, var second, ..] && HostSystem.Rank(first, host) < HostSystem.Rank(second, host) ? first : null;
+    }
+
+    public static string HostSkippedLine(string? path)
+    {
+        if (path is not { Length: > 0 } || !Directory.Exists(path))
+            return string.Empty;
+
+        var candidates = DirectCandidates(new DirectoryInfo(Path.GetFullPath(path)));
+
+        return HostPick(candidates, HostSystem.Name) is { } picked
+            ? string.Create(CultureInfo.InvariantCulture, $"\nhost={HostSystem.Name} picked={Path.GetFileName(picked)} skipped={string.Join(",", candidates.Where(candidate => !ReferenceEquals(candidate, picked)).Select(candidate => Path.GetFileName(candidate)))}")
+            : string.Empty;
+    }
 }

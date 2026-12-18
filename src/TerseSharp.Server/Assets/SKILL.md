@@ -232,7 +232,7 @@ rest and lets them RUN, naming what it removed (on stderr too) — call the tool
 rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&` (each link gated on the last), `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape or a shell keyword is **denied
 whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call
 **and** every unreplaced one, `&&`-chained when sound, else one by one, plus the construct and its offset.
-Except an `&&` chain whose replaced links are only a trailing read: it runs without them — make those calls only if it succeeded. A remainder of bare `echo`/`printf` framing is denied whole too.
+Except an `&&` chain whose replaced links are only a trailing read, piped into stdin filters or not: it runs without them — make those calls only if it succeeded. A remainder of bare `echo`/`printf` framing is denied whole too.
 
 **A `maxResults=` you pass is taken as your bound.** `search_text`, `search_regex`, `find_files`,
 `changed_files` and `history` still say the cap bit - `2/38 matches truncated` - but never advise
@@ -299,7 +299,7 @@ second solution that does hold them adds those families through
 agent calls only what its client lists. `workspace_status` prints `tools=core - N advertised` under a profile and
 `tools=<families> hidden` when the workspace narrowed it; `verbose=true` adds
 `surface=<n> tools <t> tokens`.
-**A freshly loaded workspace has no compilations yet**, so `load_workspace` ends with
+**A freshly loaded workspace has no compilations yet** (`search_symbols` compiles only projects whose own syntax declares a candidate; `generators=not run in N projects` counts the rest), so `load_workspace` ends with
 `compilations=cold`, and the first semantic call that realizes them appends
 `compilations=realized in Nms (once per load, not per call)`. A call compiling only part of the solution says `(K more of T projects, C compiled now)`; a call held over 2 s by a build or test ends `NOTE queued Nms (load= resolve= sync= reload=; ran=)`.
 **Compilations are given back once the server has served no call for 60 minutes** (`--idle-minutes`,
@@ -317,7 +317,7 @@ Unloading ends with a compacting collection (about a second; skipped by the lock
 `watch=active gen=c12/p1/x3/r0/rz2/f4 pending=0 lastSyncMs=8 gaps=0`: the
 watcher state, the per-kind generation counters (Code / Project / Xaml / Resx / Razor / Files), how many paths are
 waiting to be examined, and how many watcher events were lost. The line after it reports the workspace index's hit and miss counts.
-A standing offer - `containers=true names …`, `N members - narrow with contains=`, `changed_files`' unscoped `next: diff_symbols …`,
+A standing offer - `containers=true names …`, `N members - narrow with contains=`,
 a complete listing's ` - narrow with …` - prints on a tool's first answer only; `truncated` steers print
 every time, and `TERSE_OFFERS=always` keeps every offer.
 
@@ -398,8 +398,8 @@ edit, climb only as high as the edit reaches:
 | 4 | `run_tests` over the whole solution | 85 s+, p99 **16 min** | ONCE, at the end of the task |
 | — | `rerun_failed` | 20 s | after a red run — never re-run a whole suite to watch the same test fail twice |
 
-A tier is never dropped; only how often it is re-run. **`analyze`, `get_diagnostics`, `gate dryRun=true` and `load_workspace` replay their previous answer too** when nothing was written and no watcher event landed since that exact call (`NOTE <tool> UNCHANGED` under the repeated payload; `reload=true`, `sinceLast=true` or any other argument re-runs; a `PARTIAL` answer never replays). A call carrying `baseRef=` replays only while HEAD, the index and that ref's commit are unchanged too. A byte-identical `build`, `run_tests`, `list_tests` or `clean` call inside one session answers `repeat #N of this exact call ...` - the answer you already have. Banned: a full-suite run between two edits of one
-slice · re-issuing an identical `build` or `run_tests` with nothing written since - a repeat of a call that already answered GREEN (`run_tests PASSED`, `build ok`), with no edit and no watcher event on any loaded workspace since, answers `run_tests UNCHANGED` / `build UNCHANGED` naming the previous verdict and its age instead of running, and `force=true` opts out; a repeat that re-runs anyway ends `NOTE re-ran: stamp moved <what> a->b`. `rerun_failed` is never memoized and always runs, because the failure list it replays is not named by any of its arguments · a
+A tier is never dropped; only how often it is re-run. **`analyze`, `get_diagnostics`, `gate dryRun=true` and `load_workspace` replay their previous answer too** when nothing was written and no watcher event landed since that exact call (`NOTE <tool> UNCHANGED` under the repeated payload; `reload=true`, `sinceLast=true` or any other argument re-runs; a `PARTIAL` answer never replays). A call carrying `baseRef=` replays only while HEAD, the index and that ref's commit are unchanged too. A byte-identical `build`, `run_tests`, `list_tests` or `clean` call with nothing written since answers `repeat #N of this exact call ...` - the answer you already have. Banned: a full-suite run between two edits of one
+slice · re-issuing an identical `build` or `run_tests` with nothing written since - a repeat of a call that already answered GREEN (`run_tests PASSED`, `build ok`), with no edit and no watcher event on any loaded workspace since, answers `run_tests UNCHANGED` / `build UNCHANGED` naming the previous verdict and its age instead of running, and `force=true` opts out. `rerun_failed` is never memoized and always runs, because the failure list it replays is not named by any of its arguments · a
 run to "confirm" one that already passed · reading a test result before the build result.
 
 **Analyse — at the end of a task, call `gate` and stop there.** An UNSCOPED `analyze`, `format` or
@@ -588,7 +588,7 @@ or line range.
 
 **A `changed_files` listing over 10 s ends with a `timing` line per git phase. One carrying both kinds says how many of each** (`tracked=N untracked=N`), so
 a capped listing can never read as though the tracked half was all of it, and one carrying tracked
-changes ends with the exact `next: diff_symbols ...` call for them - take that before `diff_text`.
+changes ends, when scoped by `path=`/`baseRef=`, with the exact `next: diff_symbols ...` call for them - take that before `diff_text`.
 
 **Git is the other deliberate shell-out beside `build`/`run_tests`**, and the answer to the
 end-of-task review, which is defined over the diff. Start
@@ -631,9 +631,6 @@ SESSION STATE — the same set every index uses, so a nested agent worktree neve
 **`.claude/commands`, `agents`, `skills` and `hooks` ARE listed** - project source. The files
 directly in `.claude` are not: a session rewrites `settings.local.json` constantly.
 
-**A `.cs` file returned verbatim ends with `symbolIds=[...]`** when the read covered the whole file and
-it has at most ten members, so the *next* read is member-scoped. A line-ranged read gets nothing.
-
 **A markdown file over 8 000 characters asked for whole answers its SECTION MAP plus a steer**, not its text - and `verbose=true`, a line range, `ranges=`, `tail=`, `section=` or `columns=` opt back into the text.
 
 **`read_text` on a `.cs` path asked for whole answers the outline, not the text** — no `startLine`,
@@ -669,7 +666,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    every tool taking a `symbolId` accepts that, the full documentation id
    (`M:Trading.OrderService.Submit(Trading.Order)`; one typed with `(string)`, or with no parameter list for a lone overload, resolves by name and says `resolved from name:`), a bare `Submit`, or any qualifier in between.
    A name matching several symbols returns `AmbiguousSymbol` listing their ids — **pick one, never
-   guess**; a read answers ≤5 overloads of one member whole, `find_usages` too. A constructor prints `Type.#ctor(Order)`. Static constructors, operators, indexers, generics and explicit interface implementations keep
+   guess**; a read answers ≤5 overloads of one member whole, `find_usages` too, `get_type_outline` ≤3 types of one name. A constructor prints `Type.#ctor(Order)`. Static constructors, operators, indexers, generics and explicit interface implementations keep
    their documentation id, as a name cannot address them. `Type.#ctor` and `Type..ctor` address constructors; a primary one answers its type header. Every one of those tools
    also accepts `symbol:` as an alias for `symbolId:`, and none of them declares the parameter
    required — a call with neither answers `ERROR InvalidArgument` naming `symbolId`.
@@ -707,7 +704,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
 
 5. **Every edit reports its diagnostics.** Each `dryRun` carries
    `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (an applied edit
-   leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N, ...`), and
+   leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N, ...`, or `errors in scope: unchanged (N)` repeating the previous edit's), and
    `info=N introduced` for an info-severity **compiler** diagnostic, named under `verbose=true`.
    Analyzers are NOT run on an edit, so a `CA`/`IDE` rule still needs `analyze`. A `dryRun` that *would* be rolled back says
    `WARNING … would be rolled back` and names the errors; a `(+0)` delta alone is **not** proof the
@@ -816,12 +813,11 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
     parse only the files that could match, so they are cheap even on a large XAML tree.
 
 12. **A hit list ends with the argument its consumer takes — lift it, do not retype it.**
-    `search_text`, `search_regex`, `find_files`, `changed_files` and `find_usages` end with
+    `search_text`, `search_regex`, `find_files` and `changed_files` end with
     `paths=["src/A.cs", "src/B.cs"]` (deduped, at most 10, JSON-escaped) whenever they matched more
-    than one file: paste it straight into `read_text paths=` or `get_file_outline paths=`. An outline
-    of at most ten members ends with `symbolIds=[…]` for `get_symbol_source symbolIds=`; a wider one
-    offers `contains=` instead, because ten of a hundred members is a batch nobody asked for. Neither
-    line appears when there is nothing to batch.
+    than one file: paste it straight into `read_text paths=` or `get_file_outline paths=`.
+    `get_file_outline` of at most ten members ends with `symbolIds=[…]`; a wider one offers
+    `contains=`. Neither line appears when there is nothing to batch.
 
 13. **A last line `UPDATE terse 0.15.2 -> 0.16.0 is available - run: dotnet tool update -g TerseSharp`
     is for the user**, at most once a day: tell them; never run the update, retry the call or treat it
@@ -1057,7 +1053,7 @@ values, and one `file:line` frame. Fix the test from that block, never `dotnet t
 | only the test projects your change can reach | `run_tests(changed: true)` — the test projects that transitively reference a project you changed since the workspace loaded, at **assembly** granularity, naming both what it ran and what it skipped. Falls back to one whole-solution run, saying why, whenever it cannot reason (nothing changed, a changed file belongs to no project, no test project depends on it) or the change reaches more than 10 test projects. Ignored beside `project=` |
 | several projects at once | `run_tests(projects: [...], parallel: N)` — concurrent; `1` is serial |
 | skip the rebuild | `run_tests(noBuild: true)` — warns when a source is newer than the binary |
-| only what just failed | `rerun_failed` — a red `run_tests` verdict ends with that exact call |
+| only what just failed | `rerun_failed` — a second red `run_tests` of one scope ends with that call |
 | only some of what just failed | `rerun_failed(tests: [...], exclude: [...])` - the answer names how many remembered failures it skipped |
 | the slowest N | `run_tests(slowest: 10)` |
 | names without running | `list_tests(contains)` |

@@ -9,7 +9,7 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
     [McpServerTool(Name = "load_workspace")]
     [Description("Load a .sln/.slnx/.slnf/.csproj into memory. Call once per solution; every other tool needs it. Pass no path to auto-discover from the current directory, a directory to load the one solution directly in it, or discover=true to list what a directory contains without loading it. External edits are picked up automatically, so reload=true is only for a change the server cannot see, or to re-run a load an identical earlier call answered, which is otherwise replayed. On a multi-targeted solution, targetFramework picks the framework every semantic tool answers from; loading the same solution under a different framework replaces the first, and replace=true unloads every OTHER loaded solution once this one loads, so later calls need no workspace=. A load ends with compilations=cold when nothing is realized yet, and the first semantic call that realizes them reports how long that took. It also warns when the PreToolUse guard or the skill is not installed.")]
     public Task<string> LoadWorkspace(
-        [Description("Path to the solution or project, or a directory holding exactly one - a .slnx or .sln beside its own .slnf counts as one. Empty = discover upwards from the working directory.")] string? path = null,
+        [Description("Path to the solution or project, or a directory holding exactly one - a .slnx or .sln beside its own .slnf counts as one, as does App.sln beside App.Mac.slnx. Empty = discover upwards from the working directory.")] string? path = null,
         [Description("Discard the in-memory solution and read it from disk again. Generation counters carry over and the undo history is cleared. It always runs, so it is also the escape from a replayed answer.")] bool reload = false,
         [Description("Target framework to evaluate a multi-targeted project as, e.g. net11.0. Empty lets MSBuild pick, and the answering framework stays implicit.")] string? targetFramework = null,
         [Description("List the MSBuild messages the load reported, not just their count. Default false.")] bool verbose = false,
@@ -46,7 +46,7 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
                     ? await context.Registry.ReloadAsync(target, cancellationToken).ConfigureAwait(false)
                     : await context.Registry.LoadAsync(target, targetFramework, cancellationToken).ConfigureAwait(false);
 
-                var rendered = await AssetBanner.RefreshedAsync(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + RoslynGapLine(), Path.GetDirectoryName(result.SolutionPath), cancellationToken).ConfigureAwait(false);
+                var rendered = await AssetBanner.RefreshedAsync(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + WorkspaceDiscovery.HostSkippedLine(path) + RoslynGapLine(), Path.GetDirectoryName(result.SolutionPath), cancellationToken).ConfigureAwait(false);
 
                 await context.AnnounceAsync(before, cancellationToken).ConfigureAwait(false);
 
@@ -322,7 +322,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         AppendRestoreState(response, result.Unrestored);
 
         if (loaded is { CompilationsRealized: false })
-            response.Note("compilations=cold - the first semantic call realizes them and pays for it once" + Kept(registry.IdleFor));
+            response.Note(OfferMemo.First("load_workspace", "compilations=cold") ? "compilations=cold - the first semantic call realizes them and pays for it once" + Kept(registry.IdleFor) : "compilations=cold");
 
         return response.ToString();
     }

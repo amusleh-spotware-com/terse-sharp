@@ -970,4 +970,50 @@ public sealed class ChangedTestSelectionE2ETests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SearchSymbols_ForAnExactNameOnAColdLoad_SearchesOnlyTheProjectThatDeclaresIt()
+    {
+        var server = await StartAsync(IsolatedSelectionCopy());
+
+        try
+        {
+            await CallAsync(server, "load_workspace", new() { ["reload"] = true });
+
+            var found = await CallAsync(server, "search_symbols", new() { ["query"] = "StandaloneTests", ["kind"] = "class" });
+
+            Assert.StartsWith("1 symbols", found, StringComparison.Ordinal);
+            Assert.Contains("T:Selection.OtherTests.StandaloneTests", found, StringComparison.Ordinal);
+            Assert.Contains("generators=not run in 2 projects declaring no match by hand", found, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SearchSymbols_ByCamelHumpSpacedAndDottedPatternsOnAColdLoad_ListsWhatTheFullSearchListed()
+    {
+        var server = await StartAsync(IsolatedSelectionCopy());
+
+        try
+        {
+            await CallAsync(server, "load_workspace", new() { ["reload"] = true });
+
+            var found = await CallAsync(server, "search_symbols", new() { ["queries"] = new[] { "AdderTestz", "ATests", "TestsAdder", "adder tests", "AdTe", "Selection.OtherTests.StandaloneTests" } });
+
+            Assert.StartsWith("2 symbols", found, StringComparison.Ordinal);
+            Assert.Contains("q2,q4,q5 ", found, StringComparison.Ordinal);
+            Assert.Contains("T:Selection.CoreTests.AdderTests", found, StringComparison.Ordinal);
+            Assert.Contains("q6 ", found, StringComparison.Ordinal);
+            Assert.Contains("T:Selection.OtherTests.StandaloneTests", found, StringComparison.Ordinal);
+            Assert.DoesNotContain("q1", found, StringComparison.Ordinal);
+            Assert.DoesNotContain("q3", found, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
 }

@@ -458,4 +458,32 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task LoadWorkspace_WithADirectoryHoldingASolutionAndItsMacTwin_LoadsTheHostsAndNamesTheSkipped()
+    {
+        var directory = Directory.CreateTempSubdirectory("terse-e2e-host-pick-").FullName;
+        var ct = TestContext.Current.CancellationToken;
+
+        try
+        {
+            const string Solution = "<Solution><Project Path=\"Probe.csproj\" /></Solution>";
+            await File.WriteAllTextAsync(Path.Combine(directory, "Probe.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>", ct);
+            await File.WriteAllTextAsync(Path.Combine(directory, "App.slnx"), Solution, ct);
+            await File.WriteAllTextAsync(Path.Combine(directory, "App.Mac.slnx"), Solution, ct);
+            var picked = OperatingSystem.IsMacOS() ? "App.Mac.slnx" : "App.slnx";
+            var skipped = OperatingSystem.IsMacOS() ? "App.slnx" : "App.Mac.slnx";
+
+            var text = await server.CallAsync("load_workspace", new() { ["path"] = directory, ["name"] = "hostpick" });
+
+            Assert.DoesNotContain("holding 2 candidates", text, StringComparison.Ordinal);
+            Assert.StartsWith(picked, text, StringComparison.Ordinal);
+            Assert.Contains("picked=" + picked + " skipped=" + skipped, text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("unload_workspace", new() { ["workspace"] = "hostpick" });
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }

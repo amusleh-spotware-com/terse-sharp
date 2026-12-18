@@ -291,9 +291,23 @@ public static class OutlineService
         if (!outline.IsOk)
             return outline;
 
-        return Result.Ok(outline.Value! + "\n" + TextSteer
+        return Result.Ok(Unbatched(outline.Value!) + "\n" + TextSteer
             + (bytes is { } length ? "\n" + FileService.Sized(length) : string.Empty)
             + (characters is { } count ? "\n" + FileService.Counted(count) : string.Empty));
+    }
+
+    private const string BatchLine = "\nsymbolIds=[\"";
+
+    private static string Unbatched(string outline)
+    {
+        var start = outline.AsSpan().IndexOf(BatchLine, StringComparison.Ordinal);
+
+        if (start < 0)
+            return outline;
+
+        var end = outline.AsSpan(start + 1).IndexOf('\n');
+
+        return end < 0 ? outline[..start] : string.Concat(outline.AsSpan(0, start), outline.AsSpan(start + 1 + end));
     }
 
     public static async Task<Result<string>> OrTextAsync(
@@ -367,27 +381,6 @@ public static class OutlineService
         var outline = FromText(path, text, signatures, ids, usings, parameterNames, contains, all);
 
         return outline.IsOk ? Result.Ok(outline.Value! + "\n" + ParsedFromText) : outline;
-    }
-
-    public static string? BatchFromText(string path, string text)
-    {
-        var tree = CSharpSyntaxTree.ParseText(text, path: path);
-        var root = tree.GetRoot();
-        var model = CSharpCompilation.Create("terse-batch", [tree]).GetSemanticModel(tree);
-        var references = new List<string>();
-
-        foreach (var declaration in Declarations(root))
-        {
-            var overloaded = Overloaded(declaration, model);
-
-            foreach (var member in Members(declaration))
-            {
-                if (!IsTypeDeclaration(member) && model.GetDeclaredSymbol(member) is { } symbol)
-                    references.Add(Reference(symbol, "short", overloaded));
-            }
-        }
-
-        return ArgumentLine.Ids(references);
     }
 
     private const int MetadataMembers = 100;

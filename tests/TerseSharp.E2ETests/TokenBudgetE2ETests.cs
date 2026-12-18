@@ -67,10 +67,8 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     public async Task FindUsages_OnTheWidestSymbol_StaysUnderItsBudget()
     {
         var text = await server.CallAsync("find_usages", new() { ["symbolId"] = "T:Fixture.Trading.Order" });
-        var batch = text.Split('\n').Single(line => line.StartsWith("paths=[", StringComparison.Ordinal));
-
-        Assert.True(Tokens(text) <= 260, Report("find_usages", text));
-        Assert.True(Tokens(text) - Tokens(batch) <= 180, Report("find_usages without its batch line", text));
+        Assert.DoesNotContain("paths=[", text, StringComparison.Ordinal);
+        Assert.True(Tokens(text) <= 180, Report("find_usages", text));
     }
 
     [Fact]
@@ -766,5 +764,16 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
             Assert.DoesNotContain("EXACT  ", text, StringComparison.Ordinal);
             Assert.DoesNotContain("HEURISTIC  ", text, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task GetTypeOutline_ForAnAmbiguousTypeName_CostsLessThanTheRefusalPlusTheBatchItReplaced()
+    {
+        var answer = await server.CallAsync("get_type_outline", new() { ["symbolId"] = "DuplicatedName" });
+        var refusal = await server.CallAsync("get_symbol", new() { ["symbolId"] = "DuplicatedName" });
+        var batch = await server.CallAsync("get_type_outline", new() { ["symbolIds"] = new[] { "T:Fixture.Trading.Alpha.DuplicatedName", "T:Fixture.Trading.Beta.DuplicatedName" } });
+
+        Assert.Contains("AmbiguousSymbol", refusal, StringComparison.Ordinal);
+        Assert.True(answer.Length < refusal.Length + batch.Length, $"{answer.Length} >= {refusal.Length} + {batch.Length}");
     }
 }

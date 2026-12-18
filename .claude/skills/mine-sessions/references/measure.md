@@ -13,11 +13,16 @@
 | `tail` | unused text after the last used line | a high `tail` on a capped listing: the cap is too wide |
 | TYPED BY THE AGENT | characters per parameter; `echo` is text already shown or already typed | an anchor, a token or a reference in place of the text |
 | model gap by size | seconds of waiting per size of the call typed | typing is wall clock: 4.6 s under 200 characters, 132 s over 16 000 |
-| STEERING TEXT | how often a `next:`, `remedy:` or `outline:` line was followed within two calls | under about 10%: reword it, move it, or delete it |
+| STEERING TEXT | how often a `next:`, `remedy:` or `outline:` line was followed within two calls; one `lift <tool> paths=[...]` or `symbolIds=[...]` row per tool emitting an I217 lift line, followed when two or more of its entries reach the next two calls | under about 10%: reword it, move it, or delete it |
 | SEQUENCES | `p` is the chance the last call follows; `linked` says it used the result before it | `fusion.md` |
 | QUALITY SIGNALS | rework, duplication, weakened tests, skipped verification, overridden gates | `evidence.md`, M5.5 |
 
-`TREND` compares the run with the previous one over the same number of weeks. Only numbers are kept, in
+`bash breakdown` places a shell text call by its literal leading `cd` target, else by the session working directory:
+`.NET tree` when a `.sln`, `.slnx`, `.slnf` or `.csproj` sits at or above it, `other tree`, or `dir gone` for a folder
+that no longer exists. Only `.NET tree` is a guard question; the rest is project mix.
+
+`TREND` compares the run with the newest earlier window end over the same number of weeks; a second scan ending on
+the same day replaces that day's line instead of appending one. Only numbers are kept, in
 `mine-sessions-history.jsonl` beside the `projects/` directory, outside the repository.
 
 **Measured placebo, do not add it back:** arguments passed at their empty or false default. About 1 000 a

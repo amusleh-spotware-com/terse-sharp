@@ -29,27 +29,25 @@ public sealed class IdenticalCallTests
     }
 
     [Fact]
-    public void Record_WhenDocumentsWereWrittenBetweenTheTwoCalls_CountsThemInsteadOfCallingItWaste()
+    public void Record_WhenDocumentsWereWrittenBetweenTheTwoCalls_AnswersNothingBecauseTheRepeatIsACorrectReRun()
     {
         IdenticalCall.Forget();
         IdenticalCall.Record("build", "build|solution", "build ok", 0, 4);
 
         var note = IdenticalCall.Record("build", "build|solution", "build ok", Stopwatch.Frequency * 9, 6);
 
-        Assert.Equal("repeat #2 of this exact build call 9s ago - previous verdict: build ok; 2 document(s) changed since", note);
+        Assert.Null(note);
     }
 
     [Fact]
-    public void Record_WhenOnlyTheFileWatcherSawAChange_SaysSoInsteadOfClaimingNothingWasWritten()
+    public void Record_WhenOnlyTheFileWatcherSawAChange_AnswersNothingBecauseTheRepeatIsACorrectReRun()
     {
         IdenticalCall.Forget();
         IdenticalCall.Record("run_tests", "run_tests|whole", "FAILED exitCode=1", 0, 3, observed: 10);
 
         var note = IdenticalCall.Record("run_tests", "run_tests|whole", "FAILED exitCode=1", Stopwatch.Frequency * 50, 3, observed: 11);
 
-        Assert.Equal(
-            "repeat #2 of this exact run_tests call 50s ago - previous verdict: FAILED exitCode=1; nothing was written through terse, but the file watcher reported 1 change(s) on disk since - an external edit, a delete or a checkout",
-            note);
+        Assert.Null(note);
     }
 
     [Fact]
@@ -71,6 +69,18 @@ public sealed class IdenticalCallTests
         var note = IdenticalCall.Record("list_tests", "list_tests|", "12 tests", 0, 0);
 
         Assert.StartsWith("repeat #3 of this exact list_tests call", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Record_ForAnUnwrittenRepeatAfterAWrittenOne_StillCountsEveryCall()
+    {
+        IdenticalCall.Forget();
+        IdenticalCall.Record("build", "build|solution", "build ok", 0, 4);
+        IdenticalCall.Record("build", "build|solution", "build ok", Stopwatch.Frequency, 6);
+
+        var note = IdenticalCall.Record("build", "build|solution", "build ok", Stopwatch.Frequency * 3, 6);
+
+        Assert.Equal("repeat #3 of this exact build call 2s ago - previous verdict: build ok; nothing was written in between", note);
     }
 
     [Fact]

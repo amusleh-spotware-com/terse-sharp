@@ -405,7 +405,6 @@ public static class FileService
         AppendContinuation(response, path, selection, range);
         AppendSections(response, path, text, request, selection);
         AppendOutlinePrice(response, path, text, request, selection);
-        AppendMemberBatch(response, path, text, selection);
 
         return response.ToString();
     }
@@ -1207,15 +1206,6 @@ public static class FileService
         return CompilingProject(workspace, full) is { } project
             ? new PendingWrite(path, full, before, after, Microsoft.CodeAnalysis.DocumentId.CreateNewId(project.Id), true)
             : new PendingWrite(path, full, before, after, null, false);
-    }
-
-    private static void AppendMemberBatch(ResponseBuilder response, string path, string text, LineSelection selection)
-    {
-        if (selection.NextLine is not 0 || selection.CoveredLines != selection.TotalLines || !SourceFile.IsCSharp(Located(path)))
-            return;
-
-        if (OutlineService.BatchFromText(new string(Located(path)), text) is { } batch)
-            response.Note(batch);
     }
 
     private static bool EscapedMarkup(string path, string content) =>

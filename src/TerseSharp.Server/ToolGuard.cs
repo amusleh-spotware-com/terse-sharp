@@ -1059,7 +1059,7 @@ public static partial class ToolGuard
     private static GuardVerdict Blocking(Stage[] stages, string command, string? cwd, string? origin = null)
     {
         var judged = Detached(stages);
-        var bodies = Embodied(judged, command);
+        var bodies = Opaque(judged, Embodied(judged, command));
         var compound = judged.Length > 1;
         var unfenceable = compound ? Unfenceable(command) : string.Empty;
         var directories = Directories(command, cwd, judged.Length);

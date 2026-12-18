@@ -45,8 +45,8 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
         var text = await server.CallAsync("changed_files", new() { ["root"] = repository.Root, ["baseRef"] = "HEAD~1", ["untracked"] = false });
         var lines = text.Split('\n');
 
-        Assert.Single(lines, line => line.StartsWith("kept.md  ", StringComparison.Ordinal) && line.EndsWith("  D (untracked on disk)", StringComparison.Ordinal));
-        Assert.Single(lines, line => line.StartsWith("gone.md  ", StringComparison.Ordinal) && line.EndsWith("  D", StringComparison.Ordinal));
+        Assert.Single(lines, line => line.StartsWith("kept.md  ", StringComparison.Ordinal) && line.EndsWith(" D (untracked on disk)", StringComparison.Ordinal));
+        Assert.Single(lines, line => line.StartsWith("gone.md  ", StringComparison.Ordinal) && line.EndsWith(" D", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
 
         var range = await server.CallAsync("changed_files", new() { ["root"] = repository.Root, ["baseRef"] = "HEAD~2..HEAD~1" });
 
-        Assert.Single(range.Split('\n'), line => line.StartsWith("a.md  ", StringComparison.Ordinal) && line.EndsWith("  D", StringComparison.Ordinal));
+        Assert.Single(range.Split('\n'), line => line.StartsWith("a.md  ", StringComparison.Ordinal) && line.EndsWith(" D", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
 
         var renamed = await server.CallAsync("changed_files", new() { ["root"] = repository.Root, ["untracked"] = false });
 
-        Assert.Single(renamed.Split('\n'), line => line.StartsWith("Case.md  ", StringComparison.Ordinal) && line.EndsWith("  D", StringComparison.Ordinal));
+        Assert.Single(renamed.Split('\n'), line => line.StartsWith("Case.md  ", StringComparison.Ordinal) && line.EndsWith(" D", StringComparison.Ordinal));
     }
 
     [Fact]

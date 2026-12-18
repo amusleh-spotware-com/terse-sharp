@@ -19,6 +19,7 @@ DISTINCT = re.compile(r'\b(?:[A-Za-z]+[a-z0-9][A-Z]\w*|[A-Za-z]\w*_\w+|[A-Za-z]{
 GUTTER = re.compile(r'^\s*\d+(?::|\t|→)\s?')
 SNAKE = re.compile(r'\b[a-z]+(?:_[a-z]+)*\b')
 ADVICE = re.compile(r'(?m)^(next|remedy|outline): ?([^\n]{0,400})')
+LIFT = re.compile(r'(?m)^(paths|symbolIds)=(\[[^\n]*\])[ \t\r]*$')
 INSTEAD = re.compile(r'Call this instead: ([a-z_]+)')
 DENIED = re.compile(r"TerseSharp guard:[^']*'\s*([a-z][a-z-]*)(?=[\s'])(?:\s+([a-z][a-z-]*)(?=[\s']))?")
 COMMANDS = set('git dotnet gh grep rg cat head tail sed awk ls dir tree find fd type wc nl findstr sleep msbuild'.split())
@@ -146,6 +147,7 @@ class Economy:
         self.param_chars = counter(); self.param_calls = counter(); self.param_echo = counter()
         self.gap_by_size = collections.defaultdict(list); self.output_carried = 0
         self.advice = counter(); self.advice_tokens = counter(); self.followed = counter()
+        self.lift = counter(); self.lift_tokens = counter(); self.lift_followed = counter()
         self.denials = counter(); self.denial_chars = 0; self.suggested = self.took = 0
         self.grams = counter(); self.gram_sessions = collections.defaultdict(set)
         self.linked = counter(); self.sources = counter()
@@ -163,7 +165,7 @@ class Economy:
         self.seen_mids, self.typed = set(), {}
         self.standing, self.schemas, self.called = {}, {}, set()
         self.live, self.shown, self.wrote = [], set(), set()
-        self.events, self.pending = [], []
+        self.events, self.pending, self.lifts = [], [], []
         self.code, self.windows = set(), {}
         self.shape = None; self.shape_moved = False
         self.edited = self.verified = False
@@ -286,6 +288,7 @@ class Economy:
         typed[0] += len(encoded)
         typed[1] = max(gap_ms, typed[1] or 0) if gap_ms is not None else typed[1]
         self.follow(tool)
+        self.reach(encoded)
         self.spell(tool, arguments)
         for name in OVERRIDES:
             self.overrides[name] += arguments.get(name) is True
@@ -301,6 +304,17 @@ class Economy:
             elif left > 1:
                 kept.append([key, target, left - 1])
         self.pending = kept
+
+    def reach(self, encoded):
+        """An I217 lift line is taken when two or more of its entries reach the next two calls' arguments."""
+        kept = []
+        for key, entries, reached, left in self.lifts:
+            reached |= {entry for entry in entries if entry in encoded}
+            if len(reached) >= 2:
+                self.lift_followed[key] += 1
+            elif left > 1:
+                kept.append([key, entries, reached, left - 1])
+        self.lifts = kept
 
     def spell(self, tool, arguments):
         fresh = set()
@@ -399,6 +413,16 @@ class Economy:
                 self.advice[key] += 1
                 self.advice_tokens[key] += (len(kind) + len(rest)) // 4
                 self.pending.append([key, target, 2])
+        for kind, listed in LIFT.findall(text):
+            try:
+                entries = {entry for entry in json.loads(listed) if isinstance(entry, str) and entry}
+            except ValueError:
+                continue
+            if len(entries) >= 2:
+                key = f'{tool} {kind}=[...]'
+                self.lift[key] += 1
+                self.lift_tokens[key] += (len(kind) + len(listed)) // 4
+                self.lifts.append([key, {json.dumps(entry, ensure_ascii=False)[1:-1] for entry in entries}, set(), 2])
 
     def deny(self, arguments, text):
         if 'TerseSharp guard' not in text:
@@ -540,6 +564,9 @@ class Economy:
         print('\n== STEERING TEXT: was the advice taken within two calls? (unfollowed advice is dead text)')
         for kind, count in self.advice.most_common(10):
             print(f'  {kind}  {count:,}x  ~{self.advice_tokens[kind]:,} tok  followed={self.followed[kind] * 100 / count:.0f}%')
+        for key, count in sorted(self.lift.items(), key=lambda item: -item[1]):
+            print(f'  lift {key}  {count:,}x  ~{self.lift_tokens[key]:,} tok  '
+                  f'followed={self.lift_followed[key] * 100 / count:.0f}% (two or more entries in the next two calls)')
         denied = sum(self.denials.values())
         print(f'  guard denials={denied:,}  ~{denied * gap_ms / 3.6e6:.2f}h of gap  {self.denial_chars:,} ch retyped  '
               f'"Call this instead" offered={self.suggested:,} taken={self.took * 100 / max(self.suggested, 1):.0f}%')

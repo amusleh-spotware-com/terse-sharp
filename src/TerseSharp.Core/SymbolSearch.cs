@@ -3,11 +3,14 @@ using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace TerseSharp.Core;
 
-public readonly record struct SymbolMatches(IReadOnlyList<ISymbol> Ranked, int Total, bool TotalIsExact, int Withheld, bool Scoped = false);
-
-public static class SymbolSearch
+public readonly record struct SymbolMatches(IReadOnlyList<ISymbol> Ranked, int Total, bool TotalIsExact, int Withheld, bool Scoped = false)
 {
-    public static async Task<SymbolMatches> FindAsync(
+    public int Ungenerated { get; init; }
+}
+
+public static partial class SymbolSearch
+{
+    public static Task<SymbolMatches> FindAsync(
             LoadedWorkspace workspace,
             string query,
             string? kind,
@@ -16,32 +19,8 @@ public static class SymbolSearch
             CancellationToken cancellationToken,
             bool foldTests = false,
             string? inFile = null,
-            string? under = null)
-    {
-        var ceiling = Math.Max(Math.Min(maxResults, 1024) * 8, 256);
-        var projects = Scoped(workspace, scope);
-        var perProject = new Identified[projects.Length][];
-
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, projects.Length),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) =>
-            {
-                var matches = await SymbolFinder
-                    .FindSourceDeclarationsWithPatternAsync(projects[index], query, token)
-                    .ConfigureAwait(false);
-
-                var test = TestScope.Of(projects[index]) is "test";
-
-                perProject[index] = [.. matches
-                        .Where(candidate => SymbolKindFilter.Matches(candidate, kind))
-                        .Select(candidate => new Identified(candidate, SymbolId.From(candidate).Value, test))];
-            }).ConfigureAwait(false);
-
-        var narrowed = Narrowed(perProject, inFile, under);
-
-        return Summarize(narrowed.Matches, ceiling, maxResults, foldTests && scope is not { Length: > 0 }) with { Scoped = narrowed.Scoped };
-    }
+            string? under = null) =>
+        FindAsync(workspace, new SymbolSearchRequest(query, kind, scope, maxResults) { FoldTests = foldTests, InFile = inFile, Under = under }, cancellationToken);
 
     private static Project[] Scoped(LoadedWorkspace workspace, string? scope) => scope is { Length: > 0 } wanted
         ? [.. workspace.Solution.Projects.Where(project => string.Equals(TestScope.Of(project), wanted, StringComparison.Ordinal))]

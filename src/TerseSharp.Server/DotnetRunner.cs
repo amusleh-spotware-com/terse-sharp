@@ -225,7 +225,6 @@ public static partial class DotnetRunner
         AppendWarnings(response, run, report, request.Filter, request.Timeout);
         AppendFailures(response, report, shown, request.Verbose);
         AppendTimings(response, report, request);
-        AppendRerun(response, report);
 
         return response.ToString() + EntryNote(report, request, interrupted, Unbuilt(run)) + ScopeNote(report, request);
     }
@@ -1301,14 +1300,8 @@ public static partial class DotnetRunner
         return worst;
     }
 
-    private static void AppendRerun(ResponseBuilder response, TestRunReport report)
-    {
-        if (report.Failures.Length is 0)
-            return;
-
-        response.Note(string.Empty);
-        response.Note("next: rerun_failed");
-    }
+    internal static string RerunSteered(string response, TestRunReport report, bool followsRed) =>
+        followsRed && report.Failures.Length is not 0 ? string.Concat(response.AsSpan().TrimEnd('\n'), "\n\nnext: rerun_failed") : response;
 
     internal const int MaxTimeoutSeconds = 3600;
 

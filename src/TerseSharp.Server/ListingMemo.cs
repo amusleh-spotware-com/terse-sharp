@@ -46,7 +46,6 @@ public sealed class ListingMemo
     {
         (_, null) => string.Concat("NOTE re-ran: no stamp ", unavailable),
         (null, _) => "NOTE re-ran: the previous call took no stamp",
-        ({ } before, { } after) when !string.Equals(before, after, StringComparison.Ordinal) => string.Concat("NOTE re-ran: stamp moved ", StampMove.Named(before, after)),
         _ => null,
     };
 }

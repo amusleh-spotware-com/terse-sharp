@@ -344,18 +344,7 @@ public static class SymbolLookup
         string? path,
         CancellationToken cancellationToken)
     {
-        var requested = SymbolReference.Unescaped(symbolId);
-
-        if (SymbolReference.IsDocumentationId(requested) || SymbolReference.Parse(requested) is not { } query)
-            return [];
-
-        var found = (await SymbolSearch.FindAsync(workspace, query.Member, null, null, SearchCap, cancellationToken).ConfigureAwait(false)).Ranked;
-        var named = Exactly(found, query.Member);
-
-        if (Saturated(found, named))
-            return [];
-
-        var scoped = InDocument(workspace, [.. named.Where(symbol => SymbolReference.Matches(symbol, query)).DistinctBy(Describe, StringComparer.Ordinal)], path);
+        var scoped = await NamedCandidatesAsync(workspace, symbolId, path, cancellationToken).ConfigureAwait(false);
 
         return OverloadsOfOneName(scoped) ? scoped : [];
     }
@@ -553,4 +542,36 @@ public static class SymbolLookup
         symbol is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor, IsImplicitlyDeclared: false };
 
     private static bool IsExplicitMember(ISymbol symbol) => symbol is not IMethodSymbol { AssociatedSymbol: not null } && IsExplicitImplementation(symbol);
+
+    private static async Task<ISymbol[]> NamedCandidatesAsync(
+        LoadedWorkspace workspace,
+        string symbolId,
+        string? path,
+        CancellationToken cancellationToken)
+    {
+        var requested = SymbolReference.Unescaped(symbolId);
+
+        if (SymbolReference.IsDocumentationId(requested) || SymbolReference.Parse(requested) is not { } query)
+            return [];
+
+        var found = (await SymbolSearch.FindAsync(workspace, query.Member, null, null, SearchCap, cancellationToken).ConfigureAwait(false)).Ranked;
+        var named = Exactly(found, query.Member);
+
+        return Saturated(found, named)
+            ? []
+            : InDocument(workspace, [.. named.Where(symbol => SymbolReference.Matches(symbol, query)).DistinctBy(Describe, StringComparer.Ordinal)], path);
+    }
+
+    public static async Task<IReadOnlyList<ISymbol>> TypesOfOneNameAsync(
+        LoadedWorkspace workspace,
+        string symbolId,
+        string? path,
+        CancellationToken cancellationToken)
+    {
+        var scoped = await NamedCandidatesAsync(workspace, symbolId, path, cancellationToken).ConfigureAwait(false);
+
+        return scoped.Length is >= 2 and <= MaxTypesRead && Array.TrueForAll(scoped, symbol => symbol is INamedTypeSymbol) ? scoped : [];
+    }
+
+    private const int MaxTypesRead = 3;
 }

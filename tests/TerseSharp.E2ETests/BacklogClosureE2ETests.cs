@@ -1040,11 +1040,25 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task FindUsages_AcrossFiles_EndsWithAPasteReadyPathsArgument()
+    public async Task FindUsages_AcrossFiles_EndsWithNoPathsArgument()
     {
         var text = await server.CallAsync("find_usages", new() { ["symbolId"] = "M:Fixture.Trading.OrderService.Submit(Fixture.Trading.Order)" });
+        var files = text.Split('\n').Count(line => line.Contains("  EXACT ", StringComparison.Ordinal));
 
-        Assert.Contains("paths=[\"src", text, StringComparison.Ordinal);
+        Assert.True(files >= 2, text);
+        Assert.DoesNotContain("paths=[", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadText_OfAWholeNarrowCSharpFile_EndsWithNoSymbolIdsLineInEitherForm()
+    {
+        var outline = await server.CallAsync("read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs" });
+        var verbatim = await server.CallAsync("read_text", new() { ["path"] = "src/Fixture.Trading/OrderService.cs", ["verbose"] = true });
+
+        Assert.Contains("OrderService.SubmitTwice", outline, StringComparison.Ordinal);
+        Assert.Contains("SubmitTwice(", verbatim, StringComparison.Ordinal);
+        Assert.DoesNotContain("\nsymbolIds=[\"", outline, StringComparison.Ordinal);
+        Assert.DoesNotContain("\nsymbolIds=[\"", verbatim, StringComparison.Ordinal);
     }
 
     [Fact]

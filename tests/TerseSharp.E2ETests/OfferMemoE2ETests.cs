@@ -19,7 +19,8 @@ public sealed class OfferMemoE2ETests
             await GetFileOutlineSteersWideOutlineOnceAsync(server);
             await FindFilesAdvertisesNarrowingOnceAsync(server);
             await CSharpTextEditNotesTheCompileGateOncePerToolAsync(server);
-            await ChangedFilesOffersTheUnscopedDiffSymbolsStepOnceAsync(server);
+            await ChangedFilesSteersOnlyAScopedListingToDiffSymbolsAsync(server);
+            await LoadWorkspaceExplainsColdCompilationsOnceAsync(server);
         }
         finally
         {
@@ -111,7 +112,7 @@ public sealed class OfferMemoE2ETests
         }
     }
 
-    private static async Task ChangedFilesOffersTheUnscopedDiffSymbolsStepOnceAsync(TerseServerProcess server)
+    private static async Task ChangedFilesSteersOnlyAScopedListingToDiffSymbolsAsync(TerseServerProcess server)
     {
         try
         {
@@ -121,7 +122,7 @@ public sealed class OfferMemoE2ETests
             var second = await CallAsync(server, "changed_files", new() { ["maxResults"] = 50 });
             var scoped = await CallAsync(server, "changed_files", new() { ["path"] = "notes.md" });
 
-            Assert.Contains("next: diff_symbols - maps each hunk onto the declaration that contains it", first, StringComparison.Ordinal);
+            Assert.DoesNotContain("next: diff_symbols", first, StringComparison.Ordinal);
             Assert.Contains("notes.md", second, StringComparison.Ordinal);
             Assert.DoesNotContain("next: diff_symbols", second, StringComparison.Ordinal);
             Assert.Contains("next: diff_symbols path=\"notes.md\"", scoped, StringComparison.Ordinal);
@@ -130,5 +131,16 @@ public sealed class OfferMemoE2ETests
         {
             await CallAsync(server, "write_text", new() { ["path"] = "notes.md", ["ref"] = "HEAD" });
         }
+    }
+
+    private static async Task LoadWorkspaceExplainsColdCompilationsOnceAsync(TerseServerProcess server)
+    {
+        var solution = Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx");
+        var first = await CallAsync(server, "load_workspace", new() { ["path"] = solution, ["reload"] = true });
+        var second = await CallAsync(server, "load_workspace", new() { ["path"] = solution, ["reload"] = true });
+
+        Assert.Contains("compilations=cold - the first semantic call realizes them", first, StringComparison.Ordinal);
+        Assert.Contains("compilations=cold", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("the first semantic call realizes them", second, StringComparison.Ordinal);
     }
 }

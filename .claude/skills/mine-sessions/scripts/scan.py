@@ -5,7 +5,7 @@ Sections A (payload), B (speed) and C (emitted code and interventions) are here;
 E (fusion and quality) are in economy.py and fed from the same pass. references/measure.md says why
 each counter is defined the way it is. Run test_scan.py after any change.
 """
-import argparse, collections, datetime, json, os, re, sys
+import argparse, collections, datetime, functools, json, os, re, sys
 
 from economy import Economy, classify, step_name, say as print
 
@@ -29,11 +29,11 @@ MUTATE = {'replace_symbol', 'replace_symbol_body', 'add_member', 'delete_symbol'
 VERIFY = {'run_tests', 'rerun_failed', 'build', 'analyze', 'cleanup', 'format', 'get_diagnostics',
           'gate', 'list_tests', 'clean'}
 EDIT = MUTATE | {'NotebookEdit', 'extract_interface', 'move_type_to_namespace'}
-BATCH = {'read_text': ('paths',), 'get_file_outline': ('paths',), 'get_symbol_source': ('symbolIds',),
+BATCH = {'read_text': ('paths', 'ranges'), 'get_file_outline': ('paths',), 'get_symbol_source': ('symbolIds',),
          'get_symbol': ('symbolIds',), 'get_type_outline': ('symbolIds',), 'find_usages': ('symbolIds',),
          'search_symbols': ('queries',), 'search_text': ('queries',), 'search_regex': ('queries',),
          'find_files': ('globs',), 'analyze': ('paths',), 'format': ('paths',), 'cleanup': ('paths',),
-         'edit_text': ('edits',), 'write_text': ('files',), 'replace_symbol': ('symbolIds',),
+         'edit_text': ('edits', 'rows'), 'write_text': ('files',), 'replace_symbol': ('symbolIds',),
          'add_member': ('typeSymbolIds',), 'run_tests': ('projects', 'tests'), 'build': ('projects',),
          'changed_files': ('paths',), 'diff_text': ('paths',), 'diff_symbols': ('paths',),
          'delete_symbol': ('symbolIds',), 'gate': ('paths',), 'resx_set': ('files',),
@@ -66,11 +66,15 @@ NARROW = ('project', 'filter', 'projects', 'test', 'path', 'paths', 'changed', '
 CODE_KEYS = ('newText', 'new_string', 'content', 'body', 'source', 'code', 'members', 'declaration')
 CODE_LISTS = ('declarations',)
 RANGED = ('startLine', 'endLine', 'lines', 'ranges', 'section', 'tail', 'ref')
+LINE_RANGE = ('startLine', 'endLine', 'lines')
+RANGE_BATCH = {'read_text'}
 PATH_KEYS = ('path', 'file_path', 'filePath', 'file', 'symbolId', 'symbol')
 TARGET_KEYS = ('path', 'file', 'filePath', 'symbolId', 'symbol', 'query', 'pattern', 'name', 'command')
 SHAPE_KEYS = ('symbolId', 'symbol', 'path', 'file', 'filePath', 'name')
 
 SHELL_TEXT = re.compile(r'\b(grep|rg|cat|head|tail|sed|awk|ls|find|type)\b')
+LEADING_CD = re.compile(r'^\s*cd\s+(?:"([^"]+)"|\'([^\']+)\'|([^\s;&|"\']+))\s*(?:&&|;|$)')
+DOTNET_ROOT = re.compile(r'\.(?:sln|slnx|slnf|csproj)$', re.I)
 SHELL_GIT = re.compile(r'\bgit\s+(status|diff)\b')
 SHELL_DOTNET = re.compile(r'\bdotnet\s+(build|test|clean|format)\b')
 SLEEP = re.compile(r'\bsleep\s+(\d+)')
@@ -163,6 +167,43 @@ def lists_one(call):
 
 def scope(call):
     return lists_one(call), *(json.dumps(call[1].get(key), sort_keys=True) for key in SAME_SCOPE.get(call[0], ()))
+
+
+def one_file_ranges(run):
+    """A run of line-ranged reads of ONE file: one ranges= call answers all of it."""
+    files = {arguments.get('path') for _, arguments, _ in run}
+    return run[0][0] in RANGE_BATCH and len(files) == 1 and None not in files and all(
+        any(arguments.get(field) for field in LINE_RANGE)
+        and not any(arguments.get(field) for field in RANGED if field not in LINE_RANGE) for _, arguments, _ in run)
+
+
+@functools.lru_cache(maxsize=None)
+def holds_solution(folder):
+    try:
+        return any(DOTNET_ROOT.search(name) for name in os.listdir(folder))
+    except OSError:
+        return False
+
+
+@functools.lru_cache(maxsize=None)
+def tree_of(folder):
+    """'.NET tree' when a .sln, .slnx, .slnf or .csproj sits at or above the folder - the guard's own test."""
+    if not os.path.isdir(folder):
+        return 'dir gone'
+    parent = os.path.dirname(folder)
+    return '.NET tree' if holds_solution(folder) else 'other tree' if parent == folder else tree_of(parent)
+
+
+def shell_kind(command, cwd):
+    """A shell text call is placed by its literal leading cd target, else by the session working directory."""
+    found = LEADING_CD.match(command)
+    target = os.path.expanduser(next(group for group in found.groups() if group)) if found else cwd
+    drive = re.match(r'/([A-Za-z])(?=/|$)', target or '')
+    if drive and os.name == 'nt':
+        target = f'{drive.group(1)}:{target[2:] or "/"}'
+    if not target or not (cwd or os.path.isabs(target)):
+        return 'shell text no dir'
+    return f'shell text {tree_of(os.path.normpath(os.path.join(cwd or "", target)))}'
 
 
 def pick(arguments, keys):
@@ -569,7 +610,7 @@ for path, project, spilled in walk():
                     elif SHELL_DOTNET.search(command):
                         bash_kind['dotnet build/test/format'] += 1
                     elif SHELL_TEXT.search(command):
-                        bash_kind['shell text tool'] += 1
+                        bash_kind[shell_kind(command, record.get('cwd'))] += 1
                     else:
                         bash_kind['other'] += 1
                 elif tool == 'PowerShell':
@@ -794,7 +835,8 @@ for path, project, spilled in walk():
             j += 1
         keys = BATCH.get(arg_order[i][0], ())
         if keys and j > i and lists_one(arg_order[i]) and not any(arg_order[k][1].get(key) for k in range(i, j + 1) for key in keys) \
-                and not any(arg_order[k][1].get(field) for k in range(i, j + 1) for field in RANGED):
+                and (not any(arg_order[k][1].get(field) for k in range(i, j + 1) for field in RANGED)
+                     or one_file_ranges(arg_order[i:j + 1])):
             batch_missed[arg_order[i][0]] += j - i + 1
         i = j + 1
     for i in range(len(arg_order) - 1):
@@ -1189,19 +1231,23 @@ conclude(f'== CORRECTNESS collateral={sum(collateral.values())} '
 conclude(economy_line)
 if not options.no_history and roots:
     store = os.path.join(os.path.dirname(os.path.abspath(roots[0])), 'mine-sessions-history.jsonl')
-    now = {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'weeks': WEEKS}
+    end = datetime.date.today().isoformat()
+    now = {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'end': end, 'weeks': WEEKS}
     for line in summary:
         now.update({key: float(value) for key, value in re.findall(r'(\w+)=(-?\d+(?:\.\d+)?)', line)})
-    earlier = []
+    kept = []
     if os.path.isfile(store):
         with open(store, encoding='utf-8') as handle:
-            earlier = [entry for entry in map(json.loads, filter(str.strip, handle)) if entry.get('weeks') == WEEKS]
+            kept = [entry for entry in map(json.loads, filter(str.strip, handle))
+                    if entry.get('weeks') != WEEKS or entry.get('end', str(entry.get('at', ''))[:10]) != end]
+    earlier = [entry for entry in kept if entry.get('weeks') == WEEKS]
     if earlier:
         before_run = earlier[-1]
-        print(f'\n== TREND against {before_run["at"]} (same window length; only counters that moved 10% or more)')
+        print(f'\n== TREND against {before_run["at"]} (an earlier window end, same length; only counters that moved 10% or more)')
         for key, value in now.items():
             old = before_run.get(key)
             if key not in ('at', 'weeks') and isinstance(old, (int, float)) and old and abs(value - old) >= abs(old) * .1:
                 print(f'  {key} {old:g} -> {value:g} ({(value - old) * 100 / old:+.0f}%)')
-    with open(store, 'a', encoding='utf-8') as handle:
-        handle.write(json.dumps(now) + '\n')
+    with open(store + '.tmp', 'w', encoding='utf-8') as handle:
+        handle.writelines(json.dumps(entry) + '\n' for entry in kept + [now])
+    os.replace(store + '.tmp', store)

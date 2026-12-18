@@ -58,6 +58,20 @@ public static partial class ToolGuard
         return ReadOnly(pipeline);
     }
 
+    private static bool[] Opaque(Stage[] stages, bool[] bodies)
+    {
+        for (var index = 0; index < stages.Length; index++)
+        {
+            if (!bodies[index] && stages[index].Text.Contains("<<", StringComparison.Ordinal) && !GitFed(stages[index].Text))
+                return new bool[stages.Length];
+        }
+
+        return bodies;
+    }
+
+    private static bool GitFed(string stage) =>
+        Command(stage) is [var driver, ..] && Driver(driver) is "git" && !stage.Contains('>', StringComparison.Ordinal);
+
     private static bool Filters(string stage) => IsStdoutFilter(stage) || StdinRead(stage);
 
     private static bool StdinRead(string stage) =>
