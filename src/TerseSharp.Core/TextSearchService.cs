@@ -147,10 +147,19 @@ public static partial class TextSearchService
         var counts = request.CountOnly ? new int[request.Patterns.Length] : [];
         var total = 0;
         var index = 0;
+        var reported = -1;
         SyntaxNode? root = null;
 
         while (index < span.Length && matcher.Next(span, index) is { At: >= 0 } match)
         {
+            var at = Content(span, match);
+
+            index = EndOfLine(span, Resumed(match, request)) + 1;
+
+            if (at <= reported)
+                continue;
+
+            reported = EndOfLine(span, at);
             total++;
 
             if (request.CountOnly)
@@ -162,8 +171,6 @@ public static partial class TextSearchService
                 root ??= Rooted(relativePath, text, request);
                 hits.Add(Format(relativePath, span, match, ref tracker, new HitContext(request, matcher, root)));
             }
-
-            index = EndOfLine(span, Resumed(match, request)) + 1;
         }
 
         return new FileHits(Rows(relativePath, hits, total, counts, request), total, 0);
@@ -187,7 +194,7 @@ public static partial class TextSearchService
         var end = EndOfLine(text, at);
         var matched = text.Slice(match.At, match.Length).Trim();
         var payload = request.MatchesOnly && matched.Length > 0 ? matched : text[start..end].Trim();
-        var tagged = request.SeveralPatterns ? Tagged(context.Matcher, text[start..end], match.Query) + RecordSeparator : string.Empty;
+        var tagged = request.SeveralPatterns ? Tagged(context.Matcher, text[start..end], match.Query) + " " : string.Empty;
         var hit = string.Create(
             CultureInfo.InvariantCulture,
             $"{relativePath}:{tracker.Line}{RecordSeparator}{tagged}{Container(context.Root, at)}{Shorten(payload)}");
@@ -1308,7 +1315,7 @@ public static partial class TextSearchService
         var first = end < 0 ? line : line[..end];
         var start = first.IndexOf("  ");
         var rest = start < 0 ? [] : first[(start + 2)..];
-        var stop = rest.IndexOf("  ");
+        var stop = rest.IndexOf(' ');
 
         return stop < 0 ? rest : rest[..stop];
     }

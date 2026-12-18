@@ -145,7 +145,7 @@ public static class DocumentOutline
         return found;
     }
 
-    private static bool IsFence(ReadOnlySpan<char> line)
+    internal static bool IsFence(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
 

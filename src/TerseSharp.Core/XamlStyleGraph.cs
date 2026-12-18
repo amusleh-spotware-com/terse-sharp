@@ -55,7 +55,7 @@ public static class XamlStyleGraph
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{style.File}:{style.Line}  HEURISTIC  {style.Scope}  key={key}  targets={style.TargetType}{chain}");
+            $"{style.File}:{style.Line}  HEURISTIC {style.Scope}  key={key}  targets={style.TargetType}{chain}");
     }
 
     private static string Chain(XamlStyle style, IReadOnlyList<XamlStyle> all)

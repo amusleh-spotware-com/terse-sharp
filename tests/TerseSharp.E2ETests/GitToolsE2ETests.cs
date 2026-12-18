@@ -546,9 +546,9 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
 
             var text = await server.CallAsync("changed_files", new() { ["path"] = "scratch-untracked-count" });
 
-            Assert.Contains("scratch-untracked-count/three.txt  +3 -0  ?", text, StringComparison.Ordinal);
-            Assert.Contains("scratch-untracked-count/four.txt  +4 -0  ?", text, StringComparison.Ordinal);
-            Assert.Contains("scratch-untracked-count/blob.bin  +? -?  ?", text, StringComparison.Ordinal);
+            Assert.Contains("scratch-untracked-count/three.txt  +3 -0 ?", text, StringComparison.Ordinal);
+            Assert.Contains("scratch-untracked-count/four.txt  +4 -0 ?", text, StringComparison.Ordinal);
+            Assert.Contains("scratch-untracked-count/blob.bin  +? -? ?", text, StringComparison.Ordinal);
         }
         finally
         {
@@ -575,8 +575,8 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
             var listed = await server.CallAsync("changed_files", new() { ["path"] = "scratch-untracked-held" });
             var diffed = await server.CallAsync("diff_text", new() { ["path"] = "scratch-untracked-held/held.txt" });
 
-            Assert.Contains("scratch-untracked-held/held.txt  +2 -0  ?", listed, StringComparison.Ordinal);
-            Assert.Contains("scratch-untracked-held/free.txt  +1 -0  ?", listed, StringComparison.Ordinal);
+            Assert.Contains("scratch-untracked-held/held.txt  +2 -0 ?", listed, StringComparison.Ordinal);
+            Assert.Contains("scratch-untracked-held/free.txt  +1 -0 ?", listed, StringComparison.Ordinal);
             Assert.Contains("+y", diffed, StringComparison.Ordinal);
         }
         finally

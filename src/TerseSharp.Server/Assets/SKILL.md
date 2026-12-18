@@ -603,7 +603,7 @@ tools that can answer. All three take `baseRef=` (empty compares the working tre
 `path=`, and are scoped to the workspace root with git's own `--relative`, so a workspace nested
 inside a larger repository never reports a file outside it. On a tree shared with other sessions,
 a directory contributing more than five **untracked** files folds into one
-`.research/**  +? -?  ?  x40 untracked` row - tracked files stay one per line and the count still counts
+`.research/**  +? -? ? x40 untracked` row - tracked files stay one per line and the count still counts
 every file. **A folded row opens**: the fold key is the first segment BELOW the `path=` scope, so
 `changed_files(path: ".research")` descends into it until the files are listed. And `changed_files(paths: ["src", "tests"])` reads your own change set, not
 everybody's, and `changed_files(exclude: ".research/**")` drops the folders a positive pathspec

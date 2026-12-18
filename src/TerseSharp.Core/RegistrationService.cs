@@ -62,9 +62,9 @@ public static class RegistrationService
 
     private static string Route(LoadedWorkspace workspace, RazorDocument document, RazorDirective directive) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{PositionFormat.Relative(workspace.Root, document.Path)}:{directive.Line}  EXACT  @page  {directive.Value.Trim('"')}  in {Path.GetFileNameWithoutExtension(document.Path)}");
+        $"{PositionFormat.Relative(workspace.Root, document.Path)}:{directive.Line}  EXACT @page  {directive.Value.Trim('"')}  in {Path.GetFileNameWithoutExtension(document.Path)}");
 
     private static string Describe(ServiceRegistration registration) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{registration.File}:{registration.Line}  HEURISTIC  {registration.Method}  in {registration.Container}  {registration.Text}");
+        $"{registration.File}:{registration.Line}  HEURISTIC {registration.Method}  in {registration.Container}  {registration.Text}");
 }

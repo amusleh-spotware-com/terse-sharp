@@ -553,7 +553,7 @@ public static class FormatService
         return new TextChange(new TextSpan(change.Span.Start + prefix, before.Length - prefix - suffix), after[prefix..^suffix]);
     }
 
-    private static int CommonSuffixLength(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
+    internal static int CommonSuffixLength(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
     {
         var length = 0;
 

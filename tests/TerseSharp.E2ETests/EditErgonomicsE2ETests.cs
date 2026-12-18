@@ -1774,6 +1774,27 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task EditText_OnTheShippedSkillOverItsBudget_NamesTheLongestBlocksOfTheTouchedSectionAsCutCandidates()
+    {
+        const string Probe = "TerseSharp.Server/Assets/SKILL.md";
+        var content = "# Skill\n\n" + new string('x', TerseSharp.Core.SkillBudget.Tokens * 4) + "\n\n## Rules\n\nshort\n\n" + new string('y', 400) + "\n\n- item " + new string('z', 200) + "\n\n| a | " + new string('w', 40) + " |\n";
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = content });
+        try
+        {
+            var applied = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "short", ["newText"] = "shorter" });
+
+            Assert.Contains("\ncut candidates: L9-9 ~100 tok, L11-11 ~52 tok, L13-13 ~12 tok", applied.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+            Assert.DoesNotContain("L3-3", applied, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = "TerseSharp.Server/Assets", ["delete"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = "TerseSharp.Server", ["delete"] = true });
+        }
+    }
+
+    [Fact]
     public async Task EditText_ForAnEditsBatchOfDedentedAnchorsThatStartOrEndMidLine_AppliesEveryEntryReindented()
     {
         const string Probe = "terse-midline-probe.md";

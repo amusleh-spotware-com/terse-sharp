@@ -13,8 +13,7 @@ public static class SkillBudget
     public static string Stamp(ReadOnlySpan<char> path, bool requested, ReadOnlySpan<char> text) =>
         requested && IsShippedSkill(path) ? Rendered(text, "\n", previous: null) : string.Empty;
 
-    public static string Trailer(ReadOnlySpan<char> path, ReadOnlySpan<char> before, ReadOnlySpan<char> after) =>
-        IsShippedSkill(path) ? Rendered(after, "  ", Used(before)) : string.Empty;
+    public static string Trailer(ReadOnlySpan<char> path, ReadOnlySpan<char> before, ReadOnlySpan<char> after) => IsShippedSkill(path) ? string.Concat(Rendered(after, "  ", Used(before)), CutCandidates.Line(before, after)) : string.Empty;
 
     public static bool IsShippedSkill(ReadOnlySpan<char> path) =>
         Segment(ref path, "SKILL.md") && Segment(ref path, "Assets") && Segment(ref path, "TerseSharp.Server");

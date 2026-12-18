@@ -392,8 +392,8 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
 
         var lines = text.Split('\n');
 
-        Assert.Contains(lines, line => line.Contains("OrderBook.cs:33", StringComparison.Ordinal) && line.Contains("  q1  ", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.Contains("OrderBook.cs:1", StringComparison.Ordinal) && line.Contains("  q2  ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("OrderBook.cs:33", StringComparison.Ordinal) && line.Contains("  q1 ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("OrderBook.cs:1", StringComparison.Ordinal) && line.Contains("  q2 ", StringComparison.Ordinal));
         Assert.DoesNotContain("q1=", text, StringComparison.Ordinal);
         Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
     }
@@ -446,8 +446,8 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
             ["glob"] = "src/Fixture.Trading/Order.cs",
         });
 
-        Assert.Contains("  q1  ", text, StringComparison.Ordinal);
-        Assert.Contains("  q2  ", text, StringComparison.Ordinal);
+        Assert.Contains("  q1 ", text, StringComparison.Ordinal);
+        Assert.Contains("  q2 ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
     }
 
@@ -520,8 +520,8 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         var sharedSwapped = swapped.Split('\n').Single(line => line.Contains("OrderRouter.cs:5", StringComparison.Ordinal));
 
         Assert.Contains("OrderRouter.cs:5", separate, StringComparison.Ordinal);
-        Assert.Contains("  q1,q2  ", shared, StringComparison.Ordinal);
-        Assert.Contains("  q1,q2  ", sharedSwapped, StringComparison.Ordinal);
+        Assert.Contains("  q1,q2 ", shared, StringComparison.Ordinal);
+        Assert.Contains("  q1,q2 ", sharedSwapped, StringComparison.Ordinal);
         Assert.DoesNotContain("q2,q1", swapped, StringComparison.Ordinal);
     }
 
@@ -534,7 +534,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
             ["glob"] = "src/Fixture.Trading/OrderService.cs",
         });
 
-        Assert.Contains("  q1,q2  ", text, StringComparison.Ordinal);
+        Assert.Contains("  q1,q2 ", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3053,5 +3053,112 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
 
         Assert.Contains(Expected, text, StringComparison.Ordinal);
         Assert.DoesNotContain("condensed=true", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchRegex_WithSeveralQueriesAndAnExpressionSpanningBlankLines_ReportsEachLineOnce()
+    {
+        var text = await server.CallAsync("search_regex", new() { ["queries"] = new[] { "^\\s*public ", "^using " }, ["glob"] = "src/**/OrderBook.cs" });
+        var located = text.Split('\n')
+            .Where(line => line.Contains(".cs:", StringComparison.Ordinal))
+            .Select(line => line[..line.IndexOf("  ", StringComparison.Ordinal)])
+            .ToList();
+
+        Assert.NotEmpty(located);
+        Assert.Equal(located.Count, located.Distinct(StringComparer.Ordinal).Count());
+        Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"{located.Count} matches"), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditText_ADryRunThatWouldBeRolledBack_HoldsItSoTheReplayLandsOnceTheCalleeDoes()
+    {
+        const string Probe = "src/Fixture.Trading/EditDeferredProbe.cs";
+        const string Seed = "namespace Fixture.Trading;\n\npublic sealed class EditDeferredProbe\n{\n    public int Values => 0;\n\n    public int Spare => 0;\n}\n";
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = Seed, ["force"] = true });
+        try
+        {
+            var preview = await server.CallAsync("edit_text", new()
+            {
+                ["path"] = Probe,
+                ["oldText"] = "public int Values => 0;",
+                ["newText"] = "public int Values => Counted();",
+                ["dryRun"] = true,
+            });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+
+            Assert.Contains("would be rolled back as issued", preview, StringComparison.Ordinal);
+            Assert.Matches(@"^retryWith=r\d+$", last);
+
+            await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "public int Spare => 0;", ["newText"] = "private static int Counted() => 1;" });
+            var applied = await server.CallAsync("edit_text", new() { ["retryWith"] = last["retryWith=".Length..] });
+            var after = await server.CallAsync("read_text", new() { ["path"] = Probe, ["verbose"] = true });
+
+            Assert.False(applied.Contains("ERROR", StringComparison.Ordinal), applied);
+            Assert.Contains("public int Values => Counted();", after, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true, ["force"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_ReplayingAPreviewTokenWhoseEditAlreadyLanded_SkipsItAndNamesItInsteadOfApplyingItTwice()
+    {
+        const string Probe = "ReplayProbe.txt";
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha\nomega\n" });
+        try
+        {
+            var preview = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "alpha", ["newText"] = "alpha beta", ["dryRun"] = true });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+
+            Assert.EndsWith(" applies this preview", last, StringComparison.Ordinal);
+
+            await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "alpha", ["newText"] = "alpha beta" });
+            var replayed = await server.CallAsync("edit_text", new() { ["retryWith"] = last["retryWith=".Length..last.IndexOf(' ', StringComparison.Ordinal)] });
+            var after = await server.CallAsync("read_text", new() { ["path"] = Probe, ["verbose"] = true });
+
+            Assert.Contains("0 files changed", replayed, StringComparison.Ordinal);
+            Assert.Contains("NOTE held edit 1 skipped", replayed, StringComparison.Ordinal);
+            Assert.Contains("alpha beta", after, StringComparison.Ordinal);
+            Assert.DoesNotContain("beta beta", after, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task EditText_ReplayingABatchTokenWithOneEditAlreadyLanded_AppliesOnlyTheOther()
+    {
+        const string Probe = "ReplayBatchProbe.txt";
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "alpha\nomega\n" });
+        try
+        {
+            var preview = await server.CallAsync("edit_text", new()
+            {
+                ["path"] = Probe,
+                ["edits"] = new object[] { new Dictionary<string, object?> { ["oldText"] = "alpha", ["newText"] = "alpha beta" }, new Dictionary<string, object?> { ["oldText"] = "omega", ["newText"] = "omega psi" } },
+                ["dryRun"] = true,
+            });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+
+            await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "alpha", ["newText"] = "alpha beta" });
+            var replayed = await server.CallAsync("edit_text", new() { ["retryWith"] = last["retryWith=".Length..last.IndexOf(' ', StringComparison.Ordinal)] });
+            var after = await server.CallAsync("read_text", new() { ["path"] = Probe, ["verbose"] = true });
+
+            Assert.Contains("NOTE held edit 1 skipped", replayed, StringComparison.Ordinal);
+            Assert.DoesNotContain("held edit 2", replayed, StringComparison.Ordinal);
+            Assert.Contains("omega psi", after, StringComparison.Ordinal);
+            Assert.DoesNotContain("beta beta", after, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
     }
 }

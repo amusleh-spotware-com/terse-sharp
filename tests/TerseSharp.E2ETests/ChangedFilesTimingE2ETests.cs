@@ -72,8 +72,8 @@ public sealed class ChangedFilesTimingE2ETests : IAsyncLifetime
 
             Assert.StartsWith("0 files", clean, StringComparison.Ordinal);
             Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=0 name-status=0 ls-files=0$", clean);
-            Assert.Contains("a.md  +1 -0  M", dirty, StringComparison.Ordinal);
-            Assert.Contains("b.md  +1 -0  ?", dirty, StringComparison.Ordinal);
+            Assert.Contains("a.md  +1 -0 M", dirty, StringComparison.Ordinal);
+            Assert.Contains("b.md  +1 -0 ?", dirty, StringComparison.Ordinal);
             Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=\d+ name-status=\d+ ls-files=\d+$", dirty);
         }
         finally

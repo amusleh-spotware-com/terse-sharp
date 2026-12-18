@@ -90,7 +90,7 @@ public static class ExploreService
         .OrderByDescending(group => group.Count())
         .Select(group => string.Create(
             CultureInfo.InvariantCulture,
-            $"{group.Key}  EXACT  {TestScope.Of(root, group.First().Document)}  {group.Count()} usage(s)"));
+            $"{group.Key}  EXACT {TestScope.Of(root, group.First().Document)} {group.Count()} usage(s)"));
 
     private static string Describe(XamlUsage usage) => string.Create(
         CultureInfo.InvariantCulture,

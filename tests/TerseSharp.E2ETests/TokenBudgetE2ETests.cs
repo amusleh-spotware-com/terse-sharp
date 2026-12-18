@@ -523,7 +523,7 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         });
 
         var records = untagged.Split('\n').Count(line => line.Contains(".cs:", StringComparison.Ordinal));
-        var doubled = combined.Split('\n').Count(line => line.Contains("  q1,q2  ", StringComparison.Ordinal));
+        var doubled = combined.Split('\n').Count(line => line.Contains("  q1,q2 ", StringComparison.Ordinal));
 
         Assert.True(doubled > 10, Report("search_text combined", combined));
         Assert.True(
@@ -707,5 +707,64 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("EXACT  ", usages, StringComparison.Ordinal);
         Assert.DoesNotContain("  src  ", usages, StringComparison.Ordinal);
         Assert.Contains(usages.Split('\n'), line => line.Contains(".cs  EXACT ", StringComparison.Ordinal) && line.Contains("  src ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ChangedFilesAndSearchText_WriteOneSpaceAfterAClosedTag_AndKeepEveryParserWorking()
+    {
+        var scratch = Path.Combine(TerseServerFixture.FixtureRoot, "scratch-i997");
+
+        try
+        {
+            foreach (var directory in new[] { "a", "b" })
+            {
+                Directory.CreateDirectory(Path.Combine(scratch, directory));
+
+                for (var index = 0; index < 8; index++)
+                {
+                    await File.WriteAllTextAsync(
+                        Path.Combine(scratch, directory, string.Create(CultureInfo.InvariantCulture, $"n{index}.txt")),
+                        "x",
+                        TestContext.Current.CancellationToken);
+                }
+            }
+
+            var folded = await server.CallAsync("changed_files", new() { ["path"] = "scratch-i997" });
+            var capped = await server.CallAsync("changed_files", new() { ["path"] = "scratch-i997", ["maxResults"] = 1 });
+            var searched = await server.CallAsync("search_text", new() { ["queries"] = new[] { "Project", "Fixture.Trading.csproj" }, ["glob"] = "*.slnx" });
+
+            Assert.Contains("scratch-i997/a/**  +? -? ? x8 untracked", folded, StringComparison.Ordinal);
+            Assert.StartsWith("8/16 files", capped, StringComparison.Ordinal);
+            Assert.Contains("  q1,q2 ", searched, StringComparison.Ordinal);
+            Assert.DoesNotContain("q1,q2  ", searched, StringComparison.Ordinal);
+            Assert.DoesNotContain("looks like a file name", searched, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task XamlRegistrationAndImpactRecords_WriteOneSpaceAfterAClosedTag()
+    {
+        const string View = "src/Fixture.Trading/Views/OrderView.xaml";
+        var found = await server.CallAsync("xaml_find", new() { ["query"] = "Button" });
+        var names = await server.CallAsync("xaml_names", new() { ["path"] = View });
+        var resources = await server.CallAsync("xaml_resources", new() { ["path"] = View });
+        var registrations = await server.CallAsync("find_registrations", new() { ["query"] = "IOrderRepository" });
+        var impact = await server.CallAsync("find_usages", new() { ["symbolId"] = "T:Fixture.Trading.Order", ["impact"] = true });
+
+        Assert.Contains("  HEURISTIC Button  Window/Grid/Button[0]", found, StringComparison.Ordinal);
+        Assert.Contains("  EXACT SubmitButton  Button  Window/Grid/Button[0]", names, StringComparison.Ordinal);
+        Assert.Contains("  EXACT AccentBrush  SolidColorBrush", resources, StringComparison.Ordinal);
+        Assert.Contains("  HEURISTIC AddSingleton  in ", registrations, StringComparison.Ordinal);
+        Assert.Contains(impact.Split('\n'), line => line.Contains(".cs  EXACT src ", StringComparison.Ordinal) && line.TrimEnd('\r').EndsWith(" usage(s)", StringComparison.Ordinal));
+
+        foreach (var text in new[] { found, names, resources, registrations, impact })
+        {
+            Assert.DoesNotContain("EXACT  ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("HEURISTIC  ", text, StringComparison.Ordinal);
+        }
     }
 }

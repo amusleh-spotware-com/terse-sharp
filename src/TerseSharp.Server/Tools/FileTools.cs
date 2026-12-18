@@ -1509,7 +1509,7 @@ context.RejectWrite() is { } rejection
     private static string Retained(Result<string> result, string root, string path, FileService.EditRequest request, FileService.TextEdit[]? edits) =>
         (result.IsOk, request) switch
         {
-            (true, { DryRun: true, ToPath: null or "" }) when Lands(result.Value!) => EditTools.Carried(result, EditCarry(path, request, edits) with { Preview = true }, root),
+            (true, { DryRun: true, ToPath: null or "" }) => EditTools.Carried(result, EditCarry(path, request, edits) with { Preview = true }, root),
             (true, _) => result.Value!,
             _ => EditTools.Carried(result, EditCarry(path, request, edits), root),
         };
@@ -1535,7 +1535,7 @@ context.RejectWrite() is { } rejection
             workspace,
             edit.Targets[0],
             async loaded => EditTools.Elsewhere(edit.Root, loaded.Root)
-                ?? await EditedAsync(loaded, edit.Targets[0], replay, null, edits.Value!, null, cancellationToken).ConfigureAwait(false),
+                ?? await EditReplay.ReplayedAsync(loaded.Root, edits.Value!, pending => EditedAsync(loaded, edit.Targets[0], replay, null, pending, null, cancellationToken), cancellationToken).ConfigureAwait(false),
             true,
             cancellationToken);
     }

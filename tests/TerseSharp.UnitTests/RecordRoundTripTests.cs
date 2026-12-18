@@ -20,4 +20,16 @@ public sealed class RecordRoundTripTests
     [InlineData("src/My Dir/Order Book.cs:3,9  EXACT M:Fixture.OrderBook.Add(System.String)", "src/My Dir/Order Book.cs")]
     public void Addressed_ForADiffSymbolsRecordWhosePathContainsASpace_AnswersThePathWhole(string record, string path) =>
         Assert.Equal(path, DiffSymbolService.Addressed(record));
+
+    [Fact]
+    public void Paths_ForRecordsWithOneSpaceAfterTheirClosedTag_KeepsEveryPathWhole() =>
+        Assert.Equal(
+            """paths=["src/My Dir/Order Book.cs","docs/release notes.md","Views/Order View.xaml","src/Composition.cs"]""",
+            ArgumentLine.Paths(
+            [
+                "src/My Dir/Order Book.cs  +3 -1 M",
+                "docs/release notes.md:4  q1,q2 Order Book",
+                "Views/Order View.xaml:11  HEURISTIC Button  Window/Grid/Button[0]",
+                "src/Composition.cs:12  HEURISTIC AddSingleton  in Composition.Register  services.AddSingleton<IOrderRepository, InMemoryOrderRepository>()",
+            ]));
 }

@@ -251,7 +251,7 @@ public static class RazorService
         var full = type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
         var origin = source ?? (type.Locations.Any(location => location.IsInMetadata) ? "metadata" : "-");
 
-        return string.Create(CultureInfo.InvariantCulture, $"{full}  EXACT  {origin}  base={type.BaseType?.Name ?? "-"}");
+        return string.Create(CultureInfo.InvariantCulture, $"{full}  EXACT {origin}  base={type.BaseType?.Name ?? "-"}");
     }
 
     private static async Task<string?> SourceOfAsync(
@@ -311,5 +311,5 @@ public static class RazorService
 
     private static string Hit(string relative, int line, string kind, string detail) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{relative}:{line}  HEURISTIC  {kind}  {detail}");
+        $"{relative}:{line}  HEURISTIC {kind}  {detail}");
 }

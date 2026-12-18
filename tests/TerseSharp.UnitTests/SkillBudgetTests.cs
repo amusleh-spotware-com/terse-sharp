@@ -76,7 +76,7 @@ public sealed class SkillBudgetTests
         var after = new string('x', (SkillBudget.Tokens + 2) * 4);
 
         Assert.Equal(
-            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 2} over=2 cut=8 chars added=12"),
+            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 2} over=2 cut=8 chars added=12\ncut candidates: L1-1 ~{SkillBudget.Tokens + 2} tok"),
             SkillBudget.Trailer(Skill, before, after));
     }
 
@@ -87,7 +87,26 @@ public sealed class SkillBudgetTests
         var after = new string('x', (SkillBudget.Tokens + 1) * 4);
 
         Assert.Equal(
-            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1 cut=4 chars added=-4"),
+            string.Create(CultureInfo.InvariantCulture, $"  budget={SkillBudget.Tokens} used={SkillBudget.Tokens + 1} over=1 cut=4 chars added=-4\ncut candidates: L1-1 ~{SkillBudget.Tokens + 1} tok"),
             SkillBudget.Trailer(Skill, before, after));
+    }
+
+    [Fact]
+    public void Trailer_OverTheBudget_NamesTheThreeLongestBlocksOfTheTouchedSectionAsCutCandidates()
+    {
+        var head = "# Skill\n\n" + new string('x', SkillBudget.Tokens * 4) + "\n\n## Rules\n\n";
+        var tail = "\n\n" + new string('y', 400) + "\n\n- item " + new string('z', 200) + "\n\n| a | " + new string('w', 40) + " |\n";
+
+        var trailer = SkillBudget.Trailer(Skill, head + "short" + tail, head + "shorter" + tail);
+
+        Assert.EndsWith("\ncut candidates: L9-9 ~100 tok, L11-11 ~52 tok, L13-13 ~12 tok", trailer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Trailer_UnderTheBudget_NamesNoCutCandidates()
+    {
+        var trailer = SkillBudget.Trailer(Skill, "# Skill\n\nshort\n", "# Skill\n\nshorter\n");
+
+        Assert.DoesNotContain("cut candidates", trailer, StringComparison.Ordinal);
     }
 }

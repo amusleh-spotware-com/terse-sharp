@@ -344,7 +344,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         var status = statuses.GetValueOrDefault(file.Path, "M");
         var shown = status is "D" && root.LabelsUntracked && OnDiskAsNamed(root.Path, file.Path) ? UntrackedOnDisk : status;
 
-        return string.Create(CultureInfo.InvariantCulture, $"{file.Path}  +{Counted(file.Added)} -{Counted(file.Deleted)}  {shown}");
+        return string.Create(CultureInfo.InvariantCulture, $"{file.Path}  +{Counted(file.Added)} -{Counted(file.Deleted)} {shown}");
     }
 
     private static bool OnDiskAsNamed(string root, string relative)
@@ -632,9 +632,9 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             return 1;
 
         var counted = row.AsSpan(0, row.Length - Untracked.Length);
-        var marker = counted.LastIndexOf("  x", StringComparison.Ordinal);
+        var marker = counted.LastIndexOf(" x", StringComparison.Ordinal);
 
-        return marker >= 0 && int.TryParse(counted[(marker + 3)..], CultureInfo.InvariantCulture, out var folded)
+        return marker >= 0 && int.TryParse(counted[(marker + 2)..], CultureInfo.InvariantCulture, out var folded)
             ? folded
             : 1;
     }
@@ -1051,7 +1051,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             if (directory.IsEmpty || byDirectory[directory] <= UntrackedFold)
                 rows.Add(kept[index] + UncountedUntracked);
             else if (seen.Add(directory))
-                rows.Add(string.Create(CultureInfo.InvariantCulture, $"{directory}/**  +? -?  ?  x{byDirectory[directory]} untracked"));
+                rows.Add(string.Create(CultureInfo.InvariantCulture, $"{directory}/**  +? -? ? x{byDirectory[directory]} untracked"));
         }
     }
     private static async Task CountUntrackedAsync(string root, List<string> rows, int first, CancellationToken cancellationToken)
@@ -1068,7 +1068,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             budget--;
 
             if (await UntrackedFile.LinesAsync(Path.Join(root, path), cancellationToken).ConfigureAwait(false) is { } lines)
-                rows[index] = string.Create(CultureInfo.InvariantCulture, $"{path}  +{lines} -0  ?");
+                rows[index] = string.Create(CultureInfo.InvariantCulture, $"{path}  +{lines} -0 ?");
         }
     }
 
@@ -1168,7 +1168,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         };
     }
 
-    private const string UncountedUntracked = "  +? -?  ?";
+    private const string UncountedUntracked = "  +? -? ?";
     private const int UntrackedCountBudget = 100;
 
     private static async Task<string> UntrackedDiffAsync(string root, string? baseRef, IReadOnlyList<string> paths, DiffShape shape, CancellationToken cancellationToken)

@@ -51,7 +51,7 @@ public static class XamlService
             {
                 response.Line(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{relative}:{element.Line}  EXACT  {element.Key}  {element.TypeName}"));
+                    $"{relative}:{element.Line}  EXACT {element.Key}  {element.TypeName}"));
             }
 
             return response.ToString();
@@ -94,7 +94,7 @@ public static class XamlService
             {
                 response.Line(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{relative}:{handler.Line}  EXACT  {handler.Element}.{handler.Event}  {handler.Method}"));
+                    $"{relative}:{handler.Line}  EXACT {handler.Element}.{handler.Event}  {handler.Method}"));
             }
 
             return response.ToString();
@@ -302,12 +302,12 @@ public static class XamlService
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{relative}:{element.Line}  EXACT  {element.Name ?? "-"}  {element.TypeName}  {element.Path}{uid}");
+            $"{relative}:{element.Line}  EXACT {element.Name ?? "-"}  {element.TypeName}  {element.Path}{uid}");
     }
 
     private static string ResolveRecord(XamlResourceDeclaration declaration) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{declaration.File}:{declaration.Line}  HEURISTIC  {declaration.TypeName}  scope={declaration.Scope}");
+        $"{declaration.File}:{declaration.Line}  HEURISTIC {declaration.TypeName}  scope={declaration.Scope}");
 
     private static int Rank(XamlResourceDeclaration declaration) => declaration.Scope switch
     {
@@ -328,7 +328,7 @@ public static class XamlService
         .Where(element => Matches(element, query, kind))
         .Select(element => string.Create(
             CultureInfo.InvariantCulture,
-            $"{file.Relative}:{element.Line}  HEURISTIC  {element.TypeName}  {element.Path}"));
+            $"{file.Relative}:{element.Line}  HEURISTIC {element.TypeName}  {element.Path}"));
 
     private static bool Matches(XamlElementFact element, string query, string kind) => kind.ToLowerInvariant() switch
     {
@@ -439,7 +439,7 @@ public static class XamlService
         {
             response.Line(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{style.File}:{style.Line}  HEURISTIC  implicit Style TargetType={style.TargetType} scope={style.Scope}"));
+                $"{style.File}:{style.Line}  HEURISTIC implicit Style TargetType={style.TargetType} scope={style.Scope}"));
         }
     }
 }

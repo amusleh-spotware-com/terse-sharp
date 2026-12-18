@@ -2067,17 +2067,41 @@ public sealed class RegionTail
     }
 
     [Fact]
-    public async Task ReplaceSymbolBody_ADryRunThatWouldBeRolledBack_HoldsNoToken()
+    public async Task ReplaceSymbolBody_ADryRunThatWouldBeRolledBack_HoldsItSoTheReplayLandsOnceTheCalleeDoes()
     {
-        var preview = await server.CallAsync("replace_symbol_body", new()
-        {
-            ["symbolId"] = "OrderService.Submit",
-            ["body"] = "=> NoSuchHelper(order)",
-            ["dryRun"] = true,
-        });
+        var stamp = File.GetLastWriteTimeUtc(OrderServicePath);
 
-        Assert.Contains("would be rolled back", preview, StringComparison.Ordinal);
-        Assert.DoesNotContain("applies this preview", preview, StringComparison.Ordinal);
+        try
+        {
+            var preview = await server.CallAsync("replace_symbol_body", new()
+            {
+                ["symbolId"] = "OrderService.Submit",
+                ["body"] = "=> NoSuchHelper(order)",
+                ["dryRun"] = true,
+            });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+            var token = last["retryWith=".Length..];
+
+            Assert.Contains("would be rolled back as issued", preview, StringComparison.Ordinal);
+            Assert.Matches(@"^retryWith=r\d+$", last);
+
+            var early = await server.CallAsync("replace_symbol_body", new() { ["retryWith"] = token });
+
+            Assert.Contains("ERROR CompileRegression", early, StringComparison.Ordinal);
+            Assert.DoesNotContain("NoSuchHelper", await File.ReadAllTextAsync(OrderServicePath, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+            await server.CallAsync("add_member", new() { ["typeSymbolId"] = "OrderService", ["declaration"] = "private bool NoSuchHelper(Order order) => repository.Submit(order);" });
+            var applied = await server.CallAsync("replace_symbol_body", new() { ["retryWith"] = token });
+
+            Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+            Assert.Contains("=> NoSuchHelper(order);", await File.ReadAllTextAsync(OrderServicePath, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("replace_symbol_body", new() { ["symbolId"] = "OrderService.Submit", ["body"] = "=> repository.Submit(order)" });
+            await server.CallAsync("delete_symbol", new() { ["symbolId"] = "OrderService.NoSuchHelper" });
+            File.SetLastWriteTimeUtc(OrderServicePath, stamp);
+        }
     }
 
     [Fact]
