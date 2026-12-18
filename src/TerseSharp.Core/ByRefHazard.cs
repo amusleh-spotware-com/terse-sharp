@@ -16,11 +16,17 @@ internal static class ByRefHazard
         _ => false,
     };
 
-    private static bool IsByRefValue(SyntaxNode node, SemanticModel model) =>
-        node is ExpressionSyntax expression && (IsRefLike(model.GetTypeInfo(expression)) || IsByRef(model.GetSymbolInfo(expression).Symbol));
+    private static bool IsByRefValue(SyntaxNode node, SemanticModel model) => node switch
+    {
+        CommonForEachStatementSyntax loop => IsRefLike(model.GetForEachStatementInfo(loop).GetEnumeratorMethod?.ReturnType),
+        ExpressionSyntax expression => IsRefLike(model.GetTypeInfo(expression)) || IsByRef(model.GetSymbolInfo(expression).Symbol),
+        _ => false,
+    };
 
-    private static bool IsRefLike(TypeInfo info) =>
-        info.Type is { IsRefLikeType: true } || info.ConvertedType is { IsRefLikeType: true };
+    private static bool IsRefLike(TypeInfo info) => IsRefLike(info.Type) || IsRefLike(info.ConvertedType);
+
+    private static bool IsRefLike(ITypeSymbol? type) =>
+        type is { IsRefLikeType: true } or ITypeParameterSymbol { AllowsRefLikeType: true };
 
     private static bool IsByRef(ISymbol? symbol) => symbol switch
     {

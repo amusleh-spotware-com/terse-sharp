@@ -1308,4 +1308,16 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
 
         Assert.Contains("Calculator.cs 1", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AnEditAfterAVerboseRolledBackOne_ListsTheFilesAgain()
+    {
+        await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+        var rolledBack = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return NotDeclaredAnywhere; }", ["dryRun"] = true, ["verbose"] = true });
+        var text = await CallAsync("replace_symbol_body", new() { ["symbolId"] = "M:Fixture.Broken.Calculator.Healthy", ["body"] = "{ return 3; }", ["dryRun"] = true });
+
+        Assert.Contains("would be rolled back", rolledBack, StringComparison.Ordinal);
+        Assert.Contains("Calculator.cs 1", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("unchanged", text, StringComparison.Ordinal);
+    }
 }

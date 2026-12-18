@@ -3161,4 +3161,24 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
             await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
         }
     }
+
+    [Fact]
+    public async Task EditText_ADryRunWhoseNewTextQuotesTheRollbackPhrase_StillHoldsALandingToken()
+    {
+        const string Probe = "RollbackPhraseProbe.md";
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "# Notes\n\nalpha\n" });
+        try
+        {
+            var preview = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["oldText"] = "alpha", ["newText"] = "a dryRun that would be rolled back prints a token", ["dryRun"] = true });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+
+            Assert.EndsWith(" applies this preview", last, StringComparison.Ordinal);
+            Assert.DoesNotContain("would be rolled back as issued", preview, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
 }

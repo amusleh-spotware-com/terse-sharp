@@ -24,4 +24,11 @@ public sealed class ReplayedEditsTests
     [InlineData("alpha\nomega\n", "alpha beta", false)]
     public void Holds_FindsTheNewTextWhateverTheFilesLineEndings(string text, string newText, bool expected) =>
         Assert.Equal(expected, ReplayedEdits.Holds(text, newText));
+
+    [Theory]
+    [InlineData("alpha beta\nomega\n", true)]
+    [InlineData("alpha beta\nalpha\n", false)]
+    [InlineData("alpha\nomega\n", false)]
+    public void Landed_OnlyWhenEveryOldTextLeftSitsInsideTheNewText(string text, bool expected) =>
+        Assert.Equal(expected, ReplayedEdits.Landed(text, new FileService.TextEdit("alpha", "alpha beta")));
 }

@@ -34,7 +34,7 @@ public sealed record ReplayedEdits(FileService.TextEdit[] Pending, string[] Appl
         if (!Expands(edit) || Readable(root, edit.Path) is not { } full)
             return false;
 
-        return Holds(await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false), edit.NewText!);
+        return Landed(await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false), edit);
     }
 
     private static string? Readable(string root, string? path) =>
@@ -46,4 +46,14 @@ public sealed record ReplayedEdits(FileService.TextEdit[] Pending, string[] Appl
     private static string Skipped(int index, string path) => string.Create(
         CultureInfo.InvariantCulture,
         $"NOTE held edit {index + 1} skipped: {path} already holds its newText, which contains its oldText - it landed after the token was issued; send it again without retryWith= to apply it a second time");
+
+    public static bool Landed(string text, FileService.TextEdit edit)
+    {
+        var normalized = text.ReplaceLineEndings("\n").AsSpan();
+        var added = edit.NewText!.ReplaceLineEndings("\n").AsSpan();
+        var old = edit.OldText!.ReplaceLineEndings("\n").AsSpan();
+        var landed = normalized.Count(added);
+
+        return landed > 0 && normalized.Count(old) == landed * added.Count(old);
+    }
 }

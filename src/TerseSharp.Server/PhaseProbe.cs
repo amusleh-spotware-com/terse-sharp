@@ -18,6 +18,7 @@ internal static class PhaseProbe
             [document.Id],
             new EditOptions("doctor", DryRun: true, AllowErrors: false, AllowPolicy: true),
             cancellationToken)).ConfigureAwait(false);
+        EditGate.ForgetErrorSites(workspace.Root);
         var diff = await TimedAsync(() => GitRunner.ReadAsync(workspace.Root, ["diff", "--stat"], cancellationToken)).ConfigureAwait(false);
 
         return new PhaseLatency(PositionFormat.Relative(workspace.Root, path), realize, outline, gate, diff);

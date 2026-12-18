@@ -1441,7 +1441,7 @@ context.RejectWrite() is { } rejection
         !forced && (SourceFile.IsCSharp(path.AsSpan()) || Array.Exists(files ?? [], file => !file.Force && SourceFile.IsCSharp(file.Path)));
 
     internal static bool Lands(string preview) =>
-        !preview.Contains("would be rolled back", StringComparison.Ordinal) && !preview.StartsWith("0 files changed", StringComparison.Ordinal);
+        !RollbackLine.Any(preview) && !preview.StartsWith("0 files changed", StringComparison.Ordinal);
 
     private static FileService.FileWrite[] Replays(RejectedEdit held, IReadOnlyList<string> usings)
     {

@@ -26,49 +26,54 @@ public sealed class ErrorSitesTests
     public void Joined_CountersAndSites_PutsTheSitesOnTheNextLine() => Assert.Equal("errors=+0 (2 in scope)\nerrors in scope: src/A.cs 2", ErrorSites.Joined("errors=+0 (2 in scope)", "errors in scope: src/A.cs 2"));
 
     [Fact]
-    public void Remembered_ForTheSameSitesTwice_AnswersUnchangedWithTheSumOfTheirCounts()
+    public void Recalled_ForTheSameSitesTwice_AnswersUnchangedWithTheirCount()
     {
-        Dictionary<string, int> errors = new(StringComparer.Ordinal) { ["first"] = 2, ["second"] = 1 };
+        var sites = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 2, ["second"] = 1 }, introduced: 0);
 
-        Assert.Equal(ErrorSites.Describe(errors, introduced: 0), ErrorSites.Remembered("root-same", errors, introduced: 0, verbose: false));
-        Assert.Equal("errors in scope: unchanged (3)", ErrorSites.Remembered("root-same", errors, introduced: 0, verbose: false));
+        Assert.Equal(sites, ErrorSites.Recalled("root-same", sites, 3, verbose: false));
+        Assert.Equal("errors in scope: unchanged (3)", ErrorSites.Recalled("root-same", sites, 3, verbose: false));
     }
 
     [Fact]
-    public void Remembered_WithVerbose_ListsTheSitesEvenWhenUnchanged()
+    public void Recalled_WithVerbose_ListsTheSitesEvenWhenUnchanged()
     {
-        Dictionary<string, int> errors = new(StringComparer.Ordinal) { ["first"] = 2 };
-        ErrorSites.Remembered("root-verbose", errors, introduced: 0, verbose: false);
+        var sites = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 2 }, introduced: 0);
+        ErrorSites.Recalled("root-verbose", sites, 2, verbose: false);
 
-        Assert.Equal(ErrorSites.Describe(errors, introduced: 0), ErrorSites.Remembered("root-verbose", errors, introduced: 0, verbose: true));
+        Assert.Equal(sites, ErrorSites.Recalled("root-verbose", sites, 2, verbose: true));
     }
 
     [Fact]
-    public void Remembered_ForADifferentErrorSet_ListsItAgain()
+    public void Recalled_ForADifferentErrorSet_ListsItAgain()
     {
-        Dictionary<string, int> before = new(StringComparer.Ordinal) { ["first"] = 2 };
-        Dictionary<string, int> after = new(StringComparer.Ordinal) { ["first"] = 3 };
-        ErrorSites.Remembered("root-different", before, introduced: 0, verbose: false);
+        var before = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 2 }, introduced: 0);
+        var after = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 3 }, introduced: 0);
+        ErrorSites.Recalled("root-different", before, 2, verbose: false);
 
-        Assert.Equal(ErrorSites.Describe(after, introduced: 0), ErrorSites.Remembered("root-different", after, introduced: 0, verbose: false));
+        Assert.Equal(after, ErrorSites.Recalled("root-different", after, 3, verbose: false));
     }
 
     [Fact]
-    public void Remembered_AfterAnAnswerThatPrintedNoSites_ListsThemAgain()
+    public void Recalled_AfterAnAnswerThatPrintedNoSitesOrAForget_ListsThemAgain()
     {
-        Dictionary<string, int> errors = new(StringComparer.Ordinal) { ["first"] = 2 };
-        ErrorSites.Remembered("root-reset", errors, introduced: 0, verbose: false);
-        ErrorSites.Remembered("root-reset", errors, introduced: 1, verbose: false);
+        var sites = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 2 }, introduced: 0);
+        ErrorSites.Recalled("root-reset", sites, 2, verbose: false);
+        ErrorSites.Recalled("root-reset", null, 2, verbose: false);
 
-        Assert.Equal(ErrorSites.Describe(errors, introduced: 0), ErrorSites.Remembered("root-reset", errors, introduced: 0, verbose: false));
+        Assert.Equal(sites, ErrorSites.Recalled("root-reset", sites, 2, verbose: false));
+
+        ErrorSites.Forget("root-reset");
+
+        Assert.Equal(sites, ErrorSites.Recalled("root-reset", sites, 2, verbose: false));
     }
 
     [Fact]
-    public void Remembered_InAnotherWorkspace_ListsTheSitesThoughTheyMatch()
+    public void Recalled_InAnotherWorkspaceOrWithNoRoot_ListsTheSitesThoughTheyMatch()
     {
-        Dictionary<string, int> errors = new(StringComparer.Ordinal) { ["first"] = 2 };
-        ErrorSites.Remembered("root-one", errors, introduced: 0, verbose: false);
+        var sites = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { ["first"] = 2 }, introduced: 0);
+        ErrorSites.Recalled("root-one", sites, 2, verbose: false);
 
-        Assert.Equal(ErrorSites.Describe(errors, introduced: 0), ErrorSites.Remembered("root-two", errors, introduced: 0, verbose: false));
+        Assert.Equal(sites, ErrorSites.Recalled("root-two", sites, 2, verbose: false));
+        Assert.Equal(sites, ErrorSites.Recalled(null, sites, 2, verbose: false));
     }
 }

@@ -36,10 +36,10 @@ public static class EditGate
             return Result.Ok(GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default).Appended(Render(options, diff, "dryRun", report, workspace.Root, policy, invisible), GateTiming.SlowAfter));
 
         if (Blocked(report, policy, options.Tool) is { } failure)
-            return Result.Fail<string>(failure);
+            return Forgotten(workspace.Root, failure);
 
         if (!await workspace.TryApplyAsync(adopted, changed, cancellationToken).ConfigureAwait(false))
-            return Result.Fail<string>(Rejection(workspace));
+            return Forgotten(workspace.Root, Rejection(workspace));
 
         if (report is { Timing.Scope.Narrowed: true })
             workspace.QueueWarm(Dependents(adopted, changed));
@@ -149,7 +149,7 @@ public static class EditGate
         verbose
             ? ResponseCompression.VerboseCounters(report.Errors, report.ErrorDelta, report.Warnings, report.WarningDelta)
             : ResponseCompression.Counters(report.Errors, report.ErrorDelta, report.Warnings, report.WarningDelta),
-        report.ErrorSites);
+        ErrorSites.Recalled(report.SitesRoot, report.ErrorSites, report.Errors, report.VerboseSites));
 
     internal static async Task<string> IntroducedAsync(EditOptions options, SolutionChange change, CancellationToken cancellationToken)
     {
@@ -239,8 +239,10 @@ public static class EditGate
             [.. pending.Take(10)],
             RestoreHint(after, changed, root, regressions),
             narrowed is not null && narrowed.Length < dependents.Length,
-            ErrorSites.Remembered(root, current.Errors, regressions.Length, options.Verbose),
-            timing);
+            ErrorSites.Describe(current.Errors, regressions.Length),
+            timing,
+            root,
+            options.Verbose);
     }
 
     internal static bool Unresolvable(string key, HashSet<string> arrived, Dictionary<string, int> baseline) =>
@@ -365,7 +367,9 @@ public static class EditGate
         string? Restore = null,
         bool Narrowed = false,
         string? ErrorSites = null,
-        AnalysisTiming Timing = default);
+        AnalysisTiming Timing = default,
+        string? SitesRoot = null,
+        bool VerboseSites = false);
 
     private readonly record struct Tally(
         Dictionary<string, int> Errors,
@@ -1007,4 +1011,13 @@ public static class EditGate
 
     private static ProjectId[] Dependents(Solution solution, IReadOnlyList<DocumentId> changed) =>
         [.. Affected(solution, changed).Except(changed.Select(static id => id.ProjectId))];
+
+    public static void ForgetErrorSites(string root) => ErrorSites.Forget(root);
+
+    private static Result<string> Forgotten(string root, TerseError failure)
+    {
+        ErrorSites.Forget(root);
+
+        return Result.Fail<string>(failure);
+    }
 }

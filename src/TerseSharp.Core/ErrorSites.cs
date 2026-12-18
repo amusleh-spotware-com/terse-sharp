@@ -22,16 +22,6 @@ internal static class ErrorSites
 
     private static readonly ConcurrentDictionary<string, string> Previous = new(PathBoundary.Comparer);
 
-    public static string? Remembered(string root, IReadOnlyDictionary<string, int> errors, int introduced, bool verbose)
-    {
-        var sites = Describe(errors, introduced);
-        var previous = Swapped(root, sites);
-
-        return verbose || sites is null || !string.Equals(previous, sites, StringComparison.Ordinal)
-            ? sites
-            : string.Create(CultureInfo.InvariantCulture, $"errors in scope: unchanged ({errors.Values.Sum()})");
-    }
-
     private static string? Swapped(string root, string? sites)
     {
         Previous.TryRemove(root, out var previous);
@@ -81,4 +71,18 @@ internal static class ErrorSites
 
         return end > 0 ? new string(rest[..end]) : NoFile;
     }
+
+    public static string? Recalled(string? root, string? sites, int count, bool verbose)
+    {
+        if (root is null)
+            return sites;
+
+        var previous = Swapped(root, sites);
+
+        return verbose || sites is null || !string.Equals(previous, sites, StringComparison.Ordinal)
+            ? sites
+            : string.Create(CultureInfo.InvariantCulture, $"errors in scope: unchanged ({count})");
+    }
+
+    public static void Forget(string root) => Previous.TryRemove(root, out _);
 }

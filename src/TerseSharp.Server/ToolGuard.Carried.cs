@@ -11,7 +11,7 @@ public static partial class ToolGuard
         _ => null,
     };
 
-    private static bool Exits(string stage) => Tokenized(stage) is ["exit" or "return"] or ["exit" or "return", _];
+    private static bool Exits(string stage) => Tokenized(stage) is ["exit"] or ["exit", _];
 
     private static bool Ored(string pipeline) => Masked(pipeline).Contains("||", StringComparison.Ordinal);
 

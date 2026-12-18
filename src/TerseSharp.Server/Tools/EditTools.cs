@@ -854,7 +854,7 @@ public sealed class EditTools(ToolContext context)
     private static bool RolledBack(string preview, Carry carry) =>
         carry is { Preview: true, Tool: "replace_symbol" or "replace_symbol_body" or "add_member" or "edit_text", Targets: [{ Length: > 0 }, ..] }
         && Worth(carry)
-        && preview.Contains("would be rolled back", StringComparison.Ordinal);
+        && RollbackLine.Compiled(preview);
 
     private static bool Misplaced(Carry carry, TerseError error) =>
         carry is { Tool: "add_member", Placement: not null } && SymbolEditService.IsMisplaced(error);
