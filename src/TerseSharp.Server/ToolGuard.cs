@@ -5,7 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace TerseSharp.Server;
 
-public sealed record GuardVerdict(bool Denied, string Reason, string? Routing = null, string? Replaces = null, string? Rewrite = null, string? Allowance = null);
+public sealed record GuardVerdict(bool Denied, string Reason, string? Routing = null, string? Replaces = null, string? Rewrite = null, string? Allowance = null)
+{
+    internal string? Nap { get; init; }
+}
 
 public static partial class ToolGuard
 {
@@ -117,7 +120,9 @@ public static partial class ToolGuard
             var cwd = Text(root, "cwd");
             var overrides = await ToolSettings.LoadAsync(cwd ?? Environment.CurrentDirectory, cancellationToken).ConfigureAwait(false);
 
-            return Inspect(tool, root["tool_input"] as JsonObject ?? [], cwd, overrides);
+            var verdict = Inspect(tool, root["tool_input"] as JsonObject ?? [], cwd, overrides);
+
+            return await GuardReach.JudgedAsync(verdict, cwd, ClientRegistrar.Home(), cancellationToken).ConfigureAwait(false);
         }
         catch (JsonException)
         {
@@ -150,9 +155,10 @@ public static partial class ToolGuard
         if (command is null)
             return Allowed;
 
-        var verdict = Ruled(command, cwd);
+        var sheltered = Sheltered(command);
+        var verdict = Ruled(sheltered, cwd);
 
-        return verdict.Denied && Unwritten(command) is { } unwritten && Ruled(unwritten, cwd) is { Denied: false } allowed ? allowed : verdict;
+        return Unsheltered(verdict.Denied && Unwritten(sheltered) is { } unwritten && Ruled(unwritten, cwd) is { Denied: false } allowed ? allowed : verdict);
     }
 
     private static string? Replaced(string segment, string? cwd)
@@ -641,25 +647,6 @@ public static partial class ToolGuard
     private static string GrepRouting(string scope, string? pattern) =>
         Call(SearchTool(scope), "query", pattern is { Length: > 0 } text ? text : scope);
 
-    private static string BashRouting(string segment)
-    {
-        var kind = TextKind(segment);
-
-        if (kind is not "Size" && CoveredOperand(segment) is { } covered)
-            return Call(OutlineTool(covered), "path", covered);
-
-        var operand = PathOperands(segment) is [var first, ..] ? Bare(first) : "<path>";
-
-        return kind switch
-        {
-            "Grep" when SearchesAPattern(segment) => "search_text query=\"<the literal>\" glob=\"" + operand + "\"",
-            "Glob" => Call("find_files", "glob", operand),
-            "Size" => Call("find_files", "glob", operand) + " stamps=true",
-            "Edit" => Call("edit_text", "path", operand),
-            _ => Call("read_text", "path", operand),
-        };
-    }
-
     private static bool SearchesAPattern(string segment) =>
         PatternSearchers.Contains(Path.GetFileNameWithoutExtension(Command(segment).FirstOrDefault() ?? string.Empty), StringComparer.OrdinalIgnoreCase);
 
@@ -832,7 +819,7 @@ public static partial class ToolGuard
     };
 
     private static string Nothing(bool compound, string unfenceable) => compound
-        ? " This is a compound command and NO part of the command ran" + Because(unfenceable) + ". 'Call this instead' names the tool call for every denied segment, and every segment nothing replaces: chained with && when re-issuing them together is sound, listed one by one when it is not."
+        ? " This is a compound command and NO part of the command ran" + Because(unfenceable) + "."
         : string.Empty;
 
     private static string Cached(string[] tokens) =>
@@ -872,38 +859,12 @@ public static partial class ToolGuard
             : Direct(stage with { Text = stage.Text.Replace("$(", " ", StringComparison.Ordinal), Fed = false }, cwd, compound, unfenceable);
     }
 
-    private static string Reissue(List<string> calls, List<string> allowed, bool anded)
-    {
-        var made = string.Join("  then  ", calls);
-
-        if (allowed.Count is 0)
-            return made;
-
-        return anded
-            ? made + "  then re-issue the allowed remainder in Bash: " + string.Join(" && ", allowed)
-            : made + "  |  not replaced, re-issue each in Bash as it stands: " + string.Join("  |  ", allowed);
-    }
-
     private static readonly string[] SleepCommands = ["sleep", "start-sleep"];
     private static readonly string[] LoopKeywords = ["while", "until", "for", "foreach"];
 
     private static bool IsSleep(string token) =>
         SleepCommands.Contains(Path.GetFileNameWithoutExtension(Bare(token)), StringComparer.OrdinalIgnoreCase);
 
-    private static bool Sleeping(string command)
-    {
-        var masked = Masked(command);
-        var segments = Segments(masked);
-
-        return Array.Exists(Tokens(masked), token => LoopKeywords.Contains(Bare(token), StringComparer.OrdinalIgnoreCase))
-            ? Unlooped(segments)
-            : Array.Exists(segments, IsSleepCall) || HostedSleep(command);
-    }
-
-    private static GuardVerdict Napping() => new(true, SleepReason);
-
-    private const string SleepReason = "TerseSharp guard: a bare 'sleep' is not how you wait - across one measured week it declared 25 307 seconds and cost 7.0 h of real wall clock in 156 calls, largest single 580 s. Background work notifies you: Bash(run_in_background: true) and Agent(run_in_background: true) both re-invoke you when they finish, and TaskList/TaskGet/TaskOutput answer status in one call. If you need the result to continue and have nothing else to do, END THE TURN - stopping is free, sleeping is billed. The only sleep this guard allows is the sub-second pause inside a loop that also detects the process dying: while :; do kill -0 \"$PID\" || break; sleep 1; done";
-    private const string Priced = " Measured over one week, the shell text tools cost 2 369 Bash calls and 18.1 h - 51.5% of all Bash wall time - at a 13.2% error rate; the terse-sharp answer is one call.";
 
     private static GuardVerdict Compound(string command, string? cwd)
     {
@@ -997,11 +958,11 @@ public static partial class ToolGuard
         return pipelines;
     }
 
-    private static GuardVerdict Judged(string pipeline, string? cwd, bool adrift = false)
+    private static GuardVerdict Judged(string pipeline, StageDirectory place, string? origin)
     {
         foreach (var stage in Stages(pipeline))
         {
-            var verdict = Denial(stage with { Adrift = adrift }, cwd, false);
+            var verdict = Denial(stage with { Adrift = place.Adrift, Origin = origin }, place.Here, false);
 
             if (verdict.Denied)
                 return verdict;
@@ -1059,41 +1020,16 @@ public static partial class ToolGuard
     private static GuardVerdict Blocking(Stage[] stages, string command, string? cwd, string? origin = null)
     {
         var judged = Detached(stages);
-        var bodies = Opaque(judged, Embodied(judged, command));
-        var compound = judged.Length > 1;
-        var unfenceable = compound ? Unfenceable(command) : string.Empty;
-        var directories = Directories(command, cwd, judged.Length);
+        var verdicts = Verdicts(judged, command, cwd);
+
+        if (Array.Find(verdicts, static verdict => verdict.Denied) is not { } refused)
+            return Unreplaced(Array.Find(verdicts, static verdict => verdict.Allowance is not null)?.Allowance);
+
         var (text, placed) = Placing(judged, command, origin);
-        var allowed = new List<Placement>(judged.Length);
-        var calls = new List<string>();
-        var attached = false;
-        GuardVerdict? refused = null;
-        string? allowance = null;
+        var replaced = Replacements(judged, verdicts);
+        var parts = Grouped(Remaining(judged, placed, replaced), placed, text).ConvertAll(entry => text[entry.Span].Trim());
 
-        for (var index = 0; index < judged.Length; index++)
-        {
-            var stage = judged[index];
-            var directory = directories is null ? new StageDirectory(cwd, false) : directories[index];
-            var verdict = bodies[index] ? Allowed : Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = directory.Adrift }, directory.Here, compound, unfenceable);
-
-            attached = Listed(allowed, placed[index], attached, verdict.Denied);
-
-            if (!verdict.Denied)
-            {
-                allowance ??= verdict.Allowance;
-
-                continue;
-            }
-
-            refused ??= verdict;
-
-            if (verdict.Routing is { Length: > 0 } routing && !calls.Contains(routing, StringComparer.Ordinal))
-                calls.Add(routing);
-        }
-
-        return refused is not null
-            ? refused with { Routing = Reissue(calls, Grouped(allowed, placed, text).ConvertAll(entry => text[entry.Span].Trim()), OnlyAnded(command)) }
-            : Unreplaced(allowance);
+        return refused with { Routing = Reissue(verdicts, parts, Joining(command, replaced)) };
     }
 
     private static JsonObject Denying(GuardVerdict verdict)
@@ -1106,7 +1042,7 @@ public static partial class ToolGuard
         };
 
         if (verdict.Routing is { Length: > 0 } routing)
-            hook["additionalContext"] = "Call this instead: " + routing + SchemaLoad.For(routing);
+            hook["additionalContext"] = Directive(routing);
 
         return hook;
     }
@@ -1119,7 +1055,7 @@ public static partial class ToolGuard
     };
 
     private static string Calling(string? routing) =>
-            routing is { Length: > 0 } ? " Call this instead: " + routing + SchemaLoad.For(routing) : string.Empty;
+            routing is { Length: > 0 } ? " " + Directive(routing) : string.Empty;
 
     private static bool Escaping(ReadOnlySpan<char> command)
     {
@@ -1143,7 +1079,7 @@ public static partial class ToolGuard
         return false;
     }
 
-    private static readonly SearchValues<char> Escapable = SearchValues.Create("\"'`\\;&|<>$(){}# \t\r\n");
+    private static readonly SearchValues<char> Escapable = SearchValues.Create("\uE000\uE001\"'`\\;&|<>$(){}# \t\r\n");
 
     private static bool Uniform(List<Pipeline> pipelines) =>
             pipelines.Select(pipeline => pipeline.Lead)
@@ -1191,19 +1127,43 @@ public static partial class ToolGuard
     private static readonly SearchValues<char> PathMarks = SearchValues.Create("/\\");
     private static readonly SearchValues<char> HexDigits = SearchValues.Create("0123456789abcdefABCDEF");
 
-    private static string BuildRouting(string subcommand, string segment) =>
-        BuildRouting(Diffing(subcommand, segment)) + GitArguments(subcommand, segment);
-
-    private static string GitArguments(string subcommand, string segment) => subcommand switch
+    private static string BuildRouting(string subcommand, string segment, GuardSite site)
     {
-        "log" => LogArguments(segment),
+        var call = BuildRouting(Diffing(subcommand, segment));
+
+        if (Command(segment) is not [var driver, ..] command || !Driver(driver).Equals("git", StringComparison.OrdinalIgnoreCase))
+            return site.Loaded + call;
+
+        var directed = site with { Here = Changed(command, site.Here is { Length: > 0 } here ? here : Environment.CurrentDirectory) };
+
+        return (directed.Foreign ? Rooted(call, directed) : call) + GitArguments(subcommand, segment, directed);
+    }
+
+    private static string Rooted(string call, GuardSite site)
+    {
+        var served = call.Replace("diff_symbols", "diff_text", StringComparison.Ordinal).Replace(" tracked=true", string.Empty, StringComparison.Ordinal);
+        var end = served.IndexOf(' ', StringComparison.Ordinal);
+
+        return served is "read_text" ? served : served.Insert(end < 0 ? served.Length : end, site.Root);
+    }
+
+    private static string GitArguments(string subcommand, string segment, GuardSite site) => subcommand switch
+    {
+        "log" => LogArguments(segment, site),
         "log-stat" => " commit=" + LoggedRevision(Tokens(segment)),
         "show" => CommitArgument(segment),
-        "status" or "diff" or "diff-cached" => DiffArguments(segment),
+        "status" or "diff" or "diff-cached" => DiffArguments(segment, site),
         _ => string.Empty,
     };
 
-    private static string LogArguments(string segment)
+    private static string[] GitOperands(string segment)
+    {
+        var tokens = Tokens(segment);
+
+        return Scan(tokens, 1, GitGlobals) is { } subcommand ? tokens[(Array.IndexOf(tokens, subcommand) + 1)..] : tokens;
+    }
+
+    private static string LogArguments(string segment, GuardSite site)
     {
         var count = 0;
         string? path = null;
@@ -1212,7 +1172,7 @@ public static partial class ToolGuard
         var previous = string.Empty;
         var separated = false;
 
-        foreach (var token in Tokens(segment))
+        foreach (var token in GitOperands(segment))
         {
             count = Counted(token, previous, count);
             path ??= PathOperand(token, separated);
@@ -1223,21 +1183,21 @@ public static partial class ToolGuard
         }
 
         return Appended("maxResults", count > 0 ? count.ToString(CultureInfo.InvariantCulture) : null)
-            + Appended("path", path)
+            + Appended("path", path is null ? null : site.Glob(path))
             + Appended("contains", contains)
             + Appended("message", message);
     }
 
-    private static string DiffArguments(string segment)
+    private static string DiffArguments(string segment, GuardSite site)
     {
         string? baseRef = null;
-        var tokens = Tokens(segment);
+        var tokens = GitOperands(segment);
 
         foreach (var token in tokens)
             baseRef ??= RefOperand(token);
 
         return Appended("baseRef", baseRef)
-            + Appended("path", DiffPath(segment))
+            + Appended("path", DiffPath(segment) is { } path ? site.Glob(path) : null)
             + Appended("ignoreWhitespace", Array.Exists(tokens, token => token is "-w" or "--ignore-all-space") ? "true" : null)
             + Appended("unified", Unified(segment));
     }
@@ -1389,20 +1349,9 @@ public static partial class ToolGuard
     private static bool Operanded(string segment)
     {
         var command = Command(segment);
-        var name = command.Length > 0 ? Path.GetFileNameWithoutExtension(command[0]) : string.Empty;
-        var listing = ListCommands.Contains(name, StringComparer.OrdinalIgnoreCase);
-        var patterns = PatternCommands.Contains(name, StringComparer.OrdinalIgnoreCase) ? 1 : 0;
+        var listing = command is [var driver, ..] && ListCommands.Contains(Driver(driver), StringComparer.OrdinalIgnoreCase);
 
-        for (var index = 1; index < command.Length; index++)
-        {
-            if (command[index].StartsWith('-') || IsCount(command[index]) || patterns-- > 0)
-                continue;
-
-            if (listing || IsPathLike(command[index]))
-                return true;
-        }
-
-        return false;
+        return Array.Exists(Unflagged(command), token => listing || IsPathLike(token));
     }
 
     private static bool IsCount(string token) => token.Length > 0 && !token.AsSpan().ContainsAnyExcept(Digits);
@@ -1428,42 +1377,27 @@ public static partial class ToolGuard
     private static GuardVerdict Direct(Stage stage, string? cwd, bool compound, string unfenceable)
     {
         var segment = stage.Text;
+        var site = new GuardSite(cwd, stage.Origin);
 
         if (Replaced(segment, cwd) is { } subcommand && !Digested(subcommand, stage.Feeds))
         {
             return new GuardVerdict(
                 true,
                 BuildReason(segment, subcommand) + Nothing(compound, unfenceable),
-                BuildRouting(subcommand, segment),
+                BuildRouting(subcommand, segment, site),
                 BuildReplacement(Diffing(subcommand, segment)));
         }
 
         if (EditedSource(segment, cwd) is { } edited)
-            return ShellEdit(segment.Trim(), TreeRelative(edited, cwd), compound, unfenceable);
+            return ShellEdit(segment.Trim(), site.Write(edited), compound, unfenceable);
 
         if (!Denies(segment, cwd, stage.Fed, stage.Adrift))
             return Allowance(segment, cwd) is { } allowance ? Allowed with { Allowance = allowance } : Allowed;
 
-        return Refusal(segment, cwd, compound, unfenceable);
+        return Refusal(segment, site, compound, unfenceable);
     }
 
     private static readonly string[] PatternCommands = ["grep", "rg", "egrep", "fgrep", "findstr", "select-string", "sls", "awk", "sed"];
-
-    private static bool Unlooped(string[] segments)
-    {
-        var closed = Array.FindLastIndex(segments, Closes);
-
-        if (closed < 0)
-            return false;
-
-        for (var index = closed + 1; index < segments.Length; index++)
-        {
-            if (IsSleepCall(segments[index]))
-                return true;
-        }
-
-        return false;
-    }
 
     private static bool Closes(string segment) =>
         Array.Exists(Tokens(segment), token => string.Equals(Bare(token), "done", StringComparison.OrdinalIgnoreCase));
@@ -1518,7 +1452,7 @@ public static partial class ToolGuard
         if (RedirectOperatorLength(token) is > 0 and var length)
             return Redirected(command, index, length, operands);
 
-        if ((patterned && IsSeparatedScriptFlag(token)) || IsFindPattern(command[0], token))
+        if ((patterned && IsSeparatedScriptFlag(token)) || IsFindPattern(command[0], token) || (token is ['-', not '-', _, ..] && TakesValue(command[0], token)))
             return 1;
 
         if (Positional(token) && patterns-- <= 0)
@@ -1586,15 +1520,6 @@ public static partial class ToolGuard
 
     private static bool IsPowerShellHost(string token) =>
         PowerShellHosts.Contains(Path.GetFileNameWithoutExtension(Bare(token)), StringComparer.OrdinalIgnoreCase);
-
-    private static bool HostedSleep(string command)
-    {
-        var tokens = Tokens(command);
-
-        return Array.Exists(tokens, IsPowerShellHost)
-            && Array.Exists(tokens, SleepToken)
-            && !Array.Exists(tokens, token => LoopKeywords.Contains(Bare(token), StringComparer.OrdinalIgnoreCase));
-    }
 
     private static GuardVerdict Polling() => Allowed with
     {
@@ -1824,7 +1749,7 @@ public static partial class ToolGuard
         string? path = null;
         var separated = false;
 
-        foreach (var token in Tokens(segment))
+        foreach (var token in GitOperands(segment))
         {
             path ??= PathOperand(token, separated);
             separated |= token is "--";
@@ -1866,7 +1791,7 @@ public static partial class ToolGuard
         return text.IndexOfAny('|', '>') < 0 && (end < 0 ? text : text[..end]) is "echo" or "printf" or "true" or ":";
     }
 
-    private readonly record struct Stage(string Text, bool Fed, string[]? Feeds = null, bool Adrift = false);
+    private readonly record struct Stage(string Text, bool Fed, string[]? Feeds = null, bool Adrift = false, string? Origin = null);
 
     private static Stage[] Stages(string command)
     {
@@ -2111,7 +2036,7 @@ public static partial class ToolGuard
     private static bool WritesSource(string target, string? cwd) =>
         IsDotNet(target) && TreeRoot(cwd) is { } root && Inside(root, target);
 
-    private static string? TreeRoot(string? cwd) =>
+    internal static string? TreeRoot(string? cwd) =>
         Marker(cwd) is { } marker && Path.GetDirectoryName(marker) is { Length: > 0 } root ? root : null;
 
     private static char Closed(char quote, string token)
@@ -2201,7 +2126,7 @@ public static partial class ToolGuard
         {
             var directory = directories is null ? new StageDirectory(cwd, false) : directories[index];
 
-            judged.Add(new Judgement(written[index], Judged(written[index].Text, directory.Here, directory.Adrift)));
+            judged.Add(new Judgement(written[index], Judged(written[index].Text, directory, cwd)));
         }
 
         return judged;
@@ -2559,14 +2484,14 @@ public static partial class ToolGuard
         return pass < words.Length;
     }
 
-    private static string InTree(string target) => string.Create(
+    private static string InTree(string target, string routing) => string.Create(
         CultureInfo.InvariantCulture,
-        $"TerseSharp guard: Bash on '{Trim(target)}' names a path judged inside the .NET tree, which the terse-sharp MCP serves - {BashRouting(target)}. Read the tool's remedy: line rather than falling back to a built-in.");
+        $"TerseSharp guard: Bash on '{Trim(target)}' names a path judged inside the .NET tree, which the terse-sharp MCP serves - {routing}. Read the tool's remedy: line rather than falling back to a built-in.");
 
     private static bool Dynamic(ReadOnlySpan<char> name) =>
             name is "_" or "LINENO" or "PIPESTATUS" or "BASH_COMMAND" or "BASH_LINENO" or "SECONDS" or "RANDOM";
 
-    private static readonly SearchValues<char> QuotedEscapable = SearchValues.Create("\"`\\$\r\n");
+    private static readonly SearchValues<char> QuotedEscapable = SearchValues.Create("\uE000\"`\\$\r\n");
 
     private static bool Escapes(char quote, char next) => quote is '"' ? QuotedEscapable.Contains(next) : Escapable.Contains(next);
 
@@ -3065,11 +2990,11 @@ public static partial class ToolGuard
 
     private static GuardVerdict ShellEdit(string segment, string target, bool compound, string unfenceable) => new(
         true,
-        ShellEditReason(segment, target) + Price(compound) + Nothing(compound, unfenceable),
+        ShellEditReason(segment, target) + Nothing(compound, unfenceable),
         ShellEditRouting(segment, target),
         ShellEditor(target));
 
-    private static string TreeRelative(string target, string? cwd) =>
+    internal static string TreeRelative(string target, string? cwd) =>
         Path.IsPathRooted(target) || cwd is not { Length: > 0 } || TreeRoot(cwd) is not { } root
             ? target
             : Path.GetRelativePath(root, Path.Combine(cwd, target)).Replace('\\', '/');
@@ -3149,10 +3074,10 @@ public static partial class ToolGuard
         return false;
     }
 
-    private static GuardVerdict Refusal(string segment, string? cwd, bool compound, string unfenceable) =>
+    private static GuardVerdict Refusal(string segment, GuardSite site, bool compound, string unfenceable) =>
         Unassigned(segment).Length > 0
-            ? Refused(segment, cwd, compound, unfenceable) with { Routing = null, Replaces = null }
-            : Refused(segment, cwd, compound, unfenceable);
+            ? Refused(segment, site, compound, unfenceable) with { Routing = null, Replaces = null }
+            : Refused(segment, site, compound, unfenceable);
 
     private static bool Untreed(string path)
     {
@@ -3166,7 +3091,7 @@ public static partial class ToolGuard
 
     internal static bool Unjudged(GuardVerdict verdict) => verdict.Reason?.Contains(UnassignedMarker, StringComparison.Ordinal) is true;
 
-    private static string Unassigned(string segment) => Command(segment).Skip(1).FirstOrDefault(IsUnassigned) is { } variable
+    private static string Unassigned(string segment) => Array.Find(Unflagged(Command(segment)), IsUnassigned) is { } variable
         ? string.Create(CultureInfo.InvariantCulture, $" '{variable}' {UnassignedMarker}, so where it points cannot be judged and it counts as inside the tree; pass the literal path, which is allowed when it resolves outside the tree.")
         : string.Empty;
 
@@ -3262,7 +3187,12 @@ public static partial class ToolGuard
     {
         var replaced = Unrolling(command, cwd);
 
-        return replaced.Denied || !Sleeping(command) ? replaced : Napping();
+        return (Sleeping(command), replaced) switch
+        {
+            (false, _) => replaced,
+            (_, { Denied: true, Rewrite: null }) => replaced with { Nap = SleepReason },
+            _ => Napping(),
+        };
     }
 
     private static string? Unwritten(string command) =>
@@ -3339,17 +3269,23 @@ public static partial class ToolGuard
     private static bool Defines(string command) =>
         Pipelines(command).Exists(static pipeline => Array.Exists(Tokenized(pipeline.Text), static token => token is "function"));
 
-    private static GuardVerdict Refused(string segment, string? cwd, bool compound, string unfenceable)
+    private static GuardVerdict Refused(string segment, GuardSite site, bool compound, string unfenceable)
     {
         var trimmed = segment.Trim();
 
-        if (WriteTarget(segment) is { Length: > 0 } written && TreeRelative(written, cwd) is var target)
-            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Price(compound) + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
+        if (WriteTarget(segment) is { Length: > 0 } written && site.Write(written) is var target)
+            return new GuardVerdict(true, ShellWriteReason(trimmed, target) + Nothing(compound, unfenceable), ShellWriteRouting(target), ShellWriter(target));
 
-        var reason = Covered(trimmed) ? Reason("Bash", trimmed) : InTree(trimmed) + Unassigned(segment);
+        var routing = BashRouting(trimmed, site);
+        var replacement = Replacement(TextKind(segment), trimmed);
+        var reason = Covered(trimmed) ? SourceRead(trimmed, replacement) : InTree(trimmed, routing) + Unassigned(segment);
 
-        return new GuardVerdict(true, reason + Price(compound) + Nothing(compound, unfenceable), BashRouting(trimmed), Replacement(TextKind(segment), trimmed));
+        return new GuardVerdict(true, reason + Nothing(compound, unfenceable), routing, replacement);
     }
+
+    private static string SourceRead(string target, string replacement) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"TerseSharp guard: Bash on '{Trim(target)}' is C#/.NET source. Use the terse-sharp MCP instead - {replacement}. Read the tool's remedy: line rather than falling back to a built-in.");
 
     private static string? CoveredOperand(string segment)
     {
@@ -3367,10 +3303,25 @@ public static partial class ToolGuard
     private static bool LongListing(string token) =>
         token is "--full-time" || token.StartsWith("--time-style", StringComparison.Ordinal) || ShortFlags(token, 'l');
 
-    private static string Price(bool compound) => compound ? string.Empty : Priced;
-
     private static bool ShortFlags(string token, char flag) =>
         token is ['-', not '-', ..] && token.AsSpan(1).Contains(flag);
+
+    private static string[] Unflagged(string[] command)
+    {
+        List<string> operands = [with(command.Length)];
+        var patterned = Patterned(command);
+        var patterns = patterned && !ScriptFlagged(command) ? 1 : 0;
+
+        for (var index = 1; index < command.Length; index++)
+        {
+            if (patterned && IsSeparatedScriptFlag(command[index]))
+                index++;
+            else if (Positional(command[index]) && patterns-- <= 0)
+                operands.Add(command[index]);
+        }
+
+        return [.. operands];
+    }
 }
 
 public readonly record struct GuardCoverage(string Detail, bool Complete);

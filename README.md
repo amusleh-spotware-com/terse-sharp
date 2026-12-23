@@ -227,11 +227,12 @@ the consumer you broke elsewhere in the solution.
 
 It blocks built-in reads and edits of `.cs`, `.razor`, `.xaml`, `.axaml`, `.resx`, `.csproj`, `.sln`
 and friends. It blocks shell text tools (`grep`, `cat`, `sed`, `ls`…) inside a .NET tree. It blocks
-`dotnet build`, `test`, `format`, `clean` and `list package`, a bare `sleep`, and `git status`, `diff`,
+`dotnet build`, `test`, `format`, `clean` and `list package`, a `sleep` longer than two seconds, and `git status`, `diff`,
 `log`, `ls-files`, tag listings and `ls-remote --tags`. Each denial names the replacing call with your own
 arguments filled in, and the `ToolSearch select:` string that loads its schema. A compound command keeps running with only the replaced part removed, when that
 is provably safe, and its output opens with a stderr line naming what was removed. `dotnet restore`/`pack`/`publish`/`run`, `git blame` and every git command that
-changes history still run. `terse uninstall` removes it, and `TERSE_GUARD_LOG=<path>` logs each
+changes history still run. A `cd`, and a variable assigned a literal in the same command, decide which directory a path is judged in.
+While no TerseSharp server is connected the guard lets built-in tools through and says to reconnect with `/mcp`. `terse uninstall` removes it, and `TERSE_GUARD_LOG=<path>` logs each
 decision.
 </details>
 
@@ -273,7 +274,9 @@ licence, no API key. It runs on the .NET 11 runtime; a solution pinned to the .N
 Build from source with `dotnet pack src/TerseSharp.Server -c Release -o artifacts/nupkg`, then, from a
 directory outside the repository (its `nuget.config` maps package sources, which `--add-source` refuses),
 `dotnet tool install -g TerseSharp --add-source <repo>/artifacts/nupkg --prerelease`. TerseSharp checks for a
-new release at most once a day; `TERSE_UPDATE=0` turns that off.
+new release at most once a day; `TERSE_UPDATE=0` turns that off. On Windows a running server locks the tool's files:
+`terse update` lists every running server and the command to run, and a server older than the installed version says so
+in `workspace_status`.
 </details>
 
 ---

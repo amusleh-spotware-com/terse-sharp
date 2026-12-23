@@ -13,7 +13,7 @@ public sealed class BatchRunTests
 
         try
         {
-            Assert.Equal(BatchNudge.Nudge, await ContextAfterAsync(home.FullName, Payload("abc", "toolu_1", "read_text", """{"path":"src/A.cs"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("abc", "toolu_1", "read_text", """{"path":"src/A.cs"}""")));
             Assert.Equal(
                 "2 read_text calls in a row - these are ONE call: paths=[\"src/A.cs\", \"src/B.cs\"]\n" + BatchNudge.Nudge,
                 await ContextAfterAsync(home.FullName, Payload("abc", "toolu_2", "read_text", """{"path":"src/B.cs"}""")));
@@ -190,7 +190,7 @@ public sealed class BatchRunTests
         try
         {
             Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b1", "git log -1")));
-            Assert.Equal(BatchNudge.Nudge, await ContextAfterAsync(home.FullName, Payload("abc", "t2", "search_symbols", """{"query":"Order"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("abc", "t2", "search_symbols", """{"query":"Order"}""")));
             Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b3", "date")));
         }
         finally
@@ -206,15 +206,59 @@ public sealed class BatchRunTests
 
         try
         {
-            Assert.Equal(BatchNudge.Nudge, await ContextAfterAsync(home.FullName, Payload("abc", "t1", "get_file_outline", """{"path":"src/A.cs"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("abc", "t1", "get_file_outline", """{"path":"src/A.cs"}""")));
             Assert.Null(await ContextAfterAsync(home.FullName, Shell("abc", "b2", "whoami")));
-            Assert.Equal(BatchNudge.Nudge, await ContextAfterAsync(home.FullName, Payload("abc", "t3", "get_file_outline", """{"path":"src/B.cs"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("abc", "t3", "get_file_outline", """{"path":"src/B.cs"}""")));
         }
         finally
         {
             home.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public async Task RunAsync_ForASecondReadNamingWhatTheFirstAnswered_InjectsNoNudge()
+    {
+        var home = Directory.CreateTempSubdirectory("terse-plural-");
+
+        try
+        {
+            Assert.Null(await ContextAfterAsync(home.FullName, Answered("t1", "find_files", """{"glob":"**/*Bond*.cs"}""", "src/Domain/BondDetails.cs")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Answered("t2", "get_file_outline", """{"path":"src/Domain/BondDetails.cs"}""", "BondDetails.Accrue(decimal)")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Answered("t3", "get_symbol_source", """{"symbolId":"BondDetails.Accrue"}""", "return 1;")));
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_ForALongRunOfSingleIndependentReads_BacksOffInsteadOfNudgingEveryOne()
+    {
+        string[] tools = ["search_symbols", "find_usages", "history", "changed_files"];
+        var home = Directory.CreateTempSubdirectory("terse-plural-");
+
+        try
+        {
+            List<int> nudged = [];
+
+            for (var call = 0; call < 40; call++)
+            {
+                if (await ContextAfterAsync(home.FullName, Payload("abc", "t", tools[call % tools.Length], "{}")) is not null)
+                    nudged.Add(call);
+            }
+
+            Assert.Equal([1, 2, 4, 8, 16, 32], nudged);
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    private static string Answered(string id, string tool, string input, string answer) =>
+        $$"""{"session_id":"abc","tool_calls":[{"tool_name":"mcp__terse-sharp__{{tool}}","tool_use_id":"{{id}}","tool_input":{{input}},"tool_response":[{"type":"text","text":"{{answer}}"}]}]}""";
 
     private static string Shell(string session, string id, string command) =>
         $$$"""{"session_id":"{{{session}}}","tool_calls":[{"tool_name":"Bash","tool_use_id":"{{{id}}}","tool_input":{"command":"{{{command}}}"}}]}""";

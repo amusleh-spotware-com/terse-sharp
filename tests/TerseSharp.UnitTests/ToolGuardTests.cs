@@ -1076,15 +1076,6 @@ public sealed class ToolGuardTests
     [InlineData("until curl -sf http://localhost:5000/health; do sleep 5; done")]
     public void Bash_WithASleepInsideALoop_IsAllowedBecauseThatIsTheGuardedShape(string command) => Assert.False(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }).Denied, command);
 
-    [Fact]
-    public void Reason_ForABashTextRead_PricesTheShellTextClassItReplaces()
-    {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cat src/App/OrderService.cs" });
-
-        Assert.True(verdict.Denied);
-        Assert.Contains("18.1 h", verdict.Reason, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("git commit -m \"deny a bare sleep in the guard\"")]
     [InlineData("gh release create v1.0.0 --notes \"sleep 90 is now denied\"")]
@@ -1209,8 +1200,6 @@ public sealed class ToolGuardTests
     [InlineData("git log --oneline -3 && echo hi & echo bye")]
     [InlineData("git log --oneline -3 # && echo hi")]
     [InlineData("cat Foo.cs \\\n  Bar.txt && echo hi")]
-    [InlineData("printf \"a \\\"x ; git log --oneline -3 ; y\\\" b\" && echo hi")]
-    [InlineData("echo \"a \\\" ; git log --oneline -3\" && echo hi")]
     [InlineData("echo a\\;git log --oneline -3 && echo hi")]
     [InlineData("test -f foo ; dotnet build && rm -rf artifacts")]
     [InlineData("git log --oneline -3\nnpm test &&\nnpm publish")]
@@ -1502,7 +1491,7 @@ public sealed class ToolGuardTests
 
         Assert.True(verdict.Denied);
         Assert.Contains("history tags=true", verdict.Routing, StringComparison.Ordinal);
-        Assert.Contains("not replaced", verdict.Routing, StringComparison.Ordinal);
+        Assert.Contains("re-issue the allowed remainder in Bash, only if the replaced part before it held", verdict.Routing, StringComparison.Ordinal);
         Assert.Contains("echo $(git rev-parse HEAD)", verdict.Routing, StringComparison.Ordinal);
     }
 
@@ -2585,7 +2574,7 @@ public sealed class ToolGuardTests
     [Theory]
     [InlineData("awk '/UnhandledException #/{print NR; exit}' notes.log", "read_text path=\"notes.log\"")]
     [InlineData("sed -n 's/a b/c d/p' notes.log", "read_text path=\"notes.log\"")]
-    [InlineData("grep -nE 'Foo [0-9]+' notes.log", "search_text query=\"<the literal>\" glob=\"notes.log\"")]
+    [InlineData("grep -nE 'Foo [0-9]+' notes.log", "search_regex query=\"Foo [0-9]+\" glob=\"notes.log\"")]
     public void Guard_ForAQuotedProgramWithSpacesInTheTree_NamesTheFileItReadsNotAFragmentOfTheProgram(string command, string call)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -3308,7 +3297,8 @@ public sealed class ToolGuardTests
         var single = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cat src/Views/GdiHost.cs" });
         var compound = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cat src/Views/GdiHost.cs && grep -n Dpi src/Views/Chart.cs" });
 
-        Assert.Contains("Measured over one week", single.Reason, StringComparison.Ordinal);
+        Assert.True(single.Denied);
+        Assert.DoesNotContain("Measured over one week", single.Reason, StringComparison.Ordinal);
         Assert.True(compound.Denied);
         Assert.DoesNotContain("Measured over one week", compound.Reason, StringComparison.Ordinal);
     }

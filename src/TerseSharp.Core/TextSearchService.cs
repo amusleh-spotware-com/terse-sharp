@@ -36,9 +36,9 @@ public static partial class TextSearchService
         var selected = scoped.Globs.IsDefaultOrEmpty
             ? Matched(workspace, scoped.Glob)
             : Selected(Matched(workspace, "**"), workspace.Root, scoped.Globs.AsSpan());
-        var files = Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude);
+        var files = SearchHalf.Kept(workspace.Solution, Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude), scoped.Half);
 
-        return await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false);
+        return SearchAbsence.Noted(await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false), workspace.Root, scoped, files.Count);
     }
     public static async Task<string> SearchOutsideAsync(TextSearchRequest request, CancellationToken cancellationToken)
     {
@@ -1252,8 +1252,9 @@ public static partial class TextSearchService
         var selected = scoped.Globs.IsDefaultOrEmpty
             ? Matched(index, root, scoped.Glob)
             : Selected(Matched(index, root, "**"), root, scoped.Globs.AsSpan());
+        var files = Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude);
 
-        return await ScannedAsync(Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude), scoped, started, cancellationToken).ConfigureAwait(false);
+        return SearchAbsence.Noted(await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false), root, scoped, files.Count);
     }
 
     private static void FileShaped(ResponseBuilder response, List<string> records, TextSearchRequest request, SearchTally tally)

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
@@ -177,7 +178,7 @@ public sealed class LoadedWorkspace : IDisposable
         }
         finally
         {
-            await RestoredAsync(snapshots, cancellationToken).ConfigureAwait(false);
+            await RestoredAsync(snapshots).ConfigureAwait(false);
         }
     }
 
@@ -332,15 +333,18 @@ public sealed class LoadedWorkspace : IDisposable
 
         var snapshots = await ProjectBytesAsync(target, readded, cancellationToken).ConfigureAwait(false);
 
+        string answer;
+
         try
         {
-            return Adopted(target, restored, entry);
+            answer = Adopted(target, restored, entry);
         }
         finally
         {
-            foreach (var snapshot in snapshots)
-                await ProjectFileGuard.RestoreAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await RestoredAsync(snapshots).ConfigureAwait(false);
         }
+
+        return answer + TakeUnrestored();
     }
 
     private string Adopted(Solution target, Solution restored, HistoryEntry entry)
@@ -764,22 +768,25 @@ public sealed class LoadedWorkspace : IDisposable
         }
     }
 
-    private async Task RestoredAsync(List<ProjectSnapshot> snapshots, CancellationToken cancellationToken)
+    private async Task RestoredAsync(List<ProjectSnapshot> snapshots)
     {
         foreach (var snapshot in snapshots)
-            await SettledAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await SettledAsync(snapshot).ConfigureAwait(false);
     }
 
-    private async Task SettledAsync(ProjectSnapshot snapshot, CancellationToken cancellationToken)
+    private async Task SettledAsync(ProjectSnapshot snapshot)
     {
         try
         {
-            await ProjectFileGuard.RestoreAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            if (await ProjectFileGuard.RestoreAsync(snapshot, CancellationToken.None).ConfigureAwait(false))
+                return;
         }
         catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
         {
             Sync.Bumped(ChangeKind.Files);
         }
+
+        unsettledProjects.Enqueue(snapshot);
     }
 
     public static int RealizedProjects(Solution solution)
@@ -874,4 +881,16 @@ public sealed class LoadedWorkspace : IDisposable
     private bool Unqueueable => retired || FullWarmPending;
 
     private bool FullWarmPending => warmPending && warmTargets.Length is 0;
+
+    private readonly ConcurrentQueue<ProjectSnapshot> unsettledProjects = new();
+
+    public string TakeUnrestored()
+    {
+        List<ProjectSnapshot> taken = [];
+
+        while (unsettledProjects.TryDequeue(out var snapshot))
+            taken.Add(snapshot);
+
+        return taken is [] ? string.Empty : ProjectFileGuard.Unrestored(Root, taken);
+    }
 }

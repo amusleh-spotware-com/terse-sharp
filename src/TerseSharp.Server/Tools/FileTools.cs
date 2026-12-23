@@ -125,9 +125,7 @@ bool verbose) =>
             semantic: false,
             cancellationToken);
 
-    private bool Unhoused(string path) =>
-        context.OutsideEveryWorkspace(path)
-        && !(context.LoadingRoot(null) is { } root && PathBoundary.Contains(root, Path.GetFullPath(path)));
+    private bool Unhoused(string path) => context.Unhoused(path);
 
     private static async Task<string> UnwrappedAsync(Task<Result<string>> read) =>
         NavigationTools.Unwrap(await read.ConfigureAwait(false));
@@ -319,7 +317,7 @@ bool verbose) =>
     }
 
     [McpServerTool(Name = "find_files", ReadOnly = true)]
-    [Description("Replaces Bash git ls-files. Locate files by glob under the workspace root, or by name= for a plain file-name substring that needs no glob syntax at all, and with tracked=true only the files git tracks - which is how a checked-in fixture is told apart from build output or another session's scratch file. Use instead of Glob; bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are excluded; .claude/commands, agents, skills and hooks ARE listed. name= combines with glob=, which selects first, and a glob that matched nothing is told to try it. A listing of zero for a CONCRETE path answers ABSENT, EXCLUDED naming the rule that skips it, or EXISTS. stamps=true adds each file's UTC last-write time and byte length, so \"when was this written, and how big is it?\" needs no shell. depth=N answers the shape of a tree instead of its files: everything below the Nth path segment folds into one src/Core/**  xN files row, and the count line still counts every file. root= lists any absolute directory instead of the workspace, tagged outside-workspace, so no shell ls is needed - or the entries of a .zip or .nupkg file. Pass globs to answer up to 10 globs in ONE response. Replaces one call per glob: each is answered under its own header line with its own count.")]
+    [Description("Replaces Bash git ls-files. Locate files by glob under the workspace root, by name= for a plain file-name substring, or with tracked=true only the files git tracks. Use instead of Glob; bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are excluded; .claude/commands, agents, skills and hooks ARE listed. A listing of zero for a CONCRETE path answers ABSENT, EXCLUDED naming the rule that skips it, or EXISTS. stamps=true adds write times and sizes, depth=N folds a tree to its shape, and root= lists any absolute directory, tagged outside-workspace, or the entries of a .zip or .nupkg file. Pass globs to answer up to 10 globs in ONE response. Replaces one call per glob.")]
     public Task<string> FindFiles(
             [Description("Glob such as *.csproj, *Tests.cs, or a path glob like **/Views/*.xaml. ** spans directories, * and ? stop at a separator, and {a,b} matches either alternative.")] string? glob = null,
             [Description("Workspace or worktree name.")] string? workspace = null,
@@ -397,7 +395,7 @@ bool verbose) =>
     }
 
     [McpServerTool(Name = "search_text", ReadOnly = true)]
-    [Description("Literal text search across the workspace, or across any absolute directory with root=. queries= searches up to 10 literals in ONE pass over the same file set. Replaces one call per literal: every record is tagged q1..qN by the position of its literal, which the shell grep alternation cannot do, and a line matching several is ONE record carrying all their tags. An entry matching across a line break is reported once, at the line its text starts on. Also the counting tool: the count line is how many matching LINES exist, and a zero result proves absence in the files it searched - bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are skipped; .claude/commands, agents, skills and hooks ARE searched. countOnly=true answers ONE line per file with its match count. context=N adds surrounding lines so a hit needs no follow-up read, unique=true collapses identical lines to x<count>, exclude= drops what a glob= cannot, containers=true names the C# declaration each hit sits in - an id get_symbol_source takes - and word=true keeps a literal only where neither side is a letter, digit or underscore. paths= ORs up to 10 globs into one file set. Results are HEURISTIC: for a type or member name use search_symbols or find_usages.")]
+    [Description("Literal text search across the workspace, or across any absolute directory with root=. queries= searches up to 10 literals in ONE pass over the same file set. Replaces one call per literal: every record is tagged q1..qN by the position of its literal, and a line matching several is ONE record carrying all their tags. The count line is how many matching LINES exist, and a zero result proves absence in the files it searched - bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are skipped; .claude/commands, agents, skills and hooks ARE searched. countOnly=true answers ONE line per file with its match count. context=N adds surrounding lines so a hit needs no follow-up read, unique=true collapses identical lines to x<count>, exclude= drops what a glob= cannot, containers=true names the C# declaration each hit sits in - an id get_symbol_source takes - and word=true keeps a literal only where neither side is a letter, digit or underscore. paths= ORs up to 10 globs into one file set. Results are HEURISTIC: for a type or member name use search_symbols or find_usages.")]
     public Task<string> SearchText(
         [Description("Literal text to find.")] string? query = null,
         [Description("Optional file glob, e.g. *.json or **/Views/*.xaml. ** spans directories, * and ? stop at a separator.")] string? glob = null,
@@ -415,11 +413,12 @@ bool verbose) =>
         [Description("Name the C# declaration each hit sits in - Type.Member, from syntax - so the record is an id get_symbol_source takes. .cs only; refused beside countOnly=. Default false.")] bool containers = false,
         [Description("Match whole words only: kept only where neither side is a letter, digit or underscore. Applies to query= and every queries= entry. Default false.")] bool word = false,
         [Description("Several globs OR-ed into one file set, at most 10; combines with glob, taken first.")] string?[]? paths = null,
+        [Description("src or test: only files under that half's projects. Not with root=.")] string? scope = null,
         CancellationToken cancellationToken = default) =>
-        Search(new TextQuery(query, glob, workspace, maxResults, Regex: false, context, unique, root, exclude, matchesOnly, queries, countOnly, containers, word, Globs: paths, TextAlias: pattern, GlobAlias: path), cancellationToken);
+        Search(new TextQuery(query, glob, workspace, maxResults, Regex: false, context, unique, root, exclude, matchesOnly, queries, countOnly, containers, word, Globs: paths, TextAlias: pattern, GlobAlias: path, Half: scope), cancellationToken);
 
     [McpServerTool(Name = "search_regex", ReadOnly = true)]
-    [Description("Regular-expression search across the workspace, or across any absolute directory with root=. Pass queries to search up to 10 expressions in ONE pass over the same file set. Replaces one call per expression, and every record is tagged q1..qN by the position of its expression in queries=, which is what an alternation cannot do: it returns one undifferentiated list. A line matching several of them is ONE record carrying all of their tags, comma-separated in query order (q1,q3). An expression that spans a line break - a literal newline, [\\s\\S] or (?s). - is reported once, at the line its text starts on, and the scan resumes on the next line, so every other expression still sees the lines it spanned. The count line is how many matching LINES exist, at most one per line, and a zero result proves absence in the files it searched - bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are skipped; .claude/commands, agents, skills and hooks ARE searched. ^ and $ anchor each line, and a match that spans several lines is reported once, at the first line carrying its text. countOnly=true answers ONE line per file with its match count and no matched text, tagged q1=N per expression. context=N adds the surrounding lines so a hit needs no follow-up read, matchesOnly=true prints the matched span instead of the whole line the way grep -o does, unique=true collapses identical matching lines to one record with x<count>, and exclude= drops the paths a glob= cannot leave out. containers=true names the C# declaration each hit sits in, so a hit is an id get_symbol_source takes; word= belongs to search_text, because \\b answers it here. paths= ORs up to 10 globs into one file set. Results are tagged HEURISTIC.")]
+    [Description("Regular-expression search across the workspace, or across any absolute directory with root=. Pass queries to search up to 10 expressions in ONE pass over the same file set. Replaces one call per expression: every record is tagged q1..qN by the position of its expression, and a line matching several is ONE record carrying all their tags (q1,q3). An expression that spans a line break is reported once, at the line its text starts on. The count line is how many matching LINES exist, at most one per line, and a zero result proves absence in the files it searched - bin, obj, .git, .vs, .idea, artifacts, TestResults, node_modules, directory symlinks and .claude session state are skipped; .claude/commands, agents, skills and hooks ARE searched. ^ and $ anchor each line, and a match that spans several lines is reported once, at the first line carrying its text. countOnly=true answers ONE line per file with its match count and no matched text, tagged q1=N per expression. context=N adds the surrounding lines so a hit needs no follow-up read, matchesOnly=true prints the matched span instead of the whole line the way grep -o does, unique=true collapses identical matching lines to one record with x<count>, and exclude= drops the paths a glob= cannot leave out. containers=true names the C# declaration each hit sits in, so a hit is an id get_symbol_source takes; word= belongs to search_text, because \\b answers it here. paths= ORs up to 10 globs into one file set. Results are tagged HEURISTIC.")]
     public Task<string> SearchRegex(
         [Description(".NET regular expression.")] string? query = null,
         [Description("Optional file glob, e.g. *.cs or **/Views/*.xaml. ** spans directories, * and ? stop at a separator.")] string? glob = null,
@@ -436,8 +435,9 @@ bool verbose) =>
         [Description("Pass queries to search several expressions in one pass over the same file set, at most 10. Replaces one call per expression; every record is tagged q1..qN by the position of its expression here, which an alternation cannot do. Combines with query, which is taken first.")] string?[]? queries = null,
         [Description("Name the C# declaration each hit sits in - Type.Member, from syntax - so the record is an id get_symbol_source takes. .cs only; refused beside countOnly=. Default false.")] bool containers = false,
         [Description("Several globs OR-ed into one file set, at most 10; combines with glob, taken first.")] string?[]? paths = null,
+        [Description("src or test: only files under that half's projects. Not with root=.")] string? scope = null,
         CancellationToken cancellationToken = default) =>
-        Search(new TextQuery(query, glob, workspace, maxResults, Regex: true, context, unique, root, exclude, matchesOnly, queries, countOnly, containers, Globs: paths, TextAlias: pattern, GlobAlias: path), cancellationToken);
+        Search(new TextQuery(query, glob, workspace, maxResults, Regex: true, context, unique, root, exclude, matchesOnly, queries, countOnly, containers, Globs: paths, TextAlias: pattern, GlobAlias: path, Half: scope), cancellationToken);
 
     private Task<string> Search(TextQuery asked, CancellationToken cancellationToken)
     {
@@ -464,7 +464,7 @@ bool verbose) =>
 
     private Task<string> Searched(TextQuery request, CancellationToken cancellationToken)
     {
-        if (Refusable(request) is { } refusal)
+        if ((Refusable(request) ?? SearchHalf.Refusal(request.Half, request.Root)) is { } refusal)
             return Task.FromResult(refusal.Render());
 
         var requested = Requested(request);
@@ -520,21 +520,33 @@ bool verbose) =>
         request.Containers,
         request.Word,
         request.MaxResults is > 0 and <= NavigationTools.MaxCap,
-        globs);
+        globs,
+        request.Half);
 
-    private Task<string> Scanned(TextQuery request, TextSearchRequest search, CancellationToken cancellationToken) => request.Root is { Length: > 0 }
-        ? TextSearchService.SearchOutsideAsync(search, cancellationToken)
-        : context.WithRootAsync(
+    private Task<string> Scanned(TextQuery request, TextSearchRequest search, CancellationToken cancellationToken) => (request.Root, request.Half) switch
+    {
+        ({ Length: > 0 }, _) => TextSearchService.SearchOutsideAsync(search, cancellationToken),
+        (_, { Length: > 0 }) => ScannedLoaded(request, search, cancellationToken),
+        _ => context.WithRootAsync(
             request.Workspace,
             root => AbsoluteSearchScope.Foreign(search, entry => !PathBoundary.Contains(root, Path.GetFullPath(entry))) is { } outside
                 ? AbsoluteSearchScope.SearchAsync(search, outside, cancellationToken)
                 : TextSearchService.SearchUnderAsync(root, search, cancellationToken),
-            () => AbsoluteSearchScope.Foreign(search, context.OutsideEveryWorkspace) is { } foreign
-                ? AbsoluteSearchScope.SearchAsync(search, foreign, cancellationToken)
-                : context.WithGlobbedWorkspaceAsync(
-                    request.Workspace,
-                    AbsoluteSearchScope.Entries(search),
-                    loaded => TextSearchService.SearchAsync(loaded, search, cancellationToken)));
+            () => ScannedLoaded(request, search, cancellationToken)),
+    };
+
+    private static Task<string> ScannedOutside(TextSearchRequest search, string foreign, CancellationToken cancellationToken) =>
+        SearchHalf.Refusal(search.Half, foreign) is { } refused
+            ? Task.FromResult(refused.Render())
+            : AbsoluteSearchScope.SearchAsync(search, foreign, cancellationToken);
+
+    private Task<string> ScannedLoaded(TextQuery request, TextSearchRequest search, CancellationToken cancellationToken) =>
+        AbsoluteSearchScope.Foreign(search, context.OutsideEveryWorkspace) is { } foreign
+            ? ScannedOutside(search, foreign, cancellationToken)
+            : context.WithGlobbedWorkspaceAsync(
+                request.Workspace,
+                AbsoluteSearchScope.Entries(search),
+                loaded => TextSearchService.SearchAsync(loaded, search, cancellationToken));
 
     private readonly record struct TextQuery(
             string? Text,
@@ -553,7 +565,8 @@ bool verbose) =>
             bool Word = false,
             string?[]? Globs = null,
             string? TextAlias = null,
-            string? GlobAlias = null);
+            string? GlobAlias = null,
+            string? Half = null);
 
     private Task<string> Guarded(
 string? workspace,

@@ -111,6 +111,33 @@ public sealed class ProjectFileIntegrityE2ETests : IAsyncLifetime
         Assert.Equal(before, await File.ReadAllBytesAsync(project, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task WriteText_CreatingFilesInAProjectWithAnEmptyItemGroup_AddsNoCompileItemAndStillBuilds()
+    {
+        const string Emptied = "<Project Sdk=\"Microsoft.NET.Sdk\">\n\n  <ItemGroup>\n  </ItemGroup>\n\n  <ItemGroup>\n    <EmbeddedResource Remove=\"**\\*.resx\" />\n  </ItemGroup>\n\n  <PropertyGroup>\n    <RootNamespace>Fixture.Trading</RootNamespace>\n  </PropertyGroup>\n\n</Project>\n";
+
+        await using var emptied = await TerseTempSolution.StartAsync(
+            watch: true,
+            TestContext.Current.CancellationToken,
+            static root => File.WriteAllTextAsync(Path.Combine(root, "src", "Fixture.Trading", "Fixture.Trading.csproj"), Emptied));
+
+        var applied = await emptied.CallAsync("write_text", new()
+        {
+            ["force"] = true,
+            ["files"] = new[]
+            {
+                new { path = "src/Fixture.Trading/BondDetails/AccruedAmount.cs", content = "namespace Fixture.Trading.BondDetails;\n\ninternal static class AccruedAmount;\n" },
+                new { path = "src/Fixture.Trading/BondDetails/CleanPrice.cs", content = "namespace Fixture.Trading.BondDetails;\n\ninternal static class CleanPrice;\n" },
+            },
+        });
+        var (exitCode, output) = await BuildAsync(emptied.ProjectPath);
+
+        Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+        Assert.Equal(Emptied, await File.ReadAllTextAsync(emptied.ProjectPath, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("NETSDK1022", output, StringComparison.Ordinal);
+        Assert.Equal(0, exitCode);
+    }
+
     private static async Task<(int ExitCode, string Output)> BuildAsync(string project)
     {
         var start = new ProcessStartInfo("dotnet")

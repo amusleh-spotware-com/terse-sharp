@@ -168,6 +168,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     private Task<string> SourceOf(string[] requested, bool batched, string? workspace, SourceFormat format, string? path, CancellationToken cancellationToken) => requested switch
     {
         [] => Task.FromResult(Errors.Blank("symbolId", "symbol", "symbolIds").Render()),
+        _ when context.ReadsAlone(path) => ToolBoundary.RunAsync(() => OutsideSource.MembersAsync(path, requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format, cancellationToken)),
         [var only] when !batched => DeclaredSource.FirstAsync(context, workspace, path is { Length: > 0 } ? new SyntaxRead(only, path, format) : null, () => context.WithSymbolAsync(
             workspace,
             only,
@@ -398,8 +399,9 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         string? contains,
         bool all,
         string? workspace,
-        CancellationToken cancellationToken) =>
-        context.WithWorkspaceAsync(
+        CancellationToken cancellationToken) => context.ReadsAlone(path)
+        ? ToolBoundary.RunAsync(async () => Unwrap(await OutsideSource.OutlineAsync(path, (label, text) => OutlineService.FromText(label, text, signatures, ids ?? "short", usings, parameterNames, contains, all), cancellationToken).ConfigureAwait(false)))
+        : context.WithWorkspaceAsync(
             workspace,
             path,
             async loaded => Unwrap(await OutlineService.FileAsync(

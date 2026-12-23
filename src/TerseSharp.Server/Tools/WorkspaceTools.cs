@@ -223,6 +223,9 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         if (LingeringServers.Warning() is { } lingering)
             response.Note(lingering);
 
+        if (InstalledVersion.Notice() is { } installed)
+            response.Note(installed);
+
         if (CrashLog.Warning() is { } crashed)
             response.Note(crashed);
 
@@ -732,6 +735,9 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
 
         foreach (var lease in leases)
             await AppendEachAsync(response, lease.Workspace, cancellationToken).ConfigureAwait(false);
+
+        if (InstalledVersion.Notice() is { } installed)
+            response.Note(installed);
 
         response.Note("pass workspace= for one workspace's full status");
         response.Note(Version());

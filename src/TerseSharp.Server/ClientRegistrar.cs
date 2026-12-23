@@ -403,7 +403,7 @@ public static class ClientRegistrar
         {
             var state = await AssetsAsync(cancellationToken).ConfigureAwait(false);
 
-            AssetBanner.Publish(state);
+            AssetBanner.Publish(await ProjectGuard.WithAsync(state, Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false));
 
             return await RewriteAsync(state, cancellationToken).ConfigureAwait(false);
         }

@@ -42,6 +42,9 @@ public static class McpHost
 
                 return await next(request, token).ConfigureAwait(false);
             });
+                filters.AddCallToolFilter(SlowCallNote.Filter);
+                filters.AddCallToolFilter(ServerPresence.Announcing);
+                filters.AddListToolsFilter(ServerPresence.Announcing);
                 filters.AddCallToolFilter(ToolArgumentFilter.Structured);
                 filters.AddCallToolFilter(WriteSerializer.Filter);
                 filters.AddCallToolFilter(RepeatSteer.Filter());
@@ -72,7 +75,14 @@ public static class McpHost
         BeginSweep(cancellationToken);
         BeginIdleRelease(host.Services, idleFor, cancellationToken);
 
-        await host.RunAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await host.RunAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ServerPresence.Retire(ClientRegistrar.Home());
+        }
     }
 
     private static void BeginIdleRelease(IServiceProvider services, TimeSpan idleFor, CancellationToken cancellationToken)

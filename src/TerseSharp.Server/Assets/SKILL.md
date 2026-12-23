@@ -36,7 +36,7 @@ this table once.
 | **Navigate** | a type wider than the 40-member cap | `get_file_outline(path)` — answers the grouped member NAMES per accessibility, which is what `contains=` (members, fields, constants; `a|b`) or a `symbolIds=` batch is chosen from |
 | **Navigate** | `read_text` a whole `.cs` file | it already answers the outline; `verbose: true` or a line range for the text — and a verbose whole-file read prices itself against the outline it skipped |
 | **Navigate** | `Read` a whole class's source | `get_symbol_source(symbolId, verbose: true)` on a **type** id — the default answers its member outline |
-| **Navigate** | `Read` to see one method | `get_symbol_source(symbolId, path)` - with its file, a member reads from syntax and realizes no compilation |
+| **Navigate** | `Read` to see one method | `get_symbol_source(symbolId, path)` - with its file, a member reads from syntax and realizes no compilation; an absolute path outside every workspace works too |
 | **Navigate** | `Read` to see **several** methods | `get_symbol_source(symbolIds: [...])` |
 | **Navigate** | one `get_type_outline` call per type | `get_type_outline(symbolIds: [...])` |
 | **Navigate** | `Read` to learn a class's API | `get_type_outline(symbolId)` · `inherited: true` adds base classes |
@@ -63,7 +63,7 @@ this table once.
 | **Files** | `Bash: git ls-files` | `find_files(glob, tracked: true)` |
 | **Files** | `Grep` in non-code files | `search_text(query)` / `search_regex(query)` |
 | **Files** | `grep -n -e A -e B -e C` / one search per literal | `search_text(queries: ["I175", "I176", "I177"])` — records tagged `q1`..`qN` |
-| **Files** | a search that keeps hitting a folder you do not want | `search_text(query, exclude: ".research/**")` |
+| **Files** | a search that keeps hitting a folder, or the tests, you do not want | `search_text(query, exclude: ".research/**")` · `scope: "src"` |
 | **Files** | `Grep -C3` / a search then a read | `search_text(query, context: 3)` |
 | **Files** | a text hit, then "which declaration is that line in?" | `search_text(query, containers: true)` / `search_regex(query, containers: true)` — each hit becomes an id `get_symbol_source` takes |
 | **Files** | `grep -w` | `search_text(query, word: true)` — `search_regex` answers it with `\b` |
@@ -193,10 +193,10 @@ diagnostics, builds, tests or the working tree.
 forbidden.** Not "discouraged" — forbidden. There is a TerseSharp tool for it in the table above.
 
 **And issue independent calls in ONE message.** Several `tool_use` blocks in one message run
-concurrently; one call per message pays a **6 136 ms (p50)** model gap before its tool even starts.
-Two concrete shapes are most of it: a `search_text` beside a `read_text` of a **different** file, and a
-`find_files` or `search_symbols` beside a read of a file you already know you need. Send those in one
-message - but never guess an argument to make a call parallel. Inside
+concurrently; one call per message pays a model round trip before its tool even starts.
+Most of it is a `search_text` beside a `read_text` of a **different** file, or a
+`find_files` or `search_symbols` beside a read of a file you already know you need -
+but never guess an argument to make a call parallel. Inside
 one tool the same lever is `paths=`, `symbolIds=`, `queries=`, `edits=`, `files=`, `projects=`.
 
 **The shell does not launder it.** `grep`, `rg`, `find`, `fd`, `cat`, `head`, `tail`, `sed`, `awk`,
@@ -223,9 +223,9 @@ check, so never shell out for them - and **`cleanup verify=true fix=ci` is both 
 (`vulnerable=true`, `outdated=true`, same restored graph). `dotnet restore`, `pack`,
 `publish`, `run` and `tool` are **not** covered: nothing here replaces them.
 
-**A bare `sleep` is denied too, `Start-Sleep` included, and nothing replaces it** - background work re-invokes you, so **end the turn**. The one allowed shape is the pause inside a loop that detects the process dying: `while :; do kill -0 "$PID" || break; sleep 1; done`.
+**A `sleep` or `Start-Sleep` past 2 seconds is denied too** - background work re-invokes you, so **end the turn**; for a process use `Wait-Process -Id N -Timeout 15`. A longer pause is allowed only in a loop that detects the process dying: `while :; do kill -0 "$PID" || break; sleep 1; done`.
 
-**POLLING BY TOOL is the same breach**: `TaskOutput`/`TaskList` for a result the harness delivers itself is waste; check after a notification, never wait on one.
+**POLLING BY TOOL is the same breach**: never wait on `TaskOutput`/`TaskList` for a result the harness delivers itself.
 
 **One replaced command no longer kills a batch.** The guard strips those commands, rewrites the
 rest and lets them RUN, naming what it removed (on stderr too) — call the tools for those, do NOT re-run the batch. It
@@ -258,7 +258,7 @@ tags every row `local=yes|no remote=yes|no`; `--heads`, another remote and a bar
 `$(git log -1 --format=%H)`, because `--format=`, `--pretty=`, `-s` and `--name-only` ask for a shape
 `history` does not produce.
 
-**Banned reasoning.** Every one of these has produced a breach: "just this once" · "Grep is faster" ·
+**Banned reasoning.** "just this once" · "Grep is faster" ·
 "I only need one line" · "the tool errored so I'll use Grep" · "I
 already started with Read, I'll stay consistent" · "it's a tiny file" · "I'll just check quickly".
 
@@ -273,8 +273,8 @@ and fix the *call*. A rejected glob means fix the glob. `AmbiguousSymbol` means 
 `UNRESOLVED_CONTEXT` and `HEURISTIC` mean narrow the question. None of them means "fall back to Grep".
 
 **If you do drop to a built-in, say so in the same message, with the reason.** The only valid reasons:
-the file is outside any loaded workspace, or the server is genuinely unreachable after a real attempt.
-A silent drop is the breach, even when the reason would have been valid.
+the file is outside any loaded workspace, or the server is unreachable - the guard then lets built-ins through and says so: tell the user to reconnect with `/mcp`.
+A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_text` has read**: change it with `edit_text`, which writes outside the workspace too with `force=true`.
 
 **Tripwires — stop and re-read this gate if any fires:**
 - You are about to `Read` a `.cs`, `.xaml` or `.resx` file.
@@ -821,7 +821,7 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
 
 13. **A last line `UPDATE terse 0.15.2 -> 0.16.0 is available - run: dotnet tool update -g TerseSharp`
     is for the user**, at most once a day: tell them; never run the update, retry the call or treat it
-    as an error. The next `terse serve` rewrites the installed `SKILL.md` and guard to the new binary.
+    as an error; `terse update` names the servers holding the files. `NOTE terse X is installed; this server is Y` asks for `/mcp`.
 
 14. **Independent calls go in one message** - they run concurrently; only a call that needs a value
     another returns - a symbol id, a path, a `retryWith` token - waits, and a parameter is never guessed.
@@ -829,10 +829,8 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
 15. **A subagent does not inherit this skill — the brief carries it, or the delegate greps.** A spawn
     aimed at this workspace carries, inline: the mandate and ban list above, the workspace name, **the
     `changed_files` output and the `diff_symbols` ids as its scope**, and a call ceiling. A delegate
-    that must re-derive the diff walks the whole tree — measured p99 **2 303 s**, max **6 589 s**, 110
-    minutes inside one call. One review round, then the fixes, then a re-review of the fixes only. And
-    spawn only when the work does not fit one context or genuinely runs beside yours; otherwise inline
-    is cheaper, because a spawn pays a full context prime plus its own serial round trips.
+    that must re-derive the diff walks the whole tree. One review round, then the fixes, then a re-review of the fixes only. Spawn
+    only when the work does not fit one context or genuinely runs beside yours.
 
 ### The advertised surface can be narrower than the whole surface
 

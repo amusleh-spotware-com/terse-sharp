@@ -89,6 +89,29 @@ public sealed class AssetBannerTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectGuard_ForASolutionBelowTheRepositoryRoot_FindsTheGuardAtThatRootAndNamesItsSource()
+    {
+        await File.WriteAllTextAsync(ProjectSettings("settings.json"), """{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"terse guard"}]}]}}""", TestContext.Current.CancellationToken);
+        sandbox.CreateSubdirectory(".git");
+        var nested = sandbox.CreateSubdirectory("src").CreateSubdirectory("Api");
+
+        var state = await ProjectGuard.WithAsync(new AssetState(true, true, false, false), nested.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Equal("project", state.GuardSource);
+        Assert.False(state.NeedsInstall);
+    }
+
+    [Fact]
+    public async Task ProjectGuard_NeverLooksAboveTheRepositoryRoot()
+    {
+        await File.WriteAllTextAsync(ProjectSettings("settings.json"), """{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"terse guard"}]}]}}""", TestContext.Current.CancellationToken);
+        var repository = sandbox.CreateSubdirectory("other");
+        repository.CreateSubdirectory(".git");
+
+        Assert.Null(await ProjectGuard.FindAsync(repository.FullName, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ProjectGuard_WhenNoProjectSettingsRunIt_KeepsTheGuardAbsent()
     {
         await File.WriteAllTextAsync(ProjectSettings("settings.json"), """{"hooks":{}}""", TestContext.Current.CancellationToken);

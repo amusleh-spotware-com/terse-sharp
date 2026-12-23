@@ -7,7 +7,7 @@ namespace TerseSharp.Server;
 public static class BatchNudge
 {
     internal const string Nudge =
-        "That response carried ONE read-only terse call. Before the next one, list everything you still need, and request every item that does not depend on another's result in ONE response - independent calls in one message run concurrently, and each call sent alone pays a full model round trip.";
+        "Two responses in a row each carried ONE read-only terse call, and the second did not use what the first answered. Send independent calls in ONE response: they run concurrently, and each one sent alone pays a full model round trip.";
 
     internal const string Unidentified = "-";
 
@@ -39,8 +39,9 @@ public static class BatchNudge
 
         FolderRules.Settle(payload, home);
 
-        var steer = Root(payload) is { } root ? await BatchContext.SteerAsync(home, root, cancellationToken).ConfigureAwait(false) : null;
-        var verdict = Classify(payload);
+        var root = Root(payload);
+        var steer = root is null ? null : await BatchContext.SteerAsync(home, root, cancellationToken).ConfigureAwait(false);
+        var verdict = await DueAsync(payload, root, home, cancellationToken).ConfigureAwait(false);
 
         if (verdict is { } eligible)
             await NudgeHoldOut.RecordAsync(home, eligible, cancellationToken).ConfigureAwait(false);
@@ -49,6 +50,13 @@ public static class BatchNudge
             await output.WriteLineAsync(context.AsMemory(), cancellationToken).ConfigureAwait(false);
 
         return 0;
+    }
+
+    private static async Task<BatchVerdict?> DueAsync(string payload, JsonObject? root, string home, CancellationToken cancellationToken)
+    {
+        var verdict = Classify(payload);
+
+        return root is not null && await ReadPair.DueAsync(home, root, verdict is not null, cancellationToken).ConfigureAwait(false) ? verdict : null;
     }
 
     internal static string? Decide(BatchVerdict? verdict) => verdict is { Arm: NudgeArm.Nudged } ? Injected : null;

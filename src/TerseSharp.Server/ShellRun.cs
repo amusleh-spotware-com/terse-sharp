@@ -69,7 +69,7 @@ internal static class ShellRun
         return end < 0 ? trimmed : trimmed[..end];
     }
 
-    private static string Answer(JsonNode? response) => response switch
+    internal static string Answer(JsonNode? response) => response switch
     {
         null => string.Empty,
         JsonValue value when value.TryGetValue(out string? text) => text,
@@ -77,5 +77,5 @@ internal static class ShellRun
         _ => response.ToJsonString(),
     };
 
-    private static string Bounded(string text) => text.Length <= MaxStored ? text : text[..MaxStored];
+    internal static string Bounded(string text) => text.Length <= MaxStored ? text : text[..MaxStored];
 }

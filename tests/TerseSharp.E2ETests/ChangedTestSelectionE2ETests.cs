@@ -68,6 +68,61 @@ public sealed class ChangedTestSelectionE2ETests
         }
     }
 
+    [Fact]
+    public async Task RunTests_ForAFailureThatPrintsAWholeRecord_CutsItAndNamesTheFileHoldingTheFullText()
+    {
+        var root = IsolatedSelectionCopy();
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "tests", "Selection.Core.Tests", "ParityTests.cs"),
+            "using Xunit;\n\nnamespace Selection.CoreTests;\n\npublic sealed class ParityTests\n{\n    [Fact]\n    public void Records_Match() => Assert.Fail(\"HEAD\" + new string('x', 60000) + \"TAIL\");\n}\n",
+            TestContext.Current.CancellationToken);
+        var server = await StartAsync(root);
+
+        try
+        {
+            var text = await CallAsync(server, "run_tests", new() { ["project"] = "Selection.Core.Tests", ["timeoutSeconds"] = 600 });
+            var saved = text.Split('\n').Single(static line => line.StartsWith("full text of every failure: ", StringComparison.Ordinal))["full text of every failure: ".Length..].Trim();
+
+            Assert.InRange(text.Length, 1000, 6000);
+            Assert.Contains("HEADxxx", text, StringComparison.Ordinal);
+            Assert.Contains("xxxTAIL", text, StringComparison.Ordinal);
+            Assert.Contains("HEAD" + new string('x', 60000) + "TAIL", await File.ReadAllTextAsync(saved, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            File.Delete(saved);
+        }
+        finally
+        {
+            await server.StopAsync();
+            TerseTempSolution.Delete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("search_text")]
+    [InlineData("search_regex")]
+    public async Task Search_WithScope_KeepsOnlyTheFilesOfThatHalfsProjects(string tool)
+    {
+        var server = await StartAsync();
+
+        try
+        {
+            var src = await CallAsync(server, tool, new() { ["query"] = "namespace", ["scope"] = "src" });
+            var test = await CallAsync(server, tool, new() { ["query"] = "namespace", ["scope"] = "test" });
+
+            var props = await CallAsync(server, tool, new() { ["query"] = "Project", ["glob"] = "Directory.Build.props", ["scope"] = "src" });
+
+            Assert.StartsWith("0 matches", props, StringComparison.Ordinal);
+            Assert.Contains("Adder.cs", src, StringComparison.Ordinal);
+            Assert.DoesNotContain("Selection.Core.Tests", src, StringComparison.Ordinal);
+            Assert.Contains("AdderTests.cs", test, StringComparison.Ordinal);
+            Assert.Contains("StandaloneTests.cs", test, StringComparison.Ordinal);
+            Assert.DoesNotContain("Adder.cs", test, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
+
     private static Task<TerseServerProcess> StartAsync() => StartAsync(SelectionRoot);
 
     private static Task<TerseServerProcess> StartAsync(string root) => TerseServerProcess.StartAsync(

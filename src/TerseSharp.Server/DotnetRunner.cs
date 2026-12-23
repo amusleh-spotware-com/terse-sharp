@@ -11,8 +11,6 @@ public static partial class DotnetRunner
 
     private const int MaxFailures = 20;
 
-    private const int MaxMessageLines = 30;
-
     private const int MaxTestNames = 200;
 
     private const int MaxTimings = 50;
@@ -315,17 +313,21 @@ public static partial class DotnetRunner
     private static void AppendFailures(ResponseBuilder response, TestRunReport report, int shown, bool verbose)
     {
         var fold = verbose ? null : new RepeatedLineFold();
+        var excerpt = new FailureExcerpt();
+
         for (var index = 0; index < shown; index++)
-            AppendFailure(response, report.Failures[index], index + 1, fold);
+            AppendFailure(response, report.Failures[index], index + 1, new(fold, excerpt));
     }
 
-    private static void AppendFailure(ResponseBuilder response, TestFailure failure, int ordinal, RepeatedLineFold? fold)
+    private readonly record struct FailureShape(RepeatedLineFold? Fold, FailureExcerpt Excerpt);
+
+    private static void AppendFailure(ResponseBuilder response, TestFailure failure, int ordinal, FailureShape shape)
     {
         response.Note(string.Empty);
         response.Note(string.Create(CultureInfo.InvariantCulture, $"FAIL {failure.Name} ({failure.DurationMs} ms)"));
 
-        var lines = MessageLines(failure.Message);
-        foreach (var line in fold?.Fold(lines, ordinal) ?? lines)
+        var lines = shape.Excerpt.Lines(failure.Message);
+        foreach (var line in shape.Fold?.Fold(lines, ordinal) ?? lines)
             response.Line("  " + line);
 
         if (failure.Frame is { Length: > 0 } frame)
@@ -356,9 +358,6 @@ public static partial class DotnetRunner
         if (shown < tests.Count)
             response.Note(string.Create(CultureInfo.InvariantCulture, $"{prefix} truncated=true, total={tests.Count}"));
     }
-
-    private static IEnumerable<string> MessageLines(string message) =>
-        message.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MaxMessageLines);
 
     private static void AppendTail(ResponseBuilder response, ProcessRun run, int errors, string root)
     {
@@ -865,7 +864,7 @@ public static partial class DotnetRunner
         var hung = await HangSequence.ActiveAsync(results, cancellationToken).ConfigureAwait(false);
         var early = HostExit.Early(run, request.Timeout, hung);
         var stopped = run.TimedOut || (hung.Length is not 0 && !early);
-        var response = Noted(RenderTest(run, report, request, workspace.Root, stopped || early || missing.Count is not 0), notes) + StaleNote(workspace, request);
+        var response = Noted(RenderTest(run, report, request, workspace.Root, stopped || early || missing.Count is not 0), notes) + await FullFailuresAsync(report, cancellationToken).ConfigureAwait(false) + StaleNote(workspace, request);
         var verdict = await VerdictAsync(workspace.Root, Building(request, prepared, run, report), cancellationToken).ConfigureAwait(false);
         var ended = early
             ? HostExit.Render(response, missing, hung, run)
@@ -873,6 +872,11 @@ public static partial class DotnetRunner
 
         return new TestRunResult(Verdicted(verdict, ended), report, Locked(run), report.Total is 0 && Unbuilt(run) is not null);
     }
+
+    private static async Task<string> FullFailuresAsync(TestRunReport report, CancellationToken cancellationToken) =>
+        await FailureExcerpt.SavedAsync(report.Failures, Math.Min(report.Failures.Length, MaxFailures), cancellationToken).ConfigureAwait(false) is { } path
+            ? "\nfull text of every failure: " + path
+            : string.Empty;
 
     internal static TimeSpan? HangWindow(TimeSpan timeout) =>
         timeout > HangMargin + HangMargin ? timeout - HangMargin : null;

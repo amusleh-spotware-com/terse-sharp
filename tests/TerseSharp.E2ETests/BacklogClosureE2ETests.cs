@@ -2352,7 +2352,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
         var allowed = await server.CallAsync("workspace_status", new() { ["guard"] = "git commit -m \"probe\"" });
 
         Assert.Contains("guard DENIED", denied, StringComparison.Ordinal);
-        Assert.Contains("get_file_outline", denied, StringComparison.Ordinal);
+        Assert.Contains("search_text query=\"Submit\" glob=\"src/Fixture.Trading/OrderService.cs\"", denied, StringComparison.Ordinal);
         Assert.DoesNotContain("documents=", denied, StringComparison.Ordinal);
         Assert.Contains("guard ALLOWED", allowed, StringComparison.Ordinal);
         Assert.DoesNotContain("documents=", allowed, StringComparison.Ordinal);

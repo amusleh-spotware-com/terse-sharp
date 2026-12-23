@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Server;
@@ -396,6 +397,13 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
     public bool OutsideEveryWorkspace(string path) =>
             Path.IsPathRooted(path)
             && Registry.All().All(loaded => !loaded.Contains(Path.GetFullPath(path)));
+
+    public bool Unhoused(string path) =>
+        OutsideEveryWorkspace(path)
+        && !(LoadingRoot(null) is { } root && PathBoundary.Contains(root, Path.GetFullPath(path)));
+
+    public bool ReadsAlone([NotNullWhen(true)] string? path) =>
+        path is { Length: > 0 } && SourceFile.IsCSharp(path) && Unhoused(path) && File.Exists(path);
 
     private static ImmutableArray<string> ProjectPaths(LoadedWorkspace workspace)
     {

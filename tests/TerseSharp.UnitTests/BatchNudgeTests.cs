@@ -95,15 +95,19 @@ public sealed class BatchNudgeTests
     [Theory]
     [InlineData(HeldPayload, " test toolu_1 held", false)]
     [InlineData(NudgedPayload, " abc toolu_1 nudged", true)]
-    public async Task RunAsync_ForAnEligibleBatch_LogsItsSessionArmAndNudgesOnlyTheNudgeArm(string payload, string logTail, bool nudged)
+    public async Task RunAsync_ForASecondEligibleBatchInARow_LogsItsSessionArmAndNudgesOnlyTheNudgeArm(string payload, string logTail, bool nudged)
     {
         var home = Directory.CreateTempSubdirectory("terse-nudge-");
 
         try
         {
+            using var first = new StringWriter();
             using var output = new StringWriter();
 
+            await BatchNudge.RunAsync(new StringReader(payload), first, home.FullName, TestContext.Current.CancellationToken);
             await BatchNudge.RunAsync(new StringReader(payload), output, home.FullName, TestContext.Current.CancellationToken);
+
+            Assert.Equal(string.Empty, first.ToString());
 
             var logged = await File.ReadAllLinesAsync(Path.Combine(home.FullName, ".terse", NudgeHoldOut.LogFileName), TestContext.Current.CancellationToken);
             Assert.EndsWith(logTail, Assert.Single(logged), StringComparison.Ordinal);
@@ -116,7 +120,7 @@ public sealed class BatchNudgeTests
     }
 
     [Fact]
-    public async Task RunAsync_WhenTheLogCannotBeWritten_StillNudgesAndExitsZero()
+    public async Task RunAsync_WhenNothingCanBeRecorded_NeverNudgesOnAnUnprovenPairAndExitsZero()
     {
         var home = Path.GetTempFileName();
 
@@ -124,10 +128,11 @@ public sealed class BatchNudgeTests
         {
             using var output = new StringWriter();
 
+            await BatchNudge.RunAsync(new StringReader(NudgedPayload), output, home, TestContext.Current.CancellationToken);
             var exit = await BatchNudge.RunAsync(new StringReader(NudgedPayload), output, home, TestContext.Current.CancellationToken);
 
             Assert.Equal(0, exit);
-            Assert.Equal(BatchNudge.Decide(BatchNudge.Classify(NudgedPayload)) + output.NewLine, output.ToString());
+            Assert.Equal(string.Empty, output.ToString());
         }
         finally
         {
@@ -151,10 +156,13 @@ public sealed class BatchNudgeTests
         var command = ClientRegistrar.Guarded([], folderRules: true)["hooks"]!["PostToolBatch"]!.AsArray()
             .Select(entry => entry!["hooks"]![0]!["command"]!.GetValue<string>())
             .Single(text => text.StartsWith("terse ", StringComparison.Ordinal));
+        var session = Enumerable.Range(0, 1000).Select(static _ => Guid.NewGuid().ToString()).First(static id => !NudgeHoldOut.IsHeldOut(id));
+        var payload = NudgedPayload.Replace("\"abc\"", "\"" + session + "\"", StringComparison.Ordinal);
         using var output = new StringWriter();
 
         var hook = GuardEntry.Route([.. command.Split(' ').AsSpan(1)]);
-        var exit = await GuardEntry.DispatchAsync(Assert.NotNull(hook), new StringReader(NudgedPayload), output, TestContext.Current.CancellationToken);
+        await GuardEntry.DispatchAsync(Assert.NotNull(hook), new StringReader(payload), TextWriter.Null, TestContext.Current.CancellationToken);
+        var exit = await GuardEntry.DispatchAsync(Assert.NotNull(hook), new StringReader(payload), output, TestContext.Current.CancellationToken);
 
         Assert.Equal(GuardHook.PostBatch, hook);
         Assert.Equal(0, exit);

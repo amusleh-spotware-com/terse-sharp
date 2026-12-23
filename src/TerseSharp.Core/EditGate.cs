@@ -51,7 +51,7 @@ public static class EditGate
 
         var landed = timing.Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter);
 
-        return Result.Ok(landed + await IntroducedAsync(options, change, cancellationToken).ConfigureAwait(false));
+        return Result.Ok(landed + workspace.TakeUnrestored() + await IntroducedAsync(options, change, cancellationToken).ConfigureAwait(false));
     }
 
     private static string Render(EditOptions options, DocumentDiff[] diffs, string state, GateReport? report, string root, PolicyVerdict policy, string? invisible)

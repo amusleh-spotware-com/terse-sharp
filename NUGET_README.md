@@ -118,6 +118,8 @@ in one call.
 
 - **The guard.** `terse install --guard` blocks `Read`, `Grep`, `cat` and `dotnet build` on C# - in `Bash` and `PowerShell` alike - and
   hands the agent the exact TerseSharp call to make instead, with the `ToolSearch select:` that loads its schema.
+  A `sleep` longer than two seconds is blocked too. While no server is connected, built-in tools go through with a note to reconnect with `/mcp`.
+- **Updates.** `terse update` lists the running servers that lock the tool's files on Windows, and the command to run.
 - **Folder rules.** Nested `CLAUDE.md` files reach the agent the first time it touches that folder -
   a path a tool merely mentions does not count.
 - **Read-only mode.** `terse serve --read-only` makes every write refuse.

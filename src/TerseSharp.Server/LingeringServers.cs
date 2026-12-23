@@ -30,7 +30,7 @@ internal static class LingeringServers
         ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalDays}d")
         : string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalHours}h");
 
-    private static ServerProcess[] Others()
+    internal static ServerProcess[] Others()
     {
         var found = new List<ServerProcess>();
 
@@ -46,7 +46,7 @@ internal static class LingeringServers
         return [.. found];
     }
 
-    private static DateTime? Started(Process process)
+    internal static DateTime? Started(Process process)
     {
         try
         {

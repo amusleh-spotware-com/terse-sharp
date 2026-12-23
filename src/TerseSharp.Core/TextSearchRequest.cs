@@ -16,7 +16,8 @@ public readonly record struct TextSearchRequest(
     bool Containers = false,
     bool Word = false,
     bool Chosen = false,
-    ImmutableArray<string> Globs = default)
+    ImmutableArray<string> Globs = default,
+    string? Half = null)
 {
     public const int MaxContext = 5;
 

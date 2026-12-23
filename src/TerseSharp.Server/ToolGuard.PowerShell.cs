@@ -5,17 +5,99 @@ namespace TerseSharp.Server;
 
 public static partial class ToolGuard
 {
-    private const string PowerShellBatch = "TerseSharp guard: NOTHING in this PowerShell batch ran - the guard rewrites only Bash, so it denied the whole call. Make the terse-sharp call named below for the part it replaces, then re-issue only the rest as it stands: ";
+    private const int MaxHead = 60;
 
     private static readonly SearchValues<string> PowerShellOpaque = SearchValues.Create(["@'", "@\"", "<#"], StringComparison.Ordinal);
 
-    private static GuardVerdict OnPowerShell(string? command, string? cwd) =>
-        command is null || command.AsSpan().ContainsAny(PowerShellOpaque)
-            ? Allowed
-            : Unrewritten(OnBash(Bashed(command), cwd));
+    private static GuardVerdict OnPowerShell(string? command, string? cwd)
+    {
+        if (command is null || command.AsSpan().ContainsAny(PowerShellOpaque))
+            return Allowed;
 
-    private static string Bashed(string command) =>
-        EnvironmentReference().Replace(PathParameter().Replace(LocationCmdlet().Replace(BacktickEscape().Replace(command, Unescaped), Relocated), " "), "$$$1");
+        var translated = Bashed(command);
+        var verdict = OnBash(translated, cwd);
+
+        return verdict.Denied ? InPowerShell(verdict, command, translated, cwd) : verdict;
+    }
+
+    private static GuardVerdict InPowerShell(GuardVerdict whole, string command, string translated, string? cwd)
+    {
+        var parts = PowerShellText.Statements(translated);
+        var verdicts = EachStatement(parts, command, cwd);
+        var written = PowerShellText.Statements(command);
+        var spoken = (verdicts.FindIndex(static verdict => verdict.Denied), parts.Count) switch
+        {
+            ( < 0, _) => IsNap(whole) ? PowerShellNap(command) : Spoken(whole with { Rewrite = null }),
+            (var first, 1) => Spoken(verdicts[first]),
+            (var first, _) => Batched(verdicts, written.Count == parts.Count ? written : parts, first),
+        };
+
+        return spoken with { Nap = whole.Nap is null ? null : PowerShellSleepReason };
+    }
+
+    private static List<GuardVerdict> EachStatement(List<string> parts, string command, string? cwd)
+    {
+        var place = new StageDirectory(cwd, false);
+        List<GuardVerdict> verdicts = [with(parts.Count)];
+
+        foreach (var part in parts)
+        {
+            var text = Sheltered(part);
+            var judged = Judged(text, place, cwd);
+
+            verdicts.Add((judged.Denied, Sleeping(text)) switch
+            {
+                (true, _) => Unsheltered(judged),
+                (_, true) => PowerShellNap(command),
+                _ => Allowed,
+            });
+            place = Moving(text) ? Entered(text, place, cwd) : place;
+        }
+
+        return verdicts;
+    }
+
+    private static GuardVerdict Batched(List<GuardVerdict> verdicts, List<string> shown, int first)
+    {
+        var calls = verdicts.Where(static verdict => verdict.Denied).Select(static verdict => verdict.Routing).OfType<string>().Distinct(StringComparer.Ordinal);
+        var rest = string.Join(", ", shown.Index().Where(entry => !verdicts[entry.Index].Denied).Select(static entry => Head(entry.Index, entry.Item)));
+        var denied = Spoken(verdicts[first]);
+        var unchanged = rest.Length is 0 ? string.Empty : " Not replaced - run these unchanged, as ONE PowerShell call: " + rest;
+
+        return denied with
+        {
+            Routing = string.Join("  then  ", calls),
+            Reason = string.Create(CultureInfo.InvariantCulture, $"TerseSharp guard: NOTHING in this PowerShell batch ran, because of statement {first + 1}. {denied.Reason}{unchanged}"),
+        };
+    }
+
+    private static string Head(int index, string statement)
+    {
+        var end = statement.AsSpan().IndexOfAny('\r', '\n');
+        var line = end < 0 ? statement : statement[..end];
+        var shown = line.Length > MaxHead ? line[..MaxHead] : line;
+
+        return string.Create(CultureInfo.InvariantCulture, $"{index + 1} ('{shown}{(shown.Length < statement.Length ? "..." : string.Empty)}')");
+    }
+
+    private static GuardVerdict Spoken(GuardVerdict verdict) => verdict with
+    {
+        Reason = verdict.Reason
+            .Replace("guard: Bash on '", "guard: PowerShell on '", StringComparison.Ordinal)
+            .Replace("this Bash command", "this PowerShell command", StringComparison.Ordinal)
+            .Replace("do not run this in Bash again", "do not run this in PowerShell again", StringComparison.Ordinal),
+        Routing = verdict.Routing?.Replace("re-issue each in Bash", "re-issue each in PowerShell", StringComparison.Ordinal),
+    };
+
+    private static string Bashed(string command)
+    {
+        var bound = PowerShellVariables.Bound(BacktickEscape().Replace(command, Unescaped));
+        var patterned = PatternParameter().Replace(LocationCmdlet().Replace(bound, Relocated), Patterned);
+
+        return QuotedDirectoryEnd().Replace(EnvironmentReference().Replace(PathParameter().Replace(patterned, " "), "$$$1"), "/");
+    }
+
+    private static string Patterned(Match match) => match.Groups[1].Success ? " -e '" + match.Groups[1].Value + "'" : " -e ";
 
     private static string Unescaped(Match match) => match.Groups[1].Success ? match.Groups[1].Value : " ";
 
@@ -26,10 +108,6 @@ public static partial class ToolGuard
         _ => "cd",
     };
 
-    private static GuardVerdict Unrewritten(GuardVerdict verdict) => verdict.Rewrite is { Length: > 0 } rest
-        ? new GuardVerdict(true, PowerShellBatch + rest, verdict.Routing, verdict.Replaces)
-        : verdict;
-
     [GeneratedRegex(@"`(?:\r?\n|(.))")]
     private static partial Regex BacktickEscape();
 
@@ -39,6 +117,12 @@ public static partial class ToolGuard
     [GeneratedRegex(@"\s-(?:Literal)?Path(?=\s)", RegexOptions.IgnoreCase)]
     private static partial Regex PathParameter();
 
+    [GeneratedRegex("""\s-Pattern\s+(?:"([^"'$]*)"(?=\s|$|[;|)]))?""", RegexOptions.IgnoreCase)]
+    private static partial Regex PatternParameter();
+
     [GeneratedRegex(@"\$env:(\w+)", RegexOptions.IgnoreCase)]
     private static partial Regex EnvironmentReference();
+
+    [GeneratedRegex("""\\(?=")""")]
+    private static partial Regex QuotedDirectoryEnd();
 }

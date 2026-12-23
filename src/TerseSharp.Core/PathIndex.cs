@@ -45,7 +45,7 @@ public sealed class PathIndex
         {
             Read(directory, pending, files);
 
-            if (WorkspaceFiles.HoldsSessionState(directory))
+            if (WorkspaceFiles.HoldsSessionState(directory) && !directory.Equals(root, StringComparison.Ordinal))
                 continue;
 
             foreach (var file in files)

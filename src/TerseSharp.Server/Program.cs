@@ -31,6 +31,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
     var install = new Command("install", "Register TerseSharp with your MCP clients.") { clientOption, workspaceOption, skillOption, guardOption };
     var uninstall = new Command("uninstall", "Remove TerseSharp from your MCP clients.") { clientOption };
     var doctor = new Command("doctor", "Verify SDK, MSBuild, client registration and workspace load.") { workspaceOption };
+    var update = new Command("update", "Say what an update needs: the installed and the latest version, every running terse server by pid and directory, and the command to run. Changes nothing.");
     var toolArgument = new Argument<string>("tool") { Description = "MCP tool name, e.g. get_file_outline." };
     var jsonOption = new Option<string?>("--json") { Description = "Tool arguments as a JSON object, e.g. '{\"path\": \"src/App.cs\"}'. @<file> reads the object from a file and - from standard input, for a batch past the command-line length limit. Omit for none." };
     var call = new Command("call", "Call one MCP tool of this binary from the shell and print its response, so a claim about a freshly built terse can be tested without hand-writing JSON-RPC.") { toolArgument, workspaceOption, jsonOption };
@@ -66,6 +67,9 @@ static async Task<int> CommandLineAsync(string[] arguments)
     uninstall.SetAction(async result =>
         Console.WriteLine(await ClientRegistrar.Unregister(result.GetValue(clientOption)).ConfigureAwait(false)));
 
+    update.SetAction(async (_, cancellationToken) =>
+        Console.WriteLine(await UpdateAdvice.AnswerAsync(ClientRegistrar.Home(), cancellationToken).ConfigureAwait(false)));
+
     call.SetAction((result, cancellationToken) =>
         ToolCall.RunAsync(
             result.GetValue(toolArgument)!,
@@ -86,6 +90,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
         install,
         uninstall,
         doctor,
+        update,
         call,
     };
 

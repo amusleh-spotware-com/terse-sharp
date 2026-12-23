@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -15,7 +16,10 @@ internal static class WriteSerializer
         if (!Writes(request))
             return await next(request, cancellationToken).ConfigureAwait(false);
 
+        var queued = Stopwatch.GetTimestamp();
+
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        SlowCallNote.Queued(Stopwatch.GetElapsedTime(queued));
 
         try
         {

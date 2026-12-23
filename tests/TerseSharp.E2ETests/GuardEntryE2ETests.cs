@@ -80,16 +80,16 @@ public sealed class GuardEntryE2ETests : IDisposable
     [Theory]
     [InlineData("abc", true)]
     [InlineData("test", false)]
-    public async Task GuardPostBatch_AfterOneTerseRead_NudgesOnlyTheNudgeArmSessionAndLogsBoth(string sessionId, bool nudged)
+    public async Task GuardPostBatch_AfterTwoSingleTerseReadsInARow_NudgesOnlyTheNudgeArmSessionAndLogsBoth(string sessionId, bool nudged)
     {
-        var run = await GuardAsync(
-            $$"""{"hook_event_name":"PostToolBatch","session_id":"{{sessionId}}","tool_calls":[{"tool_name":"mcp__terse-sharp__read_text","tool_use_id":"toolu_e2e"}]}""",
-            "guard",
-            "--post-batch");
+        var payload = $$"""{"hook_event_name":"PostToolBatch","session_id":"{{sessionId}}","tool_calls":[{"tool_name":"mcp__terse-sharp__read_text","tool_use_id":"toolu_e2e"}]}""";
+        var first = await GuardAsync(payload, "guard", "--post-batch");
+        var run = await GuardAsync(payload, "guard", "--post-batch");
         var logged = await File.ReadAllLinesAsync(Path.Combine(sandbox, ".terse", "batch-nudge.log"), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.ExitCode);
-        Assert.Equal(nudged, run.Output.Contains("That response carried ONE read-only terse call.", StringComparison.Ordinal));
+        Assert.Equal(string.Empty, first.Output.Trim());
+        Assert.Equal(nudged, run.Output.Contains("each carried ONE read-only terse call", StringComparison.Ordinal));
         Assert.EndsWith(" " + sessionId + " toolu_e2e " + (nudged ? "nudged" : "held"), Assert.Single(logged), StringComparison.Ordinal);
     }
 }

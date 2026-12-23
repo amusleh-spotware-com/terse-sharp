@@ -13,7 +13,7 @@ public static class WorkspaceFiles
 
     private static readonly string[] TemporaryExtensions = [".tmp", ".swp", ".swx", ".orig", ".rej"];
 
-    public static IEnumerable<string> Enumerate(string root, Func<string, bool> include) => Walk(root, include);
+    public static IEnumerable<string> Enumerate(string root, Func<string, bool> include) => Walk(root, include, asked: true);
 
     public static bool IsExcludedDirectory(string name) =>
         ExcludedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -57,9 +57,9 @@ public static class WorkspaceFiles
         return false;
     }
 
-    private static IEnumerable<string> Walk(string directory, Func<string, bool> include)
+    private static IEnumerable<string> Walk(string directory, Func<string, bool> include, bool asked = false)
     {
-        if (!HoldsSessionState(directory))
+        if (asked || !HoldsSessionState(directory))
         {
             foreach (var file in Entries(directory, Directory.EnumerateFiles).Where(include))
                 yield return file;
