@@ -41,6 +41,24 @@ internal static class TransientWrites
         return text;
     }
 
+    public static async Task<string> RenameWithFileAsync(this TerseServerFixture server, string typeId, string newName, Func<Task> putBack)
+    {
+        var text = string.Empty;
+
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            text = await server.CallAsync("rename_symbol", new() { ["symbolId"] = typeId, ["newName"] = newName, ["renameFile"] = true });
+
+            if (!text.StartsWith("ERROR Transient", StringComparison.Ordinal))
+                break;
+
+            await putBack();
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+
+        return text;
+    }
+
     private static IEnumerable<object?> Created(Dictionary<string, object?> arguments) =>
         arguments.TryGetValue("files", out var files) && files is System.Collections.IEnumerable entries
             ? entries.OfType<System.Collections.IDictionary>().Select(entry => entry["path"])

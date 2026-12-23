@@ -108,7 +108,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
 
         try
         {
-            var text = await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinBravo", ["newName"] = "TwinCharlie", ["renameFile"] = true });
+            var text = await server.RenameWithFileAsync("T:Fixture.Trading.TwinBravo", "TwinCharlie", () => PutBackAsync(original, renamed, content, stamp));
 
             Assert.Contains("renameFile=true renames TwinBravo.cs to TwinCharlie.cs", preview, StringComparison.Ordinal);
             Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
@@ -116,7 +116,8 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
             Assert.False(File.Exists(original), text);
             Assert.Contains("public sealed class TwinCharlie", await File.ReadAllTextAsync(renamed, TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-            var restored = await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinCharlie", ["newName"] = "TwinBravo", ["renameFile"] = true });
+            var landed = await File.ReadAllBytesAsync(renamed, TestContext.Current.CancellationToken);
+            var restored = await server.RenameWithFileAsync("T:Fixture.Trading.TwinCharlie", "TwinBravo", () => PutBackAsync(renamed, original, landed, DateTime.UtcNow));
 
             Assert.True(File.Exists(original), restored);
             Assert.False(File.Exists(renamed), restored);
@@ -139,7 +140,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
 
         try
         {
-            await server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinBravo", ["newName"] = "TwinCharlie", ["renameFile"] = true });
+            await server.RenameWithFileAsync("T:Fixture.Trading.TwinBravo", "TwinCharlie", () => PutBackAsync(original, renamed, content, stamp));
             var held = new FileStream(renamed, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var call = server.CallAsync("rename_symbol", new() { ["symbolId"] = "T:Fixture.Trading.TwinCharlie", ["newName"] = "TwinBravo", ["renameFile"] = true });
             await ReleasedOnceRecreatedAsync(held, original, call, cancellation);
