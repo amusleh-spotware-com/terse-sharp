@@ -64,7 +64,12 @@ public static class PolicyGate
             if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } syntax)
                 continue;
 
-            found.AddRange(PolicyService.Inspect(syntax, PositionFormat.Relative(root, document.FilePath), options));
+            var path = PositionFormat.Relative(root, document.FilePath);
+            var model = PolicyService.NamesConstant(syntax, path, options)
+                ? await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false)
+                : null;
+
+            found.AddRange(PolicyService.Inspect(syntax, path, options, model));
         }
 
         return found.ToImmutable();

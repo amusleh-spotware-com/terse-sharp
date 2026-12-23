@@ -8,7 +8,7 @@ namespace TerseSharp.Core;
 
 public static partial class PolicyService
 {
-    public static IReadOnlyList<PolicyFinding> Inspect(SyntaxNode root, string path, PolicyOptions options)
+    public static IReadOnlyList<PolicyFinding> Inspect(SyntaxNode root, string path, PolicyOptions options, SemanticModel? model = null)
     {
         var scoped = PolicyScope.For(options, path);
 
@@ -25,6 +25,7 @@ public static partial class PolicyService
             Members(member, scope);
 
         Expressions(root, scope);
+        Delegates(root, scope, model);
         Comments(root, scope);
         scope.Check(PolicyRule.CodeHealth, root, Health(root, scope));
 

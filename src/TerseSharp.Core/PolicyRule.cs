@@ -26,7 +26,11 @@ public enum PolicyRule
     CodeHealth,
     DuplicatedLiterals,
     FieldsPerType,
-    LocalsPerMethod
+    LocalsPerMethod,
+    DelegateReturn,
+    ConstantLambda,
+    LambdaLocal,
+    LocalFunctions
 }
 
 public sealed record PolicyLimit(PolicyAction Action, int Value);
@@ -72,7 +76,15 @@ public static class PolicyRules
             new(PolicyRule.FieldsPerType, "TERSE116", "fieldsPerType", 15, PolicyAction.Warn,
                 "group the fields that change together into a type of their own, or split the type; constants and static readonly fields are not counted"),
             new(PolicyRule.LocalsPerMethod, "TERSE117", "localsPerMethod", 15, PolicyAction.Warn,
-                "extract a well-named helper that owns some of the locals, or gather the ones that travel together into a record")
+                "extract a well-named helper that owns some of the locals, or gather the ones that travel together into a record"),
+            new(PolicyRule.DelegateReturn, "TERSE118", "delegateReturn", 0, PolicyAction.Warn,
+                "return the value itself and let the caller pass this method by name - SetTooltipSource(GetTooltip) over a string GetTooltip(), not a Func<string> built from lambdas"),
+            new(PolicyRule.ConstantLambda, "TERSE119", "constantLambda", 0, PolicyAction.Warn,
+                "pass the value, a flag or an enum instead of a lambda that only wraps it; where a mock setup needs () => 5, set \"constantLambda\": false for that folder under policy.overrides"),
+            new(PolicyRule.LambdaLocal, "TERSE120", "lambdaLocal", 0, PolicyAction.Warn,
+                "make it a private method and subscribe or pass that by name; a handler carrying per-call state is a method of a small named type"),
+            new(PolicyRule.LocalFunctions, "TERSE121", "localFunctions", 0, PolicyAction.Warn,
+                "make it a private method; what it captures becomes a parameter, a field or a small named type")
         ];
 
     public const int CognitiveThreshold = 10;

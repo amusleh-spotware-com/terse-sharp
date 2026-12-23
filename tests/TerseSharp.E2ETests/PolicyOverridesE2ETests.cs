@@ -22,9 +22,9 @@ public sealed class PolicyOverridesE2ETests : IAsyncLifetime
           "policy": {
             "allowOverride": false,
             "unknownSwitch": true,
-            "rules": { "codeHealth": { "action": "reject", "limit": 9 } },
+            "rules": { "codeHealth": { "action": "reject", "limit": 9 }, "constantLambda": { "action": "reject" } },
             "overrides": [
-              { "paths": ["tests/"], "rules": { "codeHealth": { "action": "warn" } } },
+              { "paths": ["tests/"], "rules": { "codeHealth": { "action": "warn" }, "constantLambda": false } },
               { "paths": ["src/Fixture.Trading/*Relaxed.cs"], "rules": { "codeHealth": { "action": "warn" } } },
               { "paths": ["src/Fixture.Trading/Quiet*Relaxed.cs"], "rules": { "codeHealth": false } }
             ]
@@ -148,6 +148,34 @@ public sealed class PolicyOverridesE2ETests : IAsyncLifetime
             await DeleteAsync(TestProbe);
         }
     }
+
+    [Fact]
+    public async Task WriteText_WithAConstantLambda_LandsUnderTheFolderThatTurnsTheRuleOffAndIsRejectedElsewhere()
+    {
+        try
+        {
+            var rejected = await WriteAsync(ProductionProbe, ConstantLambdaClass("OverrideProbe"), dryRun: false);
+            var writtenOnRejection = File.Exists(FullPath(ProductionProbe));
+            var applied = await WriteAsync(TestProbe, ConstantLambdaClass("OverrideProbeTests"), dryRun: false);
+
+            Assert.Contains("ERROR PolicyViolation", rejected, StringComparison.Ordinal);
+            Assert.Contains("TERSE119", rejected, StringComparison.Ordinal);
+            Assert.Contains("a lambda that only returns 5", rejected, StringComparison.Ordinal);
+            Assert.False(writtenOnRejection);
+            Assert.DoesNotContain(AnyError, applied, StringComparison.Ordinal);
+            Assert.DoesNotContain("WARNING policy  TERSE119", applied, StringComparison.Ordinal);
+            Assert.Contains("NOTE policy override tests/ relaxed TERSE119", applied, StringComparison.Ordinal);
+            Assert.True(File.Exists(FullPath(TestProbe)));
+        }
+        finally
+        {
+            await DeleteAsync(ProductionProbe);
+            await DeleteAsync(TestProbe);
+        }
+    }
+
+    private static string ConstantLambdaClass(string name) =>
+        "namespace Fixture.Trading;\n\npublic sealed class " + name + "\n{\n    private static int Read(System.Func<int> source) => source();\n\n    public int Stub() => Read(static () => 5);\n}\n";
 
     private static string FullPath(string relative) => Path.Combine(TerseServerFixture.FixtureRoot, relative);
 

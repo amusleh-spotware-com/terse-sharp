@@ -870,23 +870,24 @@ exists - except `TERSE112 comments` and `TERSE113 xmlDocs`**, both enforced at `
 `.terse.json` at all: an edit introducing a `//` or `/* */` answers `WARNING policy  TERSE112 ...` and
 one introducing a `///` block answers `WARNING policy  TERSE113 ...`, and both still land.
 `{"policy":{"enabled":false}}` turns them off - NOT
-`{"rules":{"comments":false}}`, because declaring a `policy` section turns the other thirteen rules ON -
+`{"rules":{"comments":false}}`: declaring a `policy` section turns the rest ON,
 all at `warn`, `chainedReferences` off, so **nothing rejects until you ask**:
 `"rules":{"comments":{"action":"reject"}}` refuses. When on, an edit answers
 `ERROR PolicyViolation` naming each rule, the declaration, measured against allowed, and a `fix:` line.
 
 **Only what the edit INTRODUCES counts** - a violation already in the file does not block you, so never
-"fix" unrelated members to get an edit through. A finding is counted per rule, path and member, not
-by its measured value, so neither improving nor worsening an already-violating member registers (`TERSE114` excepted).
+"fix" unrelated members to get an edit through. A finding counts per rule, path and member, not
+by value: a violating member is charged only for an extra one (`TERSE114` excepted).
 
-Eighteen rules, `TERSE100`-`TERSE117`: cognitive complexity, method statements, methods per type,
+Twenty-two rules, `TERSE100`-`TERSE121`: cognitive complexity, method statements, methods per type,
 constructor dependencies, parameter count, method-name length, meaningless suffixes, naming per
 declaration kind (a `[Fact]`-style method uses the `testMethod` key), `async void`, condition operands, chained references (off), nesting (3),
 comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.json` - and **code health
 (`TERSE114`)**: each file scored 1-10 from ten CodeScene biomarkers; a file the edit leaves below
 `limit` (9) is flagged when new, newly below, or lower with a new smell, naming it. `analyze` alone adds
 HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git. Then
-repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`).
+repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`), and delegate shapes: `delegateReturn` (`118`, a returned
+lambda), `constantLambda` (`119`, `() => 5`), `lambdaLocal` (`120`, only subscribed or passed on), `localFunctions` (`121`).
 Each is `reject`, `warn` or `off`; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success.
 Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so above 15 fails.
 

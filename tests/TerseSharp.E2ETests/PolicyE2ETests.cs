@@ -494,4 +494,55 @@ public sealed class PolicyE2ETests : IAsyncLifetime
         Assert.Contains("16 locals exceeds 15", response, StringComparison.Ordinal);
         Assert.Equal(await OriginalAsync(), await CurrentAsync());
     }
+
+    [Theory]
+    [InlineData("private Func<string> GetTooltipSource(bool shown)\n{\n    if (entries.Count > 0)\n        return shown ? () => entries[0].ToString() : () => entries[1].ToString();\n    return entries.ToString!;\n}", "TERSE118", "Ledger.GetTooltipSource  returns a lambda as Func<string> instead of a value or a named method", "fix: return the value itself")]
+    [InlineData("private void Register(Func<int> source) => entries.Add(source());\n\nprivate void RegisterLimit() => Register(static () => int.MaxValue);", "TERSE119", "Ledger.RegisterLimit  a lambda that only returns int.MaxValue instead of the value itself", "fix: pass the value")]
+    [InlineData("public void Announce()\n{\n    Action<int> handler = entry => Record(entry);\n    entries.ForEach(handler);\n}", "TERSE120", "Ledger.Announce.handler  lambda local 'handler' is only handed on instead of a named method", "fix: make it a private method and subscribe")]
+    [InlineData("public int Doubled()\n{\n    return Twice(Total());\n\n    static int Twice(int amount) => amount * 2;\n}", "TERSE121", "Ledger.Doubled  local function 'Twice' instead of a private method", "fix: make it a private method;")]
+    public async Task AddMember_WithADelegateShapeTheProjectRejects_IsRolledBackNamingTheRuleAndTheFix(string declaration, string rule, string finding, string fix)
+    {
+        var before = await OriginalAsync();
+        var response = await AddAsync(declaration, allowPolicy: false);
+
+        Assert.Contains("ERROR PolicyViolation", response, StringComparison.Ordinal);
+        Assert.Contains(rule, response, StringComparison.Ordinal);
+        Assert.Contains(finding, response, StringComparison.Ordinal);
+        Assert.Contains(fix, response, StringComparison.Ordinal);
+        Assert.Equal(before, await CurrentAsync());
+    }
+
+    [Fact]
+    public async Task ReplaceSymbol_WithABodyThatDeclaresALocalFunction_IsRolledBackNamingTerse121()
+    {
+        var before = await OriginalAsync();
+        var response = await server.CallAsync(
+            "replace_symbol",
+            new() { ["symbolId"] = "Ledger.Total", ["declaration"] = "public int Total()\n{\n    return Sum();\n\n    int Sum() => entries.Sum();\n}" },
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains("ERROR PolicyViolation", response, StringComparison.Ordinal);
+        Assert.Contains("TERSE121", response, StringComparison.Ordinal);
+        Assert.Contains("local function 'Sum'", response, StringComparison.Ordinal);
+        Assert.Equal(before, await CurrentAsync());
+    }
+
+    [Fact]
+    public async Task AddMember_WithLambdasPassedStraightToACallAndAMethodGroupReturned_LandsWithNoPolicyLine()
+    {
+        var before = await OriginalAsync();
+
+        try
+        {
+            var response = await AddAsync("public int Positive() => entries.Where(static entry => entry > 0).Sum();\n\npublic Func<int> TotalSource() => Total;", allowPolicy: false);
+
+            Assert.DoesNotContain("ERROR", response, StringComparison.Ordinal);
+            Assert.DoesNotContain("TERSE1", response, StringComparison.Ordinal);
+            Assert.Contains("TotalSource() => Total", await CurrentAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await RestoreAsync(before);
+        }
+    }
 }

@@ -146,7 +146,7 @@ off in `.terse.json`:
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-### Eighteen policy rules, your standards
+### Twenty-two policy rules, your standards
 
 A `policy` section in `.terse.json` checks every edit against your team's rules. It cascades like
 `.editorconfig` from your home file down to the repository root: your home file sets your defaults,
@@ -187,6 +187,13 @@ A linked git worktree also inherits the main checkout's policy, so a local, untr
 | `TERSE115` duplicated string literals (5+ characters, attribute arguments skipped) | 3 uses |
 | `TERSE116` fields per type (constants and static readonly skipped) | 15 |
 | `TERSE117` locals per method | 15 |
+| `TERSE118` `delegateReturn`: a method that returns a lambda as a delegate | on |
+| `TERSE119` `constantLambda`: `() => 5`, `() => SomeConst` - a constant wrapped in a parameterless lambda | on |
+| `TERSE120` `lambdaLocal`: a lambda kept in a local only to be subscribed or passed on | on |
+| `TERSE121` `localFunctions`: a local function | on |
+
+A lambda passed straight to a call - LINQ, a binding, a mock setup - is never `TERSE118` or `TERSE120`. Where tests need
+`Returns(() => 5)`, turn `constantLambda` off for that folder with `overrides`.
 
 Every rule can be `reject`, `warn` or `off`, and every rule that is on by default warns rather than rejects. Only what an edit
 **introduces** counts, so an old file never blocks a clean change. The rules hold on every C# write, including a
