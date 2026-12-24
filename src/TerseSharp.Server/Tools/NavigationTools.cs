@@ -127,7 +127,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     [Description("Return only that member's source text and line range. Use instead of reading the whole file to see one method. A **type** id answers get_type_outline's member list plus a steer to one member instead of the whole class's source, because that is almost never the question; verbose=true returns the type's source. Pass symbolIds to get several members in one response. Replaces one call per member, and each id that does not resolve is reported inline as NOT_RESOLVED rather than failing the call. A name matching 2-5 overloads of one member answers every one under its own overload line instead of AmbiguousSymbol. The source is dedented.")]
     public Task<string> GetSymbolSource(
         [Description("Symbol id of the member.")] string? symbolId = null,
-        [Description("Several symbol ids returned in one response. Past 20, the rest are named in next:.")] string[]? symbolIds = null,
+        [Description("Several symbol ids returned in one response. Past 20, or 47104 characters, the rest are named in next:.")] string[]? symbolIds = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Return the source verbatim, with its original indentation and blank lines. Default false.")] bool verbose = false,
         [Description("Alias for symbolId.")] string? symbol = null,
@@ -142,10 +142,9 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         var requested = Requested(symbolId ?? symbol, symbolIds);
         var batched = symbolIds is { Length: > 0 };
         var format = new SourceFormat(verbose, comments);
-        var trailer = SymbolTrailer(requested, path, @ref);
 
         if (@ref is not { Length: > 0 } reference)
-            return PluralPaths.TrailedAsync(SourceOf(requested, batched, workspace, format, path, cancellationToken), trailer);
+            return SourceOf(requested, batched, workspace, format, path, cancellationToken);
 
         if (requested is [])
             return Task.FromResult(Errors.Blank("symbolId").Render());
@@ -153,22 +152,22 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         if (path is not { Length: > 0 } file)
             return Task.FromResult(RefRead.Unaddressed().Render());
 
-        return PluralPaths.TrailedAsync(
-            context.WithWorkspaceAsync(
-                workspace,
-                file,
-                loaded => batched
-                    ? RefRead.SourcesAsync(loaded, file, reference, new RefRead.SymbolBatch(requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format), cancellationToken)
-                    : RefRead.SourceAsync(loaded, file, reference, requested[0], format, cancellationToken),
-                semantic: false,
-                cancellationToken),
-            trailer);
+        return context.WithWorkspaceAsync(
+            workspace,
+            file,
+            loaded => batched
+                ? RefRead.SourcesAsync(loaded, file, reference, new RefRead.SymbolBatch(requested, format), cancellationToken)
+                : RefRead.SourceAsync(loaded, file, reference, requested[0], format, cancellationToken),
+            semantic: false,
+            cancellationToken);
     }
 
     private Task<string> SourceOf(string[] requested, bool batched, string? workspace, SourceFormat format, string? path, CancellationToken cancellationToken) => requested switch
     {
         [] => Task.FromResult(Errors.Blank("symbolId", "symbol", "symbolIds").Render()),
-        _ when context.ReadsAlone(path) => ToolBoundary.RunAsync(() => OutsideSource.MembersAsync(path, requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format, cancellationToken)),
+        _ when context.ReadsAlone(path) => PluralPaths.TrailedAsync(
+            ToolBoundary.RunAsync(() => OutsideSource.MembersAsync(path, requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format, cancellationToken)),
+            BatchTrailer("get_symbol_source", requested, PluralPaths.Argument("path", path))),
         [var only] when !batched => DeclaredSource.FirstAsync(context, workspace, path is { Length: > 0 } ? new SyntaxRead(only, path, format) : null, () => context.WithSymbolAsync(
             workspace,
             only,
@@ -180,11 +179,11 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         _ => context.WithWorkspaceAsync(
             workspace,
             path,
-            loaded => SourceService.OfSymbolsAsync(loaded, requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format, cancellationToken, path),
+            loaded => SourceService.OfSymbolsAsync(loaded, requested, format, cancellationToken, path),
             cancellationToken: cancellationToken),
     };
 
-    private const int MaxBatchedSymbols = 20;
+    private const int MaxBatchedSymbols = SourceBatch.MaxSymbols;
 
     private static string[] Requested(string? single, string[]? many) =>
     [
@@ -709,10 +708,6 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
 
         return (noted.Note is { Length: > 0 } note ? string.Concat(id, "\n", answer, "\n", note) : string.Concat(id, "\n", answer), true);
     }
-
-    private static string SymbolTrailer(string[] requested, string? path, string? reference) => requested.Length <= MaxBatchedSymbols
-        ? string.Empty
-        : PluralPaths.Trailer("get_symbol_source", "symbolIds", MaxBatchedSymbols, requested[MaxBatchedSymbols..], PluralPaths.Argument("path", path) + PluralPaths.Argument("ref", reference));
 
     private readonly record struct SearchTarget(string? File, SearchScope? Under);
 

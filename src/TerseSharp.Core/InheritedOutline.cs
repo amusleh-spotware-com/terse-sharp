@@ -60,10 +60,22 @@ public static class InheritedOutline
         foreach (var type in types)
         {
             var outline = await WithBasesAsync(workspace, type, format, cancellationToken).ConfigureAwait(false);
-            response.Note("type " + type.GetDocumentationCommentId());
-            response.Note(outline.IsOk ? outline.Value!.TrimEnd('\n') : outline.Error!.Render());
+            response.Note(Headed(type, outline.IsOk ? outline.Value! : outline.Error!.Render()));
         }
 
         return response.Answered(types.Count, types.Count, "types").ToString();
+    }
+
+    private const string LoneCount = "1 types\n";
+
+    internal static string Headed(ISymbol type, string outline)
+    {
+        var body = outline.AsSpan().TrimEnd('\n');
+
+        return string.Concat(
+            "type ",
+            SymbolId.From(type).Value,
+            "\n",
+            body.StartsWith(LoneCount, StringComparison.Ordinal) ? body[LoneCount.Length..] : body);
     }
 }

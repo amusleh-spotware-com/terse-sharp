@@ -1074,4 +1074,55 @@ public sealed class ChangedTestSelectionE2ETests
             await server.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task DuplicatedLiterals_InATestProject_AreReportedOnlyWhereAnOverrideNamesTheRule()
+    {
+        const string Repeats = "public static string[] Labels() => [\"ledger entry\", \"ledger entry\", \"ledger entry\"];";
+        const string Rule = "TERSE115";
+        const string Finding = "\"ledger entry\" 3 times reaches 3";
+        var root = IsolatedSelectionCopy();
+        var probe = Path.Combine(root, "tests", "Selection.Core.Tests", "AdderProbe.cs");
+        await File.WriteAllTextAsync(
+            Path.Combine(root, ".terse.json"),
+            """{"policy":{"rules":{"duplicatedLiterals":{"action":"reject"}},"overrides":[{"paths":["tests/Selection.Other.Tests/"],"rules":{"duplicatedLiterals":{"action":"warn"}}}]}}""",
+            TestContext.Current.CancellationToken);
+        var server = await StartAsync(root);
+
+        try
+        {
+            await CallAsync(server, "build", []);
+            await CallAsync(server, "load_workspace", new() { ["path"] = Path.Combine(root, "SelectionSolution.slnx"), ["reload"] = true });
+
+            var preview = await CallAsync(server, "edit_text", new()
+            {
+                ["path"] = "tests/Selection.Core.Tests/AdderProbe.cs",
+                ["oldText"] = "    public static int Twice",
+                ["newText"] = "    " + Repeats + "\n\n    public static int Twice",
+                ["allowErrors"] = true,
+                ["dryRun"] = true,
+            });
+            var quiet = await CallAsync(server, "add_member", new() { ["typeSymbolId"] = "AdderProbe", ["declaration"] = Repeats });
+            var asked = await CallAsync(server, "add_member", new() { ["typeSymbolId"] = "StandaloneTests", ["declaration"] = Repeats });
+            var rejected = await CallAsync(server, "add_member", new() { ["typeSymbolId"] = "Selection.Core.Adder", ["declaration"] = Repeats });
+            var quietScan = await CallAsync(server, "analyze", new() { ["path"] = "tests/Selection.Core.Tests/AdderProbe.cs", ["ids"] = Rule });
+            var askedScan = await CallAsync(server, "analyze", new() { ["path"] = "tests/Selection.Other.Tests/StandaloneTests.cs", ["ids"] = Rule });
+
+            Assert.Contains("Labels()", preview, StringComparison.Ordinal);
+            Assert.DoesNotContain(Rule, preview, StringComparison.Ordinal);
+            Assert.DoesNotContain(Rule, quiet, StringComparison.Ordinal);
+            Assert.Contains("Labels()", await File.ReadAllTextAsync(probe, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains("WARNING policy  " + Rule, asked, StringComparison.Ordinal);
+            Assert.Contains("override=tests/Selection.Other.Tests/", asked, StringComparison.Ordinal);
+            Assert.Contains("ERROR PolicyViolation", rejected, StringComparison.Ordinal);
+            Assert.Contains(Finding, rejected, StringComparison.Ordinal);
+            Assert.StartsWith("0 diagnostics", quietScan, StringComparison.Ordinal);
+            Assert.Contains(Finding, askedScan, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+            TerseTempSolution.Delete(root);
+        }
+    }
 }

@@ -2,7 +2,10 @@ using System.Text;
 
 namespace TerseSharp.Server;
 
-internal readonly record struct StageRequest(string Root, string Path, string Content, bool DryRun, bool Verbose, bool AllowPolicy = false);
+internal readonly record struct StageRequest(LoadedWorkspace Workspace, string Path, string Content, bool DryRun, bool Verbose, bool AllowPolicy = false)
+{
+    public string Root => Workspace.Root;
+}
 
 internal static class IndexWrite
 {
@@ -104,5 +107,5 @@ internal static class IndexWrite
         UnifiedDiff.ChangedLines(before, after).ToString(CultureInfo.InvariantCulture);
 
     private static Task<PolicyVerdict> PolicyAsync(StageRequest request, string relative, string before, CancellationToken cancellationToken) =>
-            TextPolicyGate.EvaluateAsync(request.Root, [new PolicySource(Path.GetFullPath(Path.Combine(request.Root, relative)), before, request.Content)], request.AllowPolicy, cancellationToken);
+            TextPolicyGate.EvaluateAsync(request.Workspace, [new PolicySource(Path.GetFullPath(Path.Combine(request.Root, relative)), before, request.Content)], request.AllowPolicy, cancellationToken);
 }

@@ -193,26 +193,19 @@ internal static class RefRead
         if (!shown.IsOk)
             return Failed(shown.Error!, workspace.Root, relative, reference);
 
-        var response = new ResponseBuilder("get_symbol_source", string.Join(", ", batch.SymbolIds)).Verbose(batch.Format.Verbose);
         var source = new RefText(workspace.Root, relative + "@" + reference, shown.Value!, [.. References(workspace, path)]);
-        var answered = await AppendSourcesAsync(response, source, batch, cancellationToken).ConfigureAwait(false);
+        var answer = await new SourceBatch(batch.SymbolIds, batch.Format).AnsweredAsync(
+            async (symbolId, response) => Appended(response, symbolId, await SourceService.FromTextAsync(source.Root, source.Label, source.Text, symbolId, source.References, batch.Format, cancellationToken).ConfigureAwait(false)),
+            PluralPaths.Argument("path", path) + PluralPaths.Argument("ref", reference)).ConfigureAwait(false);
 
-        return response.Answered(answered, batch.SymbolIds.Length, "symbols").ToString() + "\n" + Historical(reference);
+        return answer.Text + "\n" + Historical(reference) + answer.Trailer;
     }
 
-    private static async Task<int> AppendSourcesAsync(ResponseBuilder response, RefText source, SymbolBatch batch, CancellationToken cancellationToken)
+    private static bool Appended(ResponseBuilder response, string symbolId, Result<string> read)
     {
-        var answered = 0;
+        response.Line(read.IsOk ? read.Value! : "NOT_RESOLVED " + symbolId + "\n" + read.Error!.Render());
 
-        foreach (var symbolId in batch.SymbolIds)
-        {
-            var read = await SourceService.FromTextAsync(source.Root, source.Label, source.Text, symbolId, source.References, batch.Format, cancellationToken).ConfigureAwait(false);
-
-            answered += read.IsOk ? 1 : 0;
-            response.Line(read.IsOk ? read.Value! : "NOT_RESOLVED " + symbolId + "\n" + read.Error!.Render());
-        }
-
-        return answered;
+        return read.IsOk;
     }
 }
 

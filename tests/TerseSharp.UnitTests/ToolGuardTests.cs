@@ -2701,6 +2701,9 @@ public sealed class ToolGuardTests
     [InlineData("git add a && git commit -m x && cat CHANGELOG.md | head -5", "git add a && git commit -m x")]
     [InlineData("git commit -m y && git diff HEAD~1 | grep -n foo", "git commit -m y")]
     [InlineData("git add x && git log -1 | head -1", "git add x")]
+    [InlineData("git add x && git diff --cached | sed -n '1,5p;$p'", "git add x")]
+    [InlineData("git add x && git diff --cached | sed -e 's/window/w x/g' | sort -rn", "git add x")]
+    [InlineData("git add x && git diff --cached | cut -d / -f 1 | sort -t : -k 2,2n | uniq -c", "git add x")]
     public void Guard_ForAnAndChainWhoseReplacedLinksAreOnlyATrailingRead_RunsTheChainWithoutThem(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2757,6 +2760,15 @@ public sealed class ToolGuardTests
     [InlineData("git add a && git commit -m x && git show --stat HEAD | tail -20 > out.txt")]
     [InlineData("git add a && git commit -m x && git log -1 | sh")]
     [InlineData("git add a && git commit -m x && git log -1 | git apply")]
+    [InlineData("git add a && git diff --cached | sort -o snap.txt")]
+    [InlineData("git add a && git diff --cached | sort -ro snap.txt")]
+    [InlineData("git add a && git diff --cached | sort notes.txt")]
+    [InlineData("git add a && git diff --cached | uniq - out.txt")]
+    [InlineData("git add a && git diff --cached | iconv -f utf8 --output=out.txt")]
+    [InlineData("git add a && git diff --cached | sed -n 'w out.txt'")]
+    [InlineData("git add a && git diff --cached | sed 's/a/b/w out.txt'")]
+    [InlineData("git add a && git diff --cached | sed -i s/a/b/ notes.txt")]
+    [InlineData("git add a && git diff --cached | dos2unix -n in.txt out.txt")]
     public void Guard_ForAnAndChainEndingInAGitReadThatWritesAFile_IsNeverRewrittenAsATrailingRead(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);

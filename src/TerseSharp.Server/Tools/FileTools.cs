@@ -7,7 +7,7 @@ namespace TerseSharp.Server.Tools;
 public sealed class FileTools(ToolContext context)
 {
     [McpServerTool(Name = "read_text", ReadOnly = true)]
-    [Description("Read any file, line-ranged. paths= reads up to 10 files in ONE response. Replaces one call per file: one that does not resolve is reported inline as NOT_FOUND, and ranges=[\"42\", \"101-102\"] reads several DISCONTINUOUS ranges of one file in one call. A .cs path asked for whole - no line range, lines, ranges or tail - answers its OUTLINE plus a steer, a third of the tokens; verbose=true or any line range returns the text. A markdown file over 8000 characters answers its SECTION MAP the same way; headings=, section=, columns= and cellChars= address it without reading it whole. tail=N reads a long log; a clipped read names the line to continue from. ref= reads it at a git ref; <x.zip>!/<entry> reads one archive entry.")]
+    [Description("Read any file, line-ranged. paths= reads up to 10 files in ONE response. Replaces one call per file: one that does not resolve is reported inline as NOT_FOUND, and ranges=[\"42\", \"101-102\"] reads DISCONTINUOUS ranges of one file. select= prints one JSON node. A .cs path asked for whole - no line range, lines, ranges or tail - answers its OUTLINE plus a steer, a third of the tokens; verbose=true or any line range returns the text. A markdown file over 8000 characters answers its SECTION MAP the same way; headings=, section=, columns= and cellChars= address it without reading it whole. tail=N reads a long log; a clipped read names the line to continue from. ref= reads it at a git ref; <x.zip>!/<entry> reads one archive entry.")]
     public Task<string> ReadText(
                 [Description("Path, absolute or workspace-relative.")] string? path = null,
                 [Description("Several files answered in one response, at most 10; the rest are named in next:. Combines with path, which is taken first; a blank entry is refused by name.")] string?[]? paths = null,
@@ -22,9 +22,10 @@ public sealed class FileTools(ToolContext context)
                 [Description("End the answer with the whole file's token cost as tokens=N, whatever range was read. Default false.")] bool tokens = false,
                 [Description("End the answer with the file's last-write time as stamp=<round-trip UTC>. Feed it back to edit_text as ifUnchangedSince=. Default false.")] bool stamp = false,
                 [Description("Markdown only: return the heading map (line ranges, no body) instead of the text.")] bool headings = false,
-                [Description("With headings=true, the deepest level to list: 2 keeps # and ## and drops every ###. Default 0, every level. Refused without headings=true.")] int maxLevel = 0,
+                [Description("With headings=true, the deepest level to list: 2 keeps # and ##. Default 0, every level.")] int maxLevel = 0,
                 [Description("Markdown only: return only this section, e.g. '## Commands'. The heading level is optional.")] string? section = null,
-                [Description("With section=, the 1-based index when that heading repeats. Default 0 requires exactly one match, and the refusal names each candidate's start line.")] int occurrence = 0,
+                [Description("With section=, the 1-based index when that heading repeats. Default 0 requires exactly one match.")] int occurrence = 0,
+                [Description("JSON only: print this node alone, e.g. $.paths['/bonds'].get or $.servers[0]. Not with a line range.")] string? select = null,
                 [Description("Markdown only: comma-separated table column headers to project every row down to, e.g. 'Finding,Tool'. Composes with section=; a column no table declares, and headings=/startLine=/endLine=/tail= beside it, are refused by name.")] string? columns = null,
                 [Description("With columns=, the maximum characters per projected cell; a longer one is clipped and counted. Default 0, the whole cell; below 8 refused.")] int cellChars = 0,
                 [Description("Return the file verbatim, blank lines kept. A whole .cs path answers its text, not its outline; a line range needs no verbose. Default false.")] bool verbose = false,
@@ -69,10 +70,11 @@ public sealed class FileTools(ToolContext context)
             MaxLevel: Math.Max(0, maxLevel),
             Tokens: tokens,
             CellChars: Math.Max(0, cellChars),
-            Stamp: stamp);
+            Stamp: stamp,
+            Select: select?.Trim());
 
         var whole = WholeRead(startLine, endLine, tail, maxLines, maxChars, section, headings, verbose)
-            && columns is null
+            && (columns, select) is (null, null or "")
             && ranges is not { Length: > 0 };
 
         var spilled = combined.Value;
@@ -329,7 +331,7 @@ bool verbose) =>
             [Description("List only the files git tracks. Needs a git repository. Default false.")] bool tracked = false,
             [Description("Keep only the files whose FILE NAME contains this text, case-insensitively - no glob to get right. Used alone it searches every file; with glob= it filters what the glob selected.")] string? name = null,
             [Description("Fold every file below the Nth path segment into one directory row with its file count, so the answer is the shape of the tree. A directory with a single match stays that file. 0, the default, lists every file.")] int depth = 0,
-            [Description("Absolute directory to list instead of the workspace, tagged outside-workspace; its paths= line carries full paths. Refused beside tracked=true. An absolute .zip or .nupkg FILE lists its entries instead.")] string? root = null,
+            [Description("Absolute directory to list instead of the workspace, tagged outside-workspace. Refused beside tracked=true. An absolute .zip or .nupkg FILE lists its entries instead.")] string? root = null,
             [Description("Several globs in ONE response, at most 10. Replaces one call per glob: each gets its own header line and count, so a glob that matched nothing is visible. Combines with glob, taken first, and with root=.")] string?[]? globs = null,
             [Description("Glob of paths to drop after glob= or globs= selected them, e.g. tests/** or **/*.generated.cs.")] string? exclude = null,
             CancellationToken cancellationToken = default)
@@ -1571,7 +1573,7 @@ context.RejectWrite() is { } rejection
 
     private Task<string> Staging(string? workspace, StageArguments arguments, WriteOptions options, CancellationToken cancellationToken) => (arguments.Path, arguments.Content, arguments.Reference, arguments.Unstageable) switch
     {
-        ({ Length: > 0 } target, { } text, null or "", false) => Guarded(workspace, target, loaded => IndexWrite.StageAsync(new StageRequest(loaded.Root, target, text, options.DryRun, options.Verbose, options.AllowPolicy), cancellationToken), false, cancellationToken),
+        ({ Length: > 0 } target, { } text, null or "", false) => Guarded(workspace, target, loaded => IndexWrite.StageAsync(new StageRequest(loaded, target, text, options.DryRun, options.Verbose, options.AllowPolicy), cancellationToken), false, cancellationToken),
         ({ Length: > 0 } target, null, { Length: > 0 } from, false) => Guarded(workspace, target, loaded => IndexWrite.UnstageAsync(loaded.Root, target, from, cancellationToken), false, cancellationToken),
         _ => Task.FromResult(Errors.Invalid(
             "stage=true writes ONE path's content= to the index, or with ref= resets its index entry - not both, and not beside files=, delete= or retryWith=",

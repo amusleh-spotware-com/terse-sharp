@@ -8,7 +8,7 @@ namespace TerseSharp.UnitTests;
 public sealed class BatchNudgeTests
 {
     private const string NudgedPayload = """{"hook_event_name":"PostToolBatch","session_id":"abc","tool_calls":[{"tool_name":"mcp__terse-sharp__get_file_outline","tool_use_id":"toolu_1"}]}""";
-    private const string HeldPayload = """{"hook_event_name":"PostToolBatch","session_id":"test","tool_calls":[{"tool_name":"mcp__terse-sharp__get_file_outline","tool_use_id":"toolu_1"}]}""";
+    private const string HeldPayload = """{"hook_event_name":"PostToolBatch","session_id":"d","tool_calls":[{"tool_name":"mcp__terse-sharp__get_file_outline","tool_use_id":"toolu_1"}]}""";
 
     [Theory]
     [InlineData(NudgedPayload)]
@@ -49,18 +49,20 @@ public sealed class BatchNudgeTests
         Assert.Null(BatchNudge.Classify(payload));
 
     [Theory]
-    [InlineData("test", true)]
+    [InlineData("d", true)]
+    [InlineData("9", true)]
+    [InlineData("test", false)]
     [InlineData("abc", false)]
-    public void IsHeldOut_IsTheParityOfTheFirstSha256ByteOfTheSessionId(string sessionId, bool held) =>
+    public void IsHeldOut_IsAFirstSha256ByteOfTheSessionIdBelow26(string sessionId, bool held) =>
         Assert.Equal(held, NudgeHoldOut.IsHeldOut(sessionId));
 
     [Fact]
-    public void IsHeldOut_SplitsSessionIdsIntoTwoHalves()
+    public void IsHeldOut_HoldsOutAboutATenthOfTheSessions()
     {
-        var held = Enumerable.Range(0, 400)
+        var held = Enumerable.Range(0, 4000)
             .Count(index => NudgeHoldOut.IsHeldOut(new Guid(index, 0, 0, new byte[8]).ToString()));
 
-        Assert.InRange(held, 150, 250);
+        Assert.InRange(held, 300, 500);
     }
 
     [Fact]
@@ -80,7 +82,7 @@ public sealed class BatchNudgeTests
     {
         var verdict = BatchNudge.Classify(HeldPayload);
 
-        Assert.Equal(new BatchVerdict("test", "toolu_1", NudgeArm.Held), verdict);
+        Assert.Equal(new BatchVerdict("d", "toolu_1", NudgeArm.Held), verdict);
         Assert.Null(BatchNudge.Decide(verdict));
         Assert.NotNull(BatchNudge.Decide(BatchNudge.Classify(NudgedPayload)));
     }
@@ -93,7 +95,7 @@ public sealed class BatchNudgeTests
         Assert.Equal(new BatchVerdict("abc", BatchNudge.Unidentified, NudgeArm.Nudged), BatchNudge.Classify(payload));
 
     [Theory]
-    [InlineData(HeldPayload, " test toolu_1 held", false)]
+    [InlineData(HeldPayload, " d toolu_1 held", false)]
     [InlineData(NudgedPayload, " abc toolu_1 nudged", true)]
     public async Task RunAsync_ForASecondEligibleBatchInARow_LogsItsSessionArmAndNudgesOnlyTheNudgeArm(string payload, string logTail, bool nudged)
     {

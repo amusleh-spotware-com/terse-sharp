@@ -94,7 +94,7 @@ unhealthy file worse, is reported as `TERSE114`, naming each smell and the metho
 complexity (`TERSE100`), statements per method, methods per type, constructor dependencies, parameters,
 method name length, meaningless suffixes, naming, `async void`, condition operands, chained references,
 nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`), code health
-(`TERSE114`), duplicated string literals (`TERSE115`), fields per type (`TERSE116`), locals per method
+(`TERSE114`), duplicated string literals (`TERSE115`, in a test project only where `overrides` names it), fields per type (`TERSE116`), locals per method
 (`TERSE117`), a method that returns a lambda as a delegate (`TERSE118`), a parameterless lambda that only wraps a constant
 (`TERSE119`), a lambda kept in a local only to be subscribed or passed on (`TERSE120`) and local functions
 (`TERSE121`). Each is `reject`, `warn` or `off`, every rule that is on by default warns, and only what an edit

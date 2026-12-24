@@ -1052,16 +1052,15 @@ public static class SymbolEditService
         "add= appends to the type that contains the replaced member, and this call replaces that type itself",
         "write the new members into the declaration you are already sending, or append them with add_member afterwards");
 
-    private static bool Scattered(IReadOnlyList<PlannedEdit> planned, BaseTypeDeclarationSyntax?[] types)
+    private static bool Scattered(IReadOnlyList<PlannedEdit> planned)
     {
-        for (var index = 1; index < planned.Count; index++)
-        {
-            if (types[index] is not { } other || other.Span != types[0]!.Span || !planned[index].Target.Document.Id.Equals(planned[0].Target.Document.Id))
-                return true;
-        }
+        var shared = ContainingType(planned[0]);
 
-        return false;
+        return !planned.All(edit => SymbolEqualityComparer.Default.Equals(ContainingType(edit), shared));
     }
+
+    private static INamedTypeSymbol? ContainingType(PlannedEdit edit) =>
+        edit.Target.Symbol.ContainingType ?? edit.Target.Symbol as INamedTypeSymbol;
 
     private static async Task<Result<string>> RoutedAsync(
         LoadedWorkspace workspace,
@@ -1130,7 +1129,7 @@ public static class SymbolEditService
     private static int Chosen(IReadOnlyList<PlannedEdit> planned, BaseTypeDeclarationSyntax?[] types, string? addTo)
     {
         if (addTo is not { Length: > 0 } wanted)
-            return types[0] is TypeDeclarationSyntax && !Scattered(planned, types) ? 0 : -1;
+            return types[0] is TypeDeclarationSyntax && !Scattered(planned) ? 0 : -1;
 
         var reference = Reference(wanted);
 

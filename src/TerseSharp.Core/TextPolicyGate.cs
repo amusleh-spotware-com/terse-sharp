@@ -5,7 +5,7 @@ namespace TerseSharp.Core;
 public static class TextPolicyGate
 {
     public static async Task<PolicyVerdict> EvaluateAsync(
-        string? root,
+        LoadedWorkspace? workspace,
         IReadOnlyList<PolicySource> sources,
         bool overridden,
         CancellationToken cancellationToken)
@@ -15,7 +15,7 @@ public static class TextPolicyGate
         foreach (var source in sources)
         {
             if (SourceFile.IsCSharp(source.Path) && !string.Equals(source.Before, source.After, StringComparison.Ordinal))
-                verdict = verdict.Joined(await VerdictAsync(root, source, overridden, cancellationToken).ConfigureAwait(false));
+                verdict = verdict.Joined(await VerdictAsync(workspace?.Root, source with { Owner = TestScope.OwnerOf(workspace?.Solution, source.Path) }, overridden, cancellationToken).ConfigureAwait(false));
         }
 
         return verdict;
@@ -51,6 +51,6 @@ public static class TextPolicyGate
     private static IReadOnlyList<PolicyFinding> Inspected(string text, string display, PolicyOptions options, CancellationToken cancellationToken) =>
         PolicyService.Inspect(CSharpSyntaxTree.ParseText(text, cancellationToken: cancellationToken).GetRoot(cancellationToken), display, options);
 
-    private static PolicyFinding[] Introduced(PolicySource source, string display, PolicyOptions options, CancellationToken cancellationToken) =>
-        PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken));
+    private static IReadOnlyList<PolicyFinding> Introduced(PolicySource source, string display, PolicyOptions options, CancellationToken cancellationToken) =>
+        TestScope.Judged(source.Owner, PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken)));
 }

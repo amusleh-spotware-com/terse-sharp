@@ -158,7 +158,7 @@ public static partial class ToolGuard
         var sheltered = Sheltered(command);
         var verdict = Ruled(sheltered, cwd);
 
-        return Unsheltered(verdict.Denied && Unwritten(sheltered) is { } unwritten && Ruled(unwritten, cwd) is { Denied: false } allowed ? allowed : verdict);
+        return Unsheltered(verdict.Denied ? Relieved(sheltered, cwd) ?? verdict : verdict);
     }
 
     private static string? Replaced(string segment, string? cwd)
@@ -629,6 +629,7 @@ public static partial class ToolGuard
     {
         "Read" => Call(OutlineTool(target), "path", target),
         "Glob" => Call("find_files", "glob", target),
+        "Write" when Path.IsPathRooted(target) && !File.Exists(target) => Call("write_text", "path", target) + " force=true content=\"<the text you were writing>\"",
         _ => EditRouting(target),
     };
 
@@ -1667,7 +1668,7 @@ public static partial class ToolGuard
     private static bool Denies(string segment, string? cwd, bool fed, bool adrift = false) =>
         IsTextRead(segment)
         && !(fed && ReadsStdin(segment))
-        && (Covered(segment) || (IsDotNetTree(cwd) && (Unbound(segment) || (Operanded(segment) && !OutsideTree(segment, cwd, adrift))) && !Unresolved(segment)));
+        && (Covered(segment) || ReachesTree(segment, cwd, fed, adrift));
 
     private static int Written(ReadOnlySpan<char> token)
     {
@@ -2185,7 +2186,7 @@ public static partial class ToolGuard
     {
         var masked = Masked(command).AsSpan();
 
-        return masked.IndexOfAny(Unfollowable) < 0 && !Backgrounded(masked);
+        return !Backgrounded(masked) && (masked.IndexOfAny(Unfollowable) < 0 || Leading(command));
     }
 
     private static StageDirectory[]? Directories(string command, string? cwd, int count)
@@ -2320,9 +2321,7 @@ public static partial class ToolGuard
     }
 
     private static Heredoc? Opening(string command, int index) =>
-        command.AsSpan(index) is ['<', '<', not '<', ..] && (index is 0 || command[index - 1] is not '<')
-            ? Sealable(command, index)
-            : null;
+        Spanning(command, index) is { } heredoc && !Unsealed(command, index, heredoc.Delimited, heredoc.Lined) ? heredoc : null;
 
     private static ReadOnlySpan<char> Delimiter(ReadOnlySpan<char> opener) =>
         opener is [var quote and ('\'' or '"'), .. var tail] && tail.IndexOf(quote) is var close and > 0 && IsName(tail[..close])
@@ -2337,7 +2336,7 @@ public static partial class ToolGuard
         var delimited = command.AsSpan().Overlaps(delimiter, out var offset) ? offset + delimiter.Length + 1 : -1;
         var lined = delimited < 0 ? -1 : command.IndexOf('\n', delimited);
 
-        if (lined < 0 || Unsealed(command, index, delimited, lined))
+        if (lined < 0)
             return null;
 
         var closed = Terminated(command, lined, delimiter, dashed);
@@ -2554,10 +2553,8 @@ public static partial class ToolGuard
         return digest >= 0 && Array.TrueForAll(feeds[..digest], IsStdoutFilter);
     }
 
-    private static readonly string[] StdoutFilters = ["sed", "tr", "cut", "sort", "uniq", "iconv", "dos2unix", "unix2dos"];
-
     private static bool IsStdoutFilter(string stage) =>
-        Command(stage) is [var driver, ..] && StdoutFilters.Contains(Driver(driver), StringComparer.Ordinal) && WritesNoWhereElse(stage);
+        Command(stage) is [var driver, .. var arguments] && WritesNoWhereElse(stage) && WritesOnlyStdout(Driver(driver), arguments);
 
     private static bool WritesNoWhereElse(string stage) =>
         !stage.Contains('>', StringComparison.Ordinal) && !stage.Contains("/dev/", StringComparison.Ordinal);
@@ -3079,13 +3076,8 @@ public static partial class ToolGuard
             ? Refused(segment, site, compound, unfenceable) with { Routing = null, Replaces = null }
             : Refused(segment, site, compound, unfenceable);
 
-    private static bool Untreed(string path)
-    {
-        if (!Path.IsPathFullyQualified(path) || Path.GetDirectoryName(path) is not { Length: > 0 } directory || !Directory.Exists(directory))
-            return false;
-
-        return Marker(directory) is null;
-    }
+    private static bool Untreed(string path) =>
+        Path.IsPathFullyQualified(path) && Path.GetDirectoryName(path) is { Length: > 0 } directory && Marker(directory) is null;
 
     internal const string UnassignedMarker = "is not assigned in this command";
 
@@ -3198,21 +3190,7 @@ public static partial class ToolGuard
     private static string? Unwritten(string command) =>
         Emptied(command) is var emptied && emptied.Length < command.Length && !Runs(emptied) ? emptied : null;
 
-    private static string Emptied(string command)
-    {
-        var text = command;
-        var quote = '\0';
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            quote = Quote(quote, text[index]);
-
-            if (quote is '\0' && Opening(text, index) is { } heredoc)
-                (text, index) = Stores(text, index, heredoc) ? (Removed(text, index, heredoc), index - 1) : (text, heredoc.Closed - 1);
-        }
-
-        return text;
-    }
+    private static string Emptied(string command) => Without(command, Opening, Stores);
 
     private static string Removed(string text, int index, Heredoc heredoc) =>
         string.Concat(text.AsSpan(0, index), text.AsSpan(heredoc.Delimited, heredoc.Lined - heredoc.Delimited), text.AsSpan(heredoc.Closed));

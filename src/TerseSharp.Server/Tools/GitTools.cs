@@ -96,10 +96,10 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
     [Description("Answer the INDEX instead of the working tree - git diff --cached. Default false.")] bool staged = false,
     [Description("Limit to one path or pathspec; the cheapest way to bound the response.")] string? path = null,
     [Description("Several paths or pathspecs answered in one diff, at most 10. Replaces one call per file. Combines with path, which is taken first; a blank entry and an 11th entry are refused by name rather than dropped.")] string?[]? paths = null,
-    [Description("Max diff lines returned (3000). A clipped answer is labelled INCOMPLETE and names the skipLines= that continues it.")] int maxLines = 0,
+    [Description("Max diff lines returned (3000); an answer also stops at 47104 characters. A clipped answer is labelled INCOMPLETE and names the skipLines= that continues it.")] int maxLines = 0,
     [Description("Workspace or worktree name.")] string? workspace = null,
     [Description("Absolute directory to answer about instead of the loaded workspace, e.g. a sibling worktree. The answer is tagged outside-workspace.")] string? root = null,
-    [Description("Skip the first N diff lines - the continuation an INCOMPLETE answer names, so the rest never re-pays the prefix. Default 0.")] int skipLines = 0,
+    [Description("Skip the first N diff lines - the continuation an INCOMPLETE answer names. Default 0.")] int skipLines = 0,
     [Description("Ignore whitespace, git diff -w: a whitespace-only or line-ending-only change produces no hunk, so 0 lines proves the change is whitespace alone. Default false.")] bool ignoreWhitespace = false,
     [Description("Context lines around each hunk, git diff -U<n>; 0 gives the -U0 hunks a patch filter needs. Default -1 keeps git's 3.")] int unified = -1,
     CancellationToken cancellationToken = default)
@@ -293,24 +293,6 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         }
 
         return response.ToString();
-    }
-
-    private static int Windowed(string diff, int skipped, int maxLines, List<string> lines)
-    {
-        if (diff.Length is 0)
-            return 0;
-
-        var total = 0;
-
-        foreach (var line in diff.AsSpan().EnumerateLines())
-        {
-            total++;
-
-            if (total > skipped && lines.Count < maxLines)
-                lines.Add(new string(line));
-        }
-
-        return total;
     }
 
     private static string[] Arguments(IReadOnlyList<string> command, string? baseRef, string? path) =>

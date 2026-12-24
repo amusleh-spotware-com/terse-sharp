@@ -9,6 +9,8 @@ internal static class NudgeHoldOut
 
     private const int MaxStackBytes = 256;
 
+    private const int HeldFirstBytes = 26;
+
     internal static NudgeArm Assign(ReadOnlySpan<char> sessionId) => IsHeldOut(sessionId) ? NudgeArm.Held : NudgeArm.Nudged;
 
     internal static bool IsHeldOut(ReadOnlySpan<char> sessionId)
@@ -19,7 +21,7 @@ internal static class NudgeHoldOut
         Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(utf8[..written], digest);
 
-        return (digest[0] & 1) is 1;
+        return digest[0] < HeldFirstBytes;
     }
 
     internal static Task RecordAsync(string home, BatchVerdict verdict, CancellationToken cancellationToken) =>

@@ -65,11 +65,11 @@ public static class PolicyGate
                 continue;
 
             var path = PositionFormat.Relative(root, document.FilePath);
-            var model = PolicyService.NamesConstant(syntax, path, options)
+            var model = PolicyService.NeedsModel(syntax, path, options)
                 ? await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false)
                 : null;
 
-            found.AddRange(PolicyService.Inspect(syntax, path, options, model));
+            found.AddRange(TestScope.Judged(document.Project, PolicyService.Inspect(syntax, path, options, model)));
         }
 
         return found.ToImmutable();

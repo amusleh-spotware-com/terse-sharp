@@ -98,16 +98,11 @@ public static class SourceService
         CancellationToken cancellationToken,
         string? path = null)
     {
-        var response = new ResponseBuilder("get_symbol_source", string.Join(", ", symbolIds)).Verbose(format.Verbose);
-        var answered = 0;
+        var answer = await new SourceBatch(symbolIds, format).AnsweredAsync(
+            (symbolId, response) => AppendResolvedAsync(workspace, response, symbolId, format, path, cancellationToken),
+            path is { Length: > 0 } ? " path=" + ResponseBuilder.Quoted(path) : string.Empty).ConfigureAwait(false);
 
-        foreach (var symbolId in symbolIds)
-        {
-            if (await AppendResolvedAsync(workspace, response, symbolId, format, path, cancellationToken).ConfigureAwait(false))
-                answered++;
-        }
-
-        return response.Answered(answered, symbolIds.Count, "symbols").ToString();
+        return answer.Text + answer.Trailer;
     }
 
     private static async Task<bool> AppendResolvedAsync(

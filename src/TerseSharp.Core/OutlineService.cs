@@ -70,7 +70,7 @@ public static class OutlineService
 
         return model is null || node is not MemberDeclarationSyntax declaration || !IsTypeDeclaration(declaration)
             ? Result.Fail<string>(Errors.SymbolNotFound(SymbolId.From(symbol).Value, []))
-            : Result.Ok(Render("get_type_outline", symbol.Name, [declaration], model, new OutlineFormat(signatures, ids, null, parameterNames, contains, All: all)));
+            : Result.Ok(Render("get_type_outline", symbol.Name, [declaration], model, new OutlineFormat(signatures, ids, null, parameterNames, contains, Batchable: false, All: all)));
     }
 
     private static Result<string>? Rejected(string ids) =>
@@ -470,8 +470,8 @@ public static class OutlineService
         return (outline.IsOk, noted.Note) switch
         {
             (false, _) => outline.Error!.Render(),
-            (true, null) => outline.Value!.TrimEnd('\n'),
-            (true, { } note) => string.Concat(outline.Value!.AsSpan().TrimEnd('\n'), "\n", note),
+            (true, null) => InheritedOutline.Headed(symbol, outline.Value!),
+            (true, { } note) => InheritedOutline.Headed(symbol, outline.Value!) + "\n" + note,
         };
     }
 

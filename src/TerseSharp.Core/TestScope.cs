@@ -9,6 +9,17 @@ public static class TestScope
 
     public static string Of(Project project) => IsTest(project) ? "test" : "src";
 
+    internal static Project? OwnerOf(Solution? solution, string path) =>
+        solution?.GetDocumentIdsWithFilePath(path) is [var id, ..] ? solution.GetProject(id.ProjectId) : null;
+
+    internal static IReadOnlyList<PolicyFinding> Judged(Project? owner, IReadOnlyList<PolicyFinding> found) =>
+        owner is not null && found.Any(IsQuietInTests) && IsTest(owner)
+            ? [.. found.Where(static finding => !IsQuietInTests(finding))]
+            : found;
+
+    private static bool IsQuietInTests(PolicyFinding finding) =>
+        finding is { Rule: PolicyRule.DuplicatedLiterals, Override: null };
+
     private static bool IsTest(Project project) => project.MetadataReferences
         .Select(reference => reference.Display)
         .OfType<string>()

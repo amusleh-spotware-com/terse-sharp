@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -77,35 +78,40 @@ public static partial class TextSearchService
         return SearchTiming.Since(started, chosen, files.Count).Appended(answer, SlowCall.After);
     }
 
-    private static Result<List<WorkspacePath>> Outside(string root, string glob)
+    private static Result<string> OutsideRoot(string root)
     {
         if (!Path.IsPathFullyQualified(root))
         {
-            return Result.Fail<List<WorkspacePath>>(Errors.Invalid(
+            return Result.Fail<string>(Errors.Invalid(
                 string.Create(CultureInfo.InvariantCulture, $"root '{root}' is not an absolute path"),
                 "pass an absolute directory, or drop root= to search the workspace"));
         }
 
-        var full = Path.GetFullPath(root);
+        return Directory.Exists(root)
+            ? Result.Ok(Path.GetFullPath(root))
+            : Result.Fail<string>(MissingDirectory.Refused(root));
+    }
 
-        if (!Directory.Exists(full))
-            return Result.Fail<List<WorkspacePath>>(MissingDirectory.Refused(root));
+    private static Result<List<WorkspacePath>> Outside(string root, string glob)
+    {
+        var rooted = OutsideRoot(root);
 
-        if (AbsoluteSearchScope.Named(full, glob) is { } named)
-            return Result.Ok<List<WorkspacePath>>([named]);
+        if (!rooted.IsOk)
+            return Result.Fail<List<WorkspacePath>>(rooted.Error!);
 
-        var matcher = FileGlob.Compile(DirectoryGlob(full, glob));
-        var matched = new List<WorkspacePath>(1024);
+        var full = rooted.Value!;
 
-        foreach (var file in WorkspaceFiles.Enumerate(full, _ => true))
-        {
-            var relative = Path.GetRelativePath(full, file);
+        return Result.Ok(AbsoluteSearchScope.Named(full, glob) is { } named ? [named] : Reached([], full, glob));
+    }
 
-            if (matcher.MatchesRelative(relative))
-                matched.Add(new WorkspacePath(file, relative));
-        }
+    private static List<WorkspacePath> Reached(Dictionary<GlobReach, List<WorkspacePath>> walked, string root, string glob)
+    {
+        var reach = GlobReach.From(DirectoryGlob(root, glob));
+        ref var files = ref CollectionsMarshal.GetValueRefOrAddDefault(walked, reach, out _);
 
-        return Result.Ok(matched);
+        files ??= [.. reach.Files(root).Select(file => new WorkspacePath(file, Path.GetRelativePath(root, file)))];
+
+        return Selected(files, root, [glob]);
     }
 
     public static string FindFiles(
@@ -302,9 +308,6 @@ public static partial class TextSearchService
 
         foreach (var record in records)
             response.Line(record);
-
-        if (request.Root is not { Length: > 0 } && ArgumentLine.Paths(records) is { } batch)
-            response.Note(batch);
 
         SingleFileTail(response, records, tally);
 
@@ -737,7 +740,7 @@ public static partial class TextSearchService
         ? match.At
         : match.At + Math.Max(match.Length - 1, 0);
 
-    private readonly record struct FileRow(string Text, string? Path, int Files);
+    private readonly record struct FileRow(string Text, int Files);
 
     private static List<FileRow> Listed(List<WorkspacePath> files, bool stamps)
     {
@@ -764,7 +767,7 @@ public static partial class TextSearchService
             if (prefix.IsEmpty || byPrefix[prefix] is 1)
                 rows.Add(Row(file, stamps));
             else if (folded.Add(prefix))
-                rows.Add(new FileRow(Rollup(prefix, byPrefix[prefix]), null, byPrefix[prefix]));
+                rows.Add(new FileRow(Rollup(prefix, byPrefix[prefix]), byPrefix[prefix]));
         }
 
         return rows;
@@ -815,7 +818,7 @@ public static partial class TextSearchService
     }
 
     private static FileRow Row(WorkspacePath file, bool stamps) =>
-        new(stamps ? Stamped(file) : file.RelativePath, file.RelativePath, 1);
+        new(stamps ? Stamped(file) : file.RelativePath, 1);
 
     private static int Covered(FileRow[] rows)
     {
@@ -825,20 +828,6 @@ public static partial class TextSearchService
             files += row.Files;
 
         return files;
-    }
-
-    private static void Batch(ResponseBuilder response, FileRow[] rows, string? root)
-    {
-        var paths = new List<string>(rows.Length);
-
-        foreach (var row in rows)
-        {
-            if (row.Path is { } path)
-                paths.Add(root is { Length: > 0 } ? Path.Combine(root, path) : path);
-        }
-
-        if (ArgumentLine.Paths(paths) is { } batch)
-            response.Note(batch);
     }
 
     private const int MaxPrefix = 512;
@@ -872,7 +861,6 @@ public static partial class TextSearchService
             response.Note(Absence(glob, tree ?? root, name, tracked));
 
         Folding(response, files, depth, Covered(shown));
-        Batch(response, shown, root);
 
         return response.ToString();
     }
@@ -1175,13 +1163,13 @@ public static partial class TextSearchService
         bool chosen = false,
         string? exclude = null)
     {
-        var candidates = Outside(root, "**");
+        var rooted = OutsideRoot(root);
 
-        if (!candidates.IsOk)
-            return Result.Fail<string>(candidates.Error!);
+        if (!rooted.IsOk)
+            return rooted;
 
-        var kept = Kept(candidates.Value!, exclude);
-        var full = Path.GetFullPath(root);
+        var full = rooted.Value!;
+        var walked = new Dictionary<GlobReach, List<WorkspacePath>>(globs.Count);
         var response = new ResponseBuilder("find_files", string.Join(", ", globs));
 
         response.Summary(globs.Count, globs.Count, "globs");
@@ -1189,7 +1177,7 @@ public static partial class TextSearchService
         foreach (var glob in globs)
         {
             response.Note(glob);
-            response.Line(Rendered(Selected(kept, full, [glob]), glob, maxResults, stamps, name, depth, full, chosen).TrimEnd('\n'));
+            response.Line(Rendered(Kept(Reached(walked, full, glob), exclude), glob, maxResults, stamps, name, depth, full, chosen).TrimEnd('\n'));
         }
 
         return Result.Ok(response.ToString());

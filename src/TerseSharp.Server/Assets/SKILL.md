@@ -77,14 +77,15 @@ this table once.
 | **Files** | `Read` a non-`.cs` file | `read_text(path)` |
 | **Files** | `Read` **several** files | `read_text(paths: [...])` |
 | **Files** | `tail -n 200 log.txt` | `read_text(path, tail: 200)` |
-| **Files** | four ranged reads for four anchors in ONE file | `read_text(path, ranges: ["42", "101-102"])` |
+| **Files** | four ranged reads of ONE file | `read_text(path, ranges: ["42", "101-102"])` |
 | **Edit text** | a read-modify-write on a tree another session is also editing | `read_text(path, stamp: true)` then `edit_text(path, …, ifUnchangedSince: "<that stamp>")` |
-| **Files** | `wc -c file` for a size you want *while* reading | `read_text(path, bytes: true)` |
-| **Files** | guessing what a budgeted document costs before its test runs | `read_text(path, tokens: true)` |
+| **Files** | one value in a big `.json` | `read_text(path, select: "$.paths['/bonds'].get")` |
+| **Files** | `wc -c file` | `read_text(path, bytes: true)` |
+| **Files** | what a budgeted document costs | `read_text(path, tokens: true)` |
 | **Files** | a file whose lines are enormous | `read_text(path, maxChars: 20000)` |
 | **Files** | `Read` a whole `.md` to find a section | `read_text(path, headings: true)` then `read_text(path, section: "## Commands")` — a map over 40 sections folds to the levels that fit; `verbose: true` lists every level |
 | **Files** | reading a whole `.md` whose content is one long table | `read_text(path, columns: "Finding,Tool")` |
-| **Files** | a projection whose first column is PROSE, when you only want the row ids | `read_text(path, columns: "Finding", cellChars: 60)` |
+| **Files** | only the row ids of a table with a PROSE first column | `read_text(path, columns: "Finding", cellChars: 60)` |
 | **Files** | `Bash: git checkout -- <path>` after a bad write | `write_text(path, ref: "HEAD")` |
 | **Files** | scratch probes outside every workspace root | `write_text(files: [...], force: true)` |
 | **Files** | `Bash: rm file` · `Bash: rmdir` | `write_text(path, delete: true)` — an EMPTY directory is removed too |
@@ -206,7 +207,7 @@ one tool the same lever is `paths=`, `symbolIds=`, `queries=`, `edits=`, `files=
 too and are covered by the same gate — including later in a compound command
 (`cd src && dotnet test`).
 
-**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO docs/`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
+**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
 
 **This is enforced, not advisory, when `terse install --guard` is in place.** The `PreToolUse` hook
 denies the call, names the tool that replaces it, and tells you not to run it in `Bash` or `PowerShell` again, in
@@ -636,14 +637,14 @@ directly in `.claude` are not: a session rewrites `settings.local.json` constant
 workspace is read as text unchanged. `read_text` also accepts an **absolute path outside every
 workspace root**, tagged `outside-workspace`, so comparing a file against another repo needs no second
 `load_workspace` and no `workspace=` even with several loaded; every writer still refuses to leave the
-workspace. It clips at **40 960** characters unless `maxChars` says otherwise (ceiling 47 104): the
+workspace. It clips at **40 960** characters unless `maxChars` says otherwise (ceiling 47 104, where `diff_text` and a `symbolIds=` source batch stop too): the
 default is set so a whole-file read stays inline in your client rather than being spilled to a file
 that answers nothing, and the clip always names `next: startLine=`. A file whose bytes open with a
 Unicode byte order mark - UTF-16 LE or BE, UTF-32, UTF-8 - is decoded and served, not refused as
 binary, and a write back to it keeps that encoding; only a file carrying a real NUL code unit is
 refused. A file another process holds open for writing is read; only a handle sharing no read access
 answers `ERROR FileLocked`. `lines="40-200"` is `startLine`/`endLine` as one value; `find_files
-root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-ed into one file set.
+root=` takes `globs=` too, and a glob that opens with a folder reads only that folder, through a folder link too; `search_text`/`search_regex` take `paths=[...]`, OR-ed into one file set.
 
 ## Working rules
 
@@ -809,12 +810,9 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
     to repeat. `find_usages` and `rename_symbol` filter by index record first and
     parse only the files that could match, so they are cheap even on a large XAML tree.
 
-12. **A hit list ends with the argument its consumer takes — lift it, do not retype it.**
-    `search_text`, `search_regex`, `find_files` and `changed_files` end with
-    `paths=["src/A.cs", "src/B.cs"]` (deduped, at most 10, JSON-escaped) whenever they matched more
-    than one file: paste it straight into `read_text paths=` or `get_file_outline paths=`.
-    `get_file_outline` of at most ten members ends with `symbolIds=[…]`; a wider one offers
-    `contains=`. Neither line appears when there is nothing to batch.
+12. **`changed_files` ends with the `paths=["src/A.cs", "src/B.cs"]` its consumer takes — lift it** into
+    `read_text paths=`; `get_file_outline` of at most ten members ends with `symbolIds=[…]`, a wider
+    one offers `contains=`. Every other record is an argument as printed.
 
 13. **A last line `UPDATE terse 0.15.2 -> 0.16.0 is available - run: dotnet tool update -g TerseSharp`
     is for the user**, at most once a day: tell them; never run the update, retry the call or treat it
@@ -880,10 +878,10 @@ declaration kind (a `[Fact]`-style method uses the `testMethod` key), `async voi
 comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.json` - and **code health
 (`TERSE114`)**: each file scored 1-10 from ten CodeScene biomarkers; a file the edit leaves below
 `limit` (9) is flagged when new, newly below, or lower with a new smell, naming it. `analyze` alone adds
-HEURISTIC developer-congestion and change-coupling lines from 200 commits; an edit never runs git. Then
-repeated literals (`TERSE115`), fields and locals over 15 (`TERSE116`/`117`), and delegate shapes: `delegateReturn` (`118`, a returned
+HEURISTIC developer-congestion and change-coupling lines from 200 commits. Then
+repeated literals (`TERSE115`, in tests only by `overrides`), fields and locals over 15 (`TERSE116`/`117`), delegate shapes: `delegateReturn` (`118`, a returned
 lambda), `constantLambda` (`119`, `() => 5`), `lambdaLocal` (`120`, only subscribed or passed on), `localFunctions` (`121`).
-Each is `reject`, `warn` or `off`; a `warn` rule lets the edit land and answers `WARNING policy  ...` above the one-line success.
+Each is `reject`, `warn` or `off`; a `warn` edit lands and answers `WARNING policy  ...` above the one-line success.
 Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so above 15 fails.
 
 **`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate

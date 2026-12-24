@@ -13,8 +13,9 @@ public sealed class PolicyDelegateRuleTests
     [InlineData("Func<string> Get(bool on) { if (on) return on ? static () => First : static () => Second; return Named; }", "Func<string>")]
     [InlineData("Action Get() => () => Run();", "Action")]
     [InlineData("System.Func<int, int> Get(int left) => right => left + right;", "System.Func<int, int>")]
-    [InlineData("TooltipSource? Get(int kind) => kind switch { 1 => delegate { return Name(); }, _ => null };", "TooltipSource?")]
+    [InlineData("Func<string>? Get(int kind) => kind switch { 1 => delegate { return Name(); }, _ => null };", "Func<string>?")]
     [InlineData("Func<int> Get() => cached ?? (() => Load());", "Func<int>")]
+    [InlineData("Func<int> Get() => cached ??= () => Load();", "Func<int>")]
     public void Inspect_ForAMethodReturningALambdaAsADelegate_ReportsDelegateReturn(string method, string type)
     {
         var finding = Assert.Single(Findings(PolicyRule.DelegateReturn, Class(method)));
@@ -32,6 +33,9 @@ public sealed class PolicyDelegateRuleTests
     [InlineData("async Task<Func<int>> Get() { await Wait(); return () => Load(); }")]
     [InlineData("Func<int> Get() { items.ForEach(item => { Func<int> Inner() { return () => Load(); } }); return Named; }")]
     [InlineData("void Get() { items.Select(item => item.Name).ToList(); }")]
+    [InlineData("Rule Get() => value => value > 1;")]
+    [InlineData("TooltipSource Get() => () => Name();")]
+    [InlineData("Func<int> Get() => new Func<int>(() => Load());")]
     public void Inspect_ForAMethodThatReturnsNoLambdaAsADelegate_ReportsNoDelegateReturn(string method) =>
         Assert.Empty(Findings(PolicyRule.DelegateReturn, Class(method)));
 
@@ -115,6 +119,9 @@ public sealed class PolicyDelegateRuleTests
     [InlineData("Action handler = on switch { true => () => Refresh(), _ => throw new InvalidOperationException() }; Register(handler);")]
     [InlineData("var handler = () => Refresh(); Register(handler); Register(source.handler); Register(handler: handler); return new Options { handler = handler };")]
     [InlineData("var handler = () => Refresh(); Log(nameof(handler)); Register(handler);")]
+    [InlineData("Action handler = () => Refresh(); Register(handler!);")]
+    [InlineData("Action handler = () => Refresh(); Register([handler]);")]
+    [InlineData("Action handler = null; handler ??= () => Refresh(); Register(handler);")]
     public void Inspect_ForALambdaLocalThatIsOnlySubscribedOrPassedOn_ReportsLambdaLocalOnce(string body)
     {
         var finding = Assert.Single(Findings(PolicyRule.LambdaLocal, Class("object Run(bool on) { " + body + " }")));
@@ -139,6 +146,10 @@ public sealed class PolicyDelegateRuleTests
     [InlineData("Action handler = on ? Refresh : () => Clear(); Register(handler);")]
     [InlineData("Action handler = on switch { true => Refresh, _ => () => Clear() }; Register(handler);")]
     [InlineData("var handler = () => Refresh(); Log(nameof(handler));")]
+    [InlineData("var handler = new Timer(() => Refresh()); Register(handler);")]
+    [InlineData("Rule handler = value => value > 1; Register(handler);")]
+    [InlineData("Action handler = null; handler ??= Refresh; Register(handler);")]
+    [InlineData("var handler = () => Refresh(); handler!();")]
     public void Inspect_ForALambdaThatIsNotALocalOnlyHandedOn_ReportsNoLambdaLocal(string body) =>
         Assert.Empty(Findings(PolicyRule.LambdaLocal, Class("void Run(bool on) { " + body + " }")));
 
@@ -197,6 +208,42 @@ public sealed class PolicyDelegateRuleTests
         Assert.All(added, rule => Assert.Single(PolicyService.Inspect(root, SamplePath, PolicyOptions.Defaults), finding => finding.Rule == rule));
     }
 
+    [Theory]
+    [InlineData("Rule Get() => value => value > 1;", 0)]
+    [InlineData("Handler Get() => () => Refresh();", 1)]
+    [InlineData("TooltipSource? Get(int kind) => kind switch { 1 => delegate { return \"x\"; }, _ => null };", 1)]
+    [InlineData("Func<int> Get() => new Func<int>(() => Load());", 1)]
+    [InlineData("Func<int> Get() => new(() => Load());", 1)]
+    [InlineData("Lazy<int> Get() => new Lazy<int>(() => Load());", 0)]
+    [InlineData("OrderEventHandler Get() => new OrderEventHandler(() => Load());", 0)]
+    public void Inspect_WithASemanticModel_JudgesAReturnedLambdaByTheTypeTheMethodDeclares(string method, int expected) =>
+        Assert.Equal(expected, Modelled(PolicyRule.DelegateReturn, method).Count);
+
+    [Theory]
+    [InlineData("var handler = new EventHandler((sender, args) => Refresh()); Register(handler);", 1)]
+    [InlineData("EventHandler handler = new((sender, args) => Refresh()); Register(handler);", 1)]
+    [InlineData("Handler handler = () => Refresh(); Register(handler);", 1)]
+    [InlineData("var handler = new OrderEventHandler(() => Load()); Register(handler);", 0)]
+    [InlineData("var handler = new System.Threading.Timer(_ => Refresh()); Register(handler);", 0)]
+    [InlineData("var handler = new Action(Refresh); Register(handler);", 0)]
+    [InlineData("Rule handler = value => value > 1; Register(handler);", 0)]
+    public void Inspect_WithASemanticModel_JudgesALambdaLocalByTheTypeItHolds(string body, int expected) =>
+        Assert.Equal(expected, Modelled(PolicyRule.LambdaLocal, "void Run() { " + body + " }").Count);
+
+    private static IReadOnlyList<PolicyFinding> Modelled(PolicyRule rule, string member)
+    {
+        var tree = CSharpSyntaxTree.ParseText(
+            "using System; using Handler = System.Action; using Rule = System.Linq.Expressions.Expression<System.Func<int, bool>>; "
+            + Class("void Refresh() { } int Load() => 1; void Register(object value) { } " + member)
+            + " delegate string TooltipSource(); class OrderEventHandler { public OrderEventHandler(Func<int> load) { } }");
+        var compilation = CSharpCompilation.Create("probe", [tree], References());
+
+        return PolicyService.Inspect(tree.GetRoot(), SamplePath, Only(rule), compilation.GetSemanticModel(tree));
+    }
+
+    private static MetadataReference[] References() =>
+        [.. new[] { typeof(object).Assembly, typeof(System.Linq.Expressions.Expression).Assembly, System.Reflection.Assembly.Load("System.Runtime") }.Select(static assembly => MetadataReference.CreateFromFile(assembly.Location))];
+
     private static IReadOnlyList<PolicyFinding> Findings(PolicyRule rule, string source) =>
         PolicyService.Inspect(Root(source), SamplePath, Only(rule));
 
@@ -210,4 +257,20 @@ public sealed class PolicyDelegateRuleTests
             info => info.Rule,
             info => new PolicyLimit(info.Rule == rule ? info.Action : PolicyAction.Off, info.Default)),
     };
+
+    [Theory]
+    [InlineData("Rule Get() => value => value > 1;", true)]
+    [InlineData("Func<int> Get() => new Func<int>(() => Load());", true)]
+    [InlineData("void Run() { var handler = new EventHandler((sender, args) => Refresh()); Register(handler); }", true)]
+    [InlineData("void Run() => Register(() => Limit);", true)]
+    [InlineData("Func<int> Get() => Load;", false)]
+    [InlineData("Expression<Func<int>> Get() => () => Load();", false)]
+    [InlineData("void Run() => Register(() => Load());", false)]
+    public void NeedsModel_IsTrueOnlyWhereAFindingHangsOnAType(string member, bool expected)
+    {
+        var root = Root(Class("const int Limit = 5; " + member));
+
+        Assert.Equal(expected, PolicyService.NeedsModel(root, SamplePath, PolicyOptions.Defaults));
+        Assert.False(PolicyService.NeedsModel(root, SamplePath, PolicyOptions.Off.Effective));
+    }
 }

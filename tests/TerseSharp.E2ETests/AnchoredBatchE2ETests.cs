@@ -517,4 +517,36 @@ public sealed class AnchoredBatchE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("+using System.Globalization;", text, StringComparison.Ordinal);
         Assert.Contains("NOTE usings= skipped in files that do not use them: System.Globalization in 1 file(s)", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ReplaceSymbol_AddForMembersOfOnePartialTypeInTwoFiles_LandsTheHelperOnceWithoutAddTo()
+    {
+        var text = await server.CallAsync("replace_symbol", new()
+        {
+            ["symbolIds"] = new[] { "SplitHandler.Route(int)", "SplitHandler.Route(string)" },
+            ["declarations"] = new[] { "public int Route(int value) => Stepped(value);", "public int Route(string value) => Stepped(value.Length);" },
+            ["add"] = new[] { "private static int Stepped(int value) => value + 1;" },
+            ["dryRun"] = true,
+        });
+
+        Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
+        Assert.Contains("2 files changed", text, StringComparison.Ordinal);
+        Assert.Equal(1, text.Split("+    private static int Stepped(int value) => value + 1;").Length - 1);
+        Assert.Matches(@"errors=\d+ \(\+0\)", text);
+    }
+
+    [Fact]
+    public async Task ReplaceSymbol_AddForMembersOfTwoDifferentTypes_IsStillRefusedNamingBoth()
+    {
+        var text = await server.CallAsync("replace_symbol", new()
+        {
+            ["symbolIds"] = new[] { "SplitHandler.Dispatch", "TwinAlpha.Count" },
+            ["declarations"] = new[] { "public int Dispatch(int value) => Route(value);", "public int Count() => 2;" },
+            ["add"] = new[] { "private static int Stepped(int value) => value + 1;" },
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("ERROR InvalidArgument", text, StringComparison.Ordinal);
+        Assert.Contains("these targets do not share one: SplitHandler, TwinAlpha", text, StringComparison.Ordinal);
+    }
 }

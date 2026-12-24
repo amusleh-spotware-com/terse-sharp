@@ -57,7 +57,14 @@ public static class WorkspaceFiles
         return false;
     }
 
-    private static IEnumerable<string> Walk(string directory, Func<string, bool> include, bool asked = false)
+    public static IEnumerable<string> Within(string directory, int depth, bool asked) => Walk(directory, static _ => true, asked, depth);
+
+    public static IEnumerable<string> Named(string directory, string child) => IsExcludedDirectory(child)
+        ? []
+        : Entries(directory, Directory.EnumerateDirectories).Where(path =>
+            Path.GetFileName(path.AsSpan()).Equals(child, StringComparison.OrdinalIgnoreCase) && !IsSessionDirectory(path));
+
+    private static IEnumerable<string> Walk(string directory, Func<string, bool> include, bool asked = false, int depth = int.MaxValue)
     {
         if (asked || !HoldsSessionState(directory))
         {
@@ -65,9 +72,12 @@ public static class WorkspaceFiles
                 yield return file;
         }
 
+        if (depth is 0)
+            yield break;
+
         foreach (var child in Entries(directory, Directory.EnumerateDirectories).Where(Traversable))
         {
-            foreach (var file in Walk(child, include))
+            foreach (var file in Walk(child, include, depth: depth - 1))
                 yield return file;
         }
     }

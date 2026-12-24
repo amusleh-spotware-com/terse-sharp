@@ -39,7 +39,7 @@ public static partial class ToolGuard
 
     private static string Searching(string segment, string[] command, GuardSite site)
     {
-        var operands = Named(command).ConvertAll(site.Glob);
+        var operands = Globs(command, site);
         var sought = SoughtPattern.All(Patterns(segment, command), Flags(command));
 
         return CoveredOperand(segment) is { } covered && SearchTool(covered) is var markup and not "search_text"

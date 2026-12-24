@@ -24,9 +24,11 @@ public static partial class PolicyService
 
     private static void Delegates(SyntaxNode root, Scope scope, SemanticModel? model)
     {
-        CheckEach<MethodDeclarationSyntax>(root, PolicyRule.DelegateReturn, scope, ReturnedLambda);
+        var types = new DelegateTypes(model);
+
+        CheckEach<MethodDeclarationSyntax>(root, PolicyRule.DelegateReturn, scope, method => ReturnedLambda(method, types));
         CheckEach<AnonymousFunctionExpressionSyntax>(root, PolicyRule.ConstantLambda, scope, lambda => ConstantLambda(lambda, model));
-        CheckEach<VariableDeclaratorSyntax>(root, PolicyRule.LambdaLocal, scope, LambdaLocal);
+        CheckEach<VariableDeclaratorSyntax>(root, PolicyRule.LambdaLocal, scope, local => LambdaLocal(local, types));
         CheckEach<LocalFunctionStatementSyntax>(root, PolicyRule.LocalFunctions, scope, LocalFunction);
     }
 
@@ -40,8 +42,8 @@ public static partial class PolicyService
             scope.Check(rule, node, measure(node));
     }
 
-    private static Measure? ReturnedLambda(MethodDeclarationSyntax method) =>
-        !method.Modifiers.Any(SyntaxKind.AsyncKeyword) && MayBeDelegate(method.ReturnType) && Returned(method).Any(YieldsLambda)
+    private static Measure? ReturnedLambda(MethodDeclarationSyntax method, DelegateTypes types) =>
+        !method.Modifiers.Any(SyntaxKind.AsyncKeyword) && Returned(method).Any(returned => YieldsLambda(returned, types)) && types.IsDelegate(method.ReturnType)
             ? new Measure(string.Create(CultureInfo.InvariantCulture, $"returns a lambda as {Shown(method.ReturnType)}"), "a value or a named method", InsteadOf)
             : null;
 
@@ -59,12 +61,13 @@ public static partial class PolicyService
         _ => false,
     };
 
-    private static bool YieldsLambda(ExpressionSyntax? expression) => Bare(expression) switch
+    private static bool YieldsLambda(ExpressionSyntax? expression, DelegateTypes types) => types.Unwrapped(expression) switch
     {
         AnonymousFunctionExpressionSyntax => true,
-        ConditionalExpressionSyntax conditional => YieldsLambda(conditional.WhenTrue) || YieldsLambda(conditional.WhenFalse),
-        SwitchExpressionSyntax choice => choice.Arms.Any(static arm => YieldsLambda(arm.Expression)),
-        BinaryExpressionSyntax fallback when fallback.IsKind(SyntaxKind.CoalesceExpression) => YieldsLambda(fallback.Left) || YieldsLambda(fallback.Right),
+        ConditionalExpressionSyntax conditional => YieldsLambda(conditional.WhenTrue, types) || YieldsLambda(conditional.WhenFalse, types),
+        SwitchExpressionSyntax choice => choice.Arms.Any(arm => YieldsLambda(arm.Expression, types)),
+        BinaryExpressionSyntax fallback when fallback.IsKind(SyntaxKind.CoalesceExpression) => YieldsLambda(fallback.Left, types) || YieldsLambda(fallback.Right, types),
+        AssignmentExpressionSyntax assignment when StoresItsRight(assignment) => YieldsLambda(assignment.Right, types),
         _ => false,
     };
 
@@ -117,17 +120,17 @@ public static partial class PolicyService
     private static bool IsNamed(SyntaxToken identifier, string name) =>
         string.Equals(identifier.ValueText, name, StringComparison.Ordinal);
 
-    private static Measure? LambdaLocal(VariableDeclaratorSyntax local)
+    private static Measure? LambdaLocal(VariableDeclaratorSyntax local, DelegateTypes types)
     {
-        if (local.Parent is not VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax statement } declaration || !MayBeDelegate(declaration.Type) || !IsInsideType(statement))
+        if (local.Parent is not VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax statement } declaration || !IsInsideType(statement))
             return null;
 
-        var given = Given(local.Initializer?.Value);
+        var given = Given(local.Initializer?.Value, types);
 
-        if (given is LocalUse.Other || VisibleIn(statement) is not { } visible)
+        if (given is LocalUse.Other || VisibleIn(statement) is not { } visible || !types.IsDelegate(declaration.Type))
             return null;
 
-        LocalUse[] uses = [given, .. References(visible, local.Identifier.ValueText).Select(Use)];
+        LocalUse[] uses = [given, .. References(visible, local.Identifier.ValueText).Select(reference => Use(reference, types))];
 
         return !uses.Contains(LocalUse.Other) && uses.Contains(LocalUse.GivenLambda) && uses.Contains(LocalUse.HandedOn)
             ? new Measure(string.Create(CultureInfo.InvariantCulture, $"lambda local '{local.Identifier.ValueText}' is only handed on"), "a named method", InsteadOf)
@@ -148,23 +151,28 @@ public static partial class PolicyService
         _ => false,
     };
 
-    private static LocalUse Use(IdentifierNameSyntax reference) => Outer(reference) switch
+    private static LocalUse Use(IdentifierNameSyntax reference, DelegateTypes types)
     {
-        ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } } } => LocalUse.GivenNothing,
-        ArgumentSyntax { RefKindKeyword.RawKind: 0 } or ReturnStatementSyntax => LocalUse.HandedOn,
-        AssignmentExpressionSyntax assignment when assignment.Left != reference => LocalUse.HandedOn,
-        AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) => Given(assignment.Right),
-        _ => LocalUse.Other,
-    };
+        var carried = Carried(reference);
 
-    private static LocalUse Given(ExpressionSyntax? value) => Bare(value) switch
+        return carried.Parent switch
+        {
+            ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } } } => LocalUse.GivenNothing,
+            ArgumentSyntax { RefKindKeyword.RawKind: 0 } or ReturnStatementSyntax or ExpressionElementSyntax => LocalUse.HandedOn,
+            AssignmentExpressionSyntax assignment when assignment.Left != carried => LocalUse.HandedOn,
+            AssignmentExpressionSyntax assignment when StoresItsRight(assignment) => Given(assignment.Right, types),
+            _ => LocalUse.Other,
+        };
+    }
+
+    private static LocalUse Given(ExpressionSyntax? value, DelegateTypes types) => types.Unwrapped(value) switch
     {
         null or ThrowExpressionSyntax => LocalUse.GivenNothing,
         LiteralExpressionSyntax literal when literal.Kind() is SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression => LocalUse.GivenNothing,
         AnonymousFunctionExpressionSyntax => LocalUse.GivenLambda,
-        ConditionalExpressionSyntax conditional => Either(Given(conditional.WhenTrue), Given(conditional.WhenFalse)),
-        SwitchExpressionSyntax choice => choice.Arms.Select(static arm => Given(arm.Expression)).Aggregate(LocalUse.GivenNothing, Either),
-        BinaryExpressionSyntax fallback when fallback.IsKind(SyntaxKind.CoalesceExpression) => Either(Given(fallback.Left), Given(fallback.Right)),
+        ConditionalExpressionSyntax conditional => Either(Given(conditional.WhenTrue, types), Given(conditional.WhenFalse, types)),
+        SwitchExpressionSyntax choice => choice.Arms.Select(arm => Given(arm.Expression, types)).Aggregate(LocalUse.GivenNothing, Either),
+        BinaryExpressionSyntax fallback when fallback.IsKind(SyntaxKind.CoalesceExpression) => Either(Given(fallback.Left, types), Given(fallback.Right, types)),
         _ => LocalUse.Other,
     };
 
@@ -191,5 +199,50 @@ public static partial class PolicyService
         return line.Length == text.Length && line.Length <= ShownSourceLength
             ? text
             : string.Concat(line[..Math.Min(line.Length, ShownSourceLength - Clipped.Length)], Clipped);
+    }
+
+    public static bool NeedsModel(SyntaxNode root, string path, PolicyOptions options)
+    {
+        var scoped = PolicyScope.For(options, path).Options;
+
+        return NamesConstant(root, path, options)
+            || Holds<MethodDeclarationSyntax>(root, scoped, PolicyRule.DelegateReturn, static method => ReturnedLambda(method, DelegateTypes.Candidates))
+            || Holds<VariableDeclaratorSyntax>(root, scoped, PolicyRule.LambdaLocal, static local => LambdaLocal(local, DelegateTypes.Candidates));
+    }
+
+    private static bool Holds<TNode>(SyntaxNode root, PolicyOptions options, PolicyRule rule, Func<TNode, Measure?> measure)
+        where TNode : SyntaxNode =>
+        options.Enforces(rule) && root.DescendantNodes().OfType<TNode>().Any(node => measure(node) is not null);
+
+    private static bool StoresItsRight(AssignmentExpressionSyntax assignment) =>
+        assignment.Kind() is SyntaxKind.SimpleAssignmentExpression or SyntaxKind.CoalesceAssignmentExpression;
+
+    private static SyntaxNode Carried(SyntaxNode node) => node.Parent switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => Carried(parenthesized),
+        PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Carried(postfix),
+        _ => node,
+    };
+
+    private readonly record struct DelegateTypes(SemanticModel? Model, bool Assumed = false)
+    {
+        public static DelegateTypes Candidates { get; } = new(null, Assumed: true);
+
+        public bool IsDelegate(TypeSyntax type) =>
+            type is NullableTypeSyntax nullable ? IsDelegate(nullable.ElementType) : Resolved(type) ?? Reads(type);
+
+        public ExpressionSyntax? Unwrapped(ExpressionSyntax? expression) => Bare(expression) switch
+        {
+            BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [{ Expression: { } given }] } creation when Resolved(creation) ?? Assumed => Bare(given),
+            var bare => bare,
+        };
+
+        private bool Reads(TypeSyntax type) =>
+            Assumed ? MayBeDelegate(type) : type is NameSyntax name && Rightmost(name) is "Func" or "Action" or "Predicate" or "Comparison" or "Converter" or "EventHandler" or "var";
+
+        private bool? Resolved(ExpressionSyntax typed) =>
+            Model?.GetTypeInfo(typed) is { } info && (info.Type ?? info.ConvertedType) is { TypeKind: not TypeKind.Error and var kind }
+                ? kind is TypeKind.Delegate
+                : null;
     }
 }

@@ -89,4 +89,17 @@ public sealed class TestScopeTests
 
         return solution;
     }
+
+    [Fact]
+    public void Judged_ForARepeatedLiteral_KeepsItOutsideTestsAndWhereAnOverrideNamesTheRule()
+    {
+        var literal = new PolicyFinding(PolicyRule.DuplicatedLiterals, PolicyAction.Warn, "LedgerTests.cs", 1, 1, "LedgerTests", "\"ledger entry\" 3 times", "3", "reaches");
+        var fields = literal with { Rule = PolicyRule.FieldsPerType };
+        var named = literal with { Override = "tests/" };
+        PolicyFinding[] found = [literal, fields, named];
+
+        Assert.Equal([fields, named], TestScope.Judged(Project(typeof(FactAttribute).Assembly.Location), found));
+        Assert.Same(found, TestScope.Judged(Project(typeof(object).Assembly.Location), found));
+        Assert.Same(found, TestScope.Judged(null, found));
+    }
 }

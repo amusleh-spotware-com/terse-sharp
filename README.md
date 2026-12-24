@@ -184,7 +184,7 @@ A linked git worktree also inherits the main checkout's policy, so a local, untr
 | `TERSE112` comments | on, even with no `.terse.json` |
 | `TERSE113` XML doc comments | on, even with no `.terse.json` |
 | `TERSE114` code health (`analyze` adds history: congestion, change coupling) | 9 |
-| `TERSE115` duplicated string literals (5+ characters, attribute arguments skipped) | 3 uses |
+| `TERSE115` `duplicatedLiterals`: a repeated string literal (5+ characters, attribute arguments skipped); in a test project only where `overrides` names the rule | 3 uses |
 | `TERSE116` fields per type (constants and static readonly skipped) | 15 |
 | `TERSE117` locals per method | 15 |
 | `TERSE118` `delegateReturn`: a method that returns a lambda as a delegate | on |
@@ -226,7 +226,7 @@ the consumer you broke elsewhere in the solution.
 <summary>What exactly the guard blocks and allows</summary>
 
 It blocks built-in reads and edits of `.cs`, `.razor`, `.xaml`, `.axaml`, `.resx`, `.csproj`, `.sln`
-and friends. It blocks shell text tools (`grep`, `cat`, `sed`, `ls`…) inside a .NET tree. It blocks
+and friends; an edit or a new file with no .NET project at or above it runs. It blocks shell text tools (`grep`, `cat`, `sed`, `ls`…) inside a .NET tree. It blocks
 `dotnet build`, `test`, `format`, `clean` and `list package`, a `sleep` longer than two seconds, and `git status`, `diff`,
 `log`, `ls-files`, tag listings and `ls-remote --tags`. Each denial names the replacing call with your own
 arguments filled in, and the `ToolSearch select:` string that loads its schema. A compound command keeps running with only the replaced part removed, when that

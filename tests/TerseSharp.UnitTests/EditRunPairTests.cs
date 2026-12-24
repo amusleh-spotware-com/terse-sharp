@@ -24,10 +24,10 @@ public sealed class EditRunPairTests
     [Fact]
     public async Task RunAsync_ForAHeldOutSession_LogsTheEditRunPairAndInjectsNothing()
     {
-        var (context, logged) = await AfterAsync(Batch("test", Call("replace_symbol")), Batch("test", Call("run_tests")));
+        var (context, logged) = await AfterAsync(Batch("d", Call("replace_symbol")), Batch("d", Call("run_tests")));
 
         Assert.Null(context);
-        Assert.EndsWith(" test id-run_tests held", Assert.Single(logged), StringComparison.Ordinal);
+        Assert.EndsWith(" d id-run_tests held", Assert.Single(logged), StringComparison.Ordinal);
     }
 
     [Theory]

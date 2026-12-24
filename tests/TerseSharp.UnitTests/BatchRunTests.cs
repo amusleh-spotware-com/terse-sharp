@@ -49,11 +49,11 @@ public sealed class BatchRunTests
 
         try
         {
-            Assert.Null(await ContextAfterAsync(home.FullName, Payload("test", "t1", "run_tests", """{"test":"Ns.ATests"}""")));
-            Assert.Null(await ContextAfterAsync(home.FullName, Payload("test", "t2", "run_tests", """{"test":"Ns.BTests"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("d", "t1", "run_tests", """{"test":"Ns.ATests"}""")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Payload("d", "t2", "run_tests", """{"test":"Ns.BTests"}""")));
 
             var logged = await File.ReadAllLinesAsync(Path.Combine(home.FullName, ".terse", BatchRun.LogFileName), TestContext.Current.CancellationToken);
-            Assert.EndsWith(" test t2 held", Assert.Single(logged), StringComparison.Ordinal);
+            Assert.EndsWith(" d t2 held", Assert.Single(logged), StringComparison.Ordinal);
         }
         finally
         {
@@ -121,9 +121,9 @@ public sealed class BatchRunTests
 
         try
         {
-            Assert.Null(await ContextAfterAsync(home.FullName, Shell("test", "b1", "ls")));
-            Assert.Null(await ContextAfterAsync(home.FullName, Shell("test", "b2", "pwd")));
-            Assert.EndsWith(" test b2 held", Assert.Single(await LoggedAsync(home)), StringComparison.Ordinal);
+            Assert.Null(await ContextAfterAsync(home.FullName, Shell("d", "b1", "ls")));
+            Assert.Null(await ContextAfterAsync(home.FullName, Shell("d", "b2", "pwd")));
+            Assert.EndsWith(" d b2 held", Assert.Single(await LoggedAsync(home)), StringComparison.Ordinal);
         }
         finally
         {

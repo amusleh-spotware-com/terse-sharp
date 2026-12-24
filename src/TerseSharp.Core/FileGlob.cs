@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -138,4 +139,46 @@ public readonly record struct FileGlob(Regex Pattern, bool MatchesPath)
     }
 
     private const int MaxBraceDepth = 16;
+}
+
+public readonly record struct GlobReach(string Folder, int Depth)
+{
+    private static readonly SearchValues<char> Wildcards = SearchValues.Create("*?{");
+
+    public static GlobReach From(string glob)
+    {
+        if (!FileGlob.IsPathPattern(glob))
+            return new(string.Empty, int.MaxValue);
+
+        var text = glob.Replace('\\', '/');
+        var wildcard = text.AsSpan().IndexOfAny(Wildcards);
+        var separator = (wildcard < 0 ? text.AsSpan() : text.AsSpan(0, wildcard)).LastIndexOf('/');
+        var rest = text.AsSpan(separator + 1);
+
+        return new(
+            separator < 0 ? string.Empty : text[..separator],
+            rest.Contains("**", StringComparison.Ordinal) ? int.MaxValue : rest.Count('/'));
+    }
+
+    public IEnumerable<string> Files(string root)
+    {
+        var depth = Depth;
+
+        return Folder.Length is 0
+            ? WorkspaceFiles.Within(root, depth, asked: true)
+            : Folders(root).SelectMany(folder => WorkspaceFiles.Within(folder, depth, asked: false));
+    }
+
+    private List<string> Folders(string root)
+    {
+        List<string> reached = [root];
+
+        foreach (var range in Folder.AsSpan().Split('/'))
+        {
+            if (Folder[range] is { Length: > 0 } segment)
+                reached = [.. reached.SelectMany(folder => WorkspaceFiles.Named(folder, segment))];
+        }
+
+        return reached;
+    }
 }

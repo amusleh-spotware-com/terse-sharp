@@ -168,8 +168,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("Z  ", plain, StringComparison.Ordinal);
         var line = Assert.Single(
             stamped.Split('\n'),
-            candidate => candidate.Contains("Fixture.Trading.csproj", StringComparison.Ordinal)
-                && !candidate.StartsWith("paths=[", StringComparison.Ordinal));
+            candidate => candidate.Contains("Fixture.Trading.csproj", StringComparison.Ordinal));
         var columns = line.Split("  ", StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(3, columns.Length);

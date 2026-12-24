@@ -79,7 +79,7 @@ public sealed class GuardEntryE2ETests : IDisposable
 
     [Theory]
     [InlineData("abc", true)]
-    [InlineData("test", false)]
+    [InlineData("d", false)]
     public async Task GuardPostBatch_AfterTwoSingleTerseReadsInARow_NudgesOnlyTheNudgeArmSessionAndLogsBoth(string sessionId, bool nudged)
     {
         var payload = $$"""{"hook_event_name":"PostToolBatch","session_id":"{{sessionId}}","tool_calls":[{"tool_name":"mcp__terse-sharp__read_text","tool_use_id":"toolu_e2e"}]}""";

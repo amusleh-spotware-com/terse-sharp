@@ -58,7 +58,8 @@ Gate 9's three counters convert in this order, because that is their cost order:
    or `PostToolBatch` hook, a `remedy:` line, a deny message from `ToolGuard` — is the strong form.
    **The `PostToolBatch` nudge is live again since I931, behind a per-session hold-out: read its two arms
    before judging it.** The scan's `single-read next message multi-call` line is context, not a verdict: it mixes the nudged
-   and the held sessions. Reopen I931 only when the nudged arm is not above the held arm at n>=100 per arm.
+   and the held sessions. Since I1064 the hold-out is 10% of sessions, not half, so the held arm of one week is
+   small: pool weeks after that release, and reopen I931 only when the nudged arm is not above the held arm at n>=100 per arm.
 3. **redundant share** — identical arguments, one session. Lever `(d)`: the server can *prove* the
    answer did not change (no write in between) and say so instead of recomputing.
 

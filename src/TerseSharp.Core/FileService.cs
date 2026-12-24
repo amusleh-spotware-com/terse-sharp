@@ -193,7 +193,7 @@ public static class FileService
         if (await CompileGatedAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false) is { } gated)
             return Annotated(gated, notes, before, after, request.Context);
 
-        var policy = await PolicedAsync(workspace.Root, [new PolicySource(full, before, after)], request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace, [new PolicySource(full, before, after)], request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
@@ -219,9 +219,9 @@ public static class FileService
         return null;
     }
 
-    private static async Task<Result<PolicyVerdict>> PolicedAsync(string? root, IReadOnlyList<PolicySource> sources, bool dryRun, bool allowPolicy, CancellationToken cancellationToken)
+    private static async Task<Result<PolicyVerdict>> PolicedAsync(LoadedWorkspace? workspace, IReadOnlyList<PolicySource> sources, bool dryRun, bool allowPolicy, CancellationToken cancellationToken)
     {
-        var verdict = await TextPolicyGate.EvaluateAsync(root, sources, allowPolicy, cancellationToken).ConfigureAwait(false);
+        var verdict = await TextPolicyGate.EvaluateAsync(workspace, sources, allowPolicy, cancellationToken).ConfigureAwait(false);
 
         return !dryRun && verdict.Blocks ? Result.Fail<PolicyVerdict>(Errors.PolicyViolation(verdict)) : Result.Ok(verdict);
     }
@@ -506,7 +506,7 @@ public static class FileService
         ? string.Create(CultureInfo.InvariantCulture, $"{number}: {line}")
         : string.Create(CultureInfo.InvariantCulture, $"{number}: {line[..budget]}... (+{line.Length - budget} chars)");
 
-    public readonly record struct ReadRequest(LineRange Range, bool Headings, string? Section, bool Verbose = false, int Tail = 0, bool Bytes = false, long Length = 0, IReadOnlyList<string>? Columns = null, int Occurrence = 0, int MaxLevel = 0, bool Tokens = false, int Characters = 0, int CellChars = 0, bool Stamp = false, long Ticks = 0);
+    public readonly record struct ReadRequest(LineRange Range, bool Headings, string? Section, bool Verbose = false, int Tail = 0, bool Bytes = false, long Length = 0, IReadOnlyList<string>? Columns = null, int Occurrence = 0, int MaxLevel = 0, bool Tokens = false, int Characters = 0, int CellChars = 0, bool Stamp = false, long Ticks = 0, string? Select = null);
 
     public readonly record struct EditRequest(string OldText, string NewText, string? Section, bool DryRun, bool Force, bool Verbose, int Occurrence = 0, string? Place = null, string? ToPath = null, string? Row = null, int Context = 0, bool ReplaceAll = false, bool AllowErrors = false, IReadOnlyList<string>? Usings = null, bool AllowPolicy = false)
     {
@@ -883,7 +883,7 @@ public static class FileService
         if (groups.Count > 1 && await UnneededAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false) is { Count: > 0 } unneeded)
             (rewrites, pending) = await RewritesAsync(workspace, groups, request with { Unneeded = unneeded }, cancellationToken).ConfigureAwait(false);
 
-        var policy = await PolicedAsync(workspace.Root, Unpoliced(rewrites, request is { AllowErrors: true, DryRun: true } ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace, Unpoliced(rewrites, request is { AllowErrors: true, DryRun: true } ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
@@ -1011,7 +1011,7 @@ public static class FileService
             pending.Add(prepared.Value);
         }
 
-        var policy = await PolicedAsync(workspace.Root, [.. pending.Where(entry => entry.Document is null).Select(entry => new PolicySource(entry.Full, entry.Before, entry.After))], dryRun, allowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace, [.. pending.Where(entry => entry.Document is null).Select(entry => new PolicySource(entry.Full, entry.Before, entry.After))], dryRun, allowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
@@ -1067,6 +1067,9 @@ public static class FileService
 
     public static Result<string> Rendered(string path, string label, string text, ReadRequest request)
     {
+        if (request.Select is { Length: > 0 } select)
+            return JsonSelection.Rendered(new JsonQuery(label, text, select), request, !request.Verbose && IsOutside(label));
+
         if (request.Columns is { Count: > 0 } columns)
             return Columned(path, label, text, request, columns);
 
@@ -1544,7 +1547,7 @@ public static class FileService
         if (await GatedAsync(workspace, path, full, after, write.DryRun, write.AllowErrors, write.Verbose, write.AllowPolicy, cancellationToken).ConfigureAwait(false) is { } gated)
             return gated.IsOk ? Result.Ok(DroppedDeclarations.Warned(ReplacedContent.Marked(DroppedDeclarations.Warned(gated.Value!, dropped), before, after, quiet), ending)) : gated;
 
-        var policy = await PolicedAsync(workspace.Root, [new PolicySource(full, before, after)], write.DryRun, write.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace, [new PolicySource(full, before, after)], write.DryRun, write.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
@@ -1563,7 +1566,7 @@ public static class FileService
             CancellationToken cancellationToken)
     {
         var (before, after, ending) = await AdoptedAsync(workspace, full, content, cancellationToken).ConfigureAwait(false);
-        var policy = await PolicedAsync(workspace.Root, [new PolicySource(full, before, after)], write.DryRun, write.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicedAsync(workspace, [new PolicySource(full, before, after)], write.DryRun, write.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);

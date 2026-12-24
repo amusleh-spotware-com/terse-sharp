@@ -1024,19 +1024,20 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchText_OverSeveralFiles_EndsWithAPasteReadyPathsArgument()
+    public async Task SearchTextAndSearchRegex_OverSeveralFiles_PrintOnlyTheRecordsAndNoPathsLine()
     {
-        var text = await server.CallAsync("search_text", new()
+        foreach (var tool in new[] { "search_text", "search_regex" })
         {
-            ["query"] = "Submit",
-            ["glob"] = "**/*.cs",
-        });
+            var text = await server.CallAsync(tool, new() { ["query"] = "Submit", ["glob"] = "**/*.cs" });
+            var files = text.Split('\n')
+                .Where(line => line.Contains(".cs:", StringComparison.Ordinal))
+                .Select(line => line[..line.IndexOf(".cs:", StringComparison.Ordinal)])
+                .Distinct(StringComparer.Ordinal)
+                .Count();
 
-        var batch = text.Split('\n').Single(line => line.StartsWith("paths=[", StringComparison.Ordinal));
-
-        Assert.Contains("\"src", batch, StringComparison.Ordinal);
-        Assert.DoesNotContain("\\\"", batch.Replace("\\\\", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.EndsWith("]", batch, StringComparison.Ordinal);
+            Assert.True(files >= 2, text);
+            Assert.DoesNotContain("\npaths=[", text, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -1062,11 +1063,13 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task ChangedFiles_AndFindFiles_EndWithAPasteReadyPathsArgument()
+    public async Task FindFiles_OverSeveralFiles_NamesEachFileOnceAndPrintsNoPathsLine()
     {
         var files = await server.CallAsync("find_files", new() { ["glob"] = "src/Fixture.Trading/*.cs" });
 
-        Assert.Contains("paths=[\"src", files, StringComparison.Ordinal);
+        Assert.Single(files.Split('\n'), line => line.Contains("OrderBook.cs", StringComparison.Ordinal));
+        Assert.Single(files.Split('\n'), line => line.Contains("OrderRouter.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain("paths=[", files, StringComparison.Ordinal);
     }
 
     [Fact]
