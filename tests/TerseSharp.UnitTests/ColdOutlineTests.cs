@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Microsoft.CodeAnalysis;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
@@ -5,14 +7,21 @@ namespace TerseSharp.UnitTests;
 [Collection(nameof(FixtureSolutionCollection))]
 public sealed class ColdOutlineTests
 {
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_Solution")]
+    private static extern void SetSolution(LoadedWorkspace workspace, Solution solution);
+
     [Fact]
     public async Task FileAsync_WhenTheCompilationOutlastsTheWait_AnswersTheSyntaxOutlineTaggedHeuristic()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
-        var path = loaded.Document("OrderService.cs").FilePath!;
+        var document = loaded.Document("OrderService.cs");
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gated = DocumentInfo.Create(DocumentId.CreateNewId(document.Project.Id), "Gated.cs", loader: new GatedTextLoader(opened.Task));
+        SetSolution(loaded.Workspace, loaded.Workspace.Solution.AddDocument(gated));
         ColdOutline.BudgetOverride.Value = TimeSpan.Zero;
 
-        var outline = await OutlineService.FileAsync(loaded.Workspace, path, true, "short", false, TestContext.Current.CancellationToken);
+        var outline = await OutlineService.FileAsync(loaded.Workspace, document.FilePath!, true, "short", false, TestContext.Current.CancellationToken);
+        opened.SetResult();
 
         Assert.True(outline.IsOk, outline.Error?.Message);
         Assert.Contains("OrderService.Submit", outline.Value!, StringComparison.Ordinal);
