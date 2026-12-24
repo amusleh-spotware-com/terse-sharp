@@ -151,14 +151,9 @@ public sealed class InstallCommandE2ETests : IDisposable
 
     private static async Task<(string Output, string Error)> SeparatedAsync(ProcessStartInfo start)
     {
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start");
+        var (output, error, _) = await ExitedAsync(start);
 
-        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-
-        return (await output, await error);
+        return (output, error);
     }
 
     [Fact]
@@ -640,5 +635,30 @@ public sealed class InstallCommandE2ETests : IDisposable
 
         Assert.StartsWith("ERROR InvalidArgument: call 1 carries 'path' beside tool and arguments", output, StringComparison.Ordinal);
         Assert.DoesNotContain("loadMs", error, StringComparison.Ordinal);
+    }
+
+    private static async Task<(string Output, string Error, int Exit)> ExitedAsync(ProcessStartInfo start)
+    {
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start");
+
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        return (await output, await error, process.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("[{\"tool\": \"search_symbols\", \"arguments\": {\"query\": \"OrderService\"}}, {\"tool\": \"list_projects\"}]", 0)]
+    [InlineData("[{\"tool\": \"grep_nothing\"}, {\"tool\": \"list_projects\"}]", 1)]
+    [InlineData("[{\"tool\": \"get_symbol\", \"arguments\": {\"symbolId\": \"T:Fixture.Trading.NoSuchType\"}}, {\"tool\": \"list_projects\"}]", 1)]
+    public async Task Call_Batch_ExitsWithOneWhenACallWasRefusedOrItsToolAnsweredAnError(string calls, int expected)
+    {
+        var (output, _, exit) = await ExitedAsync(Start(["call", BatchTool, "--workspace", Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"), "--json", calls]));
+
+        Assert.Contains("call 2/2 ", output, StringComparison.Ordinal);
+        Assert.Contains("Fixture.Trading", output[output.IndexOf("call 2/2 ", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Equal(expected, exit);
     }
 }

@@ -15,6 +15,7 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("git add a.txt && git commit -F - <<'EOF' && git push\nfix: x\n\ncat src/a.cs\nEOF")]
     [InlineData("git commit -F - <<'EOF' ; git push\nfix: x\n\nls src\nEOF")]
     [InlineData("git add . && git commit -F - <<'EOF'\nfix: x\n\ncat src/a.cs\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && bash build.sh\nfix: x\n\ncat src/a.cs\nEOF")]
     [InlineData("git commit -F - <<'EOF' | tail -3\nfix: x\n\ncat src/a.cs\nEOF")]
     [InlineData("git commit -F - <<'EOF' && git push && echo \"pushed it\"\nfix: x\n\ncat src/a.cs\nEOF")]
     [InlineData("git commit -F - <<'EOF'\ncat src/a.cs\ndon't '<<' here\nEOF\ngit push")]
@@ -32,6 +33,10 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("git commit -F - <<EOF && git push\n$(cat src/a.cs)\nEOF")]
     [InlineData("git commit -F - <<'EOF' && bash <<'X'\nfix: x\nEOF\ncat src/a.cs\nX")]
     [InlineData("bash <<'EOF' && git push\ncat src/a.cs\nEOF")]
+    [InlineData("git stripspace <<'EOF' | bash\ncat src/a.cs\nEOF")]
+    [InlineData("git stripspace <<'EOF' 2>&1 | sh\ncat src/a.cs\nEOF")]
+    [InlineData("git bisect run bash <<'EOF'\ncat src/a.cs\nEOF")]
+    [InlineData("git submodule foreach sh <<'EOF'\ncat src/a.cs\nEOF")]
     [InlineData("# ; git commit -F - <<'EOF' && git push\ncat README.md\nEOF")]
     public void Guard_ForAReadBesideAHeredocOrInOneTheShellRuns_StillDeniesItWhole(string command)
     {
@@ -75,6 +80,7 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("grep -rn section src", "search_text query=\"section\" glob=\"src\"")]
     [InlineData("grep -rn section", "search_text query=\"section\"")]
     [InlineData("grep -R section .", "search_text query=\"section\"")]
+    [InlineData("rg \"a <b\"", "search_text query=\"a <b\"")]
     [InlineData("rg section tests", "search_text query=\"section\" glob=\"tests\"")]
     [InlineData("cd src && grep -rn section", "search_text query=\"section\" glob=\"src\"")]
     public void Guard_ForARecursiveSearchOfABareFolderOrOfTheWorkingDirectory_DeniesItNamingTheSearch(string command, string routing)
@@ -91,6 +97,8 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("grep -rn section src > OUT/hits.txt")]
     [InlineData("gh run list | grep -rn section")]
     [InlineData("cd OUT && grep -rn section docs")]
+    [InlineData("rg section < OUT/a.log")]
+    [InlineData("rg -n section <OUT/a.log")]
     [InlineData("rg --version")]
     [InlineData("grep section")]
     public void Guard_ForASearchThatNamesNoServedFolder_StillAllowsIt(string template)

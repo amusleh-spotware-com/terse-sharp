@@ -20,7 +20,7 @@ public static partial class ToolGuard
         if (fed || adrift || !Recurses(command))
             return false;
 
-        return Seeks(command) && StdoutFile(segment) is null && Array.Exists(Swept(command), operand => IsServed(cwd, operand));
+        return Seeks(command) && StdoutFile(segment) is null && Array.Exists(Swept(segment, command), operand => IsServed(cwd, operand));
     }
 
     private static bool Recurses(string[] command) => Driver(command[0]) switch
@@ -33,11 +33,29 @@ public static partial class ToolGuard
     private static bool Seeks(string[] command) =>
         Plain(command).Any() || ScriptFlagged(command) || Optioned(command, ShellOption.Pattern).Any();
 
-    private static string[] Swept(string[] command)
+    private static string[] Swept(string segment, string[] command)
     {
         string[] operands = [.. Plain(command).Skip(LeadsWithPattern(command) ? 1 : 0).Select(at => command[at])];
 
-        return operands is [] ? ["."] : operands;
+        if (operands is not [])
+            return operands;
+
+        return Driver(command[0]) is "rg" && TakesInput(segment) ? [] : ["."];
+    }
+
+    private static bool TakesInput(string segment)
+    {
+        var quote = '\0';
+
+        foreach (var current in segment)
+        {
+            quote = Quote(quote, current);
+
+            if (quote is '\0' && current is '<')
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsServed(string? cwd, string operand)

@@ -81,7 +81,7 @@ internal static class ToolCall
 
             try
             {
-                exit |= await AnsweredAsync(session, methods, calls[index], streams, cancellationToken).ConfigureAwait(false);
+                exit |= await AnsweredAsync(session, methods, calls[index], streams with { FailsOnError = true }, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

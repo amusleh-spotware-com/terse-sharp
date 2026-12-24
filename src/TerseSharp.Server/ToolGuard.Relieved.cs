@@ -40,8 +40,12 @@ public static partial class ToolGuard
     private static bool GitReads(string command, int index, Heredoc heredoc)
     {
         var tail = command[heredoc.Delimited..heredoc.Lined];
+        var owner = Owner(command, index);
 
-        return !tail.AsSpan().ContainsAny(Unlinkable) && Closed('\0', tail) is '\0' && Command(Owner(command, index)) is ["git", ..];
+        if (tail.AsSpan().ContainsAny(Unlinkable) || Closed('\0', tail) is not '\0')
+            return false;
+
+        return Command(owner) is ["git", ..] && !Shelled(owner) && !Shelled(Piped(tail));
     }
 
     private static string Owner(string command, int index)
@@ -50,5 +54,15 @@ public static partial class ToolGuard
         var commented = masked.AsSpan(masked.LastIndexOf('\n') + 1).Contains('#');
 
         return commented ? string.Empty : command[(masked.AsSpan().LastIndexOfAny(Joints) + 1)..index];
+    }
+
+    private static string Piped(string tail)
+    {
+        var masked = Masked(tail).AsSpan();
+        var chained = masked.IndexOf("&&", StringComparison.Ordinal);
+        var linked = chained < 0 ? masked : masked[..chained];
+        var ended = linked.IndexOf(';');
+
+        return tail[..(ended < 0 ? linked.Length : ended)];
     }
 }

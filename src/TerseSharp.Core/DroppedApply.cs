@@ -52,7 +52,7 @@ internal static class DroppedApply
         var text = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
 
         if (added && orphaned && !File.Exists(path))
-            await AtomicWrite.TextAsync(path, text, cancellationToken).ConfigureAwait(false);
+            await AtomicWrite.TextAsync(path, text, CancellationToken.None).ConfigureAwait(false);
 
         return (await LandedWrites.HoldsAsync(path, text, cancellationToken).ConfigureAwait(false), added) switch
         {
