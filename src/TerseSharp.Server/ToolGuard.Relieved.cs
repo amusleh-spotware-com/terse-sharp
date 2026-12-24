@@ -63,6 +63,6 @@ public static partial class ToolGuard
         var linked = chained < 0 ? masked : masked[..chained];
         var ended = linked.IndexOf(';');
 
-        return tail[..(ended < 0 ? linked.Length : ended)];
+        return tail[..(ended < 0 ? linked.Length : ended)].Replace('|', ' ').Replace('&', ' ');
     }
 }
