@@ -12,7 +12,10 @@ internal readonly record struct GateScope(bool Narrowed, int Projects, Realizati
     };
 }
 
-internal readonly record struct AnalysisTiming(TimeSpan Shape, TimeSpan Realize, TimeSpan Compile, TimeSpan Hints, GateScope Scope);
+internal readonly record struct AnalysisTiming(TimeSpan Shape, TimeSpan Realize, TimeSpan Compile, TimeSpan Hints, GateScope Scope)
+{
+    public TimeSpan Total => Shape + Realize + Compile + Hints;
+}
 
 internal readonly record struct GateTiming(TimeSpan Total, TimeSpan Diff, AnalysisTiming Analysis, TimeSpan Policy, TimeSpan Apply)
 {
@@ -22,6 +25,9 @@ internal readonly record struct GateTiming(TimeSpan Total, TimeSpan Diff, Analys
 
     public static GateTiming Since(long started, long diffed, long analysed, long policed, AnalysisTiming analysis) =>
         new(Stopwatch.GetElapsedTime(started), Stopwatch.GetElapsedTime(started, diffed), analysis, Stopwatch.GetElapsedTime(analysed, policed), Stopwatch.GetElapsedTime(policed));
+
+    public GateTiming Including(AnalysisTiming landed) =>
+        landed == default ? this : this with { Total = Total + landed.Total, Analysis = landed };
 
     public string Appended(string response, TimeSpan slowAfter) => Total > slowAfter
         ? string.Create(CultureInfo.InvariantCulture, $"{response}\ntiming totalMs={WholeMilliseconds(Total)} diffMs={WholeMilliseconds(Diff)} shapeMs={WholeMilliseconds(Analysis.Shape)} realizeMs={WholeMilliseconds(Analysis.Realize)} realize={Analysis.Scope.Realization.Name} compileMs={WholeMilliseconds(Analysis.Compile)} hintsMs={WholeMilliseconds(Analysis.Hints)} policyMs={WholeMilliseconds(Policy)} applyMs={WholeMilliseconds(Apply)} gate={Analysis.Scope.Name} projects={Analysis.Scope.Projects}")

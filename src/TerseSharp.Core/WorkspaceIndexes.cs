@@ -11,6 +11,8 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     public ParsedDocumentCache Documents { get; } = new();
 
+    internal DocumentIndex Names { get; } = new();
+
     public XamlResourceGraph Xaml() =>
         xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous));
 
@@ -39,6 +41,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
         razor.Dispose();
         paths.Dispose();
         markup.Dispose();
+        Names.Dispose();
     }
     private IndexKey Key(ChangeKind kind) => new(sync.Generation(kind), Trusted);
 

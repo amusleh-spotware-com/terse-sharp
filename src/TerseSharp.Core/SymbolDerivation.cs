@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
 
@@ -5,25 +6,33 @@ namespace TerseSharp.Core;
 
 public static class SymbolDerivation
 {
-    public static async Task<ISymbol[]> FindAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
+    public static async Task<ISymbol[]> FindAsync(LoadedWorkspace workspace, ISymbol symbol, CancellationToken cancellationToken)
+    {
+        var solution = workspace.Solution;
+        var projects = await DerivationScope.ProjectsAsync(workspace.Indexes.Names, solution, symbol, cancellationToken).ConfigureAwait(false);
+
+        return await FindAsync(solution, symbol, cancellationToken, projects).ConfigureAwait(false);
+    }
+
+    public static async Task<ISymbol[]> FindAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken, IImmutableSet<Project>? projects = null)
     {
         var found = new List<ISymbol>();
 
         found.AddRange(await SymbolFinder
-            .FindImplementationsAsync(symbol, solution, cancellationToken: cancellationToken)
+            .FindImplementationsAsync(symbol, solution, projects, cancellationToken)
             .ConfigureAwait(false));
 
         if (symbol is INamedTypeSymbol { TypeKind: TypeKind.Class } named)
         {
             found.AddRange(await SymbolFinder
-                .FindDerivedClassesAsync(named, solution, transitive: true, cancellationToken: cancellationToken)
+                .FindDerivedClassesAsync(named, solution, transitive: true, projects, cancellationToken)
                 .ConfigureAwait(false));
         }
 
         if (symbol is IMethodSymbol or IPropertySymbol or IEventSymbol && CanBeOverridden(symbol))
         {
             found.AddRange(await SymbolFinder
-                .FindOverridesAsync(symbol, solution, cancellationToken: cancellationToken)
+                .FindOverridesAsync(symbol, solution, projects, cancellationToken)
                 .ConfigureAwait(false));
         }
 

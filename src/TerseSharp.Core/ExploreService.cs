@@ -74,7 +74,7 @@ public static class ExploreService
             .Where(location => !location.IsImplicit)
             .ToArray();
 
-        var implementations = await SymbolDerivation.FindAsync(workspace.Solution, symbol, cancellationToken).ConfigureAwait(false);
+        var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
 
         return new Reach(
             locations.Length,

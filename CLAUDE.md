@@ -253,8 +253,10 @@ error counts before/after, **rolls back any edit that introduces a new compile e
 and returns the unified diff plus a changed-line count — never file contents. Every mutation and
 every `dryRun` also reports `errors=N (+D) warnings=N (+D)`; a `dryRun` that *would* be rolled back
 says so and names the errors, because the delta alone is not a rollback oracle (one error can
-disappear as another appears). `allowErrors: true` skips the analysis entirely and is the way back to
-a cheap diff-only preview. Paths are checked with `PathBoundary.Contains`, which compares whole
+disappear as another appears). `allowErrors: true` skips the gate, not the diagnosis: an edit that
+lands is diagnosed after it reaches disk (`ForcedEdit`, inside the `timing` span; dependents are left
+to the background warm once the edited project itself is broken). Only with `dryRun` is it a cheap
+diff-only preview. Paths are checked with `PathBoundary.Contains`, which compares whole
 segments (`C:\repo` does not contain `C:\repoEvil`).
 
 ### Addressing a symbol

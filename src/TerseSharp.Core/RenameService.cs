@@ -196,7 +196,7 @@ public static class RenameService
 
         return moved.IsOk
             ? Result.Ok(renamed.Value + "\n" + moved.Value)
-            : Result.Ok(renamed.Value + "\nrenameFile=true did not rename the file: " + moved.Error?.Message);
+            : Result.Ok(renamed.Value + "\nrenameFile=true did not rename the file: " + moved.Error?.Message + "\nremedy: " + moved.Error?.Remedy);
     }
 
     private static bool NamesItsFile(INamedTypeSymbol type) =>

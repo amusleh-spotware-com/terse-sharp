@@ -257,9 +257,9 @@ public static class FileService
                     $"pass occurrence=1..{match.Occurrences} to pick one, include more surrounding text so the match is unique, or pass section= for a markdown heading{Candidates(before, oldText, match)}"))
             : Errors.Invalid(
                 "oldText matched 0 times, expected exactly 1 (line endings and whitespace were already normalized before this verdict)",
-                MatchesDedented(before, oldText)
+                TrailingBlanks.Remedy(before, oldText) ?? (MatchesDedented(before, oldText)
                     ? "it matches only once indentation and blank lines are ignored, but no one re-indentation offset fits every line - its lines drift to different depths - re-read the lines with read_text verbose=true and copy the anchor from there"
-                    : Nearest(before, oldText));
+                    : Nearest(before, oldText)));
     }
 
     private static string Candidates(string before, string oldText, SnippetMatch match)
@@ -871,28 +871,26 @@ public static class FileService
     private static int ReachableLines(LineSelection selection) =>
         selection.NextLine is 0 ? selection.CoveredLines : selection.TotalLines;
 
-    public static async Task<Result<string>> EditTextGroupedAsync(
+    public static async Task<Result<BatchAnswer>> EditTextGroupedAsync(
         LoadedWorkspace workspace,
         IReadOnlyList<TextEditGroup> groups,
         EditRequest request,
-        List<TextEdit> missed,
         CancellationToken cancellationToken)
     {
-        var (rewrites, pending) = await RewritesAsync(workspace, groups, request, cancellationToken).ConfigureAwait(false);
-
-        if (groups.Count > 1 && await UnneededAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false) is { Count: > 0 } unneeded)
-            (rewrites, pending) = await RewritesAsync(workspace, groups, request with { Unneeded = unneeded }, cancellationToken).ConfigureAwait(false);
-
+        var (rewrites, pending) = await PrunedRewritesAsync(workspace, groups, request, cancellationToken).ConfigureAwait(false);
         var policy = await PolicedAsync(workspace, Unpoliced(rewrites, request is { AllowErrors: true, DryRun: true } ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
         if (!policy.IsOk)
-            return Result.Fail<string>(policy.Error!);
+            return Result.Fail<BatchAnswer>(policy.Error!);
 
         var gated = await CompileGatedAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false);
 
-        return gated is { IsOk: false }
-            ? gated.Value
-            : Result.Ok(Policed(policy.Value!, request.DryRun, await AnsweredAsync(workspace, rewrites, gated is null ? [] : pending, gated, missed, cancellationToken).ConfigureAwait(false)));
+        if (gated is { IsOk: false, Error: { } rejected })
+            return Result.Fail<BatchAnswer>(rejected);
+
+        var answer = await AnsweredAsync(workspace, rewrites, gated is null ? [] : pending, gated, cancellationToken).ConfigureAwait(false);
+
+        return Result.Ok(answer with { Text = Policed(policy.Value!, request.DryRun, answer.Text) });
     }
 
     private static async Task<(List<(string Path, Result<BatchEdit> Rewrite)> Rewrites, List<PendingWrite> Pending)> RewritesAsync(
@@ -906,7 +904,10 @@ public static class FileService
 
         foreach (var group in groups)
         {
-            var rewrite = await RewrittenAsync(workspace, group.Path, group.Edits, Forced(request, group.Edits), cancellationToken).ConfigureAwait(false);
+            var forced = Forced(request, group.Edits);
+            var rewrite = CreatedText(workspace, group) is { } content
+                ? await CreatedAsync(workspace, group.Path, content, forced, cancellationToken).ConfigureAwait(false)
+                : await RewrittenAsync(workspace, group.Path, group.Edits, forced, cancellationToken).ConfigureAwait(false);
 
             if (rewrite is { IsOk: true, Value: var edit })
                 Gateable(edit.Write, pending);
@@ -924,7 +925,7 @@ public static class FileService
 
         PrunedText[] texts = [.. pending.Select(Pruned).OfType<PrunedText>()];
 
-        return await UsingPruning.UnneededAsync(workspace.Solution, texts, usings, cancellationToken).ConfigureAwait(false);
+        return await UsingPruning.UnneededAsync(WithCreated(workspace.Solution, pending), texts, usings, cancellationToken).ConfigureAwait(false);
     }
 
     public readonly record struct FileWrite(string Path, string Content, bool Force = false);
@@ -2427,7 +2428,7 @@ public static class FileService
             : usings;
 
     private static PrunedText? Pruned(PendingWrite write) =>
-        write is { IsNew: false, Document: { } document } && SourceFile.IsCSharp(write.Path) ? new PrunedText(document, write.Path, write.After) : null;
+        write.Document is { } document && SourceFile.IsCSharp(write.Path) ? new PrunedText(document, write.Path, write.After) : null;
 
     private static bool Uncompiled(LoadedWorkspace workspace, string path) =>
         SourceFile.IsCSharp(path)
@@ -2497,24 +2498,15 @@ public static class FileService
         var failed = literal ? new string?[edits.Count] : Swallowing(before, edits);
         var after = before;
         var applied = 0;
+        int[] order = [.. Order(before, edits).Where(index => failed[index] is null)];
 
-        foreach (var index in Order(before, edits).Where(index => failed[index] is null))
+        foreach (var index in order.Concat(order.Where(tried => failed[tried] is not null && Contested(before, edits[tried]))))
         {
-            var rewritten = edits[index].NewText is null
-                ? Result.Fail<string>(Errors.Blank("newText"))
-                : ElidedSearch.Stub(after, literal ? edits[index].OldText : null, edits[index].Occurrence) is { } stub
-                    ? Result.Fail<string>(stub)
-                    : Rewrite(after, Requested(edits[index], request), notes);
+            var rewritten = Attempted(after, edits[index], request, notes, literal);
 
-            if (rewritten.IsOk)
-            {
-                after = rewritten.Value!;
-                applied++;
-            }
-            else
-            {
-                failed[index] = Failed(index + 1, rewritten.Error!);
-            }
+            failed[index] = rewritten.IsOk ? null : Failed(index + 1, rewritten.Error!);
+            applied += rewritten.IsOk ? 1 : 0;
+            after = rewritten.IsOk ? rewritten.Value! : after;
         }
 
         return (after, [.. failed.OfType<string>()], applied, Unlanded(edits, failed, applied));
@@ -2522,14 +2514,21 @@ public static class FileService
 
     private static void Gateable(PendingWrite candidate, List<PendingWrite> pending)
     {
-        if (candidate is { Document: not null, IsNew: false } && !string.Equals(candidate.Before, candidate.After, StringComparison.Ordinal))
+        var compiled = candidate is { Document: not null, IsNew: false } or { Document: not null, Before.Length: 0 };
+
+        if (compiled && !string.Equals(candidate.Before, candidate.After, StringComparison.Ordinal))
             pending.Add(candidate);
     }
 
     private static async Task<Result<string>?> CompileGatedAsync(LoadedWorkspace workspace, List<PendingWrite> pending, EditRequest request, CancellationToken cancellationToken) =>
         request is { AllowErrors: true, DryRun: true } || pending.Count is 0
             ? null
-            : await GateManyAsync(workspace, pending, new EditOptions("edit_text", request.DryRun, request.AllowErrors, request.Verbose, AllowPolicy: request.AllowPolicy), cancellationToken).ConfigureAwait(false);
+            : await LandedWrites.GuardedAsync(
+                workspace.Root,
+                [.. pending.Select(write => new FileWrite(write.Path, write.After))],
+                request.DryRun,
+                () => GatedEditsAsync(workspace, pending, request, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
 
     private static Result<string> Annotated(Result<string> gated, IReadOnlyList<string> notes, string before, string after, int context)
     {
@@ -2566,34 +2565,32 @@ public static class FileService
         return Result.Ok(BatchResponse(write.Path, Label(workspace, write, qualified), write.Before, write.After, tally.Failed, tally.Notes, tally.Applied, tally.Total, request));
     }
 
-    private static async Task<string> AnsweredAsync(
+    private static async Task<BatchAnswer> AnsweredAsync(
         LoadedWorkspace workspace,
         List<(string Path, Result<BatchEdit> Rewrite)> rewrites,
         List<PendingWrite> gatedWrites,
         Result<string>? gated,
-        List<TextEdit> missed,
         CancellationToken cancellationToken)
     {
-        var applied = new List<string>(rewrites.Count + 1);
-        var refused = new List<string>();
-        var failures = new List<string>();
-
-        if (gated is { } verdict)
-            applied.Add(verdict.Value!);
+        List<string> applied = gated is { } verdict ? [verdict.Value!] : [];
+        List<string> refused = [];
+        List<string> failures = [];
+        List<BatchTally> tallies = [with(rewrites.Count)];
 
         foreach (var (path, rewrite) in rewrites)
         {
             var stored = await StoredBatchAsync(workspace, rewrite, gatedWrites, SharesFileName(rewrites, path), cancellationToken).ConfigureAwait(false);
 
             Sort(stored, path, applied, refused, failures);
-            missed.AddRange(stored.IsOk ? rewrite.Value.Tally.Missed : []);
+            tallies.AddRange(stored.IsOk ? [rewrite.Value.Tally] : []);
         }
 
-        applied.RemoveAll(line => line.Length is 0);
+        string[] landed = [.. applied.Where(static line => line.Length > 0)];
 
-        return applied.Count is 0
-            ? string.Join('\n', failures)
-            : string.Join('\n', applied.Concat(refused));
+        return new BatchAnswer(
+            string.Join('\n', landed is [] ? failures : landed.Concat(refused)),
+            tallies.Sum(static tally => tally.Applied),
+            [.. tallies.SelectMany(static tally => tally.Missed)]);
     }
 
     private static bool SharesFileName(List<(string Path, Result<BatchEdit> Rewrite)> rewrites, string path)
@@ -2788,5 +2785,62 @@ public static class FileService
         var match = SnippetSearch.Find(before, oldText, occurrence > 0 ? occurrence : 1);
 
         return occurrence is 0 && match.Occurrences > 1 && SnippetSearch.AtOwnIndent(before, oldText) is { IsUnique: true } own ? own : match;
+    }
+
+    public sealed record BatchAnswer(string Text, int Landed, IReadOnlyList<TextEdit> Missed);
+
+    private static async Task<(List<(string Path, Result<BatchEdit> Rewrite)> Rewrites, List<PendingWrite> Pending)> PrunedRewritesAsync(
+        LoadedWorkspace workspace,
+        IReadOnlyList<TextEditGroup> groups,
+        EditRequest request,
+        CancellationToken cancellationToken)
+    {
+        var first = await RewritesAsync(workspace, groups, request, cancellationToken).ConfigureAwait(false);
+
+        return groups.Count > 1 && await UnneededAsync(workspace, first.Pending, request, cancellationToken).ConfigureAwait(false) is { Count: > 0 } unneeded
+            ? await RewritesAsync(workspace, groups, request with { Unneeded = unneeded }, cancellationToken).ConfigureAwait(false)
+            : first;
+    }
+
+    private static string? CreatedText(LoadedWorkspace workspace, TextEditGroup group) =>
+        group.Edits is [var edit] && Creates(edit) && Absent(workspace, group.Path) ? edit.NewText : null;
+
+    private static bool Creates(TextEdit edit) =>
+        edit is { NewText.Length: > 0, OldText: null or "", Section: null or "", Place: null or "", Occurrence: 0, ReplaceAll: false };
+
+    private static bool Absent(LoadedWorkspace workspace, string path) =>
+        PathGuard.Resolve(workspace, path) is { IsOk: true, Value: { } full } && !Path.Exists(full);
+
+    private static async Task<Result<BatchEdit>> CreatedAsync(LoadedWorkspace workspace, string path, string content, EditRequest request, CancellationToken cancellationToken)
+    {
+        var prepared = await PreparedAsync(workspace, new FileWrite(path, content), request.Force, cancellationToken).ConfigureAwait(false);
+
+        if (!prepared.IsOk)
+            return Result.Fail<BatchEdit>(prepared.Error!);
+
+        var write = prepared.Value;
+        var after = await ImportedAsync(workspace, path, write.After, request, cancellationToken).ConfigureAwait(false);
+        List<string> notes = write.Ending is { } ending ? [ending] : [];
+
+        return Result.Ok(new BatchEdit(write with { After = after }, new BatchTally([], notes, Applied: 1, Total: 1, []), request));
+    }
+
+    private static Microsoft.CodeAnalysis.Solution WithCreated(Microsoft.CodeAnalysis.Solution solution, List<PendingWrite> pending) =>
+        pending.Where(entry => entry.IsNew).Aggregate(solution, (current, entry) => AddedToTwins(current, entry.Document!, entry.Full, SourceText.From(entry.After, AtomicWrite.EncodingOf(entry.Full))));
+
+    private static async Task<Result<string>> GatedEditsAsync(LoadedWorkspace workspace, List<PendingWrite> pending, EditRequest request, CancellationToken cancellationToken) =>
+        await GateManyAsync(workspace, pending, new EditOptions("edit_text", request.DryRun, request.AllowErrors, request.Verbose, AllowPolicy: request.AllowPolicy), cancellationToken).ConfigureAwait(false) ?? Result.Ok(string.Empty);
+
+    private static bool Contested(string before, TextEdit edit) =>
+        edit is { OldText: { Length: > 0 } anchor, Occurrence: 0, ReplaceAll: false } && SnippetSearch.Find(before, anchor, 1).Occurrences > 1;
+
+    private static Result<string> Attempted(string after, TextEdit edit, EditRequest request, List<string> notes, bool literal)
+    {
+        if (edit.NewText is null)
+            return Result.Fail<string>(Errors.Blank("newText"));
+
+        return ElidedSearch.Stub(after, literal ? edit.OldText : null, edit.Occurrence) is { } stub
+            ? Result.Fail<string>(stub)
+            : Rewrite(after, Requested(edit, request), notes);
     }
 }

@@ -55,7 +55,7 @@ public static class LandedWrites
         }
     }
 
-    private static async Task<bool> HoldsAsync(string full, string content, CancellationToken cancellationToken) =>
+    internal static async Task<bool> HoldsAsync(string full, string content, CancellationToken cancellationToken) =>
         File.Exists(full) && Same(await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false), content);
 
     private static int Skip(ReadOnlySpan<char> text, int index) =>

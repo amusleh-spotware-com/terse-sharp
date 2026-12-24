@@ -61,4 +61,39 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task EditText_LandedWithAllowErrors_TimesItsDiagnosisAndStopsBeforeTheDependentsOnceTheEditedProjectIsBroken()
+    {
+        var root = Path.Combine(TerseServerFixture.RepositoryRoot, "artifacts", "e2e-forcedtiming-" + Guid.NewGuid().ToString("N"));
+        TerseTempSolution.Copy(Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", "SelectionSolution"), root);
+        var isolated = await TerseServerProcess.StartAsync(
+            root,
+            [TerseServerFixture.ServerAssemblyPath(), "serve", "--tools", "all", "--workspace", Path.Combine(root, "SelectionSolution.slnx")],
+            new Dictionary<string, string> { ["TERSE_GATE_TIMING_MS"] = "0" },
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var caller = await isolated.CallAsync("edit_text", Forced("Add(int left, int right) => left", "Sum(int left, int right) => left"), TestContext.Current.CancellationToken);
+            var own = await isolated.CallAsync("edit_text", Forced("Sum(int left, int right) => left", "Total(int left, int right) => Missing(left)"), TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, caller.Split("\ntiming totalMs=").Length - 1);
+            Assert.Contains(" gate=dependents projects=2", caller, StringComparison.Ordinal);
+            Assert.Contains("CS0117 ", caller, StringComparison.Ordinal);
+            Assert.Contains("AdderProbe.cs", caller, StringComparison.Ordinal);
+            Assert.DoesNotContain("not compiled", caller, StringComparison.Ordinal);
+            Assert.Contains(" gate=dependents projects=1", own, StringComparison.Ordinal);
+            Assert.Contains("WARNING introduced errors=+1, landed by allowErrors=true\nCS0103 ", own, StringComparison.Ordinal);
+            Assert.Contains("1 dependent project(s) not compiled - get_diagnostics lists their errors", own, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await isolated.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static Dictionary<string, object?> Forced(string oldText, string newText) =>
+        new() { ["path"] = "src/Selection.Core/Adder.cs", ["oldText"] = oldText, ["newText"] = newText, ["allowErrors"] = true };
 }

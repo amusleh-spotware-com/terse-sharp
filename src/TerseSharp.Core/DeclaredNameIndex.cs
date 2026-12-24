@@ -4,7 +4,7 @@ using static TerseSharp.Core.DeclaredNameMask;
 
 namespace TerseSharp.Core;
 
-public readonly record struct IndexedProjects(Project[] Searched, Project[] Skipped);
+public readonly record struct IndexedProjects(Project[] Searched, Project[] Generating);
 
 public static class DeclaredNameIndex
 {
@@ -28,60 +28,48 @@ public static class DeclaredNameIndex
 
     private static readonly ulong TopLevel = OfName("Program<Main>$");
 
-    public static async Task<IndexedProjects> PartitionAsync(Project[] projects, string query, CancellationToken cancellationToken)
+    internal static async Task<IndexedProjects> PartitionAsync(DocumentIndex index, Project[] projects, string query, CancellationToken cancellationToken)
     {
         var wanted = Pattern(query);
-        var admitted = new bool[projects.Length];
-
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, projects.Length),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) => admitted[index] = await AdmitsAsync(projects[index], wanted, token).ConfigureAwait(false)).ConfigureAwait(false);
+        var judged = Array.FindAll(projects, project => Judged(project, wanted));
+        var facts = await index.FactsAsync(judged, cancellationToken).ConfigureAwait(false);
+        var skipped = Array.FindAll(judged, project => !facts[project.Id].Any(document => document.Declares(wanted)));
 
         return new IndexedProjects(
-            [.. projects.Where((_, index) => admitted[index])],
-            [.. projects.Where((_, index) => !admitted[index])]);
+            [.. projects.Except(skipped)],
+            Array.FindAll(skipped, project => index.Generates(project, facts[project.Id])));
     }
 
-    public static bool Declares(SyntaxNode root, string query) => Holds(root, Pattern(query));
+    public static bool Declares(SyntaxNode root, string query) => Pattern(query) is var wanted && (wanted is 0 || DocumentFacts.From(root).Declares(wanted));
 
-    private static async ValueTask<bool> AdmitsAsync(Project project, ulong wanted, CancellationToken cancellationToken)
-    {
-        if (wanted is 0 || project.Language is not LanguageNames.CSharp || project.TryGetCompilation(out _))
-            return true;
-
-        foreach (var document in project.Documents)
-        {
-            var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-
-            if (root is null || Holds(root, wanted))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool Holds(SyntaxNode root, ulong wanted)
-    {
-        foreach (var node in root.DescendantNodes(Container))
-        {
-            if (Matches(node, wanted))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool Container(SyntaxNode node) =>
+    internal static bool Container(SyntaxNode node) =>
         node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax or EnumDeclarationSyntax;
 
-    private static bool Matches(SyntaxNode node, ulong wanted) => node switch
+    internal static void Collect(SyntaxNode node, HashSet<ulong> names)
     {
-        TypeDeclarationSyntax type => Typed(type, wanted),
-        DelegateDeclarationSyntax type => Covers(Token(type.Identifier), wanted) || AnyCovers(DelegateNames, wanted),
-        EnumDeclarationSyntax type => Covers(Token(type.Identifier), wanted) || AnyCovers(EnumNames, wanted),
-        BaseFieldDeclarationSyntax field => Fields(field.Declaration, wanted),
-        _ => Covers(Named(node), wanted),
+        names.UnionWith(Synthesized(node));
+        names.UnionWith(Written(node));
+    }
+
+    private static bool Judged(Project project, ulong wanted) =>
+        wanted is not 0 && project.Language is LanguageNames.CSharp && !project.TryGetCompilation(out _);
+
+    private static ulong[] Synthesized(SyntaxNode node) => node switch
+    {
+        RecordDeclarationSyntax => RecordNames,
+        TypeDeclarationSyntax => ConstructorNames,
+        DelegateDeclarationSyntax => DelegateNames,
+        EnumDeclarationSyntax => EnumNames,
+        _ => [],
+    };
+
+    private static IEnumerable<ulong> Written(SyntaxNode node) => node switch
+    {
+        TypeDeclarationSyntax { ParameterList: { } parameters } type => parameters.Parameters.Select(static parameter => Token(parameter.Identifier)).Prepend(Token(type.Identifier)),
+        BaseTypeDeclarationSyntax type => [Token(type.Identifier)],
+        DelegateDeclarationSyntax type => [Token(type.Identifier)],
+        BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(static variable => Token(variable.Identifier)),
+        _ => [Named(node)],
     };
 
     private static ulong Named(SyntaxNode node) => node switch
@@ -98,34 +86,4 @@ public static class DeclaredNameIndex
         MemberDeclarationSyntax => Everything,
         _ => 0,
     };
-
-    private static bool Typed(TypeDeclarationSyntax type, ulong wanted) =>
-        Covers(Token(type.Identifier), wanted)
-        || AnyCovers(type is RecordDeclarationSyntax ? RecordNames : ConstructorNames, wanted)
-        || Parameters(type.ParameterList, wanted);
-
-    private static bool Parameters(ParameterListSyntax? parameters, ulong wanted)
-    {
-        if (parameters is null)
-            return false;
-
-        foreach (var parameter in parameters.Parameters)
-        {
-            if (Covers(Token(parameter.Identifier), wanted))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool Fields(VariableDeclarationSyntax declaration, ulong wanted)
-    {
-        foreach (var variable in declaration.Variables)
-        {
-            if (Covers(Token(variable.Identifier), wanted))
-                return true;
-        }
-
-        return false;
-    }
 }

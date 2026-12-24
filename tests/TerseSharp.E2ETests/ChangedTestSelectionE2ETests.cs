@@ -1042,7 +1042,8 @@ public sealed class ChangedTestSelectionE2ETests
 
             Assert.StartsWith("1 symbols", found, StringComparison.Ordinal);
             Assert.Contains("T:Selection.OtherTests.StandaloneTests", found, StringComparison.Ordinal);
-            Assert.Contains("generators=not run in 2 projects declaring no match by hand", found, StringComparison.Ordinal);
+            Assert.DoesNotContain("generators=", found, StringComparison.Ordinal);
+            Assert.Contains("(1 more of 3 projects, 1 compiled now)", found, StringComparison.Ordinal);
         }
         finally
         {

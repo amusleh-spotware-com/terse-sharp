@@ -21,7 +21,7 @@ public static partial class SymbolSearch
         var ceiling = Math.Max(Math.Min(request.MaxResults, 1024) * 8, 256);
         var projects = Scoped(workspace, request.Scope);
         var (perProject, ungenerated) = request.Indexed
-            ? await IndexedAsync(projects, request, cancellationToken).ConfigureAwait(false)
+            ? await IndexedAsync(workspace.Indexes.Names, projects, request, cancellationToken).ConfigureAwait(false)
             : (await SearchedAsync(projects, request, cancellationToken).ConfigureAwait(false), 0);
         var narrowed = Narrowed(perProject, request.InFile, request.Under);
         var matches = Summarize(narrowed.Matches, ceiling, request.MaxResults, request.FoldTests && request.Scope is not { Length: > 0 });
@@ -33,16 +33,15 @@ public static partial class SymbolSearch
         ? null
         : string.Create(CultureInfo.InvariantCulture, $"generators=not run in {projects} projects declaring no match by hand");
 
-    private static async Task<(Identified[][] Found, int Ungenerated)> IndexedAsync(Project[] scoped, SymbolSearchRequest request, CancellationToken cancellationToken)
+    private static async Task<(Identified[][] Found, int Ungenerated)> IndexedAsync(DocumentIndex index, Project[] scoped, SymbolSearchRequest request, CancellationToken cancellationToken)
     {
-        var partition = await DeclaredNameIndex.PartitionAsync(scoped, request.Query, cancellationToken).ConfigureAwait(false);
+        var partition = await DeclaredNameIndex.PartitionAsync(index, scoped, request.Query, cancellationToken).ConfigureAwait(false);
         var found = await SearchedAsync(partition.Searched, request, cancellationToken).ConfigureAwait(false);
-        Project[] generating = [.. partition.Skipped.Where(project => project.AnalyzerReferences.Count > 0)];
 
-        if (generating.Length is 0 || Array.Exists(found, matches => matches.Length > 0))
-            return (found, generating.Length);
+        if (partition.Generating.Length is 0 || Array.Exists(found, matches => matches.Length > 0))
+            return (found, partition.Generating.Length);
 
-        var generated = await SearchedAsync(generating, request, cancellationToken).ConfigureAwait(false);
+        var generated = await SearchedAsync(partition.Generating, request, cancellationToken).ConfigureAwait(false);
 
         return ([.. found, .. generated], 0);
     }

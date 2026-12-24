@@ -96,8 +96,7 @@ this table once.
 | **Edit text** | anchoring on `### Added` to add a changelog entry | `edit_text(path, section: "### Added", occurrence: 1, place: "prepend", newText: …)` — `read_text` takes `occurrence=` too |
 | **Edit text** | one `edit_text row=` call per row when closing a whole backlog, plus one more for its changelog line | `edit_text(path, rows: [{row, newText}, ...], toPath: "IMPROVEMENTS-ARCHIVE.md", edits: [{path: "CHANGELOG.md", oldText, newText}])` — `edits=` entries name OTHER files |
 | **Edit text** | cutting one table row out of one markdown file and appending it to another | `edit_text(path, row: "I286", toPath: "IMPROVEMENTS-ARCHIVE.md", newText: "\| … \|")` — matched by its first cell: the row that leads with the id wins over rows that only cite it |
-| **Edit text** | three or more `edit_text` calls on the **same** file | `edit_text(path, edits: [{oldText, newText}, …])` |
-| **Edit text** | one `edit_text` call per file across **several** files | `edit_text(edits: [{oldText, newText, path}, …])` — an entry carries its own `path` and `force` |
+| **Edit text** | one `edit_text` call per edit, in one file or **several** | `edit_text(edits: [{oldText, newText, path}, …])` — an entry carries its own `path` and `force`; one with only `path` and `newText` creates that file |
 | **Edit text** | one `write_text` call per new file | `write_text(files: [{path, content, force}, …])` — an entry carries its own `force`, and every `.cs` among them shares ONE compile gate |
 | **Edit text** | two entries of one `edits=` batch addressing occurrence 1 and 2 of the SAME anchor | `edit_text(path, edits: [...])` — ordinals resolve against the ORIGINAL text |
 | **Edit text** | an anchor that deliberately repeats — a table of near-identical rows | `edit_text(path, oldText: "\| row \|", occurrence: 3)` |
@@ -298,7 +297,7 @@ second solution that does hold them adds those families through
 agent calls only what its client lists. `workspace_status` prints `tools=core - N advertised` under a profile and
 `tools=<families> hidden` when the workspace narrowed it; `verbose=true` adds
 `surface=<n> tools <t> tokens`.
-**A freshly loaded workspace has no compilations yet** (`search_symbols` compiles only projects whose own syntax declares a candidate; `generators=not run in N projects` counts the rest), so `load_workspace` ends with
+**A freshly loaded workspace has no compilations yet** (`search_symbols` and `find_implementations` compile only projects whose syntax names a candidate; `generators=not run in N projects` counts skipped source generators), so `load_workspace` ends with
 `compilations=cold`, and the first semantic call that realizes them appends
 `compilations=realized in Nms (once per load, not per call)`. A call compiling only part of the solution says `(K more of T projects, C compiled now)`, plus `shared with N concurrent call(s)`; a call held over 2 s by a build or test ends `NOTE queued Nms (load= resolve= sync= reload=; ran=)`.
 **Compilations are given back once the server has served no call for 60 minutes** (`--idle-minutes`,
@@ -357,7 +356,7 @@ throw `Unexpected value '...UnresolvedAnalyzerReference'`. `workspace_status` sa
 `analyzers=N unresolved in M project(s)`; restore or build those packages to get their diagnostics.
 
 **`find_implementations` answers derived classes, implementations AND overrides**, transitively, and
-an empty answer carries its reason, so a `0` is never a query that quietly degraded.
+an empty answer carries its reason.
 
 **An outline keeps a parameter's attributes** - `[NotNullWhen(true)] out string? title` - with
 arguments past 40 characters elided to `[Description(...)]`.

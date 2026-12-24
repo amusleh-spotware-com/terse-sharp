@@ -10,7 +10,7 @@ internal static class UnwrittenNames
             "replace_symbol" => "retry with the retryWith token below plus add=[\"<its declaration>\"], which lands it in the replaced member's type in ONE compile-gated edit",
             "replace_symbol_body" => "replace_symbol symbolId=\"<this member>\" declaration=\"<the whole member>\" add=[\"<its declaration>\"] lands both in ONE compile-gated edit - replace_symbol_body takes no add= - or add_member it first, then retry with the retryWith token below",
             "add_member" => "put its declaration in the same add_member call: declarations sent together land as ONE edit, in any order",
-            "edit_text" => "send the edit that declares it in the same edits=[...] batch: every .cs entry shares ONE compile gate",
+            "edit_text" => "send the edit that declares it in the same edits=[...] batch: every .cs entry shares ONE compile gate, and an entry with only path= and newText= creates a new file",
             "write_text" => "declare it in the content you send, or send the file that declares it in the same files=[...] batch",
             _ => "declare it first with add_member, then repeat this call",
         };
@@ -23,7 +23,8 @@ internal static class UnwrittenNames
     private static string? Landing(string? tool) => tool switch
     {
         "write_text" => "send that file in the same files=[...] batch: every .cs entry shares ONE compile gate",
-        "replace_symbol" or "replace_symbol_body" or "add_member" or "edit_text" => "write_text it first with force=true, then retry with the retryWith token below - or, when that file uses what this edit adds, retry with allowErrors=true beside the token first, then write_text it: its gate sees both",
+        "edit_text" => "send that file in the same edits=[...] batch, as an entry with only path= and newText= - every .cs entry shares ONE compile gate - or, when it uses nothing this edit adds, write_text it first, then retry with the retryWith token below",
+        "replace_symbol" or "replace_symbol_body" or "add_member" => "write_text it first with force=true, then retry with the retryWith token below - or, when that file uses what this edit adds, retry with allowErrors=true beside the token first, then write_text it: its gate sees both",
         _ => null,
     };
 

@@ -34,7 +34,9 @@ internal static class ProcessTable
         {
             if (int.TryParse(Path.GetFileName(directory.AsSpan()), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                 && await ParentAsync(directory).ConfigureAwait(false) is { } parent)
+            {
                 rows.Add(new ProcessRow(id, parent));
+            }
         }
 
         return rows;

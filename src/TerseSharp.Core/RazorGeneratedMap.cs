@@ -32,6 +32,15 @@ public static class RazorGeneratedMap
         if (Cached.TryGetValue(project.Id, out var snapshot) && snapshot.Additional == project.AdditionalDocuments.Count())
             return snapshot.Generated;
 
+        var found = DeclaresRazor(project) ? await FoundAsync(project, cancellationToken).ConfigureAwait(false) : [];
+
+        Cached[project.Id] = new Snapshot(project.AdditionalDocuments.Count(), found);
+
+        return found;
+    }
+
+    private static async Task<List<RazorGenerated>> FoundAsync(Project project, CancellationToken cancellationToken)
+    {
         var generated = await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false);
         var found = new List<RazorGenerated>();
 
@@ -40,8 +49,6 @@ public static class RazorGeneratedMap
             if (await DescribeAsync(project, document, cancellationToken).ConfigureAwait(false) is { } entry)
                 found.Add(entry);
         }
-
-        Cached[project.Id] = new Snapshot(project.AdditionalDocuments.Count(), found);
 
         return found;
     }

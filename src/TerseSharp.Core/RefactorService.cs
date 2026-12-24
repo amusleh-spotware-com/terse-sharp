@@ -52,7 +52,7 @@ public static class RefactorService
         var moved = workspace.Solution.WithDocumentSyntaxRoot(document.Id, root.RemoveNode(node, SyntaxRemoveOptions.KeepNoTrivia)!);
         var created = AddSibling(moved, document, symbol.Name, Kept(root, node));
 
-        return await EditGate
+        return await DroppedApply
             .ApplyAsync(workspace, created.Solution, [document.Id, created.Id], options, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -87,7 +87,7 @@ public static class RefactorService
         var solution = workspace.Solution
             .RemoveDocument(document.Id)
             .AddDocument(id, name + ".cs", text, DocumentPlacement.Folders(document.Project, full), full);
-        var applied = await EditGate.ApplyAsync(workspace, solution, [document.Id, id], options, cancellationToken).ConfigureAwait(false);
+        var applied = await DroppedApply.ApplyAsync(workspace, solution, [document.Id, id], options, cancellationToken).ConfigureAwait(false);
 
         return applied.IsOk ? Result.Ok(applied.Value + await RetiredAsync(workspace, document, options.DryRun, cancellationToken).ConfigureAwait(false)) : applied;
     }
@@ -340,7 +340,7 @@ public static class RefactorService
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
         var created = AddSibling(workspace.Solution, document, name, Unit(root!, declaration).NormalizeWhitespace());
 
-        return await EditGate.ApplyAsync(workspace, created.Solution, [created.Id], options, cancellationToken).ConfigureAwait(false);
+        return await DroppedApply.ApplyAsync(workspace, created.Solution, [created.Id], options, cancellationToken).ConfigureAwait(false);
     }
 
     private static (Solution Solution, DocumentId Id) AddSibling(

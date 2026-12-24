@@ -49,7 +49,7 @@ internal static class TransientWrites
         {
             text = await server.CallAsync("rename_symbol", new() { ["symbolId"] = typeId, ["newName"] = newName, ["renameFile"] = true });
 
-            if (!text.StartsWith("ERROR Transient", StringComparison.Ordinal))
+            if (!text.StartsWith("ERROR Transient", StringComparison.Ordinal) && !text.Contains("build host dropped the call", StringComparison.Ordinal))
                 break;
 
             await putBack();

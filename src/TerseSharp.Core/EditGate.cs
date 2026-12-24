@@ -24,9 +24,10 @@ public static class EditGate
         var invisible = await InvisiblePayload.NoteAsync(workspace.Solution, adopted, changed, workspace.Root, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
 
+        var discard = workspace.LastDiscard;
         var report = options.AllowErrors
             ? null
-            : await AnalyseAsync(workspace.Solution, adopted, changed, workspace.Root, workspace.LastDiscard, options, cancellationToken).ConfigureAwait(false);
+            : await AnalyseAsync(workspace.Solution, adopted, changed, workspace.Root, discard, options, cancellationToken).ConfigureAwait(false);
         var analysed = Stopwatch.GetTimestamp();
 
         var policy = await PolicyGate.EvaluateAsync(workspace, adopted, changed, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
@@ -43,18 +44,19 @@ public static class EditGate
 
         workspace.Sync.Landed(errorFree: report is { Unresolved.Length: 0, Pending.Length: 0 });
 
-        if (report is { Timing.Scope.Narrowed: true })
-            workspace.QueueWarm(Dependents(adopted, changed));
-
         foreach (var written in diff)
             EditPulse.Bump(written.Path);
 
         var timing = GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default);
+        var forced = await ForcedEdit.IntroducedAsync(options, change, discard, cancellationToken).ConfigureAwait(false);
 
-        var landed = timing.Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter);
+        workspace.QueueWarm(Uncompiled(report, forced, change));
 
-        return Result.Ok(landed + workspace.TakeUnrestored() + await IntroducedAsync(options, change, cancellationToken).ConfigureAwait(false));
+        return Result.Ok(timing.Including(forced.Timing).Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter) + workspace.TakeUnrestored() + forced.Note);
     }
+
+    private static ProjectId[] Uncompiled(GateReport? report, ForcedDiagnosis forced, SolutionChange change) =>
+        report is { Timing.Scope.Narrowed: true } || forced.Uncompiled > 0 ? Dependents(change.After, change.Changed) : [];
 
     private static string Render(EditOptions options, DocumentDiff[] diffs, string state, GateReport? report, string root, PolicyVerdict policy, string? invisible)
     {
@@ -152,25 +154,6 @@ public static class EditGate
             ? ResponseCompression.VerboseCounters(report.Errors, report.ErrorDelta, report.Warnings, report.WarningDelta)
             : ResponseCompression.Counters(report.Errors, report.ErrorDelta, report.Warnings, report.WarningDelta),
         ErrorSites.Recalled(report.SitesRoot, report.ErrorSites, report.Errors, report.VerboseSites));
-
-    internal static async Task<string> IntroducedAsync(EditOptions options, SolutionChange change, CancellationToken cancellationToken)
-    {
-        if (!options.AllowErrors || change.Changed.All(id => change.After.GetDocument(id) is null))
-            return string.Empty;
-
-        try
-        {
-            var projects = await NarrowedAsync(change.Before, change.After, change.Changed, cancellationToken).ConfigureAwait(false) ?? Affected(change.Before, change.Changed);
-            var baseline = await TallyAsync(change.Before, projects, change.Root, cancellationToken).ConfigureAwait(false);
-            var current = await TallyAsync(change.After, projects, change.Root, cancellationToken).ConfigureAwait(false);
-
-            return ErrorSites.Introduced(baseline.Errors, current.Errors);
-        }
-        catch (Exception failure) when (failure is not OutOfMemoryException)
-        {
-            return "\nWARNING errors=uncounted - the edit landed, but counting its new errors stopped on " + failure.GetType().Name + "; get_diagnostics lists them";
-        }
-    }
 
     private static async Task<DocumentDiff[]> DiffAsync(SolutionChange change, bool priced, CancellationToken cancellationToken)
     {
@@ -290,7 +273,7 @@ public static class EditGate
     private static bool Appeared(Dictionary<string, int> baseline, KeyValuePair<string, int> entry) =>
         entry.Value > baseline.GetValueOrDefault(entry.Key);
 
-    private static async Task<Tally> TallyAsync(
+    internal static async Task<Tally> TallyAsync(
         Solution solution,
         IReadOnlyList<ProjectId> projects,
         string root,
@@ -373,7 +356,7 @@ public static class EditGate
         string? SitesRoot = null,
         bool VerboseSites = false);
 
-    private readonly record struct Tally(
+    internal readonly record struct Tally(
         Dictionary<string, int> Errors,
         Dictionary<string, int> Warnings,
         Dictionary<string, int> Infos,
@@ -895,7 +878,7 @@ public static class EditGate
         return matched == previous.Count();
     }
 
-    private static async Task<ProjectId[]?> NarrowedAsync(Solution before, Solution after, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
+    internal static async Task<ProjectId[]?> NarrowedAsync(Solution before, Solution after, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
     {
         var shape = await ChangedShapeAsync(before, after, changed, cancellationToken).ConfigureAwait(false);
 
@@ -1011,7 +994,7 @@ public static class EditGate
         return true;
     }
 
-    private static ProjectId[] Dependents(Solution solution, IReadOnlyList<DocumentId> changed) =>
+    internal static ProjectId[] Dependents(Solution solution, IReadOnlyList<DocumentId> changed) =>
         [.. Affected(solution, changed).Except(changed.Select(static id => id.ProjectId))];
 
     public static void ForgetErrorSites(string root) => ErrorSites.Forget(root);

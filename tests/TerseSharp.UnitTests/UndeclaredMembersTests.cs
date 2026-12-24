@@ -72,6 +72,7 @@ public sealed class UndeclaredMembersTests
     [InlineData("add_member", "write_text it first with force=true")]
     [InlineData("replace_symbol_body", "write_text it first with force=true")]
     [InlineData("write_text", "send that file in the same files=[...] batch")]
+    [InlineData("edit_text", "send that file in the same edits=[...] batch, as an entry with only path= and newText=")]
     public void TypeRemedy_ForATypeNothingDeclares_NamesTheCallThatLandsIt(string tool, string call)
     {
         var remedy = UnwrittenNames.TypeRemedy(["CS0246 src/A.cs: The type or namespace name 'PendingProbe' could not be found (are you missing a using directive or an assembly reference?)"], tool);

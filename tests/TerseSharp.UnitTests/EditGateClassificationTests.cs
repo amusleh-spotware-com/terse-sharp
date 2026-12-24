@@ -38,12 +38,13 @@ public sealed class EditGateClassificationTests
         var document = workspace.AddProject("Probe", LanguageNames.CSharp).AddDocument("Probe.cs", "class Probe { }");
         var edited = document.WithText(SourceText.From("class Probe { object Value => Missing; }")).Project.Solution;
 
-        var note = await EditGate.IntroducedAsync(
+        var forced = await ForcedEdit.IntroducedAsync(
             new EditOptions("edit_text", DryRun: false, AllowErrors: true),
             new SolutionChange(document.Project.Solution, edited, [document.Id], AppContext.BaseDirectory),
+            CompilationDiscard.Load,
             new CancellationToken(canceled: true));
 
-        Assert.StartsWith("\nWARNING errors=uncounted - the edit landed", note, StringComparison.Ordinal);
+        Assert.StartsWith("\nWARNING errors=uncounted - the edit landed", forced.Note, StringComparison.Ordinal);
     }
 
     [Fact]

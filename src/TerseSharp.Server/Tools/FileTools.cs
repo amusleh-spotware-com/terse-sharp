@@ -225,7 +225,7 @@ bool verbose) =>
     private readonly record struct WriteOptions(bool DryRun, bool Force, bool AllowErrors, bool Verbose, bool AllowPolicy = false, string? IfUnchangedSince = null, bool Overwrite = false);
 
     [McpServerTool(Name = "edit_text")]
-    [Description("Replace a unique snippet in a file, or a whole markdown section with section=\"## Commands\" - place=append or prepend writes INSIDE it instead. toPath= MOVES a section=, row= or rows= into another markdown file. edits=[{oldText,newText}, ...] applies up to 25 edits in one call. Replaces one call per edit: an entry may carry its own path, and one whose anchor fails is held while the rest land. A non-unique match is refused naming the closest lines; occurrence=N picks one, replaceAll=true replaces every one (up to 500). A .cs file a project compiles is edited as text, compile-gated like replace_symbol, edits= across .cs files as ONE change, and a rollback ends with a retryWith token holding the edits; force=true is for one no project compiles.")]
+    [Description("Replace a unique snippet in a file, or a whole markdown section with section=\"## Commands\" - place=append or prepend writes INSIDE it instead. toPath= MOVES a section=, row= or rows= into another markdown file. edits=[{oldText,newText}, ...] applies up to 25 edits in one call. Replaces one call per edit: an entry may carry its own path, and one whose anchor fails is held while the rest land. A non-unique match is refused naming its sites; replaceAll= takes up to 500. A .cs file a project compiles is edited as text, compile-gated like replace_symbol, edits= across .cs files as ONE change, and a rollback ends with a retryWith token holding the edits; force=true is for one no project compiles.")]
     public Task<string> EditText(
     [Description("Path, absolute or workspace-relative. With edits=, the default target of every entry carrying no path of its own.")] string? path = null,
     [Description("Replacement text. With section=, the whole new section including its heading, unless place= writes inside it. With row=, the row as it should read in the target.")] string? newText = null,
@@ -241,7 +241,7 @@ bool verbose) =>
         [Description("With section=, lowercase: append writes after its last non-blank line, prepend under its heading. Empty replaces it.")] string? place = null,
         [Description("Markdown only, with section=, row= or rows=: an EXISTING file to MOVE them into.")] string? toPath = null,
         [Description("With toPath=: ONE table row to move, matched on its first cell, e.g. I286.")] string? row = null,
-        [Description("Up to 25 edits, each {oldText, newText} plus optional section, occurrence, replaceAll, place, path, force; entries sharing a path apply in order.")] FileService.TextEdit[]? edits = null,
+        [Description("Up to 25 edits, each {oldText, newText} plus optional section, occurrence, replaceAll, place, path, force; one with only path and newText creates that file; entries sharing a path apply in order.")] FileService.TextEdit[]? edits = null,
         [Description("With toPath=: up to 25 rows, each {row, newText?}.")] FileService.TextRow[]? rows = null,
         [Description("Return the N lines around each change in POST-edit state, numbered. 1-10; 0 adds nothing.")] int context = 0,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
@@ -719,16 +719,15 @@ context.RejectWrite() is { } rejection
         if (!grouped.IsOk)
             return grouped.Error!.Render();
 
-        var missed = new List<FileService.TextEdit>();
-        var result = await FileService.EditTextGroupedAsync(loaded, grouped.Value!, request, missed, cancellationToken).ConfigureAwait(false);
-        var answer = Retained(result, loaded.Root, path, request, edits);
+        var result = await FileService.EditTextGroupedAsync(loaded, grouped.Value!, request, cancellationToken).ConfigureAwait(false);
+        var answer = Answered(result, loaded.Root, path, request, edits);
 
-        return result.IsOk && !answer.StartsWith("ERROR", StringComparison.Ordinal)
-            ? Remaining(answer, Math.Max(0, edits.Length - MaxBatchedFiles), missed, request.DryRun, held => EditTools.Remember("edit_text", EditCarry(path, request, [.. held, .. edits.Skip(MaxBatchedFiles).Select(HeldEdits.Recounted)]), loaded.Root))
+        return result is { IsOk: true, Value: { } batch } && !answer.StartsWith("ERROR", StringComparison.Ordinal)
+            ? Remaining(answer, Math.Max(0, edits.Length - MaxBatchedFiles), batch.Missed, request.DryRun, held => EditTools.Remember("edit_text", EditCarry(path, request, [.. held, .. edits.Skip(MaxBatchedFiles).Select(HeldEdits.Recounted)]), loaded.Root))
             : answer;
     }
 
-    private static string Remaining(string answer, int later, List<FileService.TextEdit> missed, bool dryRun, Func<List<FileService.TextEdit>, string> remember) => (dryRun, later + missed.Count) switch
+    private static string Remaining(string answer, int later, IReadOnlyList<FileService.TextEdit> missed, bool dryRun, Func<IReadOnlyList<FileService.TextEdit>, string> remember) => (dryRun, later + missed.Count) switch
     {
         (_, 0) => answer,
         (false, _) => answer + "\n" + RetryNote.Unlanded(missed.Count, later) + "\nretryWith=" + remember(missed),
@@ -1076,9 +1075,9 @@ context.RejectWrite() is { } rejection
         if (others is not { Count: > 0 } || moved.StartsWith("ERROR", StringComparison.Ordinal))
             return moved;
 
-        var edited = await FileService.EditTextGroupedAsync(loaded, others, WithoutMove(request), [], cancellationToken).ConfigureAwait(false);
+        var edited = await FileService.EditTextGroupedAsync(loaded, others, WithoutMove(request), cancellationToken).ConfigureAwait(false);
 
-        return moved + "\n" + NavigationTools.Unwrap(edited);
+        return moved + "\n" + (edited.IsOk ? edited.Value!.Text : edited.Error!.Render());
     }
 
     private static Result<bool> Batched(FileService.EditRequest request, FileService.TextRow[]? rows)
@@ -1604,4 +1603,11 @@ context.RejectWrite() is { } rejection
     private static TerseError Ignored(string named) => Errors.Invalid(
         named + " cannot ride beside retryWith= - the token replays the file it was issued for and checks no stamp, so the argument would be ignored",
         "drop " + named + " to replay the token as issued, or send the edit again without retryWith= to target another file or guard it with a stamp");
+
+    private static string Answered(Result<FileService.BatchAnswer> result, string root, string path, FileService.EditRequest request, FileService.TextEdit[] edits) => result switch
+    {
+        { IsOk: true, Value: { Landed: 0 } nothing } when request.DryRun => nothing.Text,
+        { IsOk: true, Value: { } batch } => Retained(Result.Ok(batch.Text), root, path, request, edits),
+        _ => Retained(Result.Fail<string>(result.Error!), root, path, request, edits),
+    };
 }

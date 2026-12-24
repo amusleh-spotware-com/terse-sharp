@@ -52,4 +52,17 @@ public sealed class GateTimingTests
     [InlineData(0, 0, 3, CompilationDiscard.Load, "load")]
     public void Realization_Name_SaysWhyTheBaselineWasColdOrThatItWasNot(int cached, int realized, int projects, CompilationDiscard discard, string expected) =>
         Assert.Equal(expected, new Realization(cached, realized, projects, discard).Name);
+
+    [Fact]
+    public void Including_ADiagnosisRunAfterTheApply_AddsItsTimeAndNamesItsScope()
+    {
+        var timing = new GateTiming(TimeSpan.FromSeconds(8), TimeSpan.Zero, default, TimeSpan.Zero, TimeSpan.FromSeconds(8));
+        var landed = new AnalysisTiming(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(5), TimeSpan.Zero, new GateScope(true, 1));
+        var text = timing.Including(landed).Appended(Applied, TimeSpan.FromSeconds(10));
+
+        Assert.Contains("\ntiming totalMs=13000 ", text, StringComparison.Ordinal);
+        Assert.Contains(" compileMs=5000 ", text, StringComparison.Ordinal);
+        Assert.Contains(" applyMs=8000 gate=project projects=1", text, StringComparison.Ordinal);
+        Assert.Equal(timing, timing.Including(default));
+    }
 }

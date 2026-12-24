@@ -50,7 +50,7 @@ public static class ReferenceService
             int maxResults,
             CancellationToken cancellationToken)
     {
-        var implementations = await SymbolDerivation.FindAsync(workspace.Solution, symbol, cancellationToken).ConfigureAwait(false);
+        var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
         var found = implementations
             .Select(implementation => (Symbol: implementation, Order: Ordinal(workspace.Root, implementation)))
             .OrderBy(entry => entry.Order.Path, StringComparer.OrdinalIgnoreCase)
