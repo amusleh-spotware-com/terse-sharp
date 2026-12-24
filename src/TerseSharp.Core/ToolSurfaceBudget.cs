@@ -12,6 +12,12 @@ public static class ToolSurfaceBudget
 
     public const int EditTextHeadroom = 1000;
 
+    public const int SearchRegexHeadroom = 850;
+
+    public const int SearchTextHeadroom = 820;
+
+    public const int GetSymbolSourceHeadroom = 500;
+
     private const string Suffix = "Headroom";
 
     public static async Task<DeclaredBudget?> DeclaredAsync(Solution solution, CancellationToken cancellationToken)

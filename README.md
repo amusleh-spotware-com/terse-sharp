@@ -276,7 +276,8 @@ directory outside the repository (its `nuget.config` maps package sources, which
 `dotnet tool install -g TerseSharp --add-source <repo>/artifacts/nupkg --prerelease`. TerseSharp checks for a
 new release at most once a day; `TERSE_UPDATE=0` turns that off. On Windows a running server locks the tool's files:
 `terse update` lists every running server and the command to run, and a server older than the installed version says so
-in `workspace_status`.
+in `workspace_status`. While your client cannot connect, `terse call batch` runs up to 25 tool calls from the shell after
+one load.
 </details>
 
 ---

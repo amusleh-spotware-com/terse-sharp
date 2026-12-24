@@ -46,15 +46,15 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     }
 
     [McpServerTool(Name = "get_file_outline", ReadOnly = true)]
-    [Description("List every type and member of a .cs file with signatures and line ranges, without the bodies. Use instead of Read on a .cs file. Pass paths to outline up to 10 files in ONE response. Replaces one call per file: each is rendered under its own path line and a path that does not resolve is reported inline as NOT_FOUND instead of failing the call. ref= outlines the file as it was at a git ref instead of in the working tree, so the pre-change shape of a file costs an outline rather than the whole text a git show returns; it applies to every paths= entry. An unfiltered outline of a type over 40 members answers its member NAMES grouped by accessibility - no signatures, no positions - which is what contains= or a symbolIds= batch is chosen from; contains= or all=true opens it. parameterNames=false prints parameter types without their names, which is about an eighth of the response.")]
+    [Description("List every type and member of a .cs file with signatures and line ranges, without the bodies. Use instead of Read on a .cs file. Pass paths to outline up to 10 files in ONE response. Replaces one call per file: each is rendered under its own path line and a path that does not resolve is reported inline as NOT_FOUND instead of failing the call. An unfiltered outline of a type over 40 members answers its member NAMES grouped by accessibility - no signatures, no positions - which is what contains= or a symbolIds= batch is chosen from; contains= or all=true opens it.")]
     public Task<string> GetFileOutline(
         [Description("Path to the .cs file.")] string? path = null,
-        [Description("Several .cs files outlined in one response, at most 10. Replaces one call per file. Combines with path, which is taken first; a blank entry is refused by name, and entries past the 10th are named in next: rather than dropped.")] string?[]? paths = null,
+        [Description("Several .cs files outlined in one response, at most 10. Combines with path, which is taken first; a blank entry is refused by name, and entries past the 10th are named in next: rather than dropped.")] string?[]? paths = null,
         [Description("Include member signatures. false gives ids and line ranges only, ~40% cheaper.")] bool signatures = true,
         [Description("short (default) names members as Type.Member(Arg), which every tool accepts; full emits documentation ids.")] string? ids = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Also list the file's own using directives, so a new member's header can be written without reading source.")] bool usings = false,
-        [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names.")] bool parameterNames = true,
+        [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names, about an eighth of the response.")] bool parameterNames = true,
         [Description("Keep only the members whose name contains this text, case-insensitively, under their declaring type with an 'N of M members' line; | separates alternatives.")] string? contains = null,
         [Description("List every member instead of the first 40 of each type; the default counts the rest.")] bool all = false,
         [Description("Git ref to outline the files at, e.g. main or HEAD~3, instead of shelling out for that revision's text. Applies to every path, and the members are parsed from that revision's own text.")] string? @ref = null,
@@ -79,14 +79,14 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     }
 
     [McpServerTool(Name = "get_type_outline", ReadOnly = true)]
-    [Description("Every member of one type with signatures and line ranges, without the bodies. Pass symbolIds to outline up to 20 types in ONE response. Replaces one call per type; past 20 the rest are named in a PARTIAL next: call. An unfiltered outline lists at most 40 members and counts the rest as 'N of M members - contains= or all=true'. parameterNames=false prints parameter types without their names, which is about an eighth of the response. path= resolves a NAME inside that file first, so a name an outline just printed round-trips even when the solution holds others like it; a full documentation id already addresses one symbol, so path= does not apply to it.")]
+    [Description("Every member of one type with signatures and line ranges, without the bodies. Pass symbolIds to outline up to 20 types in ONE response. Replaces one call per type; past 20 the rest are named in a PARTIAL next: call. An unfiltered outline lists at most 40 members and counts the rest as 'N of M members - contains= or all=true'.")]
     public Task<string> GetTypeOutline(
         [Description("Symbol id of the type.")] string? symbolId = null,
         [Description("Include member signatures. false gives ids and line ranges only.")] bool signatures = true,
         [Description("short (default) names members as Type.Member(Arg), which every tool accepts; full emits documentation ids.")] string? ids = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Alias for symbolId.")] string? symbol = null,
-        [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names.")] bool parameterNames = true,
+        [Description("Print parameter names alongside their types. Default true; false keeps the types and drops the names, about an eighth of the response.")] bool parameterNames = true,
         [Description("File the name lives in. A name is resolved inside it first and only falls back to the solution when the file has no match, and a path naming no document answers DocumentNotFound; a full documentation id ignores it, because it already addresses one symbol.")] string? path = null,
         [Description("Keep only the members whose name contains this text, case-insensitively, with an 'N of M members' line; | separates alternatives.")] string? contains = null,
         [Description("List every member instead of the first 40; the default counts the rest.")] bool all = false,
@@ -106,14 +106,14 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
     }
 
     [McpServerTool(Name = "get_symbol", ReadOnly = true)]
-    [Description("Signature, kind, accessibility, location and XML doc of one symbol. Pass symbolIds to describe several in ONE response. Replaces one call per symbol: each under its own block, an id that does not resolve reported inline as NOT_RESOLVED, and a summary counting the ids that RESOLVED. usages=true answers what the symbol IS in one call instead of an outline-then-source-then-usages chain: the signature plus how many usages it has in src and in tests, how many implementations and XAML sites, and the files it is used in. path= resolves a NAME inside that file first, so a name an outline just printed round-trips even when the solution holds others like it; a full documentation id already addresses one symbol, so path= does not apply to it.")]
+    [Description("Signature, kind, accessibility, location and XML doc of one symbol. Pass symbolIds to describe several in ONE response. Replaces one call per symbol: each under its own block, an id that does not resolve reported inline as NOT_RESOLVED, and a summary counting the ids that RESOLVED. usages=true answers what the symbol IS in one call instead of an outline-then-source-then-usages chain: the signature plus how many usages it has in src and in tests, how many implementations and XAML sites, and the files it is used in.")]
     public Task<string> GetSymbol(
         [Description("Symbol id, e.g. M:Trading.OrderService.Submit(Trading.Order).")] string? symbolId = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Return the XML documentation verbatim and echo the request. Default false.")] bool verbose = false,
         [Description("Alias for symbolId.")] string? symbol = null,
         [Description("File the name lives in. A name is resolved inside it first and only falls back to the solution when the file has no match, and a path naming no document answers DocumentNotFound; a full documentation id ignores it, because it already addresses one symbol.")] string? path = null,
-        [Description("Several symbol ids described in one response. Replaces one call per symbol; an id that does not resolve is reported inline as NOT_RESOLVED rather than failing the call.")] string[]? symbolIds = null,
+        [Description("Several symbol ids described in one response.")] string[]? symbolIds = null,
         [Description("Answer what this symbol IS rather than only its signature: usage counts in src and tests, implementations, XAML sites and the files it is used in. One symbol at a time. Default false.")] bool usages = false,
         CancellationToken cancellationToken = default) =>
         Aliases.Clash(new ParameterSpelling("symbolId", symbolId), new ParameterSpelling("symbol", symbol)) is { } clash
@@ -124,10 +124,10 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
             : Described(Requested(symbolId ?? symbol, symbolIds), symbolIds is { Length: > 0 }, workspace, verbose, path, cancellationToken);
 
     [McpServerTool(Name = "get_symbol_source", ReadOnly = true)]
-    [Description("Return only that member's source text and line range. Use instead of reading the whole file to see one method. A **type** id answers get_type_outline's member list plus a steer to one member instead of the whole class's source, because that is almost never the question; verbose=true returns the type's source. Pass symbolIds to get several members in one response. Replaces one call per member, and each id that does not resolve is reported inline as NOT_RESOLVED rather than failing the call. A name matching 2-5 overloads of one member answers every one under its own overload line instead of AmbiguousSymbol. path= resolves each name inside that file first, so a name an outline just printed round-trips even when the solution holds others like it. ref= returns the members as they were at a git ref; it requires path=, so a pre-change body needs no line range that can clip it. The source is dedented; pass verbose=true for it verbatim, and comments=false to drop the doc comments and inline comments when you are orienting rather than editing - worth about a tenth of the tokens on a documented codebase and nothing on one that carries no comments.")]
+    [Description("Return only that member's source text and line range. Use instead of reading the whole file to see one method. A **type** id answers get_type_outline's member list plus a steer to one member instead of the whole class's source, because that is almost never the question; verbose=true returns the type's source. Pass symbolIds to get several members in one response. Replaces one call per member, and each id that does not resolve is reported inline as NOT_RESOLVED rather than failing the call. A name matching 2-5 overloads of one member answers every one under its own overload line instead of AmbiguousSymbol. The source is dedented.")]
     public Task<string> GetSymbolSource(
         [Description("Symbol id of the member.")] string? symbolId = null,
-        [Description("Several symbol ids returned in one response. Replaces one call per member; an entry that does not resolve answers NOT_RESOLVED inline rather than failing the call. Past 20, the rest are named in next:.")] string[]? symbolIds = null,
+        [Description("Several symbol ids returned in one response. Past 20, the rest are named in next:.")] string[]? symbolIds = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Return the source verbatim, with its original indentation and blank lines. Default false.")] bool verbose = false,
         [Description("Alias for symbolId.")] string? symbol = null,

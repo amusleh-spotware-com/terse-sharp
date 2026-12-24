@@ -589,4 +589,56 @@ public sealed class InstallCommandE2ETests : IDisposable
         Assert.Contains("absent.json: file not found", output, StringComparison.Ordinal);
         Assert.DoesNotContain("timing", error, StringComparison.Ordinal);
     }
+
+    private const string BatchTool = "batch";
+
+    [Fact]
+    public async Task Call_Batch_LoadsTheWorkspaceOnceAndAnswersEveryCallUnderItsOwnHeading()
+    {
+        var (output, error) = await SeparatedAsync(Start(
+        [
+            "call",
+            BatchTool,
+            "--workspace",
+            Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
+            "--json",
+            "[{\"tool\": \"get_file_outline\", \"arguments\": {\"path\": \"src/Fixture.Trading/OrderService.cs\"}}, {\"tool\": \"grep_nothing\"}, {\"tool\": \"search_symbols\", \"arguments\": {\"query\": \"OrderService\"}}]",
+        ]));
+        var timings = error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(line => line.StartsWith("timing ", StringComparison.Ordinal)).ToArray();
+        var second = output.IndexOf("call 2/3 grep_nothing", StringComparison.Ordinal);
+        var third = output.IndexOf("call 3/3 search_symbols", StringComparison.Ordinal);
+
+        Assert.StartsWith("call 1/3 get_file_outline", output, StringComparison.Ordinal);
+        Assert.True(second > 0 && third > second, output);
+        Assert.Contains("Submit(Order order)", output[..second], StringComparison.Ordinal);
+        Assert.Contains("no tool is named 'grep_nothing'", output[second..third], StringComparison.Ordinal);
+        Assert.Contains("OrderService.cs", output[third..], StringComparison.Ordinal);
+        Assert.Equal(2, timings.Length);
+        Assert.DoesNotContain("loadMs=0 ", timings[0], StringComparison.Ordinal);
+        Assert.StartsWith("timing loadMs=0 ", timings[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_Batch_RunsItsCallsInOrderSoALaterOneReadsWhatAnEarlierOneWrote()
+    {
+        var note = Path.Combine(home, "batch-note.txt").Replace('\\', '/');
+        var output = await RunAsync(
+            "call",
+            BatchTool,
+            "--workspace",
+            Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx"),
+            "--json",
+            "[{\"tool\": \"write_text\", \"arguments\": {\"path\": \"" + note + "\", \"content\": \"written by call one\", \"force\": true}}, {\"tool\": \"read_text\", \"arguments\": {\"path\": \"" + note + "\"}}]");
+
+        Assert.Contains("written by call one", output[output.IndexOf("call 2/2 read_text", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_BatchThatCannotBeRead_IsRefusedBeforeLoadingAnything()
+    {
+        var (output, error) = await SeparatedAsync(Start(["call", BatchTool, "--json", "[{\"tool\": \"read_text\", \"path\": \"README.md\"}]"]));
+
+        Assert.StartsWith("ERROR InvalidArgument: call 1 carries 'path' beside tool and arguments", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("loadMs", error, StringComparison.Ordinal);
+    }
 }

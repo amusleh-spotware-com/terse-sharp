@@ -21,7 +21,7 @@ internal static class ServerPresence
 
     public static McpRequestHandler<TRequest, TResult> Announcing<TRequest, TResult>(McpRequestHandler<TRequest, TResult> next) => async (request, cancellationToken) =>
     {
-        if (Interlocked.Exchange(ref announced, 1) is 0 && !await AnnounceAsync(ClientRegistrar.Home(), Current(), Peers(), CancellationToken.None).ConfigureAwait(false))
+        if (Interlocked.Exchange(ref announced, 1) is 0 && !await AnnounceAsync(ClientRegistrar.Home(), await ServerRecords.StampedAsync(Current(), CancellationToken.None).ConfigureAwait(false), Peers(), CancellationToken.None).ConfigureAwait(false))
             Volatile.Write(ref announced, 0);
 
         return await next(request, cancellationToken).ConfigureAwait(false);
@@ -35,7 +35,7 @@ internal static class ServerPresence
         foreach (var peer in peers)
         {
             if (!File.Exists(ServerRecords.PathOf(home, peer.Pid)))
-                await ServerRecords.WriteAsync(home, new(peer.Pid, peer.StartedUtc, string.Empty, string.Empty), cancellationToken).ConfigureAwait(false);
+                await ServerRecords.WriteAsync(home, await ServerRecords.StampedAsync(new(peer.Pid, peer.StartedUtc, string.Empty, string.Empty), cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         }
 
         await ServerRecords.PruneAsync(home, cancellationToken).ConfigureAwait(false);

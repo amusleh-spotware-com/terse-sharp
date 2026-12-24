@@ -1157,8 +1157,7 @@ is the one-call way to get that shape; do not go read a test file for it.
 **A claim about tool *behaviour* is proven against a freshly built binary, never against this
 server.** The server answering you is whatever `dotnet tool install`/`update` last put on PATH — it is
 not your working tree and it does not pick up a build you just ran. When you have edited the server
-and need to know what it now does, run the one-shot probe: it starts a separate process, answers one
-call and exits.
+and need to know what it now does, run the one-shot probe.
 
 ```
 dotnet "<path to terse.dll>" call <tool> --workspace <path to the solution> --json '{"path":"src/Foo.cs"}'
@@ -1170,6 +1169,5 @@ exact command shape on its `version` line, so the path never has to be guessed, 
 `workspace_status` prints `terse=<version>` — read one of them before saying what a tool does or does
 not do. `--json @file` and `--json -` read it from a file and stdin.
 
-The probe binds `--json` through the **same argument filter the stdio client goes through**, so an
-argument the server would refuse is refused there too, instead of being dropped silently and proving
-a call no client can make.
+The probe refuses the arguments the server refuses. `call batch --json '[{"tool": "read_text", "arguments": {}}]'`
+runs up to 25 calls after one load.

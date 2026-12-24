@@ -32,8 +32,8 @@ static async Task<int> CommandLineAsync(string[] arguments)
     var uninstall = new Command("uninstall", "Remove TerseSharp from your MCP clients.") { clientOption };
     var doctor = new Command("doctor", "Verify SDK, MSBuild, client registration and workspace load.") { workspaceOption };
     var update = new Command("update", "Say what an update needs: the installed and the latest version, every running terse server by pid and directory, and the command to run. Changes nothing.");
-    var toolArgument = new Argument<string>("tool") { Description = "MCP tool name, e.g. get_file_outline." };
-    var jsonOption = new Option<string?>("--json") { Description = "Tool arguments as a JSON object, e.g. '{\"path\": \"src/App.cs\"}'. @<file> reads the object from a file and - from standard input, for a batch past the command-line length limit. Omit for none." };
+    var toolArgument = new Argument<string>("tool") { Description = "MCP tool name, e.g. get_file_outline, or batch to run up to 25 calls in order after one workspace load." };
+    var jsonOption = new Option<string?>("--json") { Description = "Tool arguments as a JSON object, e.g. '{\"path\": \"src/App.cs\"}'. @<file> reads the object from a file and - from standard input, for arguments past the command-line length limit. For batch, an array: '[{\"tool\": \"read_text\", \"arguments\": {\"path\": \"README.md\"}}, {\"tool\": \"changed_files\"}]'. Omit for none." };
     var call = new Command("call", "Call one MCP tool of this binary from the shell and print its response, so a claim about a freshly built terse can be tested without hand-writing JSON-RPC.") { toolArgument, workspaceOption, jsonOption };
 
     serve.SetAction(async (result, cancellationToken) =>

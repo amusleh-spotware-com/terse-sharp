@@ -38,4 +38,27 @@ public sealed class SurfaceBudgetE2ETests(TerseServerFixture server)
 
         return int.Parse(line.AsSpan(tool.Length + 1), CultureInfo.InvariantCulture);
     }
+
+    [Theory]
+    [InlineData("get_symbol_source", "path", "resolved inside it first")]
+    [InlineData("get_symbol_source", "ref", "requires path=")]
+    [InlineData("get_symbol_source", "comments", "false drops them")]
+    [InlineData("get_symbol", "path", "resolved inside it first")]
+    [InlineData("get_type_outline", "path", "resolved inside it first")]
+    [InlineData("get_type_outline", "parameterNames", "about an eighth of the response")]
+    [InlineData("get_file_outline", "parameterNames", "about an eighth of the response")]
+    [InlineData("get_file_outline", "ref", "Applies to every path")]
+    [InlineData("search_text", "word", "neither side is a letter, digit or underscore")]
+    [InlineData("search_text", "containers", "Name the C# declaration each hit sits in")]
+    [InlineData("search_regex", "matchesOnly", "Print the matched span instead of the whole line")]
+    [InlineData("search_regex", "countOnly", "One line per file")]
+    public async Task AFactAParameterStates_IsNotRepeatedInTheToolsOwnDescription(string name, string parameter, string fact)
+    {
+        var tools = await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var tool = tools.Single(candidate => candidate.Name == name);
+        var stated = tool.JsonSchema.GetProperty("properties").GetProperty(parameter).GetProperty("description").GetString();
+
+        Assert.Contains(fact, stated, StringComparison.Ordinal);
+        Assert.DoesNotContain(parameter + "=", tool.Description, StringComparison.Ordinal);
+    }
 }

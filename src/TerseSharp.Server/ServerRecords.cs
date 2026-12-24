@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace TerseSharp.Server;
 
-internal sealed record LiveServer(int Pid, DateTime StartedUtc, string Directory, string Version);
+internal sealed record LiveServer(int Pid, DateTime StartedUtc, string Directory, string Version, long? StartTicks = null);
 
 internal readonly record struct ServerRoll(List<LiveServer> Live, bool Unread);
 
@@ -17,6 +17,9 @@ internal static class ServerRecords
     public static string Folder(string home) => Path.Join(home, ".terse", FolderName);
 
     public static string PathOf(string home, int pid) => Path.Join(Folder(home), pid.ToString(CultureInfo.InvariantCulture) + ".json");
+
+    public static async Task<LiveServer> StampedAsync(LiveServer server, CancellationToken cancellationToken) =>
+        server with { StartTicks = await ProcessTicks.StartedAsync(server.Pid, cancellationToken).ConfigureAwait(false) };
 
     public static async Task<bool> WriteAsync(string home, LiveServer server, CancellationToken cancellationToken)
     {
@@ -43,7 +46,7 @@ internal static class ServerRecords
 
             unread |= server is null;
 
-            if (server is not null && Alive(server))
+            if (server is not null && await AliveAsync(server, cancellationToken).ConfigureAwait(false))
                 live.Add(server);
         }
 
@@ -54,7 +57,11 @@ internal static class ServerRecords
     {
         foreach (var path in Directory.EnumerateFiles(Folder(home), "*.json"))
         {
-            if (await ReadAsync(path, cancellationToken).ConfigureAwait(false) is { } server ? !Alive(server) : DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > Unreadable)
+            var gone = await ReadAsync(path, cancellationToken).ConfigureAwait(false) is { } server
+                ? !await AliveAsync(server, cancellationToken).ConfigureAwait(false)
+                : DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > Unreadable;
+
+            if (gone)
                 Delete(path);
         }
     }
@@ -71,6 +78,12 @@ internal static class ServerRecords
         }
     }
 
+    internal static bool SameProcess(LiveServer recorded, long? ticks, DateTime? started) => (recorded.StartTicks, ticks) switch
+    {
+        ({ } then, { } now) => then == now,
+        _ => started is null || started <= recorded.StartedUtc + ReusedPid,
+    };
+
     private static async Task<LiveServer?> ReadAsync(string path, CancellationToken cancellationToken)
     {
         try
@@ -83,12 +96,12 @@ internal static class ServerRecords
         }
     }
 
-    private static bool Alive(LiveServer server)
+    private static async Task<bool> AliveAsync(LiveServer server, CancellationToken cancellationToken)
     {
         if (!Process.TryGetProcessById(server.Pid, out var process))
             return false;
 
         using (process)
-            return LingeringServers.Started(process) is not { } started || started <= server.StartedUtc + ReusedPid;
+            return SameProcess(server, await ProcessTicks.StartedAsync(server.Pid, cancellationToken).ConfigureAwait(false), LingeringServers.Started(process));
     }
 }
