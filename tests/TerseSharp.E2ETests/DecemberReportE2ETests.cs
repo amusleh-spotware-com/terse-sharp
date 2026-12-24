@@ -290,6 +290,67 @@ public sealed class DecemberReportE2ETests
         await FieldReportE2ETests.CommittedAsync(root);
     }
 
+    [Fact]
+    public async Task ADroppedCallToAnAsyncMethodOfAnotherProject_IsNotAnErrorBecauseTheBuildHasNone()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, Token, DroppedCallAsync);
+
+        var built = await solution.CallAsync("build", new() { ["project"] = "Fixture.Trading.Tests" });
+        var diagnostics = await solution.CallAsync("get_diagnostics", new() { ["minSeverity"] = "error" });
+        var edited = await solution.CallAsync("add_member", new() { ["typeSymbolId"] = "DroppedCaller", ["declaration"] = "public static int Extra() => 1;" });
+
+        Assert.True(built.StartsWith("build ok", StringComparison.Ordinal), built);
+        Assert.DoesNotContain("CS4014", diagnostics, StringComparison.Ordinal);
+        Assert.StartsWith("0 diagnostics", diagnostics, StringComparison.Ordinal);
+        Assert.True(edited.Contains("DroppedCaller.cs  changedLines=", StringComparison.Ordinal), edited);
+        Assert.DoesNotContain("in scope", edited, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddMember_WhoseCallDropsAnotherProjectsTask_LandsTheUsingOnlyInTheFileThatNeedsIt()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, Token, DroppedCallAsync);
+        await solution.CallAsync("build", new() { ["project"] = "Fixture.Trading.Tests" });
+
+        var edited = await solution.CallAsync("add_member", new()
+        {
+            ["typeSymbolIds"] = new[] { "T:Callers.First", "T:Callers.Second" },
+            ["declarations"] = new[] { "public static void Drop() => Task.CompletedTask.HandleAsync();", "public static int One() => 1;" },
+            ["usings"] = new[] { "Fixture.Trading" },
+        });
+        var callers = Path.Combine(solution.Root, "tests", "Fixture.Trading.Tests");
+
+        Assert.True(edited.Contains("First.cs", StringComparison.Ordinal), edited);
+        Assert.Contains("using Fixture.Trading;", await File.ReadAllTextAsync(Path.Combine(callers, "First.cs"), Token), StringComparison.Ordinal);
+        Assert.DoesNotContain("using Fixture.Trading;", await File.ReadAllTextAsync(Path.Combine(callers, "Second.cs"), Token), StringComparison.Ordinal);
+    }
+
+    private static async Task DroppedCallAsync(string root)
+    {
+        var library = Path.Combine(root, "src", "Fixture.Trading");
+        var caller = Path.Combine(root, "tests", "Fixture.Trading.Tests");
+        const string Project = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <WarningsAsErrors>CS4014</WarningsAsErrors>
+                <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+              </PropertyGroup>
+              <ItemGroup>
+                <Compile Include="DroppedCaller.cs;First.cs;Second.cs" />
+                <ProjectReference Include="../../src/Fixture.Trading/Fixture.Trading.csproj" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        await File.WriteAllTextAsync(Path.Combine(root, "FixtureSolution.slnx"), "<Solution>\n  <Project Path=\"src/Fixture.Trading/Fixture.Trading.csproj\" />\n  <Project Path=\"tests/Fixture.Trading.Tests/Fixture.Trading.Tests.csproj\" />\n</Solution>\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(caller, "Fixture.Trading.Tests.csproj"), Project, Token);
+        await File.WriteAllTextAsync(Path.Combine(caller, "First.cs"), "using System.Threading.Tasks;\n\nnamespace Callers;\n\npublic static class First\n{\n}\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(caller, "Second.cs"), "using System.Threading.Tasks;\n\nnamespace Callers;\n\npublic static class Second\n{\n}\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(library, "Guarded.cs"), "using System.Threading.Tasks;\n\nnamespace Fixture.Trading;\n\npublic static class Guarded\n{\n    public static async Task HandleAsync(this Task task) => await task;\n}\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(caller, "DroppedCaller.cs"), "using System.Threading.Tasks;\nusing Fixture.Trading;\n\nnamespace Fixture.Trading.Tests;\n\npublic static class DroppedCaller\n{\n    public static void Drop() => Task.CompletedTask.HandleAsync();\n}\n", Token);
+    }
+
     private static async Task GeneratedAtBuildAsync(string root)
     {
         var project = Path.Combine(root, "src", "Fixture.Trading");

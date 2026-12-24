@@ -18,7 +18,7 @@ internal static class SuppressedDiagnostics
         if (ReportedByCompilation.TryGetValue(compilation, out var known))
             return known.Value;
 
-        var reported = compilation.GetDiagnostics(cancellationToken);
+        var reported = UnawaitedCalls.AsABuildReports(compilation, compilation.GetDiagnostics(cancellationToken), cancellationToken);
 
         ReportedByCompilation.AddOrUpdate(compilation, new StrongBox<ImmutableArray<Diagnostic>>(reported));
 
@@ -38,7 +38,7 @@ internal static class SuppressedDiagnostics
         return await suppressed.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static Task<ImmutableArray<Diagnostic>> RunAsync(Project project, Compilation compilation, ImmutableArray<DiagnosticAnalyzer> suppressors)
+    private static async Task<ImmutableArray<Diagnostic>> RunAsync(Project project, Compilation compilation, ImmutableArray<DiagnosticAnalyzer> suppressors)
     {
         var options = new CompilationWithAnalyzersOptions(
             project.AnalyzerOptions,
@@ -46,7 +46,9 @@ internal static class SuppressedDiagnostics
             concurrentAnalysis: true,
             logAnalyzerExecutionTime: false);
 
-        return compilation.WithAnalyzers(suppressors, options).GetAllDiagnosticsAsync(CancellationToken.None);
+        var reported = await compilation.WithAnalyzers(suppressors, options).GetAllDiagnosticsAsync(CancellationToken.None).ConfigureAwait(false);
+
+        return UnawaitedCalls.AsABuildReports(compilation, reported, CancellationToken.None);
     }
 
     private static ImmutableArray<DiagnosticAnalyzer> Suppressing(Project project, ImmutableArray<Diagnostic> reported)

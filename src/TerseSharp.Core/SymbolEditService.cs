@@ -986,7 +986,9 @@ public static class SymbolEditService
     {
         var model = document is null ? null : await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
 
-        return model?.GetDiagnostics(cancellationToken: cancellationToken).Count(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+        return model is null
+            ? null
+            : UnawaitedCalls.AsABuildReports(model.Compilation, model.GetDiagnostics(cancellationToken: cancellationToken), cancellationToken).Count(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
     }
 
     private static System.Collections.Immutable.ImmutableArray<string> Landed(
