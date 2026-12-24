@@ -121,7 +121,7 @@ public static class ResxUsageService
     {
         var found = new List<ISymbol>();
 
-        foreach (var project in workspace.Solution.Projects)
+        foreach (var project in await ResxAccessors.ProjectsAsync(workspace, key, cancellationToken).ConfigureAwait(false))
         {
             var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
 

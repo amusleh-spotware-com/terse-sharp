@@ -213,7 +213,7 @@ denies the call, names the tool that replaces it, and tells you not to run it in
 any spelling.
 **The denial also hands you the answer**: a system reminder beside the tool result reads
 `Call this instead: <the complete call, with the arguments already filled in from what you tried>`.
-Run that call verbatim; it follows the file kind (`.xaml`: `xaml_outline`, `.resx`: `resx_get`). Nested `CLAUDE.md` rules arrive once per session - named by a listing, whole on a read; an edit or `write_text` below unseen ones runs as `dryRun=true` with them - comply, send its `retryWith=`; else denied - resend. A rules file ending `You MUST read the rest` is too big: `read_text` it as text first; writes stay denied.
+Run that call verbatim; it follows the file kind (`.xaml`: `xaml_outline`, `.resx`: `resx_get`). Nested `CLAUDE.md` rules arrive once per session - named by a listing, with their text on a read (over 6 000 characters: a digest of its rule lines); an edit or `write_text` below unseen ones runs as `dryRun=true` with them - comply, send its `retryWith=`; else denied - resend. A rules file ending `You MUST read the rest` is too big: `read_text` it as text first; writes stay denied.
 
 `dotnet format` and `dotnet clean` are covered too, with the **exact** replacement per sub-command:
 `dotnet format analyzers` -> `cleanup fix=analyzers` (add `verify=true` for `--verify-no-changes`),
@@ -260,7 +260,7 @@ tags every row `local=yes|no remote=yes|no`; `--heads`, another remote and a bar
 
 **Banned reasoning.** "just this once" · "Grep is faster" ·
 "I only need one line" · "the tool errored so I'll use Grep" · "I
-already started with Read, I'll stay consistent" · "it's a tiny file" · "I'll just check quickly".
+already started with Read, I'll stay consistent" · "it's a tiny file".
 
 **"The workspace looked stale" is not on that list because it is no longer true.** The server watches
 the tree and compares content before it changes anything, so an external edit, a `git checkout`, or a
@@ -281,10 +281,8 @@ A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_
 - Your built-in calls on C# outnumber your TerseSharp calls for this task.
 - You have used only `search_text` and no `search_symbols`, `find_usages` or `get_file_outline` — you
   are text-grepping through a semantic server.
-- You are about to `Edit` a `.xaml`, `.resx` or `.razor` by line number.
 - You are about to run `git status` or `git diff` in `Bash` — `changed_files` and `diff_symbols`
   answer both, for a fraction of the tokens.
-- You are about to open a `*_razor.g.cs` under `obj/` — that file is generated; edit the `.razor`.
 
 ## Behaviour the table cannot carry
 
@@ -301,7 +299,7 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 `surface=<n> tools <t> tokens`.
 **A freshly loaded workspace has no compilations yet** (`search_symbols` compiles only projects whose own syntax declares a candidate; `generators=not run in N projects` counts the rest), so `load_workspace` ends with
 `compilations=cold`, and the first semantic call that realizes them appends
-`compilations=realized in Nms (once per load, not per call)`. A call compiling only part of the solution says `(K more of T projects, C compiled now)`; a call held over 2 s by a build or test ends `NOTE queued Nms (load= resolve= sync= reload=; ran=)`.
+`compilations=realized in Nms (once per load, not per call)`. A call compiling only part of the solution says `(K more of T projects, C compiled now)`, plus `shared with N concurrent call(s)`; a call held over 2 s by a build or test ends `NOTE queued Nms (load= resolve= sync= reload=; ran=)`.
 **Compilations are given back once the server has served no call for 60 minutes** (`--idle-minutes`,
 `TERSE_IDLE_MINUTES`, `.terse.json` `workspace.idleMinutes`; `0` off; `load_workspace` says so), and under memory pressure so does every OTHER workspace idle a minute; an active session keeps its compilations, but the sweep hands its garbage back;
 `workspace_status` then says `idle=<n>m compilations=dropped` and the next semantic call re-realizes
@@ -429,7 +427,7 @@ fixed. `format`, `cleanup` and `gate` never rewrite generated code, even named b
 own line plus the diagnostics that are still unfixed; never a diff. **`analyzed=N` on that line counts
 the documents the gate had in scope, not the diagnostics it found**, so `analyzed=0` cannot happen and a
 clean verdict is never a gate that ran over nothing; a scope matching no document answers an `ERROR`
-naming it instead of a verdict, and a non-C# path (`.resx`, `.xaml`) is skipped naming its validator. It condenses to that single line
+naming it instead of a verdict, and a `.resx`/`.xaml` path or glob is run through its validator: `clean  validated=N (resx_validate 23, xaml_validate 1)`, or `FAILED` plus findings. It condenses to that single line
 only when every step was genuinely quiet, so a `VERIFY_FAILED`, an `UNFIXED`, a rolled-back step or a
 file the run rewrote is always shown. Under `dryRun=true` a tree that **would** change answers
 `FAILED`, which is what a pre-push check is for. Under `baseRef=` it writes only files the tree changed. **Its default is `baseRef=HEAD`** on a git tree, `path=`/`paths=` included, ending `preExisting=N`; `baseRef=""` or `solution=true` gates whole files. `paths=[...]` gates several scopes as ONE verdict. `dryRun=true` makes both write steps verify instead of write, so
@@ -579,7 +577,7 @@ beside it names the test classes as ready `run_tests test=` arguments.
 row - these are ONE call: paths=["src/A.cs", "src/B.cs"]`, the run's own arguments filled in. It is
 framing, never payload; the run resets on a different tool, after an `ERROR`, and on a call the plural
 cannot express per entry (`read_text` with a line range or `section`, `write_text` with `delete`,
-`recursive` or `ref`).
+`recursive` or `ref`, a search over other files, another `staged=`/`baseRef=`).
 
 **A whole markdown read ends with its section map** - `sections=N - address one with read_text or
 edit_text section="..."`, naming up to six of them - so the anchor a `read_text` was paid for is
@@ -699,12 +697,11 @@ root=` takes `globs=` too; `search_text`/`search_regex` take `paths=[...]`, OR-e
    byte-identical to a silent drop — `WARNING this overwrite drops N declaration(s)`, `compileGate=unavailable`, `workspace=stale`, `UNFIXED`,
    `designerStale`, and the `NOT rewritten` list a XAML-aware rename leaves — so a short answer never
    hides something you must act on. A rename of a **Razor component** and a Razor edit whose compile
-   gate could not run keep the whole diff, because the result itself carries a caveat. Do not pass
-   `verbose=true` defensively; ask for it when you actually intend to read the diff.
+   gate could not run keep the whole diff, because the result itself carries a caveat.
 
 5. **Every edit reports its diagnostics.** Each `dryRun` carries
    `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (an applied edit
-   leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N, ...`, or `errors in scope: unchanged (N)` repeating the previous edit's), and
+   leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N <id>, ...` - `PHANTOM` if the last green `build` lacked them - or `errors in scope: unchanged (N)` repeating the previous edit's), and
    `info=N introduced` for an info-severity **compiler** diagnostic, named under `verbose=true`.
    Analyzers are NOT run on an edit, so a `CA`/`IDE` rule still needs `analyze`. A `dryRun` that *would* be rolled back says
    `WARNING … would be rolled back` and names the errors; a `(+0)` delta alone is **not** proof the
@@ -934,7 +931,7 @@ tab is written with `key=`/`value=`, which never splits. With `files=`, `path=` 
 target of an entry that declares none, so a batch where every entry names its own file needs no
 `path=`. A repeated `designerStale=` note is printed once per call, not once per file. `resx_remove` covers every file of
 the family unless you pass `culture:`, and refuses while the key is still referenced unless `force: true`.
-`resx_rename` is all-or-nothing across the family plus the references it can prove.
+`resx_rename` is all-or-nothing across the family, the designer's accessor and the references it can prove.
 
 A culture file is recognised by a lowercase BCP-47 segment (`Strings.fr.resx`, `Strings.pt-BR.resx`);
 `Order.Web.resx` is a neutral file, not a `Web` culture. WinForms designer resources are detected and left
@@ -973,7 +970,8 @@ reported the same way and never rewritten, because no compiler checks that text.
 `xaml_set_property`, `xaml_add_element` and `xaml_remove_element` address an element by `@140` (the
 outline's `:140`), by any trailing run of its path (`[n]` optional), by `#Name` or by `key=Key`, edit
 in place so formatting survives, and refuse an edit whose result would not parse. An ambiguous target
-is refused naming its candidates as `<path> @<line>`, never guessed.
+is refused naming its candidates as `<path> @<line>`, never guessed. `xaml_add_element` nests with
+`position: "last"`/`"first"` and lands a sibling with `"before"`/`"after"` the target.
 
 `xaml_validate scope=solution includeUnused=true` also reports `x:Key` and `x:Name` declarations that
 no XAML attribute and no C# string literal references — `HEURISTIC`, because reflection can reach
@@ -1051,7 +1049,7 @@ values, and one `file:line` frame. Fix the test from that block, never `dotnet t
 | a raw VSTest expression | `run_tests(filter)` |
 | only the test projects your change can reach | `run_tests(changed: true)` — the test projects that transitively reference a project you changed since the workspace loaded, at **assembly** granularity, naming both what it ran and what it skipped. Falls back to one whole-solution run, saying why, whenever it cannot reason (nothing changed, a changed file belongs to no project, no test project depends on it) or the change reaches more than 10 test projects. Ignored beside `project=` |
 | several projects at once | `run_tests(projects: [...], parallel: N)` — concurrent; `1` is serial |
-| skip the rebuild | `run_tests(noBuild: true)` — warns when a source is newer than the binary |
+| skip the rebuild | `run_tests(noBuild: true)` — refused when a source is newer; `force: true` runs it |
 | only what just failed | `rerun_failed` — a second red `run_tests` of one scope ends with that call |
 | only some of what just failed | `rerun_failed(tests: [...], exclude: [...])` - the answer names how many remembered failures it skipped |
 | the slowest N | `run_tests(slowest: 10)` |
@@ -1147,9 +1145,6 @@ when the call was batched;
 `RunInFlight` means a build or test call for that solution (a detached run included) outlasted this call's whole `timeoutSeconds` in the queue behind it (`clean` never queues) - read that run's answer, or stop it with `run_tests status="cancel"`; `ReadOnly` means the server runs with `--read-only`; `Transient` means MSBuild's out-of-process build
 host dropped the call - the project file was restored, a file the edit was adding may already be on
 disk, and the answer is to retry the same call rather than to report a defect - unless it says `landed=<paths>`: then call the `analyze` it names, and retry only a `not landed=` file.
-
-Read the `remedy:` and fix the call. Falling back to `Read`/`Grep` is the one outcome this server
-exists to prevent.
 
 **Need a call of a tool that actually works?** For the tools whose valid arguments are not derivable
 from the schema — the ten `razor_*` tools, `package_add`/`package_remove` and the three glob-taking

@@ -213,7 +213,7 @@ public sealed class ChangedTestSelectionE2ETests
             : response[..marker];
 
     [Fact]
-    public async Task RunTests_WithNoBuildAfterASourceChangedSinceTheBuild_WarnsThatTheBinaryIsStaleAndNamesTheFile()
+    public async Task RunTests_WithNoBuildAfterASourceChangedSinceTheBuild_IsRefusedNamingTheFileAndForceRunsItWithAWarning()
     {
         var standalone = Path.Combine(SelectionRoot, "tests", "Selection.Other.Tests", "StandaloneTests.cs");
         var written = File.GetLastWriteTimeUtc(standalone);
@@ -225,11 +225,14 @@ public sealed class ChangedTestSelectionE2ETests
             var fresh = await CallAsync(server, "run_tests", new() { ["project"] = "Selection.Other.Tests", ["noBuild"] = true, ["force"] = true });
             File.SetLastWriteTimeUtc(standalone, DateTime.UtcNow.AddMinutes(10));
             var stale = await CallAsync(server, "run_tests", new() { ["project"] = "Selection.Other.Tests", ["noBuild"] = true, ["force"] = true });
+            var refused = await CallAsync(server, "run_tests", new() { ["project"] = "Selection.Other.Tests", ["noBuild"] = true });
 
             Assert.StartsWith("run_tests PASSED", fresh, StringComparison.Ordinal);
             Assert.DoesNotContain("older than its sources", fresh, StringComparison.Ordinal);
             Assert.Contains("WARNING noBuild=true ran a binary older than its sources: Selection.Other.Tests", stale, StringComparison.Ordinal);
             Assert.Contains("StandaloneTests.cs", stale, StringComparison.Ordinal);
+            Assert.StartsWith("ERROR InvalidArgument: noBuild=true would run 1 binary(ies) older than their sources: Selection.Other.Tests", refused, StringComparison.Ordinal);
+            Assert.Contains("force=true", refused, StringComparison.Ordinal);
         }
         finally
         {

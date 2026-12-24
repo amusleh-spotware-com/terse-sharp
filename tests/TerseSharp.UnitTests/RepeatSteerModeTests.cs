@@ -111,6 +111,34 @@ public sealed class RepeatSteerModeTests
         Assert.Null(RunTestsSteer(RunTestsCall(("test", "\"Ns.DTests\""))));
     }
 
+    [Theory]
+    [InlineData("changed_files", "{\"path\":\"src\"}", "{\"path\":\"tests\",\"staged\":true}")]
+    [InlineData("changed_files", "{}", "{\"staged\":true}")]
+    [InlineData("diff_text", "{\"path\":\"a.md\"}", "{\"path\":\"b.md\",\"baseRef\":\"main\"}")]
+    [InlineData("search_text", "{\"query\":\"One\",\"glob\":\"a/**\"}", "{\"query\":\"Two\",\"glob\":\"b/**\"}")]
+    [InlineData("search_text", "{\"query\":\"One\"}", "{\"query\":\"Two\",\"root\":\"C:/logs\"}")]
+    public void Steer_ForTwoCallsOneBatchCannotCarry_SaysNothing(string tool, string first, string second)
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(SteerFor(tool, first));
+        Assert.Null(SteerFor(tool, second));
+    }
+
+    [Fact]
+    public void Steer_ForTwoSearchesOfTheSameFiles_StillNamesTheQueriesBatch()
+    {
+        RepeatSteer.Forget();
+
+        Assert.Null(SteerFor("search_text", "{\"query\":\"One\",\"glob\":\"a/**\"}"));
+        Assert.Equal(
+            "2 search_text calls in a row - these are ONE call: queries=[\"One\", \"Two\"]",
+            SteerFor("search_text", "{\"query\":\"Two\",\"glob\":\"a/**\"}"));
+    }
+
+    private static string? SteerFor(string tool, string arguments) =>
+        RunTestsSteer(new CallToolRequestParams { Name = tool, Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(arguments) });
+
     private static string? RunTestsSteer(CallToolRequestParams call) =>
         RepeatSteer.Steer(call.Name, RepeatSteer.Batched(call, call.Name), RepeatSteer.Unbatchable(call, call.Name), RepeatSteer.Argument(call, call.Name), RepeatSteer.Mode(call));
 

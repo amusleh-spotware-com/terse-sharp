@@ -112,7 +112,7 @@ public static class FolderRules
         var contents = new List<(string Rule, string Content)>(rules.Count);
 
         foreach (var rule in rules)
-            contents.Add((rule, await File.ReadAllTextAsync(rule, cancellationToken).ConfigureAwait(false)));
+            contents.Add((rule, FolderRuleDigest.Condensed(rule, await File.ReadAllTextAsync(rule, cancellationToken).ConfigureAwait(false))));
 
         return contents;
     }
@@ -251,7 +251,7 @@ public static class FolderRules
     {
         var end = OpeningEnd(body, room, out var lines);
         var head = body[..end].TrimEnd();
-        var rest = string.Create(CultureInfo.InvariantCulture, $"read_text path=\"{rule}\" startLine={lines + 1}");
+        var rest = string.Create(CultureInfo.InvariantCulture, $"read_text path=\"{rule}\" {(FolderRuleDigest.IsDigest(body) ? "verbose=true" : string.Create(CultureInfo.InvariantCulture, $"startLine={lines + 1}"))}");
 
         return string.Create(CultureInfo.InvariantCulture, $"\n\n--- {rule} --- {body.Length} characters, too long for one tool result, so lines 1-{lines} follow\n{head}{Directive(rule, rest)}");
     }
@@ -299,7 +299,7 @@ public static class FolderRules
         return string.Create(CultureInfo.InvariantCulture, $"\n\n--- {rule} --- {body.Length} characters, too long to inject whole, so only its {kept} heading and rule line(s) follow{digest}{Directive(rule, string.Create(CultureInfo.InvariantCulture, $"read_text path=\"{rule}\" verbose=true"))}");
     }
 
-    private static bool Binding(ReadOnlySpan<char> line)
+    internal static bool Binding(ReadOnlySpan<char> line)
     {
         if (line.TrimStart().StartsWith('#'))
             return true;

@@ -513,6 +513,72 @@ public sealed class FolderRulesTests : IDisposable
         Assert.Equal(0, await FolderRules.SettleAsync(new StringReader(payload.ToJsonString()), Home, TestContext.Current.CancellationToken));
     }
 
+    private static readonly string Background = string.Concat(Enumerable.Repeat("The suite grew out of a prototype, which is history worth reading once.\n", 300));
+
+    private static readonly string LongRules =
+        "# Unit tests\n\n" + Background
+        + "## Hard rules\n\n- Classic asserts only.\n- One layout for every class.\n\n### Naming\n\nState the behaviour.\n\n"
+        + "## History\n\n" + Background
+        + "1. `[SetUp]` method first\n   and nothing above it\n- Tests MUST assert values,\n  not survival.\n\n" + Background;
+
+    [Fact]
+    public async Task PostToolUse_ForALongRuleFile_InjectsADigestHoldingEveryRuleAndNoBackground()
+    {
+        await File.WriteAllTextAsync(FooRules, LongRules, TestContext.Current.CancellationToken);
+
+        var context = Context(await HookAsync(ReadAnswered()));
+
+        Assert.All(
+            ["# Unit tests", "- Classic asserts only.", "- One layout for every class.", "State the behaviour.", "## History", "1. `[SetUp]` method first", "   and nothing above it", "- Tests MUST assert values,", "  not survival."],
+            kept => Assert.Contains(kept, context, StringComparison.Ordinal));
+        Assert.DoesNotContain("prototype", context, StringComparison.Ordinal);
+        Assert.Contains("read_text path=\"" + FooRules + "\" verbose=true", context, StringComparison.Ordinal);
+        Assert.InRange(context.Length, 1, 1_500);
+    }
+
+    [Theory]
+    [InlineData("Never delete a test to make a suite go\ngreen unless the reviewer agrees.", "green unless the reviewer agrees.")]
+    [InlineData("Every test must assert a value.", "Every test must assert a value.")]
+    [InlineData("- Avoid sleeping in tests.", "- Avoid sleeping in tests.")]
+    [InlineData("| Never use | Use |\n|---|---|\n| Substring | AsSpan |", "| Substring | AsSpan |")]
+    [InlineData("# Coding rules\n\nOne type per file.", "One type per file.")]
+    [InlineData("NEVER use:\n\n- Thread.Sleep\n- Task.Delay", "- Task.Delay")]
+    [InlineData("**NEVER use:**\n\n- Thread.Sleep\n- Task.Delay", "- Task.Delay")]
+    [InlineData("- Tests must:\n  - name the behaviour\n  - assert values", "  - assert values")]
+    public async Task PostToolUse_ForALongRuleFile_KeepsEveryShapeARuleIsWrittenIn(string rule, string kept)
+    {
+        await File.WriteAllTextAsync(FooRules, Background + "\n" + rule + "\n\n## Notes\n\n" + Background, TestContext.Current.CancellationToken);
+
+        var context = Context(await HookAsync(ReadAnswered()));
+
+        Assert.Contains(kept, context, StringComparison.Ordinal);
+        Assert.DoesNotContain("prototype", context, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForAWriteAfterTheDigestOfALongRuleFile_IsNeitherDeniedNorConverted()
+    {
+        await File.WriteAllTextAsync(FooRules, LongRules, TestContext.Current.CancellationToken);
+
+        await HookAsync(Read());
+        await EndBatchAsync();
+
+        Assert.Null(await HookAsync(Write()));
+        Assert.Null(await HookAsync(Previewable()));
+    }
+
+    [Fact]
+    public async Task PreToolUse_ForAPreviewableWriteBelowALongUnseenRuleFile_IsPreviewedWithTheDigestInsteadOfRefused()
+    {
+        await File.WriteAllTextAsync(FooRules, LongRules, TestContext.Current.CancellationToken);
+
+        var converted = await HookAsync(Previewable());
+
+        Assert.Null(converted!["permissionDecision"]);
+        Assert.True(converted["updatedInput"]!["dryRun"]!.GetValue<bool>());
+        Assert.Contains("- Classic asserts only.", Context(converted), StringComparison.Ordinal);
+    }
+
     private const string ToolResultText = "1: class BarTests;";
 
     private static JsonObject ReadAnswered()
@@ -528,7 +594,7 @@ public sealed class FolderRulesTests : IDisposable
         var rules = new StringBuilder("# UnitTests\n\n## Test Class Layout\n\nOrder inside test class:\n\n1. `[SetUp]` method\n2. `Create()` factory helper for SUT\n", length + 64);
 
         while (rules.Length < length)
-            rules.Append("Background prose that explains the layout of the suite.\n");
+            rules.Append("- Never reorder the layout of the suite without asking.\n");
 
         return rules.ToString();
     }

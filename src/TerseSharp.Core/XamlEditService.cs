@@ -37,42 +37,41 @@ public static class XamlEditService
             ? Result.Fail<string>(Errors.Invalid(
                 "the element's closing tag could not be located",
                 "remove it with edit_text, or target a self-closing element"))
-            : Result.Ok(text.Remove(full.Value.Start, full.Value.Length));
+            : Result.Ok(MarkupLayout.Removed(text, full.Value.Start, full.Value.End));
     }
 
     private static Result<string> Nest(string text, TagSpan span, string markup, string position)
     {
-        if (text[span.Start..span.End].EndsWith("/>", StringComparison.Ordinal))
+        if (position is "before")
+            return Result.Ok(MarkupLayout.Before(text, span.Start, markup));
+
+        if (Whole(text, span) is not { } whole)
+            return Unclosed(position);
+
+        if (position is "after")
+            return Result.Ok(MarkupLayout.After(text, whole.Start, whole.End, markup));
+
+        if (whole.End == span.End)
         {
             return Result.Fail<string>(Errors.Invalid(
                 "the target element is self-closing and has no content to add to",
-                "give it a child by editing the markup, or target its parent"));
+                "give it a child by editing the markup, target its parent, or pass position=before or position=after to land beside it"));
         }
 
-        var at = InsertionPoint(text, span, position);
+        var parent = new MarkupLayout.ParentElement(text, span.Start, span.End, whole.End - (Name(text, span).Length + 3)).Trimmed();
 
-        return at < 0
-            ? Result.Fail<string>(Errors.Invalid(
-                "the target element has no matching closing tag, so position=last cannot be resolved",
-                "pass position=first, or repair the markup"))
-            : Result.Ok(text.Insert(at, "\n" + Indent(text, span.Start) + "  " + markup.Trim()));
+        return Result.Ok(position is "first" ? MarkupLayout.First(parent, markup) : MarkupLayout.Last(parent, markup));
     }
 
-    private static int InsertionPoint(string text, TagSpan span, string position)
-    {
-        if (position is "first")
-            return span.End;
+    private static Result<string> Unclosed(string position) => Result.Fail<string>(Errors.Invalid(
+            string.Create(CultureInfo.InvariantCulture, $"the target element has no matching closing tag, so position={position} cannot be resolved"),
+            "pass position=before, or repair the markup"));
 
-        var whole = Whole(text, span);
-
-        return whole is null ? -1 : whole.Value.End - (Name(text, span).Length + 3);
-    }
-
-    public static Result<string>? RejectPosition(string position) => position is "first" or "last"
+    public static Result<string>? RejectPosition(string position) => position is "first" or "last" or "before" or "after"
         ? null
         : Result.Fail<string>(Errors.Invalid(
             string.Create(CultureInfo.InvariantCulture, $"position='{position}' is not known"),
-            "pass position=first or position=last"));
+            "pass position=first or last to nest inside the target, or before or after to land beside it"));
 
     private static TagSpan? Whole(string text, TagSpan opening)
     {
@@ -102,8 +101,8 @@ public static class XamlEditService
 
             if (nextOpen >= 0 && nextOpen < nextClose)
             {
-                depth++;
-                index = nextOpen + open.Length;
+                index = MarkupLayout.TagEnd(text, nextOpen);
+                depth += text[index - 2] is '/' ? 0 : 1;
                 continue;
             }
 
@@ -138,13 +137,6 @@ public static class XamlEditService
         .TrimEnd('>', '/')
         .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
         .FirstOrDefault() ?? string.Empty;
-
-    private static string Indent(string text, int start)
-    {
-        var lineStart = text.LastIndexOf('\n', Math.Max(start - 1, 0)) + 1;
-
-        return new string(' ', start - lineStart);
-    }
 
     private static async Task<Result<string>> Apply(
         LoadedWorkspace workspace,
@@ -255,23 +247,21 @@ public static class XamlEditService
     private static Result<string> Rewrite(string text, TagSpan span, string property, string value)
     {
         var tag = text[span.Start..span.End];
+        var written = string.Create(CultureInfo.InvariantCulture, $"{property}=\"{value}\"");
         var existing = Attribute(property).Match(tag);
         var replaced = existing.Success
-            ? tag.Remove(existing.Index, existing.Length).Insert(existing.Index, Attribute(property, value))
-            : Insert(tag, Attribute(property, value));
+            ? tag.Remove(existing.Index + 1, existing.Length - 1).Insert(existing.Index + 1, written)
+            : MarkupLayout.WithAttribute(tag, AttributesEnd(tag), written);
 
         return Result.Ok(text.Remove(span.Start, span.Length).Insert(span.Start, replaced));
     }
 
-    private static string Insert(string tag, string attribute)
+    private static int AttributesEnd(string tag)
     {
         var close = tag.EndsWith("/>", StringComparison.Ordinal) ? tag.Length - 2 : tag.Length - 1;
 
-        return tag.Insert(tag.AsSpan(0, close).TrimEnd().Length, attribute);
+        return tag.AsSpan(0, close).TrimEnd().Length;
     }
-
-    private static string Attribute(string property, string value) =>
-        string.Create(CultureInfo.InvariantCulture, $" {property}=\"{value}\"");
 
     private static Regex Attribute(string property) =>
         new(@"\s" + Regex.Escape(property) + @"\s*=\s*""[^""]*""", RegexOptions.None, TimeSpan.FromSeconds(2));
@@ -303,9 +293,8 @@ public static class XamlEditService
         {
             var offset = Offset(text, line);
             var open = offset < 0 ? -1 : text.IndexOf('<', offset);
-            var close = open < 0 ? -1 : text.IndexOf('>', open);
 
-            return close < 0 ? null : new TagSpan(open, close - open + 1);
+            return open < 0 ? null : new TagSpan(open, MarkupLayout.TagEnd(text, open) - open);
         }
 
         private static int Offset(string text, int line)

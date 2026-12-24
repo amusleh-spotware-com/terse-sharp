@@ -251,7 +251,11 @@ public static class ResxValidation
         return response.ToString();
     }
 
-    private static string Describe(ResxFinding finding) => string.Create(
+    internal static ResxFinding[] FindingsOf(ResxIndex index, ResxFamily family) => family.Kind is ResxKind.WinForms
+        ? []
+        : [.. Findings(index, family, new Checks(Default, [], IncludeUnused: false)).Where(finding => Default.Contains(finding.Code, StringComparer.Ordinal))];
+
+    internal static string Describe(ResxFinding finding) => string.Create(
         CultureInfo.InvariantCulture,
         $"{finding.Code}  {finding.Relative}  {finding.Key}  {finding.Kind}  {finding.Detail}");
 

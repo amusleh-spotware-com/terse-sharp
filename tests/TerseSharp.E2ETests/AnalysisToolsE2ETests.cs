@@ -258,15 +258,15 @@ public sealed class AnalysisToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task Gate_OverResourceFilesAlone_SkipsThemNamingTheirValidatorInsteadOfRefusing()
+    public async Task Gate_OverResourceFilesAlone_AnswersTheirValidatorsVerdictInsteadOfSkippingThem()
     {
         var text = await server.CallAsync("gate", new() { ["path"] = "src/Fixture.Trading/Strings.resx", ["dryRun"] = true });
 
-        Assert.Equal("skipped  1 file(s) no project compiles as C# - resx_validate checks 1", text.Trim());
+        Assert.StartsWith("clean  validated=1 (resx_validate 1) remaining=0  preExisting=", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Gate_OverElevenPathsOfWhichEightAreResourceFiles_GatesTheThreeSourceFilesAndSkipsTheRest()
+    public async Task Gate_OverElevenPathsOfWhichEightAreResourceFiles_GatesTheThreeSourceFilesAndValidatesTheRest()
     {
         var text = await server.CallAsync("gate", new()
         {
@@ -282,7 +282,8 @@ public sealed class AnalysisToolsE2ETests(TerseServerFixture server)
 
         Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
         Assert.Contains("analyzed=3", text, StringComparison.Ordinal);
-        Assert.Contains("\nskipped 8 file(s) no project compiles as C# - resx_validate checks 8", text, StringComparison.Ordinal);
+        Assert.Contains("\nclean  validated=7 (resx_validate 7) remaining=0", text, StringComparison.Ordinal);
+        Assert.Contains("\nskipped 1 WinForms designer resource file(s)", text, StringComparison.Ordinal);
     }
 
     [Fact]

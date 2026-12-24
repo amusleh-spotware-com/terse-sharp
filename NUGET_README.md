@@ -121,7 +121,7 @@ in one call.
   A `sleep` longer than two seconds is blocked too. While no server is connected, built-in tools go through with a note to reconnect with `/mcp`.
 - **Updates.** `terse update` lists the running servers that lock the tool's files on Windows, and the command to run.
 - **Folder rules.** Nested `CLAUDE.md` files reach the agent the first time it touches that folder -
-  a path a tool merely mentions does not count.
+  a long one as a digest of its rules - and a path a tool merely mentions does not count.
 - **Read-only mode.** `terse serve --read-only` makes every write refuse.
 - **The right solution.** With several in one folder, the one named for your OS loads first;
   `.terse.json` `workspace.path` pins it per OS. A rewritten compound command names what the guard removed on stderr.

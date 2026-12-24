@@ -87,6 +87,26 @@ public sealed class WorkspaceTargetTests
         }
     }
 
+    [Fact]
+    public void ResolveProject_WithANameAFolderWithoutAProjectFileShares_ReturnsTheProjectNotTheFolder()
+    {
+        var root = Directory.CreateTempSubdirectory("terse-shared-name-");
+
+        try
+        {
+            var project = Path.Combine(root.CreateSubdirectory(Path.Combine("App.Windows", "App.Windows")).FullName, "App.Windows.csproj");
+            File.WriteAllText(project, "<Project />");
+            var target = new WorkspaceTarget(Path.Combine(root.FullName, "App.slnx"), root.FullName, [project]);
+
+            Assert.Equal(project, target.ResolveProject("App.Windows").Value);
+            Assert.Equal(Path.GetDirectoryName(project), target.ResolveProject("App.Windows/App.Windows").Value);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private static WorkspaceTarget Target(params string[] projects) =>
         new(Path.Combine(Root, "Solution.slnx"), Root, [.. projects]);
 

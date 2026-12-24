@@ -19,6 +19,7 @@ internal static class WorkspaceLoader
         workspace.RegisterWorkspaceFailedHandler(args => reported.Enqueue(args.Diagnostic));
 
         var stopwatch = Stopwatch.StartNew();
+        var started = DateTime.UtcNow;
         var solution = await OpenAsync(workspace, full, cancellationToken).ConfigureAwait(false);
 
         stopwatch.Stop();
@@ -26,7 +27,10 @@ internal static class WorkspaceLoader
         var mapping = await ConfigurationMapping.MismatchesAsync(full, cancellationToken).ConfigureAwait(false);
         var result = Describe(full, solution, stopwatch.ElapsedMilliseconds, reported, seed.TargetFramework) with { ConfigurationMismatches = mapping.Warnings, SeverityRemaps = mapping.Remaps };
 
-        return new LoadedWorkspace(workspace, result, GitContext.Detect(full), seed);
+        var loaded = new LoadedWorkspace(workspace, result, GitContext.Detect(full), seed);
+        loaded.Sync.Baseline(Loaded(solution), started);
+
+        return loaded;
     }
 
     private static MSBuildWorkspace Created(string? targetFramework) => targetFramework is { Length: > 0 } framework

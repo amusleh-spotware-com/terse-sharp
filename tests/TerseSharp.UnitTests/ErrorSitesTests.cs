@@ -16,7 +16,23 @@ public sealed class ErrorSitesTests
             ["CS0029 src/D.cs: Cannot convert"] = 1,
         };
 
-        Assert.Equal("errors in scope: src/A.cs 10, tests/B.cs 3, src/C.cs 1 +1 more file(s)", ErrorSites.Describe(errors, introduced: 0));
+        Assert.Equal("errors in scope: src/A.cs 10 CS0246+1, tests/B.cs 3 CS1002, src/C.cs 1 CS0029 +1 more file(s)", ErrorSites.Describe(errors, introduced: 0));
+    }
+
+    [Fact]
+    public void Describe_ForErrorsTheGreenBuildDidNotHave_SaysHowManyArePhantomAndTheRepeatKeepsTheLabel()
+    {
+        const string Unreal = "CS0103 src/A.cs: The name 'Generated' does not exist";
+        var errors = new Dictionary<string, int>(StringComparer.Ordinal) { [Unreal] = 2, ["CS0029 src/B.cs: Cannot convert"] = 1 };
+        var all = ErrorSites.Describe(new Dictionary<string, int>(StringComparer.Ordinal) { [Unreal] = 2 }, introduced: 0, new HashSet<string> { Unreal });
+
+        Assert.StartsWith("errors in scope: src/A.cs 2 CS0103, src/B.cs 1 CS0029 - 2 PHANTOM: ", ErrorSites.Describe(errors, introduced: 0, new HashSet<string> { Unreal }), StringComparison.Ordinal);
+        Assert.StartsWith("errors in scope: src/A.cs 2 CS0103 - all PHANTOM: ", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("PHANTOM", ErrorSites.Describe(errors, introduced: 0, new HashSet<string>()), StringComparison.Ordinal);
+
+        ErrorSites.Recalled("root-phantom", all, 2, verbose: false);
+
+        Assert.Equal("errors in scope: unchanged (2, PHANTOM)", ErrorSites.Recalled("root-phantom", all, 2, verbose: false));
     }
 
     [Fact]

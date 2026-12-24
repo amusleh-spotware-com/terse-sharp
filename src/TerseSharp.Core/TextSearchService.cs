@@ -141,39 +141,11 @@ public static partial class TextSearchService
 
     private static FileHits Collect(string relativePath, string text, TextMatcher matcher, TextSearchRequest request)
     {
-        var span = text.AsSpan();
-        var hits = new List<string>();
-        var tracker = new LineTracker();
-        var counts = request.CountOnly ? new int[request.Patterns.Length] : [];
-        var total = 0;
-        var index = 0;
-        var reported = -1;
-        SyntaxNode? root = null;
+        var scan = new FileScan(relativePath, matcher, request);
 
-        while (index < span.Length && matcher.Next(span, index) is { At: >= 0 } match)
-        {
-            var at = Content(span, match);
+        Collected(text, scan);
 
-            index = EndOfLine(span, Resumed(match, request)) + 1;
-
-            if (at <= reported)
-                continue;
-
-            reported = EndOfLine(span, at);
-            total++;
-
-            if (request.CountOnly)
-            {
-                TallyLine(span, match, matcher, counts);
-            }
-            else if (hits.Count < request.MaxResults)
-            {
-                root ??= Rooted(relativePath, text, request);
-                hits.Add(Format(relativePath, span, match, ref tracker, new HitContext(request, matcher, root)));
-            }
-        }
-
-        return new FileHits(Rows(relativePath, hits, total, counts, request), total, 0);
+        return scan.Hits();
     }
 
     private static int Content(ReadOnlySpan<char> text, TextMatch match)
@@ -357,13 +329,11 @@ public static partial class TextSearchService
         public static FileHits Oversized => new([], 0, 1);
     }
 
-    private struct LineTracker
+    private struct LineTracker(int linesBefore)
     {
         private int scanned;
 
-        public int Line { get; private set; } = 1;
-
-        public LineTracker() => scanned = 0;
+        public int Line { get; private set; } = linesBefore + 1;
 
         public void Advance(ReadOnlySpan<char> text, int to)
         {
@@ -555,9 +525,12 @@ public static partial class TextSearchService
             if (!stream.CanSeek)
                 return Text(file.RelativePath, await StreamedAsync(stream, cancellationToken).ConfigureAwait(false), matcher, request);
 
-            return stream.Length > MaxSearchableBytes
-                ? FileHits.Oversized
-                : await BufferedAsync(stream, file.RelativePath, matcher, request, cancellationToken).ConfigureAwait(false);
+            return stream.Length switch
+            {
+                > MaxStreamedBytes => FileHits.Oversized,
+                > MaxSearchableBytes => await InChunksAsync(stream, new FileScan(file.RelativePath, matcher, request), cancellationToken).ConfigureAwait(false),
+                _ => await BufferedAsync(stream, file.RelativePath, matcher, request, cancellationToken).ConfigureAwait(false),
+            };
         }
     }
 
@@ -1135,9 +1108,9 @@ public static partial class TextSearchService
 
     private static string Skipped(SearchTally tally) => string.Create(
             CultureInfo.InvariantCulture,
-            $"skipped {tally.Skipped} files over {MaxSearchableBytes / (1024 * 1024)} MB, the first {tally.FirstSkipped} - read_text tail= or a line range reads one");
+            $"skipped {tally.Skipped} files over {MaxStreamedBytes / (1024 * 1024)} MB, or UTF-16 over {MaxSearchableBytes / (1024 * 1024)} MB, the first {tally.FirstSkipped} - read_text tail= or a line range reads one");
 
-    private static string DirectoryGlob(string root, string glob)
+    internal static string DirectoryGlob(string root, string glob)
     {
         if (string.IsNullOrWhiteSpace(glob))
             return "*";

@@ -139,6 +139,28 @@ public sealed class WorkspaceSyncE2ETests
     }
 
     [Fact]
+    public async Task WriteText_CreatingASourceFile_NeverReloadsTheSolution_AndALaterProjectEditStillDoes()
+    {
+        await using var solution = await StartAsync(watch: true);
+
+        await solution.CallAsync("write_text", new()
+        {
+            ["path"] = "src/Fixture.Trading/CreatedQuietly.cs",
+            ["content"] = "namespace Fixture.Trading;\n\npublic sealed class CreatedQuietly;\n",
+        });
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var found = await solution.CallAsync("search_symbols", new() { ["query"] = "CreatedQuietly" });
+        var status = await Status(solution);
+
+        Assert.Contains("1 symbols", found, StringComparison.Ordinal);
+        Assert.Contains("/p0/", status, StringComparison.Ordinal);
+
+        await AppendAsync(solution.ProjectPath, "\n<!-- edited outside -->\n");
+
+        Assert.True(await SettlesAsync(solution, "/p1/"), "an external project edit no longer reloads: " + await Status(solution));
+    }
+
+    [Fact]
     public async Task ExternalEdit_WithTheWatcherOn_ReachesAToolCallThatNamesNoPath()
     {
         await using var solution = await StartAsync(watch: true);

@@ -479,7 +479,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
         }
     }
 
-    private static async Task CommittedAsync(string root)
+    internal static async Task CommittedAsync(string root)
     {
         Directory.Delete(Path.Combine(root, ".git"));
         await ScratchRepository.InitializeAsync(root);

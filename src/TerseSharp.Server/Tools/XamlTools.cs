@@ -114,12 +114,12 @@ public sealed partial class XamlTools(ToolContext context)
                 await XamlEditService.SetProperty(loaded, path, target, property, value, dryRun, verbose).ConfigureAwait(false)));
 
     [McpServerTool(Name = "xaml_add_element")]
-    [Description("Insert markup as a child of one XAML element, addressed by its element path from xaml_outline, #Name or key=Key. position=last (default) puts it before the closing tag, position=first right after the opening tag. Refuses an edit that would produce malformed XAML.")]
+    [Description("Insert markup into one XAML element, addressed by its element path from xaml_outline, #Name or key=Key, indented like its siblings. position=last (default) or first nests it inside target; before or after lands it beside target, as a sibling. Refuses an edit that would produce malformed XAML.")]
     public Task<string> XamlAddElement(
         [Description("Path to the XAML file.")] string path,
-        [Description("Parent element: path from xaml_outline, #Name or key=Key.")] string target,
+        [Description("Parent, or with position=before/after the sibling: path from xaml_outline, #Name or key=Key.")] string target,
         [Description("Markup to insert, e.g. <TextBlock Text=\"Hi\" />.")] string markup,
-        [Description("last (default) or first.")] string? position = null,
+        [Description("last (default), first, before or after.")] string? position = null,
         [Description("Return the diff without writing.")] bool dryRun = false,
         [Description("Return the full diff instead of the one-line summary. Default false.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null) =>

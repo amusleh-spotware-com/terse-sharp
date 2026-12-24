@@ -16,6 +16,8 @@ public sealed class FolderRulesE2ETests : IDisposable
         File.WriteAllText(Path.Combine(Repository, "tests", "Unit", "OrderTests.cs"), "class OrderTests;");
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private string Repository => Path.Combine(sandbox, "repo");
 
     private string Home => Path.Combine(sandbox, "home");
@@ -58,7 +60,7 @@ public sealed class FolderRulesE2ETests : IDisposable
     {
         using var process = Process.Start(Start(flag)) ?? throw new InvalidOperationException("dotnet did not start");
 
-        await process.StandardInput.WriteAsync(payload.ToJsonString());
+        await process.StandardInput.BaseStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(payload.ToJsonString(Unescaped)), TestContext.Current.CancellationToken);
         process.StandardInput.Close();
 
         var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -121,7 +123,7 @@ public sealed class FolderRulesE2ETests : IDisposable
     [Fact]
     public async Task GuardFolderRules_AppendsANestedClaudeMdOverTheContextCapWholeToTheToolResult()
     {
-        var rules = "# Tests\n\n1. `[SetUp]` method first\n" + string.Concat(Enumerable.Repeat("Background prose that explains the layout of the suite.\n", 600));
+        var rules = "# Tests\n\n1. `[SetUp]` method first\n" + string.Concat(Enumerable.Repeat("- Never reorder the layout of the suite without asking first.\n", 600));
         await File.WriteAllTextAsync(Path.Combine(Repository, "tests", "CLAUDE.md"), rules, TestContext.Current.CancellationToken);
         var payload = Payload("PostToolUse", "mcp__terse-sharp__get_file_outline", "tests/Unit/OrderTests.cs");
         payload["tool_response"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "class OrderTests" });
@@ -130,6 +132,31 @@ public sealed class FolderRulesE2ETests : IDisposable
 
         Assert.Equal("class OrderTests", blocks[0]!["text"]!.GetValue<string>());
         Assert.Contains(rules.TrimEnd(), blocks[1]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    private const string Russian = "\u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c";
+
+    [Fact]
+    public async Task GuardFolderRules_EchoingAToolResultWithCyrillicText_KeepsItWhateverTheConsoleCodePageIs()
+    {
+        await File.WriteAllTextAsync(Path.Combine(Repository, "tests", "CLAUDE.md"), string.Concat(Enumerable.Repeat("- Never reorder the layout of the suite without asking first.\n", 600)), TestContext.Current.CancellationToken);
+        var payload = Payload("PostToolUse", "mcp__terse-sharp__resx_get", "tests/Unit/OrderTests.cs");
+        payload["tool_response"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = Russian });
+
+        var blocks = JsonNode.Parse(await GuardAsync(payload))!["hookSpecificOutput"]!["updatedToolOutput"]!.AsArray();
+
+        Assert.Equal(Russian, blocks[0]!["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task GuardFolderRules_ConvertingAWriteWithCyrillicContent_NeverRewritesThatContent()
+    {
+        var write = Payload("PreToolUse", "mcp__terse-sharp__write_text", "tests/Unit/NewTests.cs");
+        write["tool_input"]!["content"] = Russian;
+
+        var converted = JsonNode.Parse(await GuardAsync(write))!["hookSpecificOutput"]!["updatedInput"]!;
+
+        Assert.Equal(Russian, converted["content"]!.GetValue<string>());
     }
 
     [Fact]

@@ -30,12 +30,14 @@ public static partial class DotnetRunner
         var target = project ?? workspace.SolutionPath;
         var run = await BuiltAsync(workspace, target, scope, timeout, cancellationToken).ConfigureAwait(false);
         var diagnostics = Diagnostics(run.Output);
+        string[] outputs = [.. WrittenOutput().Matches(run.Output).Select(match => match.Groups["path"].Value.TrimEnd())];
+        BuiltOutputs.Remember(outputs);
         var split = IsQuietBuild(run, diagnostics, verbose)
             ? await ChangedSplitAsync(workspace.Root, diagnostics.Warnings, cancellationToken).ConfigureAwait(false)
             : string.Empty;
         var rendered = Rendered(target, workspace.Root, run, diagnostics, verbose, split);
 
-        return new BuildRun(run.TimedOut ? rendered + BuildDeadline(run, timeout) : rendered, Locked(run));
+        return new BuildRun(run.TimedOut ? rendered + BuildDeadline(run, timeout) : rendered, Locked(run), IsQuietBuild(run, diagnostics, verbose: false) ? outputs : []);
     }
 
     internal static string BuildDeadline(ProcessRun run, TimeSpan timeout) => string.Create(
@@ -67,6 +69,10 @@ public static partial class DotnetRunner
             return new TestRunResult(refusal.Render(), TestRunReport.Empty, false);
 
         var expanded = Expanded(workspace, reported);
+
+        if (StaleRefusal(workspace, expanded) is { } outdated)
+            return new TestRunResult(outdated.Render(), TestRunReport.Empty, false);
+
         var results = Directory.CreateTempSubdirectory("terse-tests-");
 
         try
@@ -1136,8 +1142,8 @@ public static partial class DotnetRunner
     internal static string[] BuildArguments(string target, BuildScope scope, bool restore)
     {
         string[] arguments = restore
-            ? ["build", target, "-nodeReuse:false", "-v", "q", "--nologo"]
-            : ["build", target, "-nodeReuse:false", "-v", "q", "--nologo", "--no-restore"];
+                ? ["build", target, "-nodeReuse:false", "-v", "m", "--nologo"]
+                : ["build", target, "-nodeReuse:false", "-v", "m", "--nologo", "--no-restore"];
 
         return scope.Applied(arguments);
     }
@@ -1332,14 +1338,11 @@ public static partial class DotnetRunner
 
     internal static string StaleNote(WorkspaceTarget workspace, TestRunRequest request)
     {
-        if (!request.NoBuild || workspace.Stale.IsDefaultOrEmpty)
-            return string.Empty;
-
-        var stale = workspace.Stale.Where(binary => Ran(binary, request.Invocations, workspace)).DistinctBy(binary => binary.ProjectPath, StringComparer.OrdinalIgnoreCase).ToArray();
+        var stale = Stale(workspace, request);
         var note = new StringBuilder();
 
         foreach (var binary in stale.Take(MaxStaleShown))
-            note.Append(CultureInfo.InvariantCulture, $"\nWARNING noBuild=true ran a binary older than its sources: {Path.GetFileNameWithoutExtension(binary.ProjectPath)} - {Relative(binary.NewestInput, workspace.Root)} changed {Behind(binary.Behind)} after {Relative(binary.OutputPath, workspace.Root)} was built; drop noBuild=true to rebuild");
+            note.Append(CultureInfo.InvariantCulture, $"\nWARNING noBuild=true ran a binary older than its sources: {Aged(binary, workspace.Root)}; drop noBuild=true to rebuild");
 
         if (stale.Length > MaxStaleShown)
             note.Append(CultureInfo.InvariantCulture, $"\nWARNING {stale.Length - MaxStaleShown} more stale binary(ies) ran");
@@ -1427,7 +1430,7 @@ internal sealed record ProcessRun(
 
 internal readonly record struct TestRunResult(string Response, TestRunReport Report, bool Locked, bool BuildFailed = false);
 
-public readonly record struct BuildRun(string Response, bool Locked);
+public readonly record struct BuildRun(string Response, bool Locked, string[]? Compiled = null);
 
 internal readonly record struct BuildDiagnostics(string[] Errors, string[] Warnings);
 

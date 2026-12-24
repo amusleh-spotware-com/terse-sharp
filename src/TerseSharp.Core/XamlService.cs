@@ -188,7 +188,7 @@ public static class XamlService
         Unread(response, graph);
 
         foreach (var issue in issues)
-            response.Line(issue);
+            response.Line(issue.Text);
 
         return response.ToString();
     }
@@ -224,8 +224,8 @@ public static class XamlService
 
     private static IEnumerable<string> Collect(XamlFileRecord file, XamlResourceGraph graph) =>
         file.Failure is { } failure
-            ? [Issue(file.Relative, 1, "XAML000", failure)]
-            : Issues(file, graph);
+            ? [Issue(file.Relative, 1, "XAML000", failure).Text]
+            : Issues(file, graph).Select(issue => issue.Text);
 
     private static async Task<string> CheckAsync(
         LoadedWorkspace workspace,
@@ -339,7 +339,21 @@ public static class XamlService
         _ => element.TypeName.Equals(query, StringComparison.Ordinal),
     };
 
-    private static IEnumerable<string> Issues(XamlFileRecord file, XamlResourceGraph graph)
+    internal static Result<XamlIssue[]> IssuesOf(LoadedWorkspace workspace, string fullPath)
+    {
+        var graph = workspace.Indexes.Xaml();
+
+        if (graph.Record(fullPath) is { Failure: null } indexed)
+            return Result.Ok<XamlIssue[]>([.. Issues(indexed, graph)]);
+
+        var opened = workspace.Indexes.Markup(fullPath);
+
+        return opened.IsOk
+            ? Result.Ok<XamlIssue[]>([.. Issues(XamlResourceGraph.Scan(fullPath, workspace.Root, workspace.Indexes.Documents), graph)])
+            : Result.Fail<XamlIssue[]>(opened.Error!);
+    }
+
+    private static IEnumerable<XamlIssue> Issues(XamlFileRecord file, XamlResourceGraph graph)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -360,8 +374,10 @@ public static class XamlService
     private static IEnumerable<XamlResourceReference> MissingResources(XamlFileRecord file, XamlResourceGraph graph) =>
         graph.SkippedCount > 0 ? [] : file.References.Where(reference => !graph.Declares(reference.Key));
 
-    private static string Issue(string relative, int line, string id, string message) =>
-        string.Create(CultureInfo.InvariantCulture, $"{relative}:{line}  {id}  {message}");
+    private static XamlIssue Issue(string relative, int line, string id, string message) =>
+        new(line, string.Create(CultureInfo.InvariantCulture, $"{relative}:{line}  {id}  {message}"));
+
+    internal readonly record struct XamlIssue(int Line, string Text);
 
     private static string Describe(XamlElementInfo element)
     {

@@ -301,7 +301,22 @@ public static class SymbolLookup
         if (await ByContainerAsync(workspace, text, query, cancellationToken).ConfigureAwait(false) is { } contained)
             return contained;
 
-        return saturated ? Result.Fail<ISymbol>(Errors.SaturatedName(text, NameCap)) : null;
+        if (!saturated)
+            return null;
+
+        return await QualifiedTypeAsync(workspace, text, query, cancellationToken).ConfigureAwait(false) is { } type
+            ? Result.Ok(type)
+            : Result.Fail<ISymbol>(Errors.SaturatedName(text, NameCap));
+    }
+
+    private static async Task<ISymbol?> QualifiedTypeAsync(LoadedWorkspace workspace, string text, SymbolQuery query, CancellationToken cancellationToken)
+    {
+        if (query is not { ContainingType.Length: > 0, Parameters: null })
+            return null;
+
+        var found = await FindAllAsync(workspace, "T:" + text.Trim(), cancellationToken).ConfigureAwait(false);
+
+        return found.DistinctBy(Describe, StringComparer.Ordinal).ToArray() is [var only] ? only : null;
     }
 
     private static Result<ISymbol> Selected(string text, ISymbol[] matches, IReadOnlyList<ISymbol> found, bool typesOnly)

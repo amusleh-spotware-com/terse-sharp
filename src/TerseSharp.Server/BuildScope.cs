@@ -6,6 +6,8 @@ public readonly record struct BuildScope(string? Configuration, string? TargetFr
         && TargetFramework is not { Length: > 0 }
         && Properties is not { Count: > 0 };
 
+    public bool MatchesTheLoadedModel => IsDefault || (this with { Configuration = null } is { IsDefault: true } && string.Equals(Configuration, "Debug", StringComparison.OrdinalIgnoreCase));
+
     public string[] Applied(IReadOnlyList<string> arguments)
     {
         var properties = Properties ?? [];

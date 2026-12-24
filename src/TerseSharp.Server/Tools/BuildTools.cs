@@ -113,7 +113,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         [Description("Build configuration, passed to dotnet as -c, e.g. Release. Empty uses the .terse.json build default, else the SDK default, which is Debug.")] string? configuration = null,
         [Description("Target framework, passed to dotnet as -f, e.g. net11.0. Empty runs every framework a multi-targeted test project declares.")] string? targetFramework = null,
         [Description("MSBuild properties, each Name=Value, passed as -p:Name=Value. Applied after configuration and targetFramework.")] string[]? properties = null,
-        [Description("Run existing binaries; skip the build, including a batch's per-project build.")] bool noBuild = false,
+        [Description("Run existing binaries; skip every build. One older than its sources is refused; force=true runs it.")] bool noBuild = false,
         [Description("List passing tests too.")] bool includePassed = false,
         [Description("List the N slowest tests.")] int slowest = 0,
         [Description("Return the full report even when every test passed, and the warnings of a build that failed under the run.")] bool verbose = false,
@@ -184,7 +184,8 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
                                     scope.Value,
                                     Parallel: degree.Value,
                                     RunSettings: settings.Value,
-                                    Entries: Entries(test, tests)),
+                                    Entries: Entries(test, tests),
+                                    AllowStale: force),
                                 changed,
                                 stopping)
                             : Task.FromResult(scope.Error!.Render());
@@ -256,7 +257,8 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
                             0,
                             Seconds(timeoutSeconds),
                             verbose,
-                            Remembered(memory.Scope, scope.Value)),
+                            Remembered(memory.Scope, scope.Value),
+                            AllowStale: true),
                         stopping),
                     Partial(chosen.Value.Length, memory.FailedTests.Length))
                 : Task.FromResult(scope.Error!.Render());
@@ -350,19 +352,41 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         return response.Answered(answered, projects.Length, "projects").ToString();
     }
 
-    private Task<string> BuildWithRecoveryAsync(
+    private async Task<string> BuildWithRecoveryAsync(
         WorkspaceTarget target,
         string? project,
         BuildScope scope,
         bool verbose,
         TimeSpan timeout,
-        CancellationToken cancellationToken) =>
-        RecoveredAsync(target, "build", async () =>
+        CancellationToken cancellationToken)
+    {
+        var watch = Watched(target, scope);
+        string[] compiled = [];
+        var answer = await RecoveredAsync(target, "build", async () =>
         {
             var run = await DotnetRunner.BuildAsync(target, project, scope, verbose, timeout, cancellationToken).ConfigureAwait(false);
+            compiled = run.Compiled ?? [];
 
             return new LockedRun(run.Response, run.Locked);
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (watch is { } watched)
+            GreenBuilds.Settled(target.Root, compiled, watched);
+
+        return answer;
+    }
+
+    private BuildWatch? Watched(WorkspaceTarget target, BuildScope scope)
+    {
+        var resolved = context.Registry.Resolve(target.SolutionPath, null, semantic: false);
+
+        if (!resolved.IsOk)
+            return null;
+
+        using var lease = resolved.Value!;
+
+        return scope.MatchesTheLoadedModel ? BuildWatch.Over(lease.Workspace) : null;
+    }
 
     private Task<string> CleanWithRecoveryAsync(
         WorkspaceTarget target,

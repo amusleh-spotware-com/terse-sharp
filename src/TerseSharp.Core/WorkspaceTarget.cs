@@ -30,7 +30,8 @@ public readonly record struct WorkspaceTarget(
         return resolved switch
         {
             { IsOk: false } when IsProjectFile(full) => Result.Fail<string>(Errors.ProjectOutOfWorkspace(full)),
-            { IsOk: true } when !Exists(resolved.Value!) => Named(project),
+            { IsOk: true, Value: { } path } when !Exists(path) => Named(project),
+            { IsOk: true, Value: { } path } when !Buildable(path) && Named(project) is { IsOk: true } named => named,
             _ => resolved,
         };
     }
@@ -50,6 +51,10 @@ public readonly record struct WorkspaceTarget(
     }
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    private static bool Buildable(string path) => File.Exists(path) || Directory.EnumerateFiles(path).Any(IsBuildFile);
+
+    private static bool IsBuildFile(string path) => HasProjectExtension(path) || SolutionFile.IsSolutionFile(path);
 
     private static bool IsProjectFile(string path) => HasProjectExtension(path) && File.Exists(path);
 

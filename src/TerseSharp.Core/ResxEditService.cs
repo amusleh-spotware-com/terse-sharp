@@ -123,8 +123,26 @@ public static class ResxEditService
         var references = updateReferences
             ? Rewrite(workspace.Root, target.Family.Name, key, newKey)
             : NoReferences;
+        var designer = updateReferences ? RenamedDesigner(workspace.Root, target.Family, key, newKey) : [];
 
-        return await Apply(target.Index, "resx_rename", [.. writes, .. references], Notes(target.Family, references.Count), dryRun, verbose).ConfigureAwait(false);
+        return await Apply(
+            target.Index,
+            "resx_rename",
+            [.. writes, .. references, .. designer],
+            Notes(target.Family, references.Count, designer.Length > 0),
+            dryRun,
+            verbose).ConfigureAwait(false);
+    }
+
+    private static Pending[] RenamedDesigner(string root, ResxFamily family, string key, string newKey)
+    {
+        if (family.Designer is not { } relative)
+            return [];
+
+        var path = Path.GetFullPath(relative, root);
+        var before = Read(path) ?? string.Empty;
+
+        return ResxDesigner.Renamed(before, key, newKey) is { } after ? [new Pending(path, relative, before, after)] : [];
     }
 
     private static Pending? RenameIn(ResxIndex index, ResxFile file, string key, string newKey)
@@ -590,9 +608,11 @@ public static class ResxEditService
 
         return response.ToString();
     }
-    private static IReadOnlyList<string> Notes(ResxFamily family, int references) => references is 0
-        ? [Designer(family)]
-        : [Designer(family), string.Create(CultureInfo.InvariantCulture, $"references={references}")];
+    private static IReadOnlyList<string> Notes(ResxFamily family, int references, bool designerRenamed) =>
+    [
+        designerRenamed ? string.Empty : Designer(family),
+        references is 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"references={references}"),
+    ];
 
     private static string Designer(ResxFamily family) => family.Designer is null
         ? string.Empty

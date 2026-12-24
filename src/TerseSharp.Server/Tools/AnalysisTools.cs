@@ -196,8 +196,8 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
     }
 
     [McpServerTool(Name = "gate")]
-    [Description("Run the end-of-task quality gate in the order this project mandates - analyze at info severity, format, cleanup fix=all, analyze again - over the files changed since the workspace loaded, and answer one verdict line instead of four calls. A clean run is 'clean  analyzed=N fixed=M remaining=0', where analyzed is how many documents were in scope, so a clean verdict can never be mistaken for a gate that ran over nothing; anything else keeps the diagnostics that are still unfixed. A scope matching no document answers an error naming it, never a verdict; a .resx, .xaml or other non-C# file is skipped, naming the validator that checks it. paths= gates several files, directories or globs as ONE verdict. Replaces one call per scope. baseRef=HEAD keeps only the findings on lines this working tree changed against that ref and fixes only those lines, which makes the verdict mean this task rather than this repository; with no baseRef it is HEAD on a git tree for path=, paths= and the changed-file default alike, baseRef=\"\" or solution=true gates whole files, and a narrowed verdict ends preExisting=N counting what it folded. dryRun=true verifies instead of writing, solution=true gates every document, and verbose=true adds each step's own report.")]
-    public Task<string> Gate(
+    [Description("Run the end-of-task quality gate in the order this project mandates - analyze at info severity, format, cleanup fix=all, analyze again - over the files changed since the workspace loaded, and answer one verdict line instead of four calls. A clean run is 'clean  analyzed=N fixed=M remaining=0', where analyzed is how many documents were in scope, so a clean verdict can never be mistaken for a gate that ran over nothing; anything else keeps the diagnostics that are still unfixed. A scope matching no document answers an error naming it, never a verdict; a .resx or .xaml file or glob is checked by resx_validate or xaml_validate and answers 'clean  validated=N', without waiting for a build or reload. paths= gates several files, directories or globs as ONE verdict. Replaces one call per scope. baseRef=HEAD keeps only the findings on lines this working tree changed against that ref and fixes only those lines, which makes the verdict mean this task rather than this repository; with no baseRef it is HEAD on a git tree for path=, paths= and the changed-file default alike, baseRef=\"\" or solution=true gates whole files, and a narrowed verdict ends preExisting=N counting what it folded. dryRun=true verifies instead of writing, solution=true gates every document, and verbose=true adds each step's own report.")]
+    public async Task<string> Gate(
             [Description("Scope to a file, a directory or a glob such as src/**/*.cs. Empty gates the files modified since the workspace loaded.")] string? path = null,
             [Description("Gate every document instead of only the files modified since the workspace loaded. Ignored when path is passed. Default false.")] bool solution = false,
             [Description("Verify instead of writing: format and cleanup report what they would change and nothing is modified. Default false.")] bool dryRun = false,
@@ -207,18 +207,15 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
             [Description("Report only findings on a line the working tree added or changed against this git ref, e.g. HEAD. A file git does not track counts whole. Omitted it is HEAD on a git tree, path= and paths= included, unless solution=true; an empty string reports every finding in scope.")] string? baseRef = null,
             [Description("Several scopes gated as ONE verdict, each a file, a directory or a glob, at most 10. Combines with path, which is taken first; an entry matching no document is refused by name.")] string?[]? paths = null,
             CancellationToken cancellationToken = default) =>
-            RejectedChanged(changed, path ?? FirstScope(paths), solution) is { } rejected
-                ? Task.FromResult(rejected)
-                : replay.ReplayedAsync(
+            RejectedChanged(changed, path ?? FirstScope(paths), solution)
+                ?? await MarkupAloneAsync(new(workspace, path, paths, baseRef), cancellationToken).ConfigureAwait(false)
+                ?? await replay.ReplayedAsync(
                 "gate",
                 ReplayGate.GitKeyed(ReplayGate.Key("gate", path, solution.ToString(), dryRun.ToString(), verbose.ToString(), baseRef, Defaulted(baseRef), workspace, paths is null ? null : string.Join('\n', paths)),
                 baseRef, GitDefaulted(path, paths, solution)), !dryRun,
                 () => Guarded(workspace, path ?? FirstScope(paths), async Task<Result<string>> (loaded) =>
                 {
-                    var targets = GateSkips.Split(loaded, path, paths);
-
-                    if (targets.Empty)
-                        return Result.Ok(GateSkips.Answer(targets.Skipped));
+                    var targets = GateSkips.Split(loaded, path, paths, changedFiles: !solution);
 
                     var (Scope, Refusal) = GateScope(loaded, targets.Path, targets.Paths);
 
@@ -230,14 +227,44 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
 
                     return Error is { } failure
                         ? Result.Fail<string>(failure)
-                        : GateSkips.Appended(
-                            await GateService.RunAsync(
-                                loaded,
-                                new GateRequest(Scope, Changed: changedScope, dryRun, verbose, Touched),
-                                cancellationToken).ConfigureAwait(false),
-                            targets.Skipped);
+                        : await GateSkips.GatedAsync(
+                            loaded,
+                            new GateRequest(Scope, Changed: changedScope, dryRun, verbose, Touched),
+                            targets.Narrowed(Touched),
+                            cancellationToken).ConfigureAwait(false);
                 }),
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
+
+    private readonly record struct MarkupAsk(string? Workspace, string? Path, string?[]? Paths, string? BaseRef);
+
+    private async Task<string?> MarkupAloneAsync(MarkupAsk ask, CancellationToken cancellationToken)
+    {
+        if (context.ReadOnly || (ask.Path ?? FirstScope(ask.Paths)) is not { } hint)
+            return null;
+
+        var alone = false;
+        var answer = await context.WithWorkspaceAsync(
+            ask.Workspace,
+            hint,
+            async loaded =>
+            {
+                var targets = GateSkips.Split(loaded, ask.Path, ask.Paths, changedFiles: false);
+                alone = targets.Empty;
+
+                return alone ? await MarkupVerdictAsync(loaded, targets, ask.BaseRef, cancellationToken).ConfigureAwait(false) : string.Empty;
+            },
+            semantic: false,
+            cancellationToken).ConfigureAwait(false);
+
+        return alone ? answer : null;
+    }
+
+    private static async Task<string> MarkupVerdictAsync(LoadedWorkspace loaded, GateTargets targets, string? baseRef, CancellationToken cancellationToken)
+    {
+        var (touched, error) = await ScopedTouchedAsync(loaded.Root, baseRef, changedScope: true, cancellationToken).ConfigureAwait(false);
+
+        return error?.Render() ?? await GateSkips.AnswerAsync(loaded, targets, touched, cancellationToken).ConfigureAwait(false);
+    }
 
     private static string? First(string?[]? paths) =>
             paths is { Length: > 0 } ? Array.Find(paths, entry => entry is { Length: > 0 }) : null;
@@ -364,9 +391,12 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
         var untracked = await GitRunner.ReadAsync(root, ["--no-optional-locks", "ls-files", "--others", "--exclude-standard"], cancellationToken).ConfigureAwait(false);
 
         return untracked.IsOk
-            ? (TouchedLines.From(diff.Value!, untracked.Value!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), root), null)
+            ? (TouchedLines.From(diff.Value!, untracked.Value!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), root, (path, token) => OriginalAsync(root, reference, path, token)), null)
             : (null, untracked.Error!);
     }
+
+    private static async Task<string?> OriginalAsync(string root, string reference, string path, CancellationToken cancellationToken) =>
+        await GitRunner.ShowAsync(root, reference, path, cancellationToken).ConfigureAwait(false) is { IsOk: true, Value: { } text } ? text : null;
 
     private const string DefaultBaseRef = "HEAD";
 

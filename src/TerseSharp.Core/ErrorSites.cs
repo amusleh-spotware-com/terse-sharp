@@ -7,17 +7,26 @@ internal static class ErrorSites
 
     private const string NoFile = "(no file)";
 
-    public static string? Describe(IReadOnlyDictionary<string, int> errors, int introduced)
+    public static string? Describe(IReadOnlyDictionary<string, int> errors, int introduced, IReadOnlySet<string>? phantoms = null)
     {
         if (errors.Count is 0 || introduced > 0)
             return null;
 
-        var ranked = PerFile(errors).OrderByDescending(entry => entry.Value).ThenBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
-        var shown = string.Join(", ", ranked.Take(Shown).Select(entry => string.Create(CultureInfo.InvariantCulture, $"{entry.Key} {entry.Value}")));
+        var ranked = PerFile(errors);
+        var shown = string.Join(", ", ranked.Take(Shown).Select(site => string.Create(CultureInfo.InvariantCulture, $"{site.File} {site.Count}{site.Ids}")));
+        var more = ranked.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $" +{ranked.Length - Shown} more file(s)") : string.Empty;
 
-        return ranked.Length > Shown
-            ? string.Create(CultureInfo.InvariantCulture, $"errors in scope: {shown} +{ranked.Length - Shown} more file(s)")
-            : "errors in scope: " + shown;
+        return string.Concat("errors in scope: ", shown, more, Unreal(errors, phantoms));
+    }
+
+    private static string? Unreal(IReadOnlyDictionary<string, int> errors, IReadOnlySet<string>? phantoms)
+    {
+        var unreal = phantoms is null ? 0 : errors.Where(entry => phantoms.Contains(entry.Key)).Sum(entry => entry.Value);
+        var total = errors.Values.Sum();
+
+        return unreal is 0
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $" - {(unreal == total ? "all" : unreal.ToString(CultureInfo.InvariantCulture))} {Phantom}: the last green build compiled this code without them, so only the loaded model raises them");
     }
 
     private static readonly ConcurrentDictionary<string, string> Previous = new(PathBoundary.Comparer);
@@ -51,25 +60,43 @@ internal static class ErrorSites
     public static string Joined(string counters, string? sites) =>
         sites is null || counters.Length is 0 ? counters : counters + "\n" + sites;
 
-    private static Dictionary<string, int> PerFile(IReadOnlyDictionary<string, int> errors)
+    private static Site[] PerFile(IReadOnlyDictionary<string, int> errors) =>
+    [
+        .. errors
+            .GroupBy(entry => FileOf(entry.Key) ?? NoFile, StringComparer.Ordinal)
+            .Select(file => new Site(file.Key, file.Sum(entry => entry.Value), IdsOf(file)))
+            .OrderByDescending(site => site.Count)
+            .ThenBy(site => site.File, StringComparer.Ordinal),
+    ];
+
+    private static string IdsOf(IEnumerable<KeyValuePair<string, int>> errors)
     {
-        var perFile = new Dictionary<string, int>(errors.Count, StringComparer.Ordinal);
+        string[] ids =
+        [
+            .. errors
+                .Where(entry => FileOf(entry.Key) is not null)
+                .GroupBy(entry => entry.Key[..entry.Key.IndexOf(' ', StringComparison.Ordinal)], StringComparer.Ordinal)
+                .OrderByDescending(id => id.Sum(entry => entry.Value))
+                .ThenBy(id => id.Key, StringComparer.Ordinal)
+                .Select(id => id.Key),
+        ];
 
-        foreach (var (key, count) in errors)
+        return ids switch
         {
-            var file = FileOf(key);
-            perFile[file] = perFile.GetValueOrDefault(file) + count;
-        }
-
-        return perFile;
+            [] => string.Empty,
+            [var only] => " " + only,
+            [var first, ..] => string.Create(CultureInfo.InvariantCulture, $" {first}+{ids.Length - 1}"),
+        };
     }
 
-    private static string FileOf(string key)
-    {
-        var rest = key.AsSpan(key.IndexOf(' ', StringComparison.Ordinal) + 1);
-        var end = rest.IndexOf(": ", StringComparison.Ordinal);
+    private readonly record struct Site(string File, int Count, string Ids);
 
-        return end > 0 ? new string(rest[..end]) : NoFile;
+    internal static string? FileOf(string key)
+    {
+        var start = key.IndexOf(' ', StringComparison.Ordinal) + 1;
+        var end = key.IndexOf(": ", start, StringComparison.Ordinal);
+
+        return start > 0 && end > start ? key[start..end] : null;
     }
 
     public static string? Recalled(string? root, string? sites, int count, bool verbose)
@@ -81,8 +108,10 @@ internal static class ErrorSites
 
         return verbose || sites is null || !string.Equals(previous, sites, StringComparison.Ordinal)
             ? sites
-            : string.Create(CultureInfo.InvariantCulture, $"errors in scope: unchanged ({count})");
+            : string.Create(CultureInfo.InvariantCulture, $"errors in scope: unchanged ({count}{(sites.Contains(Phantom, StringComparison.Ordinal) ? ", " + Phantom : string.Empty)})");
     }
+
+    private const string Phantom = "PHANTOM";
 
     public static void Forget(string root) => Previous.TryRemove(root, out _);
 }

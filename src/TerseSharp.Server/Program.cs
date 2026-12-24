@@ -2,7 +2,7 @@ using System.CommandLine;
 using TerseSharp.Server;
 
 return GuardEntry.Route(args) is { } hook
-    ? await GuardEntry.RunAsync(hook, Console.In, Console.Out, Console.Error, CancellationToken.None).ConfigureAwait(false)
+    ? await GuardEntry.RunAsync(hook, StandardInput.Utf8(), Console.Out, Console.Error, CancellationToken.None).ConfigureAwait(false)
     : await CommandLineAsync(args).ConfigureAwait(false);
 
 static async Task<int> CommandLineAsync(string[] arguments)
@@ -62,7 +62,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
     });
 
     guard.SetAction((result, cancellationToken) =>
-        GuardEntry.DispatchAsync(GuardEntry.Hook(result.GetValue(postBatchOption), result.GetValue(folderRulesOption)), Console.In, Console.Out, cancellationToken));
+        GuardEntry.DispatchAsync(GuardEntry.Hook(result.GetValue(postBatchOption), result.GetValue(folderRulesOption)), StandardInput.Utf8(), Console.Out, cancellationToken));
 
     uninstall.SetAction(async result =>
         Console.WriteLine(await ClientRegistrar.Unregister(result.GetValue(clientOption)).ConfigureAwait(false)));
@@ -75,7 +75,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
             result.GetValue(toolArgument)!,
             result.GetValue(workspaceOption),
             result.GetValue(jsonOption),
-            Console.In,
+            StandardInput.Utf8(),
             Console.Out,
             Console.Error,
             cancellationToken));

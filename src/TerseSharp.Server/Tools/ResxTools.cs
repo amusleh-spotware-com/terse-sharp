@@ -102,7 +102,7 @@ public sealed class ResxTools(ToolContext context)
                 cancellationToken: cancellationToken);
 
     [McpServerTool(Name = "resx_rename")]
-    [Description("Rename a key across every file of the family and, unless updateReferences=false, in the C#, XAML and Razor sites that name it. All or nothing: nothing is written if any file would end up malformed. Not covered by undo_last_change.")]
+    [Description("Rename a key across every file of the family and, unless updateReferences=false, in the generated designer and the C#, XAML and Razor sites that name it. All or nothing: nothing is written if any file would end up malformed. Not covered by undo_last_change.")]
     public Task<string> ResxRename(
         [Description("Path to any file of the family.")] string path,
         [Description("The key to rename.")] string key,

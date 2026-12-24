@@ -18,7 +18,8 @@ internal readonly record struct TestRunRequest(
     string? BuildTarget = null,
     bool Direct = false,
     int Searched = 0,
-    ImmutableArray<string> Entries = default)
+    ImmutableArray<string> Entries = default,
+    bool AllowStale = false)
 {
     public bool WantsDetail => Verbose || IncludePassed || Slowest > 0;
 

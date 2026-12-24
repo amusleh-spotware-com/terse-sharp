@@ -24,6 +24,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
 
     private readonly ConcurrentDictionary<string, byte> pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, FileStamp> stamps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> rewriting = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Lock generationGate = new();
 
@@ -86,7 +87,12 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
 
         Interlocked.Increment(ref noticedEvents);
 
-        if (Classify(path) is null)
+        var kind = Classify(path);
+
+        if (kind is not (ChangeKind.Code or ChangeKind.Project) && EditPulse.ChangesABuild(path))
+            Disturb();
+
+        if (kind is null)
             return;
 
         if (pending.Count >= PendingCap)
@@ -104,6 +110,37 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         var full = Path.GetFullPath(path);
 
         stamps[full] = FileStamp.Of(full);
+    }
+
+    internal void Baseline(IEnumerable<string> projectFiles, DateTime loadStartedUtc)
+    {
+        foreach (var path in projectFiles.Select(Path.GetFullPath))
+        {
+            if (FileStamp.Of(path) is var stamp && stamp != FileStamp.Missing && stamp.Ticks < loadStartedUtc.Ticks)
+                stamps.TryAdd(path, stamp);
+        }
+    }
+
+    internal bool BeginRewrite(string projectPath)
+    {
+        var full = Path.GetFullPath(projectPath);
+
+        if (!Stable(full))
+            return false;
+
+        rewriting[full] = 0;
+
+        return true;
+    }
+
+    internal void EndRewrite(string projectPath, FileStamp? restored)
+    {
+        var full = Path.GetFullPath(projectPath);
+
+        if (restored is { } stamp)
+            stamps[full] = stamp;
+
+        rewriting.TryRemove(full, out _);
     }
 
     public async Task<bool> SyncAsync(LoadedWorkspace workspace, string? pathHint, CancellationToken cancellationToken)
@@ -169,7 +206,19 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
     private readonly Lock headGate = new();
     private FileStamp headStamp;
 
-    public void Dispose() => gate.Dispose();
+    public void Dispose()
+    {
+        Disturb();
+        gate.Dispose();
+    }
+
+    private int disturbances;
+
+    public int Disturbances => Volatile.Read(ref disturbances);
+
+    internal void Disturb() => Interlocked.Increment(ref disturbances);
+
+    internal void Landed(bool errorFree) => Interlocked.Add(ref disturbances, errorFree ? 0 : 1);
 
     internal void Watching() => State = WatchState.Active;
 
@@ -189,7 +238,11 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         Rebuild();
     }
 
-    private void Rebuild() => Volatile.Write(ref reloadRequired, 1);
+    private void Rebuild()
+    {
+        Disturb();
+        Volatile.Write(ref reloadRequired, 1);
+    }
 
     private Solution Rebuild(Solution solution)
     {
@@ -237,7 +290,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
 
     private string[] Take()
     {
-        var taken = pending.Keys.ToArray();
+        string[] taken = [.. pending.Keys.Where(path => !rewriting.ContainsKey(path))];
 
         foreach (var path in taken)
             pending.TryRemove(path, out _);
@@ -267,6 +320,9 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
 
             return;
         }
+
+        if (kind is ChangeKind.Project && Stable(path))
+            return;
 
         kinds.Add(kind);
 
@@ -381,7 +437,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         IReadOnlyList<string> changed,
         HashSet<ChangeKind> kinds)
     {
-        foreach (var path in paths.Where(path => Classify(path) is not ChangeKind.Code))
+        foreach (var path in paths.Where(path => Classify(path) is { } kind and not ChangeKind.Code && (kind is not ChangeKind.Project || kinds.Contains(kind))))
             stamps[path] = FileStamp.Of(path);
         workspace.DropSnapshots(changed);
         lock (generationGate)

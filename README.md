@@ -204,7 +204,7 @@ through and names each rule it skipped. Most limits copy ReSharper's own default
 
 `gate` runs `analyze` → `format` → `cleanup` → `analyze` again on the files you changed and answers
 one line: `clean analyzed=42 fixed=3 remaining=0`. `analyze` reaches the info-level rules a build never
-prints. `cleanup verify=true fix=ci` checks both CI format commands in one call. `get_diagnostics` finds
+prints, and `.resx` and `.xaml` files in the scope go through their own validators. `cleanup verify=true fix=ci` checks both CI format commands in one call. `get_diagnostics` finds
 the consumer you broke elsewhere in the solution.
 
 ---
@@ -214,7 +214,7 @@ the consumer you broke elsewhere in the solution.
 - **The guard.** `terse install --guard` adds a hook that blocks `Read`, `Grep`, `cat` and
   `dotnet build` on C# - in `Bash` and `PowerShell` alike - and hands the agent the exact TerseSharp call to make instead.
 - **Folder rules.** Nested `CLAUDE.md` files reach the agent the first time it touches that folder -
-  a path a tool merely mentions does not count.
+  a long one as a digest of its rules - and a path a tool merely mentions does not count.
 - **Read-only mode.** `terse serve --read-only` makes every write refuse.
 - **The right solution.** With several in one folder, the one named for your OS loads first
   (`App.sln` over `App.Mac.slnx` on Windows), a directory path too; `.terse.json` `workspace.path` pins it per OS.

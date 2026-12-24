@@ -5,7 +5,7 @@ using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
-public readonly record struct ProjectSnapshot(string ProjectPath, byte[] Bytes, IReadOnlyList<string> AddedFiles);
+public readonly record struct ProjectSnapshot(string ProjectPath, byte[] Bytes, IReadOnlyList<string> AddedFiles, bool Synced = false);
 
 public static class ProjectFileGuard
 {
@@ -38,6 +38,21 @@ public static class ProjectFileGuard
         return Settled(snapshot, current) is { } settled
             ? await TryWriteAsync(snapshot.ProjectPath, settled, cancellationToken).ConfigureAwait(false)
             : AddedItems(Text(current), snapshot) <= AddedItems(Text(snapshot.Bytes), snapshot);
+    }
+
+    public static async Task<FileStamp?> RestoredStampAsync(ProjectSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var stamp = FileStamp.Of(snapshot.ProjectPath);
+            var current = await File.ReadAllBytesAsync(snapshot.ProjectPath, cancellationToken).ConfigureAwait(false);
+
+            return current.AsSpan().SequenceEqual(snapshot.Bytes) ? stamp : null;
+        }
+        catch (Exception unread) when (unread is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public static string Unrestored(string root, IEnumerable<ProjectSnapshot> snapshots) => string.Concat(snapshots.Select(snapshot => string.Create(

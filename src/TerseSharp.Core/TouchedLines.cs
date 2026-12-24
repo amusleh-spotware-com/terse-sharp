@@ -7,9 +7,22 @@ public sealed class TouchedLines
 {
     private readonly Dictionary<string, List<DiffHunk>> hunks;
 
-    private TouchedLines(Dictionary<string, List<DiffHunk>> hunks) => this.hunks = hunks;
+    private readonly HashSet<string> whole;
 
-    public static TouchedLines From(string unifiedDiff, IReadOnlyList<string> untracked, string root)
+    private readonly HashSet<string> folded;
+
+    private TouchedLines(Dictionary<string, List<DiffHunk>> hunks, HashSet<string> whole, HashSet<string> folded)
+    {
+        this.hunks = hunks;
+        this.whole = whole;
+        this.folded = folded;
+    }
+
+    public Func<string, CancellationToken, Task<string?>>? Original { get; init; }
+
+    public TouchedLines Folding(IEnumerable<string> records) => new(hunks, whole, [with(StringComparer.Ordinal), .. records]) { Original = Original };
+
+    public static TouchedLines From(string unifiedDiff, IReadOnlyList<string> untracked, string root, Func<string, CancellationToken, Task<string?>>? original = null)
     {
         var grouped = new Dictionary<string, List<DiffHunk>>(StringComparer.FromComparison(PathBoundary.Comparison));
 
@@ -19,7 +32,7 @@ public sealed class TouchedLines
             Bucket(grouped, Keyed(Path.GetFullPath(Path.Combine(root, hunk.Path)))).Add(hunk);
         }
 
-        var touched = new TouchedLines(grouped);
+        var touched = new TouchedLines(grouped, [with(StringComparer.FromComparison(PathBoundary.Comparison))], []) { Original = original };
 
         foreach (var path in untracked)
         {
@@ -61,13 +74,14 @@ public sealed class TouchedLines
 
     public bool CoversRecord(string record)
     {
+        if (folded.Contains(record))
+            return false;
+
         if (PolicyPosition.Locate(record) is not { } position)
             return true;
 
         return Covers(position.Path, position.Line);
     }
-
-    private readonly HashSet<string> whole = [with(StringComparer.FromComparison(PathBoundary.Comparison))];
 
     private void Add(string root, string path)
     {

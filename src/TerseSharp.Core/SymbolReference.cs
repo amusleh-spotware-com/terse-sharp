@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-public readonly record struct SymbolQuery(string? ContainingType, string Member, IReadOnlyList<string>? Parameters);
+public readonly record struct SymbolQuery(string? ContainingType, string Member, IReadOnlyList<string>? Parameters, int? Arity = null);
 
 public static class SymbolReference
 {
@@ -58,13 +58,24 @@ public static class SymbolReference
         var open = trimmed.IndexOf('(', StringComparison.Ordinal);
         var name = open < 0 ? trimmed : trimmed[..open];
         var separator = Separator(name);
+        var (member, arity) = Counted(separator < 0 ? name : name[(separator + 1)..]);
 
         return name.Length is 0
             ? null
             : new SymbolQuery(
                 separator < 0 ? null : name[..separator],
-                Member(separator < 0 ? name : name[(separator + 1)..]),
-                open < 0 ? null : Split(trimmed[open..]));
+                Member(member),
+                open < 0 ? null : Split(trimmed[open..]),
+                arity);
+    }
+
+    private static (string Member, int? Arity) Counted(string member)
+    {
+        var tick = member.IndexOf('`', StringComparison.Ordinal);
+
+        return tick > 0 && int.TryParse(member.AsSpan(tick + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var arity)
+            ? (member[..tick], arity)
+            : (member, null);
     }
 
     private static int Separator(ReadOnlySpan<char> name) =>
@@ -78,7 +89,10 @@ public static class SymbolReference
             : null;
 
     public static bool Matches(ISymbol symbol, SymbolQuery query) =>
-        MatchesContainer(symbol, query.ContainingType) && MatchesParameters(symbol, query.Parameters);
+        MatchesContainer(symbol, query.ContainingType) && MatchesParameters(symbol, query.Parameters) && MatchesArity(symbol, query.Arity);
+
+    private static bool MatchesArity(ISymbol symbol, int? arity) =>
+        arity is null || (symbol is INamedTypeSymbol type && type.Arity == arity);
 
     private static bool MatchesContainer(ISymbol symbol, string? qualifier) =>
         qualifier is null || Containers(symbol).Any(container => IsSuffix(container, qualifier));

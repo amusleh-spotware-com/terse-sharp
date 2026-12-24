@@ -1,53 +1,94 @@
 namespace TerseSharp.Server;
 
-internal readonly record struct GateTargets(string? Path, string?[]? Paths, string[] Skipped)
+internal readonly record struct GateTargets(string? Path, string?[]? Paths, string[] Markup, string[] Skipped, string[] Swept)
 {
-    public bool Empty => Path is null && Paths is null && Skipped.Length > 0;
+    private bool Scoped => Path is not null || Paths is not null;
+
+    public GateTargets Narrowed(TouchedLines? touched) => (touched, Scoped) switch
+    {
+        (null, false) => this,
+        (null, true) => this with { Markup = [.. Markup.Union(Swept, PathBoundary.Comparer)] },
+        _ => this with { Markup = [.. Markup.Union(Swept.Where(touched.Touches), PathBoundary.Comparer)] },
+    };
+
+    public bool Empty => Path is null && Paths is null && Markup.Length + Skipped.Length > 0;
 }
 
 internal static class GateSkips
 {
-    public static GateTargets Split(LoadedWorkspace workspace, string? path, string?[]? paths)
+    public static GateTargets Split(LoadedWorkspace workspace, string? path, string?[]? paths, bool changedFiles)
     {
-        var skipped = new List<string>();
-        var keptPath = Kept(workspace, path, skipped);
-        string?[]? keptPaths = paths is null ? null : [.. Kept(workspace, paths, skipped)];
+        var aside = new Aside([], [], changedFiles && path is null && paths is null ? [.. MarkupGate.Under(workspace, "**")] : []);
+        var keptPath = Kept(workspace, path, aside);
+        string?[]? keptPaths = paths is null ? null : [.. paths.Select(entry => (Asked: entry, Kept: Kept(workspace, entry, aside))).Where(entry => entry.Kept is not null || entry.Asked is null).Select(entry => entry.Kept)];
 
-        return new(keptPath, keptPaths is { Length: 0 } ? null : keptPaths, [.. skipped]);
+        return new(
+            keptPath,
+            keptPaths is { Length: 0 } ? null : keptPaths,
+            [.. aside.Markup.Distinct(PathBoundary.Comparer)],
+            [.. aside.Skipped],
+            [.. aside.Swept]);
     }
 
-    public static string Answer(string[] skipped) =>
-        string.Create(CultureInfo.InvariantCulture, $"skipped  {skipped.Length} file(s) no project compiles as C# - {SkipCheckers.Named(skipped)}");
+    public static async Task<string> AnswerAsync(LoadedWorkspace workspace, GateTargets targets, TouchedLines? touched, CancellationToken cancellationToken) =>
+        targets.Markup is []
+            ? Skipped(targets.Skipped)
+            : Joined((await MarkupGate.RunAsync(workspace, targets.Markup, touched, cancellationToken).ConfigureAwait(false)).ToString(), targets.Skipped);
 
-    public static Result<string> Appended(Result<string> verdict, string[] skipped) =>
-        verdict.IsOk ? Result.Ok(Appended(verdict.Value!, skipped)) : verdict;
-
-    public static string Appended(string verdict, string[] skipped) => skipped.Length is 0 || verdict.StartsWith("ERROR", StringComparison.Ordinal)
-        ? verdict
-        : string.Create(CultureInfo.InvariantCulture, $"{verdict}\nskipped {skipped.Length} file(s) no project compiles as C# - {SkipCheckers.Named(skipped)}");
-
-    private static IEnumerable<string?> Kept(LoadedWorkspace workspace, string?[] paths, List<string> skipped)
+    public static async Task<Result<string>> GatedAsync(LoadedWorkspace workspace, GateRequest request, GateTargets targets, CancellationToken cancellationToken)
     {
-        foreach (var entry in paths)
-        {
-            if (Kept(workspace, entry, skipped) is { } kept)
-                yield return kept;
-        }
+        if (targets.Markup.Length > 0 && request.Changed && DocumentScope.Select(workspace, null, changedOnly: true) is [])
+            return Result.Ok(await AnswerAsync(workspace, targets, request.Touched, cancellationToken).ConfigureAwait(false));
+
+        var verdict = await GateService.RunAsync(workspace, request, cancellationToken).ConfigureAwait(false);
+
+        if (!verdict.IsOk || targets.Markup.Length + targets.Skipped.Length is 0)
+            return verdict;
+
+        if (targets.Markup is [])
+            return Result.Ok(Joined(verdict.Value!, targets.Skipped));
+
+        var markup = await MarkupGate.RunAsync(workspace, targets.Markup, request.Touched, cancellationToken).ConfigureAwait(false);
+
+        return Result.Ok(Joined(markup.Clean ? verdict.Value! + "\n" + markup : markup + "\n" + verdict.Value, targets.Skipped));
     }
 
-    private static string? Kept(LoadedWorkspace workspace, string? entry, List<string> skipped)
+    private static string Joined(string verdict, string[] skipped) =>
+        skipped is [] ? verdict : verdict + "\n" + Skipped(skipped);
+
+    private static string Skipped(string[] skipped) =>
+        string.Create(CultureInfo.InvariantCulture, $"skipped {skipped.Length} file(s) no project compiles as C# - {SkipCheckers.Named(skipped)}");
+
+    private static string? Kept(LoadedWorkspace workspace, string? entry, Aside aside)
     {
-        if (!Skips(workspace, entry))
+        if (entry is not { Length: > 0 } scope)
             return entry;
 
-        skipped.Add(entry!);
+        if (NamesOneOtherFile(workspace, scope))
+        {
+            var full = Path.GetFullPath(scope, workspace.Root);
 
-        return null;
+            (MarkupGate.Checks(full) ? aside.Markup : aside.Skipped).Add(full);
+
+            return null;
+        }
+
+        if (SourceFile.IsCSharp(scope) && !scope.AsSpan().ContainsAny('*', '?', '{'))
+            return scope;
+
+        var matched = MarkupGate.Under(workspace, scope);
+        var compiled = DocumentScope.Select(workspace, scope, changedOnly: false).Length > 0;
+
+        (compiled ? aside.Swept : aside.Markup).AddRange(matched);
+
+        return compiled || matched is [] ? scope : null;
     }
 
-    private static bool Skips(LoadedWorkspace workspace, string? entry) =>
-        entry is { Length: > 0 } && NamesOneOtherFile(workspace, entry) && DocumentLookup.Find(workspace, entry) is null;
-
     private static bool NamesOneOtherFile(LoadedWorkspace workspace, string entry) =>
-        entry.AsSpan().IndexOfAny('*', '?', '{') < 0 && !SourceFile.IsCSharp(entry) && File.Exists(Path.GetFullPath(entry, workspace.Root));
+        entry.AsSpan().IndexOfAny('*', '?', '{') < 0
+        && !SourceFile.IsCSharp(entry)
+        && File.Exists(Path.GetFullPath(entry, workspace.Root))
+        && DocumentLookup.Find(workspace, entry) is null;
+
+    private readonly record struct Aside(List<string> Markup, List<string> Skipped, List<string> Swept);
 }

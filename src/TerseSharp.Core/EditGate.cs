@@ -41,6 +41,8 @@ public static class EditGate
         if (!await workspace.TryApplyAsync(adopted, changed, cancellationToken).ConfigureAwait(false))
             return Forgotten(workspace.Root, Rejection(workspace));
 
+        workspace.Sync.Landed(errorFree: report is { Unresolved.Length: 0, Pending.Length: 0 });
+
         if (report is { Timing.Scope.Narrowed: true })
             workspace.QueueWarm(Dependents(adopted, changed));
 
@@ -239,7 +241,7 @@ public static class EditGate
             [.. pending.Take(10)],
             RestoreHint(after, changed, root, regressions),
             narrowed is not null && narrowed.Length < dependents.Length,
-            ErrorSites.Describe(current.Errors, regressions.Length),
+            ErrorSites.Describe(current.Errors, regressions.Length, GreenBuilds.Phantoms(root, before, baseline.Errors)),
             timing,
             root,
             options.Verbose);

@@ -397,7 +397,7 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchText_SkipsAFileTooLargeToScanAndSaysHowMany()
+    public async Task SearchText_OverAFileOfOneHugeLine_ReportsThatLineOnce()
     {
         var path = Path.Combine(TerseServerFixture.FixtureRoot, "terse-huge.txt");
         await File.WriteAllTextAsync(path, new string('q', 17 * 1024 * 1024), TestContext.Current.CancellationToken);
@@ -407,8 +407,9 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
 
             var text = await server.CallAsync("search_text", new() { ["pattern"] = "qqqq", ["glob"] = "*.txt" });
 
-            Assert.Contains("skipped 1 files over 16 MB", text, StringComparison.Ordinal);
-            Assert.Contains("0 matches", text, StringComparison.Ordinal);
+            Assert.StartsWith("1 matches", text, StringComparison.Ordinal);
+            Assert.Contains("terse-huge.txt:1  ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("skipped", text, StringComparison.Ordinal);
         }
         finally
         {

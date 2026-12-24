@@ -7,6 +7,22 @@ namespace TerseSharp.UnitTests;
 public sealed class RealizedNoteTests
 {
     [Fact]
+    public void Shared_CountsEveryCallThatOverlapped_AndSaysNothingForALoneOne()
+    {
+        var crowd = new RealizationCrowd();
+        using var first = crowd.Join();
+        var alone = ToolContext.Shared(first.Others);
+        var second = crowd.Join();
+
+        second.Dispose();
+        using var third = crowd.Join();
+
+        Assert.Empty(alone);
+        Assert.Equal((2, 1, 1), (first.Others, second.Others, third.Others));
+        Assert.StartsWith(" shared with 2 concurrent call(s)", ToolContext.Shared(first.Others), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Realized_OnTheFirstRealizationOfALoad_SaysItIsPaidOncePerLoad() =>
         Assert.Equal(
             "compilations=realized in 7414ms (once per load, not per call)",

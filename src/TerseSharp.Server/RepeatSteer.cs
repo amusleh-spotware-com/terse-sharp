@@ -282,7 +282,8 @@ public static class RepeatSteer
     private const int MinNamedLength = 4;
     private const int VerdictSpan = 400;
     private static string lastMode = string.Empty;
-    private static readonly string[] CallWide = ["dryRun", "workspace", "allowErrors", "verbose"];
+    private static readonly string[] CallWide = ["dryRun", "workspace", "allowErrors", "verbose", "staged", "baseRef", "ref", "root", "untracked", "exclude", "scope", "kind"];
+    private static readonly string[] FileSet = ["glob", "path", "paths"];
 
     public static string Mode(CallToolRequestParams parameters)
     {
@@ -291,7 +292,7 @@ public static class RepeatSteer
 
         var mode = RunsTests(parameters.Name, arguments) ? new StringBuilder(TestsMode).Append(Project(arguments)).Append(';') : null;
 
-        foreach (var name in Carries(arguments, ToPath) ? MoveWide : CallWide)
+        foreach (var name in Carries(arguments, ToPath) ? MoveWide : Shared(parameters.Name))
         {
             if (arguments.TryGetValue(name, out var value) && value.ValueKind is not (JsonValueKind.False or JsonValueKind.Null))
                 (mode ??= new StringBuilder()).Append(name).Append('=').Append(value.GetRawText()).Append(';');
@@ -299,6 +300,8 @@ public static class RepeatSteer
 
         return mode?.ToString() ?? string.Empty;
     }
+
+    private static string[] Shared(string tool) => tool is "search_text" or "search_regex" or "search_symbols" ? [.. CallWide, .. FileSet] : CallWide;
 
     private static bool MovesWhole(IDictionary<string, JsonElement> arguments, string tool) =>
         MovedWhole.TryGetValue(tool, out var moved) && Carries(arguments, ToPath) && Carries(arguments, moved);

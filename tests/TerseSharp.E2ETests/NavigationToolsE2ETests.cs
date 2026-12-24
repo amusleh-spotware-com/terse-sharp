@@ -986,18 +986,44 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task SearchText_OverAFileTooLargeToScan_NamesTheFileItSkipped()
+    public async Task SearchText_OverALogPastSixteenMegabytes_FindsEveryLineWithItsNumber()
+    {
+        var root = Directory.CreateTempSubdirectory("terse-long-log-").FullName;
+        var filler = new string('x', 99);
+        var lines = Enumerable.Range(1, 250_000).Select(line => line is 1 or 90_000 or 250_000 ? "needle in line " + line : filler);
+
+        try
+        {
+            await File.WriteAllLinesAsync(Path.Combine(root, "long.log"), lines, TestContext.Current.CancellationToken);
+
+            var listed = await server.CallAsync("search_text", new() { ["query"] = "needle", ["root"] = root });
+            var counted = await server.CallAsync("search_regex", new() { ["query"] = "^needle", ["root"] = root, ["countOnly"] = true });
+
+            Assert.StartsWith("3 matches", listed, StringComparison.Ordinal);
+            Assert.Contains("long.log:1  needle in line 1\n", listed, StringComparison.Ordinal);
+            Assert.Contains("long.log:90000  needle in line 90000", listed, StringComparison.Ordinal);
+            Assert.Contains("long.log:250000  needle in line 250000", listed, StringComparison.Ordinal);
+            Assert.Contains("3 matching lines", counted, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SearchText_OverAWideTextFileTooLargeToScan_NamesTheFileItSkipped()
     {
         var root = Directory.CreateTempSubdirectory("terse-oversized-").FullName;
 
         try
         {
-            await File.WriteAllBytesAsync(Path.Combine(root, "huge.log"), new byte[(17 * 1024 * 1024) + 1], TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(root, "huge.log"), [0xFF, 0xFE, .. new byte[17 * 1024 * 1024]], TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(Path.Combine(root, "small.log"), "nothing here", TestContext.Current.CancellationToken);
 
             var text = await server.CallAsync("search_text", new() { ["query"] = "needle", ["root"] = root });
 
-            Assert.Contains("skipped 1 files over 16 MB", text, StringComparison.Ordinal);
+            Assert.Contains("skipped 1 files over 2048 MB, or UTF-16 over 16 MB", text, StringComparison.Ordinal);
             Assert.Contains("huge.log", text, StringComparison.Ordinal);
         }
         finally

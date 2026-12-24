@@ -602,6 +602,10 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
             ? Realized(milliseconds, loaded.Drops, loaded.DroppedAfter)
             : Grew(milliseconds, compiled - before, compiled, total, loaded.Drops);
 
+    internal static string Shared(int others) => others is 0
+        ? string.Empty
+        : string.Create(CultureInfo.InvariantCulture, $" shared with {others} concurrent call(s) - a project they all need compiles once, so their times overlap and do not add up");
+
     private static string NotedFromName(string answer, bool fromName, ISymbol symbol) =>
         fromName && !answer.StartsWith("ERROR", StringComparison.Ordinal)
             ? TrailingToken.Appended(answer, "resolved from name: " + SymbolId.From(symbol).Value)
@@ -617,11 +621,12 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
             return await action().ConfigureAwait(false);
 
         var stopwatch = Stopwatch.StartNew();
+        using var realizing = loaded.Realizing.Join();
         var answer = await action().ConfigureAwait(false);
         var compiled = Math.Min(total, Math.Max(LoadedWorkspace.RealizedProjects(snapshot), LoadedWorkspace.RealizedProjects(loaded.Solution)));
 
         return compiled > before && !answer.StartsWith("ERROR", StringComparison.Ordinal)
-            ? TrailingToken.Appended(answer, Realization(loaded, before, compiled, total, stopwatch.ElapsedMilliseconds))
+            ? TrailingToken.Appended(answer, Realization(loaded, before, compiled, total, stopwatch.ElapsedMilliseconds) + Shared(realizing.Others))
             : answer;
     }
 

@@ -50,6 +50,8 @@ public sealed class LoadedWorkspace : IDisposable
 
     public WorkspaceIndexes Indexes { get; }
 
+    public RealizationCrowd Realizing { get; } = new();
+
     public string SolutionPath => Load.SolutionPath;
 
     public string LineEnding => lineEnding.Value;
@@ -318,6 +320,8 @@ public sealed class LoadedWorkspace : IDisposable
 
     private async Task<string> RevertedAsync(HistoryEntry entry, CancellationToken cancellationToken)
     {
+        Sync.Disturb();
+
         var target = workspace.CurrentSolution;
         var restored = Solution;
         var readded = new List<DocumentRevision>();
@@ -331,12 +335,12 @@ public sealed class LoadedWorkspace : IDisposable
             restored = Restored(restored, revision);
         }
 
-        var snapshots = await ProjectBytesAsync(target, readded, cancellationToken).ConfigureAwait(false);
-
+        var snapshots = new List<ProjectSnapshot>();
         string answer;
 
         try
         {
+            await SnapshotsAsync(snapshots, target, ByProject(readded), cancellationToken).ConfigureAwait(false);
             answer = Adopted(target, restored, entry);
         }
         finally
@@ -364,34 +368,9 @@ public sealed class LoadedWorkspace : IDisposable
         }
     }
 
-    private static async Task<List<ProjectSnapshot>> ProjectBytesAsync(
-        Solution target,
-        List<DocumentRevision> readded,
-        CancellationToken cancellationToken)
-    {
-        if (readded.Count is 0)
-            return [];
-
-        var byProject = new Dictionary<ProjectId, List<string>>();
-
-        foreach (var revision in readded)
-        {
-            if (!byProject.TryGetValue(revision.Id.ProjectId, out var files))
-                byProject[revision.Id.ProjectId] = files = [];
-
-            files.Add(revision.FilePath);
-        }
-
-        var snapshots = new List<ProjectSnapshot>(byProject.Count);
-
-        foreach (var (projectId, files) in byProject)
-        {
-            if (await ProjectFileGuard.CaptureAsync(target.GetProject(projectId)?.FilePath, files, cancellationToken).ConfigureAwait(false) is { } snapshot)
-                snapshots.Add(snapshot);
-        }
-
-        return snapshots;
-    }
+    private static Dictionary<ProjectId, List<string>> ByProject(List<DocumentRevision> readded) => readded
+        .GroupBy(revision => revision.Id.ProjectId)
+        .ToDictionary(group => group.Key, group => group.Select(revision => revision.FilePath).ToList());
 
     private static Solution Restored(Solution solution, DocumentRevision revision) =>
         solution.ContainsDocument(revision.Id)
@@ -755,7 +734,7 @@ public sealed class LoadedWorkspace : IDisposable
     private static string[] ProjectPaths(Solution solution, Dictionary<ProjectId, List<string>> added) =>
         [.. added.Keys.Select(id => solution.GetProject(id)?.FilePath).OfType<string>()];
 
-    private static async Task SnapshotsAsync(
+    private async Task SnapshotsAsync(
         List<ProjectSnapshot> snapshots,
         Solution after,
         Dictionary<ProjectId, List<string>> added,
@@ -764,7 +743,7 @@ public sealed class LoadedWorkspace : IDisposable
         foreach (var (projectId, files) in added)
         {
             if (await ProjectFileGuard.CaptureAsync(after.GetProject(projectId)?.FilePath, files, cancellationToken).ConfigureAwait(false) is { } snapshot)
-                snapshots.Add(snapshot);
+                snapshots.Add(snapshot with { Synced = await AddedCoverage.IsCompleteAsync(after, projectId, files, cancellationToken).ConfigureAwait(false) && Sync.BeginRewrite(snapshot.ProjectPath) });
         }
     }
 
@@ -784,6 +763,11 @@ public sealed class LoadedWorkspace : IDisposable
         catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
         {
             Sync.Bumped(ChangeKind.Files);
+        }
+        finally
+        {
+            if (snapshot.Synced)
+                Sync.EndRewrite(snapshot.ProjectPath, await ProjectFileGuard.RestoredStampAsync(snapshot, CancellationToken.None).ConfigureAwait(false));
         }
 
         unsettledProjects.Enqueue(snapshot);
@@ -818,7 +802,10 @@ public sealed class LoadedWorkspace : IDisposable
         finally
         {
             if (attempted && !applied)
+            {
+                Sync.Disturb();
                 Solution = Forked();
+            }
         }
 
         return applied;
@@ -826,6 +813,8 @@ public sealed class LoadedWorkspace : IDisposable
 
     public async Task<bool> AdoptAsync(Solution solution, Func<bool> current, CancellationToken cancellationToken)
     {
+        Sync.Disturb();
+
         var rebased = await AbsorbedAsync(solution, cancellationToken).ConfigureAwait(false);
 
         if (BeforeApply is { } racing)

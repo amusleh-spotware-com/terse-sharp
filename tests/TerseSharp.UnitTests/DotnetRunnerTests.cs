@@ -748,11 +748,11 @@ public sealed class DotnetRunnerTests
     public void BuildArguments_SkipTheImplicitRestore_UnlessTheRetryAsksForIt()
     {
         Assert.Equal(
-            ["build", "A.slnx", "-nodeReuse:false", "-v", "q", "--nologo", "--no-restore"],
+            ["build", "A.slnx", "-nodeReuse:false", "-v", "m", "--nologo", "--no-restore"],
             DotnetRunner.BuildArguments("A.slnx", default, restore: false));
 
         Assert.Equal(
-            ["build", "A.slnx", "-nodeReuse:false", "-v", "q", "--nologo"],
+            ["build", "A.slnx", "-nodeReuse:false", "-v", "m", "--nologo"],
             DotnetRunner.BuildArguments("A.slnx", default, restore: true));
     }
 

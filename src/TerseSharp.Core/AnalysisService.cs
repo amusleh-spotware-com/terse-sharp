@@ -26,6 +26,8 @@ public static class AnalysisService
         if (!collected.IsOk)
             return collected.Error!.Render();
 
+        touched = await UnchangedNames.FoldedAsync(workspace, collected.Value.Policy, touched, cancellationToken).ConfigureAwait(false);
+
         var history = await HistoryHealth.FindingsAsync(workspace, collected.Value.Scope, cancellationToken).ConfigureAwait(false);
         var value = collected.Value with { Extra = [.. collected.Value.Extra, .. history] };
         var all = Filter(value.Found, value.Scope, minimum, ids);
@@ -61,6 +63,8 @@ public static class AnalysisService
 
         if (!collected.IsOk)
             return Result.Fail<GateFindings>(collected.Error!);
+
+        touched = await UnchangedNames.FoldedAsync(workspace, collected.Value.Policy, touched, cancellationToken).ConfigureAwait(false);
 
         var all = Filter(collected.Value.Found, collected.Value.Scope, minimum, []);
         var found = Introduced(all, touched);
@@ -115,7 +119,7 @@ public static class AnalysisService
         var policy = await PolicyAsync(workspace, options, Scanned(finished, documents), cancellationToken).ConfigureAwait(false);
         var partial = new Partial(targets.Length, Unfinished(workspace, targets, documents, unfinished), !Finished, timeout);
 
-        return Result.Ok(new Collected(harvest, [.. Findings, .. policy], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial));
+        return Result.Ok(new Collected(harvest, [.. Findings, .. policy.Select(finding => finding.Diagnostic())], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial, policy));
     }
 
     private readonly record struct Collected(
@@ -123,7 +127,8 @@ public static class AnalysisService
             IReadOnlyList<string> Extra,
             IReadOnlyList<string> Unsupported,
             DiagnosticScope Scope,
-            Partial Partial)
+            Partial Partial,
+            IReadOnlyList<PolicyFinding> Policy)
     {
         public ConcurrentBag<Diagnostic> Found => Harvest.Found;
 
@@ -279,14 +284,11 @@ public static class AnalysisService
     private static string[] Occurrences(DiagnosticFold.Finding[] findings, IReadOnlyList<string> extra) =>
         DiagnosticFold.PerOccurrence(findings.Select(finding => finding.Key).Concat(extra));
 
-    private static async Task<IReadOnlyList<string>> PolicyAsync(LoadedWorkspace workspace, PolicyOptions options, DocumentId[] scanned, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<PolicyFinding>> PolicyAsync(LoadedWorkspace workspace, PolicyOptions options, DocumentId[] scanned, CancellationToken cancellationToken)
     {
-        if (!options.Active)
-            return [];
-
-        var found = await PolicyGate.ScanAsync(workspace, scanned, cancellationToken).ConfigureAwait(false);
-
-        return [.. found.Select(finding => finding.Diagnostic())];
+        return options.Active
+            ? await PolicyGate.ScanAsync(workspace, scanned, cancellationToken).ConfigureAwait(false)
+            : [];
     }
 
     private readonly record struct Narrowed(TouchedLines? Touched, string BaseRef, int PreExisting, BaselineSplit Split = default);
