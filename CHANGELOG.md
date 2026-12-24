@@ -8,6 +8,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+### Fixed
+- **A dropped call to another project's `async` method is an error only where a build reports it (I1073).** Outside an async method the compiler raises `CS4014` only when it can see that the called method is async. The workspace links projects by source and sees it; a build references the compiled assembly and does not. In a solution that lists `CS4014` in `WarningsAsErrors`, every edit, `get_diagnostics`, `analyze` and `gate` therefore counted errors a clean build did not have: 21 on one 6 000-file project, now 0. Calls the build does report stay reported: inside an async method, in top-level statements, and to a method of the same project. The `usings=` of a multi-file edit no longer lands in a file that does not need it because of such a call. Known limit: the same call inside an `unsafe` block of an async method, at C# 12 or older, is still reported. Covered by `CompilerAsync_ForADroppedCall_ReportsWhatABuildAgainstTheCompiledLibraryReports`, `CompilerAsync_ForADroppedCallInTopLevelStatements_ReportsWhatTheBuildReports`, `CompilerAsync_WhenAnAnalyzerSuppressesAnotherWarning_StillReportsWhatTheBuildReports`, `ADroppedCallToAnAsyncMethodOfAnotherProject_IsNotAnErrorBecauseTheBuildHasNone` and `AddMember_WhoseCallDropsAnotherProjectsTask_LandsTheUsingOnlyInTheFileThatNeedsIt`.
+
 ## [0.90.0] - 2026-12-25
 
 ### Added

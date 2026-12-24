@@ -75,9 +75,9 @@ public sealed class HeldWriteFlagsE2ETests(TerseServerFixture server)
 
         try
         {
-            var applied = await server.CallAsync("write_text", new() { ["retryWith"] = Token(preview) });
+            var applied = await server.WriteAsync(new() { ["retryWith"] = Token(preview) });
 
-            Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+            Assert.False(applied.Contains("ERROR", StringComparison.Ordinal), applied);
             Assert.Contains("public sealed class HeldFlagProbe;", await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, First), TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
         finally

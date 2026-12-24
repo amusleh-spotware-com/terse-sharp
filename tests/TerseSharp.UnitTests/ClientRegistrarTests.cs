@@ -4,6 +4,7 @@ using TerseSharp.Server;
 
 namespace TerseSharp.UnitTests;
 
+[Collection(nameof(ProcessEnvironmentCollection))]
 public sealed class ClientRegistrarTests : IDisposable
 {
     private const string Malformed = "{ // a comment\n}";
