@@ -88,7 +88,7 @@ public static class ResxService
 
     private static string Hit(ResxFile file, ResxEntry entry, string scope) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{file.Relative}#{entry.Name}:{entry.Line}  {ConfidenceTag.Of(Confidence.Exact)}  {Field(entry, scope)}");
+        $"{file.Relative}#{entry.Name}:{entry.Line}  {ConfidenceTag.Of(Confidence.Exact)} {Field(entry, scope)}");
 
     private static string Field(ResxEntry entry, string scope) => scope switch
     {
@@ -132,10 +132,9 @@ public static class ResxService
     private static string Row(ResxIndex index, string name, IReadOnlyList<ResxFile> selected, bool values)
     {
         var entries = selected.Select(file => (File: file, Entry: index.Entries(file).FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.Ordinal)))).ToArray();
-        var kind = entries[0].Entry?.Kind ?? ResxEntryKind.Text;
-        var columns = values ? entries.Select(pair => Column(pair.File, pair.Entry)) : [];
+        var tagged = string.Concat(name, "  ", Tag(entries[0].Entry?.Kind ?? ResxEntryKind.Text));
 
-        return string.Join("  ", new[] { name, Tag(kind) }.Concat(columns));
+        return values ? string.Concat(tagged, " ", string.Join("  ", entries.Select(pair => Column(pair.File, pair.Entry)))) : tagged;
     }
 
     private static string Tag(ResxEntryKind kind) => kind switch

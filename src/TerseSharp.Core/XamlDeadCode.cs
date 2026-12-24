@@ -92,7 +92,7 @@ public static partial class XamlDeadCode
 
     private static string Issue(Declaration declaration) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{declaration.File}:{declaration.Line}  {declaration.Code}  HEURISTIC  unused {declaration.Kind} '{declaration.Value}', matched by no XAML attribute and no C# identifier or literal");
+        $"{declaration.File}:{declaration.Line}  {declaration.Code}  HEURISTIC unused {declaration.Kind} '{declaration.Value}', matched by no XAML attribute and no C# identifier or literal");
 
     private readonly record struct Declaration(string File, int Line, string Code, string Kind, string Value);
 

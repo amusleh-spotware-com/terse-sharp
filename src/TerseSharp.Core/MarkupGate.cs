@@ -24,7 +24,7 @@ public static class MarkupGate
         string[] resources = [.. files.Where(ResxIndex.IsResource)];
         string[] linted = [.. resources.Where(file => index.FamilyOf(file) is not { Kind: ResxKind.WinForms })];
         string[] markup = [.. files.Where(XamlDocument.IsXaml)];
-        var found = Markup(workspace, markup, touched).ToList();
+        var found = await WithDroppedKeysAsync([.. Markup(workspace, markup, touched)], workspace.Root, touched, cancellationToken).ConfigureAwait(false);
 
         found.AddRange(Unreadable(workspace.Root, index, [.. linted.Union(linted.Select(index.FamilyOf).OfType<ResxFamily>().Select(family => family.Neutral.Path), PathBoundary.Comparer)]));
         found.AddRange(await ResourcesAsync(workspace, linted, touched, cancellationToken).ConfigureAwait(false));
@@ -59,7 +59,7 @@ public static class MarkupGate
             }
 
             foreach (var issue in issues.Value!)
-                yield return new Judged(issue.Text, touched?.Covers(file, issue.Line) is not false);
+                yield return new Judged(issue.Text, touched?.Covers(file, issue.Line) is not false, issue.Missing);
         }
     }
 
@@ -111,9 +111,28 @@ public static class MarkupGate
         return text is null || ResxDocument.Parse(file.Relative, text) is not { IsOk: true, Value: { } before } || before.Find(key) is not null;
     }
 
-    private readonly record struct Judged(string Text, bool Introduced);
+    private readonly record struct Judged(string Text, bool Introduced, string? Missing = null);
 
     private readonly record struct FamilyChange(ResxIndex Index, ResxFamily Family, TouchedLines Touched);
+
+    private static async Task<List<Judged>> WithDroppedKeysAsync(List<Judged> found, string root, TouchedLines? touched, CancellationToken cancellationToken)
+    {
+        if (touched is not { Original: { } original } || !found.Exists(static finding => finding is { Introduced: false, Missing: not null }))
+            return found;
+
+        var before = await Task.WhenAll(touched.Sources.Where(path => Indexed(root, path)).Select(path => original(path, cancellationToken))).ConfigureAwait(false);
+        HashSet<string> declared = [with(StringComparer.Ordinal), .. before.OfType<string>().SelectMany(DeclaredKeys)];
+
+        return found.ConvertAll(finding => finding.Missing is { } key && declared.Contains(key) ? finding with { Introduced = true } : finding);
+    }
+
+    private static bool Indexed(string root, string path) =>
+        XamlDocument.IsXaml(path) && !XamlFiles.IsExcluded(Path.GetFullPath(path, root), root);
+
+    private static IEnumerable<string> DeclaredKeys(string text) =>
+        XamlDocument.Parse(string.Empty, text) is { IsOk: true, Value: { } document }
+            ? document.Elements().Select(element => element.Key).OfType<string>()
+            : [];
 }
 
 public sealed record MarkupVerdict(int Resources, int Markup, string[] Findings, int PreExisting, int Designer)

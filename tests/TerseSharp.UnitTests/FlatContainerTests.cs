@@ -52,14 +52,14 @@ public sealed class FlatContainerTests
 
     [Fact]
     public void Verdict_NamesTheCurrentAndTheNewestVersion_TaggedHeuristic() =>
-        Assert.Equal("HEURISTIC  Alpha  1.2.0 -> 1.10.0", FlatContainer.Verdict(new PackagePin("Alpha", "1.2.0"), Feed));
+        Assert.Equal("HEURISTIC Alpha  1.2.0 -> 1.10.0", FlatContainer.Verdict(new PackagePin("Alpha", "1.2.0"), Feed));
 
     [Fact]
     public void Verdict_ForAVersionThatIsNotALiteralOrAFeedThatDidNotAnswer_SaysSoInsteadOfCallingItCurrent()
     {
-        Assert.Equal("UNRESOLVED  Alpha  $(AlphaVersion)  its version is not a literal, so it was not looked up", FlatContainer.Verdict(new PackagePin("Alpha", "$(AlphaVersion)"), null));
-        Assert.Equal("UNRESOLVED  Beta  -  its version is not a literal, so it was not looked up", FlatContainer.Verdict(new PackagePin("Beta", null), null));
-        Assert.Equal("UNRESOLVED  Gamma  1.0.0  nuget.org returned no index for it", FlatContainer.Verdict(new PackagePin("Gamma", "1.0.0"), null));
+        Assert.Equal("UNRESOLVED Alpha  $(AlphaVersion)  its version is not a literal, so it was not looked up", FlatContainer.Verdict(new PackagePin("Alpha", "$(AlphaVersion)"), null));
+        Assert.Equal("UNRESOLVED Beta  -  its version is not a literal, so it was not looked up", FlatContainer.Verdict(new PackagePin("Beta", null), null));
+        Assert.Equal("UNRESOLVED Gamma  1.0.0  nuget.org returned no index for it", FlatContainer.Verdict(new PackagePin("Gamma", "1.0.0"), null));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class FlatContainerTests
             TestContext.Current.CancellationToken);
 
         string[] expectedFetches = ["Alpha", "Current"];
-        string[] expectedLines = ["HEURISTIC  Alpha  1.2.0 -> 1.10.0", "UNRESOLVED  Floating  1.*  its version is not a literal, so it was not looked up"];
+        string[] expectedLines = ["HEURISTIC Alpha  1.2.0 -> 1.10.0", "UNRESOLVED Floating  1.*  its version is not a literal, so it was not looked up"];
         Assert.Equal(expectedFetches, fetched);
         Assert.Equal(3, audit.Examined);
         Assert.Equal(1, audit.Outdated);

@@ -76,15 +76,7 @@ public static class DiffParser
     private static int Number(ReadOnlySpan<char> text) =>
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : -1;
 
-    private static string Target(ReadOnlySpan<char> text)
-    {
-        var trimmed = text.Trim();
-
-        if (trimmed.SequenceEqual("/dev/null"))
-            return string.Empty;
-
-        return new string(trimmed.StartsWith("b/", StringComparison.Ordinal) ? trimmed[2..] : trimmed);
-    }
+    private static string Target(ReadOnlySpan<char> text) => Named(text, "b/");
 
     private static DiffHunk? Added(ReadOnlySpan<char> line, string path)
     {
@@ -112,5 +104,28 @@ public static class DiffParser
         var end = text.IndexOf(' ');
 
         return Math.Max(0, Number(end < 0 ? text : text[..end]));
+    }
+
+    public static IReadOnlyList<string> Sources(string unifiedDiff)
+    {
+        List<string> sources = [];
+
+        foreach (var line in unifiedDiff.AsSpan().EnumerateLines())
+        {
+            if (line.StartsWith("--- ", StringComparison.Ordinal) && Named(line[4..], "a/") is { Length: > 0 } path)
+                sources.Add(path);
+        }
+
+        return sources;
+    }
+
+    private static string Named(ReadOnlySpan<char> text, string prefix)
+    {
+        var trimmed = text.Trim();
+
+        if (trimmed.SequenceEqual("/dev/null"))
+            return string.Empty;
+
+        return new string(trimmed.StartsWith(prefix, StringComparison.Ordinal) ? trimmed[prefix.Length..] : trimmed);
     }
 }

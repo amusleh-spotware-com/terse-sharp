@@ -2322,6 +2322,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
 
             Assert.Contains("NOT rewritten, a match inside a comment is not decidable", renamed, StringComparison.Ordinal);
             Assert.Contains("NOT rewritten, a match inside a string is not decidable", renamed, StringComparison.Ordinal);
+            Assert.Contains("  HEURISTIC comment  ", renamed, StringComparison.Ordinal);
             Assert.Contains("RenameEcho.cs:3", renamed, StringComparison.Ordinal);
             Assert.Contains("HEURISTIC", renamed, StringComparison.Ordinal);
         }

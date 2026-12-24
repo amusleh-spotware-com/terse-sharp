@@ -368,7 +368,7 @@ public static class XamlService
         }
 
         foreach (var reference in MissingResources(file, graph))
-            yield return Issue(file.Relative, reference.Line, "XAML003", $"unresolved resource '{reference.Key}', declared in no XAML file under the workspace root");
+            yield return Issue(file.Relative, reference.Line, "XAML003", $"unresolved resource '{reference.Key}', declared in no XAML file under the workspace root") with { Missing = reference.Key };
     }
 
     private static IEnumerable<XamlResourceReference> MissingResources(XamlFileRecord file, XamlResourceGraph graph) =>
@@ -377,7 +377,7 @@ public static class XamlService
     private static XamlIssue Issue(string relative, int line, string id, string message) =>
         new(line, string.Create(CultureInfo.InvariantCulture, $"{relative}:{line}  {id}  {message}"));
 
-    internal readonly record struct XamlIssue(int Line, string Text);
+    internal readonly record struct XamlIssue(int Line, string Text, string? Missing = null);
 
     private static string Describe(XamlElementInfo element)
     {

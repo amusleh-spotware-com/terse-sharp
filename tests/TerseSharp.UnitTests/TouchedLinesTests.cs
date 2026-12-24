@@ -119,4 +119,36 @@ public sealed class TouchedLinesTests
         Assert.Null(touched.Spans(Path.Combine(Root, "src/Trading/Fresh.cs"), text));
         Assert.Empty(touched.Spans(Path.Combine(Root, "src/Trading/Other.cs"), text)!);
     }
+
+    [Fact]
+    public void Sources_NameEveryChangedFileAsTheRefHeldIt_AndSkipANewOne()
+    {
+        const string Moved = """
+        diff --git a/src/Old.xaml b/src/New.xaml
+        similarity index 90%
+        rename from src/Old.xaml
+        rename to src/New.xaml
+        --- a/src/Old.xaml
+        +++ b/src/New.xaml
+        @@ -3,1 +2,0 @@
+        -    <SolidColorBrush x:Key="Gone" />
+        diff --git a/src/Dark.xaml b/src/Dark.xaml
+        deleted file mode 100644
+        --- a/src/Dark.xaml
+        +++ /dev/null
+        @@ -1,1 +0,0 @@
+        -<ResourceDictionary />
+        diff --git a/src/Fresh.xaml b/src/Fresh.xaml
+        new file mode 100644
+        --- /dev/null
+        +++ b/src/Fresh.xaml
+        @@ -0,0 +1,1 @@
+        +<ResourceDictionary />
+        """;
+
+        var touched = TouchedLines.From(Moved, [], Root);
+
+        Assert.Equal(["src/Old.xaml", "src/Dark.xaml"], touched.Sources);
+        Assert.Equal(touched.Sources, touched.Folding([]).Sources);
+    }
 }

@@ -763,7 +763,7 @@ public static partial class DotnetRunner
         return missing;
     }
 
-    private static Task<ProcessRun> SlottedAsync(
+    private static async Task<ProcessRun> SlottedAsync(
         WorkspaceTarget workspace,
         TestRunRequest request,
         string resultsDirectory,
@@ -773,12 +773,17 @@ public static partial class DotnetRunner
         var targets = request.Invocations;
         var slot = Slot(resultsDirectory, index, targets.Length);
 
-        return RunAsync(
+        var run = await RunAsync(
             Arguments(request with { Target = targets[index] }, slot),
             workspace.Root,
             request.Timeout,
             cancellationToken,
-            ResultsEnvironment(slot));
+            ResultsEnvironment(slot)).ConfigureAwait(false);
+
+        if (Aborted(slot))
+            ProcessLineage.Reap(run.Descendants);
+
+        return run;
     }
 
     private static async Task<(ProcessRun Run, List<string> Missing)> SequentialAsync(
@@ -1426,7 +1431,8 @@ internal sealed record ProcessRun(
     bool Drained = true,
     bool Stopped = false,
     string Command = "",
-    long BuildMilliseconds = 0);
+    long BuildMilliseconds = 0,
+    ImmutableArray<TrackedProcess> Descendants = default);
 
 internal readonly record struct TestRunResult(string Response, TestRunReport Report, bool Locked, bool BuildFailed = false);
 

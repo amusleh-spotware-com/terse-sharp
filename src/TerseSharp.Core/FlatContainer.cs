@@ -55,7 +55,7 @@ public static class FlatContainer
         : FeedIndex.Newer(index, current) switch
         {
             { Parsed: false } => Unresolved(pin, "nuget.org answered without a version list"),
-            { Newer: { } latest } => string.Create(CultureInfo.InvariantCulture, $"HEURISTIC  {pin.Id}  {current} -> {latest}"),
+            { Newer: { } latest } => string.Create(CultureInfo.InvariantCulture, $"HEURISTIC {pin.Id}  {current} -> {latest}"),
             _ => null,
         };
 
@@ -81,7 +81,7 @@ public static class FlatContainer
         pin.Version is { } version && PackageVersionOrder.IsConcrete(version) ? fetch(pin.Id, cancellationToken) : Task.FromResult<byte[]?>(null);
 
     private static string Unresolved(PackagePin pin, string reason) =>
-        string.Create(CultureInfo.InvariantCulture, $"UNRESOLVED  {pin.Id}  {pin.Version ?? "-"}  {reason}");
+        string.Create(CultureInfo.InvariantCulture, $"UNRESOLVED {pin.Id}  {pin.Version ?? "-"}  {reason}");
 }
 
 public static class PackagePins

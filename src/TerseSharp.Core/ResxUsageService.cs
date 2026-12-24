@@ -162,7 +162,7 @@ public static class ResxUsageService
             span.StartLinePosition.Line + 1,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{TestScope.Of(root, location.Document)}  {symbol.ContainingType?.Name}.{symbol.Name}{Container(location)}"),
+                $"{TestScope.Of(root, location.Document)} {symbol.ContainingType?.Name}.{symbol.Name}{Container(location)}"),
             Confidence.Exact);
     }
 
@@ -196,7 +196,7 @@ public static class ResxUsageService
 
     private static string Describe(ResxUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{usage.Relative}:{usage.Line}  {ConfidenceTag.Of(usage.Confidence)}  {usage.Form}");
+        $"{usage.Relative}:{usage.Line}  {ConfidenceTag.Of(usage.Confidence)} {usage.Form}");
     public static HashSet<string> Tokens(string root)
     {
         var tokens = new HashSet<string>(StringComparer.Ordinal);

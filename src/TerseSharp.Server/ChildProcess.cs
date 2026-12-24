@@ -27,10 +27,11 @@ internal static class ChildProcess
         deadline.CancelAfter(timeout);
 
         var streams = Streaming(process);
-        var run = await DrainAsync(process, stopwatch, streams, deadline.Token).ConfigureAwait(false);
-        var finished = run ?? await AbandonAsync(process, stopwatch, streams, !cancellationToken.IsCancellationRequested).ConfigureAwait(false);
+        await using var watch = new ProcessWatch(process);
+        var run = await DrainAsync(process, stopwatch, streams, watch, deadline.Token).ConfigureAwait(false)
+            ?? await AbandonAsync(process, stopwatch, streams, watch, !cancellationToken.IsCancellationRequested).ConfigureAwait(false);
 
-        return finished with { Command = Rendered(fileName, arguments) };
+        return run with { Command = Rendered(fileName, arguments) };
     }
 
     private static void Detach(Process process)
@@ -63,6 +64,7 @@ internal static class ChildProcess
         Process process,
         Stopwatch stopwatch,
         ProcessStreams streams,
+        ProcessWatch watch,
         CancellationToken cancellationToken)
     {
         try
@@ -76,7 +78,9 @@ internal static class ChildProcess
 
         stopwatch.Stop();
 
-        return Completed(process.ExitCode, stopwatch.ElapsedMilliseconds, streams, await SettledAsync(process, streams).ConfigureAwait(false));
+        var completed = Completed(process.ExitCode, stopwatch.ElapsedMilliseconds, streams, await SettledAsync(process, streams).ConfigureAwait(false));
+
+        return completed with { Descendants = await watch.SeenAsync().ConfigureAwait(false) };
     }
 
     internal static ProcessStartInfo StartInfo(
@@ -215,9 +219,12 @@ internal static class ChildProcess
             CultureInfo.InvariantCulture,
             $"{(timedOut ? "TIMED_OUT" : "CANCELLED")} after {elapsedMilliseconds} ms; the process tree was killed"));
 
-    private static async Task<ProcessRun> AbandonAsync(Process process, Stopwatch stopwatch, ProcessStreams streams, bool timedOut)
+    private static async Task<ProcessRun> AbandonAsync(Process process, Stopwatch stopwatch, ProcessStreams streams, ProcessWatch watch, bool timedOut)
     {
+        var descendants = await watch.LatestAsync().ConfigureAwait(false);
+
         Stop(process);
+        ProcessLineage.Reap(descendants);
         stopwatch.Stop();
 
         var drained = await SettledAsync(process, streams).ConfigureAwait(false);

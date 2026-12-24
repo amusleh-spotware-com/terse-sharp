@@ -64,7 +64,7 @@ public static class RenameService
 
     private static string Describe(XamlUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{usage.File}:{usage.Line}  {usage.Confidence}  {usage.Kind}  {usage.Text}  NOT rewritten, no declared data context proves it binds this member");
+        $"{usage.File}:{usage.Line}  {usage.Confidence} {usage.Kind}  {usage.Text}  NOT rewritten, no declared data context proves it binds this member");
 
     private static string Unchanged(ISymbol symbol, string newName)
     {
@@ -170,7 +170,7 @@ public static class RenameService
 
     private static string Lingering(string path, int line, string carrier, string oldName) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{path}:{line}  HEURISTIC  {carrier}  {oldName}  NOT rewritten, a match inside a {carrier} is not decidable");
+        $"{path}:{line}  HEURISTIC {carrier}  {oldName}  NOT rewritten, a match inside a {carrier} is not decidable");
 
     public static async Task<Result<string>> RenameWithFileAsync(
         LoadedWorkspace workspace,

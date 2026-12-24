@@ -47,7 +47,7 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
             ["key"] = "Caption_Submit",
         });
 
-        Assert.Contains("Caption_Submit  EXACT  neutral=\"Submit order\"  de=MISSING  fr=\"Envoyer l'ordre\"", text, StringComparison.Ordinal);
+        Assert.Contains("Caption_Submit  EXACT neutral=\"Submit order\"  de=MISSING  fr=\"Envoyer l'ordre\"", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }));
 
         Assert.Contains("src/Fixture.Trading/Strings.fr.resx#Caption_Submit", text, StringComparison.Ordinal);
-        Assert.Contains("value=\"Envoyer l'ordre\"", text, StringComparison.Ordinal);
+        Assert.Contains("  EXACT value=\"Envoyer l'ordre\"", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
     {
         var text = Slashes(await server.CallAsync("resx_usages", new() { ["key"] = "Caption_Submit" }));
 
-        Assert.Contains("src/Fixture.Trading/Localization.cs:10  EXACT  src  Strings.Caption_Submit  in Localization.SubmitCaption", text, StringComparison.Ordinal);
-        Assert.Contains("src/Fixture.Trading/Pages/Index.cshtml:3  HEURISTIC  localizer[]", text, StringComparison.Ordinal);
+        Assert.Contains("src/Fixture.Trading/Localization.cs:10  EXACT src Strings.Caption_Submit  in Localization.SubmitCaption", text, StringComparison.Ordinal);
+        Assert.Contains("src/Fixture.Trading/Pages/Index.cshtml:3  HEURISTIC localizer[]", text, StringComparison.Ordinal);
     }
 
     [Fact]

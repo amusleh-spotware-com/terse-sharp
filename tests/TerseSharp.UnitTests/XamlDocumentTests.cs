@@ -70,4 +70,16 @@ public sealed class XamlDocumentTests : IDisposable
 
         return path;
     }
+
+    [Fact]
+    public void Parse_ForTextThatStartsWithAByteOrderMark_ReadsItsKeys()
+    {
+        const string Markup = "\uFEFF<ResourceDictionary xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><Brush x:Key=\"Accent\" /></ResourceDictionary>";
+
+        var parsed = XamlDocument.Parse("Dark.xaml", Markup);
+
+        Assert.True(parsed.IsOk);
+        Assert.Equal(["Accent"], parsed.Value!.Elements().Select(element => element.Key).OfType<string>());
+        Assert.False(XamlDocument.Parse("Dark.xaml", "<Grid><Button></Grid>").IsOk);
+    }
 }

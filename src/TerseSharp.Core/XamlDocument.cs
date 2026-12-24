@@ -49,9 +49,7 @@ public sealed record XamlDocument(string Path, XDocument Document, string Dialec
         }
         catch (XmlException exception)
         {
-            return Result.Fail<XamlDocument>(Errors.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"{fullPath} is not well-formed XAML: {exception.Message}"),
-                "fix the markup, then retry"));
+            return Malformed(fullPath, exception);
         }
     }
 
@@ -129,4 +127,22 @@ public sealed record XamlDocument(string Path, XDocument Document, string Dialec
     private static string RootMarkup(XDocument document) => string.Join(
         " ",
         document.Root?.Attributes().Select(attribute => attribute.Value) ?? []);
+
+    public static Result<XamlDocument> Parse(string path, string text)
+    {
+        try
+        {
+            var document = XDocument.Parse(text.TrimStart('\uFEFF'), LoadOptions.SetLineInfo);
+
+            return Result.Ok(new XamlDocument(path, document, DetectDialect(document, path)));
+        }
+        catch (XmlException exception)
+        {
+            return Malformed(path, exception);
+        }
+    }
+
+    private static Result<XamlDocument> Malformed(string path, XmlException exception) => Result.Fail<XamlDocument>(Errors.Invalid(
+        string.Create(CultureInfo.InvariantCulture, $"{path} is not well-formed XAML: {exception.Message}"),
+        "fix the markup, then retry"));
 }

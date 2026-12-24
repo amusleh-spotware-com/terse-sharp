@@ -20,7 +20,7 @@ public sealed class TouchedLines
 
     public Func<string, CancellationToken, Task<string?>>? Original { get; init; }
 
-    public TouchedLines Folding(IEnumerable<string> records) => new(hunks, whole, [with(StringComparer.Ordinal), .. records]) { Original = Original };
+    public TouchedLines Folding(IEnumerable<string> records) => new(hunks, whole, [with(StringComparer.Ordinal), .. records]) { Original = Original, Sources = Sources };
 
     public static TouchedLines From(string unifiedDiff, IReadOnlyList<string> untracked, string root, Func<string, CancellationToken, Task<string?>>? original = null)
     {
@@ -32,7 +32,7 @@ public sealed class TouchedLines
             Bucket(grouped, Keyed(Path.GetFullPath(Path.Combine(root, hunk.Path)))).Add(hunk);
         }
 
-        var touched = new TouchedLines(grouped, [with(StringComparer.FromComparison(PathBoundary.Comparison))], []) { Original = original };
+        var touched = new TouchedLines(grouped, [with(StringComparer.FromComparison(PathBoundary.Comparison))], []) { Original = original, Sources = DiffParser.Sources(unifiedDiff) };
 
         foreach (var path in untracked)
         {
@@ -143,6 +143,8 @@ public sealed class TouchedLines
     }
 
     private bool Holds(string keyed) => whole.Contains(keyed) || hunks.ContainsKey(keyed);
+
+    public IReadOnlyList<string> Sources { get; init; } = [];
 }
 
 public readonly record struct RecordPosition(string Path, int Line);

@@ -759,7 +759,11 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         Assert.Contains("  HEURISTIC AddSingleton  in ", registrations, StringComparison.Ordinal);
         Assert.Contains(impact.Split('\n'), line => line.Contains(".cs  EXACT src ", StringComparison.Ordinal) && line.TrimEnd('\r').EndsWith(" usage(s)", StringComparison.Ordinal));
 
-        foreach (var text in new[] { found, names, resources, registrations, impact })
+        var unused = await server.CallAsync("xaml_validate", new() { ["scope"] = "solution", ["includeUnused"] = true });
+
+        Assert.Contains("  XAML004  HEURISTIC unused x:Key 'ShellBrush'", unused, StringComparison.Ordinal);
+
+        foreach (var text in new[] { found, names, resources, registrations, impact, unused })
         {
             Assert.DoesNotContain("EXACT  ", text, StringComparison.Ordinal);
             Assert.DoesNotContain("HEURISTIC  ", text, StringComparison.Ordinal);

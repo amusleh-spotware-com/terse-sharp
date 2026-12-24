@@ -73,9 +73,9 @@ internal static class SiblingHits
 
     private static string Hit(string root, string file, int line, string project, SiblingSolution sibling) => string.Create(
         CultureInfo.InvariantCulture,
-        $"HEURISTIC  {PositionFormat.Relative(root, file)}:{line}  text match in {Path.GetFileNameWithoutExtension(project)} ({Path.GetFileName(sibling.SolutionPath)}), which is not loaded - verify it");
+        $"HEURISTIC {PositionFormat.Relative(root, file)}:{line}  text match in {Path.GetFileNameWithoutExtension(project)} ({Path.GetFileName(sibling.SolutionPath)}), which is not loaded - verify it");
 
     private static string Stopped(string name) => string.Create(
         CultureInfo.InvariantCulture,
-        $"HEURISTIC  text scan of those projects stopped after {MaxFiles} files - search_text query=\"{name}\" word=true covers the rest");
+        $"HEURISTIC text scan of those projects stopped after {MaxFiles} files - search_text query=\"{name}\" word=true covers the rest");
 }

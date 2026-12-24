@@ -353,6 +353,7 @@ public sealed class XamlToolsE2ETests(TerseServerFixture server)
         });
 
         Assert.Contains("NOT rewritten", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("HEURISTIC  ", text, StringComparison.Ordinal);
         Assert.Contains("HEURISTIC", text, StringComparison.Ordinal);
     }
 
