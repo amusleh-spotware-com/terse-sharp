@@ -1,3 +1,5 @@
+using TerseSharp.Core;
+using TerseSharp.Server;
 using TerseSharp.Server.Tools;
 
 namespace TerseSharp.UnitTests;
@@ -28,4 +30,27 @@ public sealed class GitTimingTests
     [Fact]
     public void Appended_ForTheDefaultTimingAFailedListingCarries_NeverAddsALineEvenAtAZeroThreshold() =>
         Assert.Same(Listing, default(GitTools.GitTiming).Appended(Listing, TimeSpan.Zero));
+
+    [Fact]
+    public void Timed_ForPhasesThatNeverRanGit_ReportsZeroForEachOfThemAndTheProbesOwnTime()
+    {
+        var probe = new GitRead(Result.Ok(string.Empty), TimeSpan.FromMilliseconds(3), TimeSpan.FromMilliseconds(12));
+
+        var text = GitTools.Timed(probe, GitTools.Skipped, GitTools.Skipped, GitTools.Skipped).Appended(Listing, TimeSpan.Zero);
+
+        Assert.Equal(Listing + "\ntiming stamp=0 probe=12 queue=3 numstat=0 name-status=0 ls-files=0", text);
+    }
+
+    [Fact]
+    public void Timed_ForPhasesThatRanGit_ReportsEachReadsOwnTimeAndTheQueueOfAllOfThem()
+    {
+        var probe = new GitRead(Result.Ok(string.Empty), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(10));
+        var numstat = new GitRead(Result.Ok(string.Empty), TimeSpan.FromMilliseconds(2), TimeSpan.FromMilliseconds(20));
+        var status = new GitRead(Result.Ok(string.Empty), TimeSpan.FromMilliseconds(4), TimeSpan.FromMilliseconds(30));
+        var untracked = new GitRead(Result.Ok(string.Empty), TimeSpan.FromMilliseconds(8), TimeSpan.FromMilliseconds(40));
+
+        var text = GitTools.Timed(probe, numstat, status, untracked).Appended(Listing, TimeSpan.Zero);
+
+        Assert.Equal(Listing + "\ntiming stamp=0 probe=10 queue=15 numstat=20 name-status=30 ls-files=40", text);
+    }
 }

@@ -19,18 +19,22 @@ internal static class GitRunner
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken)
     {
-        var queued = Stopwatch.GetTimestamp();
+        var started = Stopwatch.GetTimestamp();
 
         if (!await SlotAsync(cancellationToken).ConfigureAwait(false))
-            return new GitRead(QueueCancelled, Stopwatch.GetElapsedTime(queued));
+        {
+            var cancelled = Stopwatch.GetElapsedTime(started);
 
-        var waited = Stopwatch.GetElapsedTime(queued);
+            return new GitRead(QueueCancelled, cancelled, cancelled);
+        }
+
+        var waited = Stopwatch.GetElapsedTime(started);
 
         try
         {
             var run = await ChildProcess.RunAsync("git", arguments, workingDirectory, Deadline, cancellationToken, Unattended, Utf8).ConfigureAwait(false);
 
-            return new GitRead(Answer(run), waited);
+            return new GitRead(Answer(run), waited, Stopwatch.GetElapsedTime(started));
         }
         finally
         {
@@ -84,4 +88,4 @@ internal static class GitRunner
     private static readonly KeyValuePair<string, string>[] Unattended = [new("GIT_TERMINAL_PROMPT", "0"), new("GIT_ASKPASS", string.Empty), new("GCM_INTERACTIVE", "never")];
 }
 
-internal readonly record struct GitRead(Result<string> Answer, TimeSpan Queued);
+internal readonly record struct GitRead(Result<string> Answer, TimeSpan Queued, TimeSpan Elapsed);

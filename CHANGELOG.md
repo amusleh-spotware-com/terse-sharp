@@ -8,6 +8,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+## [0.90.2] - 2026-12-25
+
+### Fixed
+
+- **0.90.1 was tagged but never published: its release run stopped at the test step on one E2E that checks the `timing` line of `changed_files` (I1077).** The run's log cuts the failing value off, so the cause is the most likely one, reproduced locally: over a clean tree the tool answers from one `git status` probe and skips the other git reads, but it measured the gap between two timestamps even for a skipped read, so a busy machine could print `numstat=1` where the line promises `0`. Under load 6 of 200 clean listings showed a nonzero skipped phase, now 0 of 600. Each phase now reports the time of its own git read, and a read that did not run reports exactly `0`. `ChangedFiles_OnACleanRoot_AnswersZeroFilesFromTheProbeAlone_AndADirtyRootStillListsEveryKind` checks the same pattern and now prints the whole answer when it fails; `Timed_ForPhasesThatNeverRanGit_ReportsZeroForEachOfThemAndTheProbesOwnTime` and `Timed_ForPhasesThatRanGit_ReportsEachReadsOwnTimeAndTheQueueOfAllOfThem` pin the arithmetic. This release carries everything listed under 0.90.1.
+
 ## [0.90.1] - 2026-12-25
 
 ### Fixed
@@ -8211,7 +8217,8 @@ XAML tooling, ReSharper command-line-tools integration, project/solution/package
 content-addressed index, the trigram text index, debug and profiling modules, and the token/latency
 benchmark harnesses are specified but not implemented.
 
-[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.90.1...HEAD
+[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.90.2...HEAD
+[0.90.2]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.90.2
 [0.90.1]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.90.1
 [0.90.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.90.0
 [0.89.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.89.0

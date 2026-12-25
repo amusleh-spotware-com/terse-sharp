@@ -1,7 +1,15 @@
+using System.Text.RegularExpressions;
+
 namespace TerseSharp.E2ETests;
 
-public sealed class ChangedFilesTimingE2ETests : IAsyncLifetime
+public sealed partial class ChangedFilesTimingE2ETests : IAsyncLifetime
 {
+    [GeneratedRegex(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=0 name-status=0 ls-files=0$")]
+    private static partial Regex ProbeAlone { get; }
+
+    [GeneratedRegex(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=\d+ name-status=\d+ ls-files=\d+$")]
+    private static partial Regex EveryPhase { get; }
+
     private static readonly string FixtureRoot = Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", "FixtureSolution");
 
     private TerseServerProcess server = null!;
@@ -71,10 +79,10 @@ public sealed class ChangedFilesTimingE2ETests : IAsyncLifetime
             var dirty = await CallAsync("changed_files", new() { ["root"] = root });
 
             Assert.StartsWith("0 files", clean, StringComparison.Ordinal);
-            Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=0 name-status=0 ls-files=0$", clean);
+            Assert.True(ProbeAlone.IsMatch(clean), clean);
             Assert.Contains("a.md  +1 -0 M", dirty, StringComparison.Ordinal);
             Assert.Contains("b.md  +1 -0 ?", dirty, StringComparison.Ordinal);
-            Assert.Matches(@"\ntiming stamp=0 probe=\d+ queue=\d+ numstat=\d+ name-status=\d+ ls-files=\d+$", dirty);
+            Assert.True(EveryPhase.IsMatch(dirty), dirty);
         }
         finally
         {
