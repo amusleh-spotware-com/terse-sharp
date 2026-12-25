@@ -8,8 +8,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+## [0.90.1] - 2026-12-25
+
 ### Fixed
-- **A dropped call to another project's `async` method is an error only where a build reports it (I1073).** Outside an async method the compiler raises `CS4014` only when it can see that the called method is async. The workspace links projects by source and sees it; a build references the compiled assembly and does not. In a solution that lists `CS4014` in `WarningsAsErrors`, every edit, `get_diagnostics`, `analyze` and `gate` therefore counted errors a clean build did not have: 21 on one 6 000-file project, now 0. Calls the build does report stay reported: inside an async method, in top-level statements, and to a method of the same project. The `usings=` of a multi-file edit no longer lands in a file that does not need it because of such a call. Known limit: the same call inside an `unsafe` block of an async method, at C# 12 or older, is still reported. Covered by `CompilerAsync_ForADroppedCall_ReportsWhatABuildAgainstTheCompiledLibraryReports`, `CompilerAsync_ForADroppedCallInTopLevelStatements_ReportsWhatTheBuildReports`, `CompilerAsync_WhenAnAnalyzerSuppressesAnotherWarning_StillReportsWhatTheBuildReports`, `ADroppedCallToAnAsyncMethodOfAnotherProject_IsNotAnErrorBecauseTheBuildHasNone` and `AddMember_WhoseCallDropsAnotherProjectsTask_LandsTheUsingOnlyInTheFileThatNeedsIt`.
+- **A dropped call to another project's `async` method is an error only where a build reports it (I1073).** Outside an async method the compiler raises `CS4014` only when it can see that the called method is async. The workspace links projects by source and sees it; a build references the compiled assembly and does not. In a solution that lists `CS4014` in `WarningsAsErrors`, every edit, `get_diagnostics`, `analyze` and `gate` therefore counted errors a clean build did not have: 21 on one 6 000-file project, now 0. Calls the build does report stay reported: inside an async method, in top-level statements, and to a method of the same project. The `usings=` of a multi-file edit no longer lands in a file that does not need it because of such a call. Known limits (I1076): the same call inside an `unsafe` block, in an async method or in top-level statements, is still reported, although a build reports it only at `LangVersion` `preview`; and in code that declares its own `GetAwaiter` extension for `IAsyncEnumerable<T>`, a dropped call returning one is not reported although a build reports it. Covered by `CompilerAsync_ForADroppedCall_ReportsWhatABuildAgainstTheCompiledLibraryReports`, `CompilerAsync_ForADroppedCallInTopLevelStatements_ReportsWhatTheBuildReports`, `CompilerAsync_WhenAnAnalyzerSuppressesAnotherWarning_StillReportsWhatTheBuildReports`, `ADroppedCallToAnAsyncMethodOfAnotherProject_IsNotAnErrorBecauseTheBuildHasNone` and `AddMember_WhoseCallDropsAnotherProjectsTask_LandsTheUsingOnlyInTheFileThatNeedsIt`.
 
 ## [0.90.0] - 2026-12-25
 
@@ -8209,7 +8211,8 @@ XAML tooling, ReSharper command-line-tools integration, project/solution/package
 content-addressed index, the trigram text index, debug and profiling modules, and the token/latency
 benchmark harnesses are specified but not implemented.
 
-[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.90.0...HEAD
+[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.90.1...HEAD
+[0.90.1]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.90.1
 [0.90.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.90.0
 [0.89.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.89.0
 [0.88.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.88.0
