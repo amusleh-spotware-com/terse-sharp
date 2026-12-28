@@ -21,6 +21,7 @@
   <a href="#-ship-better-code">Ship better code</a> ·
   <a href="#-your-stack">Your stack</a> ·
   <a href="#-install">Install</a> ·
+  <a href="#-report-a-problem">Report a problem</a> ·
   <a href="#-all-86-tools">All tools</a>
 </p>
 
@@ -282,6 +283,32 @@ one load.
 
 ---
 
+## 📣 Report a problem
+
+**A tool answered wrong, crashed or wasted your time? Your own agent finds it and writes the report.**
+
+| | Run this | What happens |
+|:---:|---|---|
+| **1** | **`/terse-report`** in Claude Code | Your agent checks your last 7 days, reproduces each problem on a made-up sample and writes a draft. **Nothing is sent.** |
+| **2** | **`terse report submit`** in your terminal | You read each draft. **`y`** opens it as a GitHub issue, **`n`** skips it. |
+
+**First time only:** run `terse install --skill`, install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
+
+🔒 **Your code stays yours.** Issues are public, so drafts use invented code. A draft holding a user-folder path,
+an email address or something shaped like a key is refused, and one naming your project warns you first. These checks
+can miss something, so read the text before you answer `y`.
+
+<details>
+<summary>Only the numbers, other days, or no Claude Code</summary>
+
+`terse report --days 14` writes a summary of tool names, error names and counts to `~/.terse/reports` and sends nothing.
+It reads Claude Code sessions and terse's own call log, which works with every client. That log keeps the tool, result,
+version and time of each call for 30 days, never an argument; `TERSE_CALL_LOG=0` turns it off. Claude Code deletes
+sessions after 30 days by default.
+</details>
+
+---
+
 ## 🧰 All 86 tools
 
 | Group | Tools |
@@ -335,8 +362,8 @@ Databases, debugging and profiling. Git history is read-only.
 Two rules: **a tool without an E2E test is not done**, and **a tool that does not beat the built-in it
 replaces does not ship**. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The easiest way to help is to run `/mine-sessions` in Claude Code. It measures where the tools cost you
-calls, minutes or tokens, and adds the findings to [IMPROVEMENTS.md](IMPROVEMENTS.md) (closed ones live in
+The easiest way to help is to [report a problem](#-report-a-problem). With this repository checked out, `/mine-sessions`
+in Claude Code goes further: it measures where the tools cost you calls, minutes or tokens, and adds the findings to [IMPROVEMENTS.md](IMPROVEMENTS.md) (closed ones live in
 [IMPROVEMENTS-ARCHIVE.md](IMPROVEMENTS-ARCHIVE.md)). Open a PR with that file.
 
 [CHANGELOG.md](CHANGELOG.md) · [RELEASING.md](RELEASING.md) · [SECURITY.md](SECURITY.md) · MIT licensed, see [LICENSE](LICENSE).

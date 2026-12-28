@@ -224,6 +224,21 @@ public sealed class ClientRegistrarTests : IDisposable
         Assert.False(File.Exists(SkillFile));
     }
 
+    [Fact]
+    public async Task RefreshAsync_ForASkillInstalledBeforeTheReportSkillExisted_AddsTheReportSkill()
+    {
+        var report = Path.Combine(home, ".claude", "skills", "terse-report", "SKILL.md");
+
+        await ClientRegistrar.InstallSkill();
+        File.Delete(report);
+
+        Assert.False((await ClientRegistrar.AssetsAsync(TestContext.Current.CancellationToken)).SkillCurrent);
+
+        await ClientRegistrar.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(SkillAsset.ReadReport(), await File.ReadAllTextAsync(report, TestContext.Current.CancellationToken));
+    }
+
     private async Task WriteSettingsAsync(string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);

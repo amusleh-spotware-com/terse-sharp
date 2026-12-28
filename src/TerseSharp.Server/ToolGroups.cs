@@ -29,6 +29,18 @@ public static class ToolGroups
         return null;
     }
 
+    internal static FrozenSet<string> Declaring(string parameter) =>
+        typeof(ToolGroups).Assembly.GetTypes()
+            .Where(Declares)
+            .SelectMany(Methods)
+            .Where(method => Array.Exists(method.GetParameters(), declared => declared.Name == parameter))
+            .Select(method => method.GetCustomAttribute<McpServerToolAttribute>()?.Name)
+            .OfType<string>()
+            .ToFrozenSet(StringComparer.Ordinal);
+
+    private static MethodInfo[] Methods(Type type) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+
     private static FrozenDictionary<string, ImmutableArray<string>> Discover()
     {
         var groups = new Dictionary<string, ImmutableArray<string>.Builder>(StringComparer.OrdinalIgnoreCase);
@@ -52,7 +64,7 @@ public static class ToolGroups
         if (!groups.TryGetValue(group, out var names))
             groups[group] = names = ImmutableArray.CreateBuilder<string>();
 
-        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+        foreach (var method in Methods(type))
         {
             if (method.GetCustomAttribute<McpServerToolAttribute>()?.Name is { Length: > 0 } advertised)
                 names.Add(advertised);

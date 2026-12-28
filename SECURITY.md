@@ -10,8 +10,10 @@ Expect an acknowledgement within 5 working days.
 
 ## Threat model
 
-TerseSharp runs **locally, as you**, and is driven by an AI agent. It makes no network calls, needs
-no API key, and sends no telemetry. The security-relevant surface is therefore the file system and
+TerseSharp runs **locally, as you**, and is driven by an AI agent. It needs no API key and sends no
+telemetry. On its own it only asks github.com once a day for the newest release (`TERSE_UPDATE=0` turns that off).
+`terse report submit` sends an issue through your own GitHub CLI, only for a text you read and approved in
+your terminal. The security-relevant surface is therefore the file system and
 the processes it starts.
 
 | Control | Behaviour |
@@ -19,9 +21,11 @@ the processes it starts.
 | Path containment | Every path argument is resolved and must sit inside the loaded workspace root, compared by whole path segment. `C:\repo` does **not** contain `C:\repoEvil`. |
 | Read-only mode | `terse serve --read-only` makes every mutating tool refuse with `ERROR ReadOnly` and touch nothing. The tools are still listed; hiding them from `tools/list` is planned. |
 | Edit safety | Mutations support `dryRun`, return diffs rather than files, and are rolled back when they introduce a new compile error. |
-| Process execution | Only `dotnet build` / `dotnet test` against the loaded workspace, with a 10 minute deadline and a kill on timeout. There is no arbitrary-command tool. |
+| Process execution | Only `dotnet build` / `dotnet test` against the loaded workspace, with a 10 minute deadline and a kill on timeout. Read-only `git` commands, and `gh` only from `terse report submit`. There is no arbitrary-command tool. |
 | Client config | `terse install` writes only the `terse-sharp` entry into an MCP client config, preserving everything else, via a temp file and an atomic rename. `terse uninstall` removes exactly that entry. |
 | Secrets | None are read, stored or logged. Logs go to stderr, never stdout, which carries the MCP transport. |
+| Call log | `~/.terse/calls` keeps the tool name, result code, version and duration of each call for 30 days. Never an argument, a path or an answer. `TERSE_CALL_LOG=0` turns it off. |
+| Reports | `terse report` reads your Claude Code sessions and writes to `~/.terse/reports` only. `evidence.md` there points into your sessions and stays private. `submit` refuses to run without a terminal, so an agent's shell call cannot send. |
 | Publishing | Releases use NuGet trusted publishing (OIDC). No long-lived API key exists in the repository or in Actions secrets, so there is none to leak. |
 
 ## What TerseSharp does not protect you from

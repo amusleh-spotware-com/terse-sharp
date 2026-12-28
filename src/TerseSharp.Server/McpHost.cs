@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using TerseSharp.Server.Reports;
 
 namespace TerseSharp.Server;
 
@@ -42,6 +43,9 @@ public static class McpHost
 
                 return await next(request, token).ConfigureAwait(false);
             });
+                if (CallLog.Enabled(Environment.GetEnvironmentVariable(CallLog.Variable)))
+                    filters.AddCallToolFilter(CallLog.Filter(ClientRegistrar.Home()));
+
                 filters.AddCallToolFilter(SlowCallNote.Filter);
                 filters.AddCallToolFilter(ServerPresence.Announcing);
                 filters.AddListToolsFilter(ServerPresence.Announcing);

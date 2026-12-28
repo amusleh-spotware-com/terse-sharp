@@ -168,15 +168,17 @@ formatted string: `OutlineService`, `SourceService`, `SymbolSearch`, `ReferenceS
 usage sits in, from syntax alone), `TestScope` (`src`/`test` per project), `XamlFiles` (the guarded
 workspace walk).
 
-`src/TerseSharp.Server` — `Program.cs` (System.CommandLine: `serve`/`install`/`uninstall`/`doctor`;
-bare args default to `serve`), `McpHost` (generic host + stdio transport + `WithToolsFromAssembly`),
+`src/TerseSharp.Server` — `Program.cs` (System.CommandLine: `serve`/`install`/`uninstall`/`doctor`/`report`;
+bare args default to `serve`), `Reports/` (`terse report`: `CallLog`, the per-call log every `serve` writes, the
+session scan, the shareable summary, and `submit`, which sends only from a terminal; **the summary holds only names
+from the tool list and `TerseErrorCode`, versions and numbers, never text from a session**), `McpHost` (generic host + stdio transport + `WithToolsFromAssembly`),
 `ToolProfile` + `ToolSettings` + `ToolGroups` (what `tools/list` advertises: the `--tools`
 profile, the workspace's own markup families, and the project's checked-in `.terse.json`, whose
 group names are reflected off the `[McpServerToolType]` classes),
 `Tools/*.cs` (the `[McpServerToolType]` classes), `ClientRegistrar` + `Doctor` + `SkillAsset`
-(installs into `~/.claude.json` or `$CLAUDE_CONFIG_DIR`, Cursor, VS Code, Windsurf; `SKILL.md` is an
-embedded resource), `DotnetRunner` and `GitRunner` (the **two** deliberate shell-outs: `dotnet build`/`dotnet test` and
-read-only `git diff`/`git status`, both over the shared `ChildProcess` runner — one start, one drain,
+(installs into `~/.claude.json` or `$CLAUDE_CONFIG_DIR`, Cursor, VS Code, Windsurf; `SKILL.md` and
+`REPORT_SKILL.md`, the user-started `/terse-report`, are embedded resources), `DotnetRunner`, `GitRunner` and `GitHubIssues` (the **three** deliberate shell-outs: `dotnet build`/`dotnet test`,
+read-only `git diff`/`git status`, and `gh` for `terse report submit` alone, all over the shared `ChildProcess` runner — one start, one drain,
 one deadline, one kill of the whole process tree).
 
 ### Request pipeline

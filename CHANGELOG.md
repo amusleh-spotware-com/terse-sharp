@@ -8,6 +8,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+### Added
+
+- **`terse report` and `/terse-report`: report TerseSharp problems from your own sessions.** `terse report [--days 7]` reads the Claude Code sessions of the last days and terse's own call log, and writes a local report: a summary that holds only tool names, error names, versions and numbers, and a private evidence file that points into your sessions. It sends nothing. `/terse-report`, which `terse install --skill` now also installs and which only you can start, has your agent check that evidence, reproduce each problem on made-up code and write up to three drafts. `terse report submit` shows each draft in your terminal, lists issues that may already cover it, and opens it with the GitHub CLI only when you answer `y`; a number adds a one-line comment to that issue instead. A draft holding a user-folder path, an email address or something shaped like a key is refused, and one naming a scanned project warns first. Without a terminal `submit` refuses to run. An installed skill is updated by the next server start, as before. Covered by `Report_OverASessionAndALiveServersOwnLog_WritesAShareableSummaryAndPrivateEvidence`, `Submit_WithoutATerminal_IsRefusedSoAnAgentCannotSend`, `Summary_HoldsCountsAndNothingFromTheSession_WhileEvidencePointsIntoIt`, `RunAsync_WhenApproved_OpensExactlyTheTextItShowedAndArchivesTheDraft`, `Problems_ForPrivateText_NameItsKind` and `RefreshAsync_ForASkillInstalledBeforeTheReportSkillExisted_AddsTheReportSkill`.
+- **The server keeps a small log of its own calls** in `~/.terse/calls`: tool, result code, version and duration, for 30 days, with no argument and no answer. It gives `terse report` numbers for every MCP client, not only Claude Code. `TERSE_CALL_LOG=0` turns it off. Covered by `Serve_LogsToolOutcomeVersionAndTimeAndNeverAnArgument_AndNothingWhenTurnedOff` and `Prune_DeletesOnlyFilesOlderThanThirtyDays`.
+
+### Fixed
+
+- Tests: the E2E servers no longer inherit `CLAUDE_CONFIG_DIR`. With it set, a server started by a test refreshed the skill in the developer's own Claude Code configuration with the one under development.
+
 ## [0.91.0] - 2026-12-28
 
 ### Added

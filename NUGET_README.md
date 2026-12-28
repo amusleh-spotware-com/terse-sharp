@@ -26,6 +26,21 @@ own. It works with Claude Code, Cursor, VS Code, Windsurf and any MCP client ove
 licence, no API key. It runs on the .NET 11 runtime; a solution pinned to the .NET 10 SDK still loads.
 `terse doctor` checks the setup.
 
+## 📣 Report a problem
+
+**A tool answered wrong, crashed or wasted your time? Your own agent finds it and writes the report.**
+
+| | Run this | What happens |
+|---|---|---|
+| **1** | **`/terse-report`** in Claude Code | Your agent checks your last 7 days, reproduces each problem on a made-up sample and writes a draft. **Nothing is sent.** |
+| **2** | **`terse report submit`** in your terminal | You read each draft. **`y`** opens it as a GitHub issue, **`n`** skips it. |
+
+**First time only:** run `terse install --skill`, install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
+
+🔒 **Your code stays yours.** Issues are public, so drafts use invented code. A draft holding a user-folder path, an email
+address or something shaped like a key is refused, but the checks can miss something, so read the text first. `terse report` alone writes only counts and sends nothing; terse's own call log
+never holds an argument, and `TERSE_CALL_LOG=0` turns it off.
+
 ## 💸 Save tokens
 
 We replayed **508 real Claude Code sessions** on a 31,000-file solution. Each of the **6,045** TerseSharp

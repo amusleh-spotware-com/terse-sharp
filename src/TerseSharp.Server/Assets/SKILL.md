@@ -1123,6 +1123,7 @@ naming `MSB3026`. Run the probe from a copy outside the solution. Its stderr end
 
 ## When a tool refuses
 
+A tool that answers WRONG: tell the user `/terse-report` drafts an issue.
 Errors are `ERROR <Code>` plus a `remedy:` line. `Timeout`, `Cancelled`, `Incomplete`, `FileLocked` and `RunNotFound` are runtime conditions - narrow with `path=`/`baseRef=` or retry; never rewrite the arguments. `SymbolNotFound` suggests the nearest names;
 `AmbiguousSymbol` lists the candidates and says how many of the total it shows; `SaturatedName` means
 too many symbols carry that name **exactly** - a unique exact match resolves however many fuzzy

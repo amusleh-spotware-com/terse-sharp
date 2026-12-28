@@ -38,8 +38,9 @@ public static class ClientRegistrar
         var target = SkillPath();
 
         await AtomicWrite.TextAsync(target, SkillAsset.Read(), workspaceDocument: false).ConfigureAwait(false);
+        await AtomicWrite.TextAsync(ReportSkillPath(), SkillAsset.ReadReport(), workspaceDocument: false).ConfigureAwait(false);
 
-        return "installed skill -> " + target;
+        return "installed skill -> " + target + "\ninstalled skill -> " + ReportSkillPath();
     }
 
     public static async Task<string> InstallConfig(CancellationToken cancellationToken = default)
@@ -316,6 +317,14 @@ public static class ClientRegistrar
 
     private static string SkillPath() => Path.Combine(ClaudeSkillsDirectory(), ServerName, "SKILL.md");
 
+    private static string ReportSkillPath() => Path.Combine(ClaudeSkillsDirectory(), "terse-report", "SKILL.md");
+
+    internal static string[] SessionFolders() =>
+    [
+        Path.Combine(Home(), ".claude", "projects"),
+        .. ClaudeConfigDirectory() is { } directory ? (string[])[Path.Combine(directory, "projects")] : [],
+    ];
+
     private static string SettingsPath() =>
         Path.Combine(ClaudeConfigDirectory() ?? Path.Combine(Home(), ".claude"), "settings.json");
 
@@ -365,7 +374,8 @@ public static class ClientRegistrar
         && string.Equals(root.ToJsonString(Indented), Guarded(root, FolderRules.Enabled()).ToJsonString(Indented), StringComparison.Ordinal);
 
     private static async Task<bool> SkillIsCurrentAsync(string path, CancellationToken cancellationToken) =>
-        string.Equals(await ReadAsync(path, cancellationToken).ConfigureAwait(false), SkillAsset.Read(), StringComparison.Ordinal);
+        string.Equals(await ReadAsync(path, cancellationToken).ConfigureAwait(false), SkillAsset.Read(), StringComparison.Ordinal)
+        && string.Equals(await ReadAsync(ReportSkillPath(), cancellationToken).ConfigureAwait(false), SkillAsset.ReadReport(), StringComparison.Ordinal);
 
     public static async Task<AssetState> AssetsAsync(CancellationToken cancellationToken)
     {

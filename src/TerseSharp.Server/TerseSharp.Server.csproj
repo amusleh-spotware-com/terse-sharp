@@ -27,6 +27,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/SKILL.md" LogicalName="TerseSharp.Server.Assets.SKILL.md" />
+    <EmbeddedResource Include="Assets/REPORT_SKILL.md" LogicalName="TerseSharp.Server.Assets.REPORT_SKILL.md" />
     <None Include="../../NUGET_README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
   <ItemGroup>

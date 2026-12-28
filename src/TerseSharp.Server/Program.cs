@@ -1,5 +1,6 @@
 using System.CommandLine;
 using TerseSharp.Server;
+using TerseSharp.Server.Reports;
 
 return GuardEntry.Route(args) is { } hook
     ? await GuardEntry.RunAsync(hook, StandardInput.Utf8(), Console.Out, Console.Error, CancellationToken.None).ConfigureAwait(false)
@@ -91,6 +92,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
         uninstall,
         doctor,
         update,
+        ReportCommand.Create(),
         call,
     };
 
