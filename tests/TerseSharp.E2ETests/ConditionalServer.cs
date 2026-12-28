@@ -5,7 +5,7 @@ public sealed class ConditionalServer : IAsyncLifetime
     private static readonly string Fixture =
         Path.Combine(TerseServerFixture.RepositoryRoot, "fixtures", ConditionalBuildE2ETests.Fixture);
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), "terse-e2e-conditional-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(TerseSharp.Core.PathBoundary.RealPath(Path.GetTempPath()), "terse-e2e-conditional-" + Guid.NewGuid().ToString("N"));
 
     private TerseServerProcess server = null!;
 
