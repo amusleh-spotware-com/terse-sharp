@@ -270,7 +270,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         if (State is not WatchState.Active || Reloading)
             return;
 
-        foreach (var path in StampSweep.Changed([.. stamps], root))
+        foreach (var path in StampSweep.Changed(stamps, root))
             Notice(path);
     }
 

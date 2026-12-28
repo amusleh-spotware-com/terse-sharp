@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TerseSharp.Server;
 
 public static partial class ToolGuard
@@ -65,9 +67,12 @@ public static partial class ToolGuard
     {
         var closer = batch.Between(last, last).AsSpan();
 
-        return closer[(closer.LastIndexOfAny(')', '}') + 1)..].Contains('>')
+        return StoredOutput().IsMatch(closer[(closer.LastIndexOfAny(')', '}') + 1)..])
             || (last + 1 < batch.Stages.Length && batch.Stages[last + 1].Fed);
     }
+
+    [GeneratedRegex(@"(?<![\d>])[1&]?>(?!&\d|[>|]?\s*/dev/null)")]
+    private static partial Regex StoredOutput();
 
     private static int Ended(Batch batch, int first)
     {

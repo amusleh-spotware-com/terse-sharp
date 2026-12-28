@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
@@ -17,9 +18,14 @@ internal static class StampSweep
         return paths.Count > DocumentLimit ? [] : paths;
     }
 
-    public static IEnumerable<string> Changed(KeyValuePair<string, FileStamp>[] recorded, string root) => recorded.Length < ParallelFrom
-        ? recorded.Where(entry => Changed(entry, root)).Select(static entry => entry.Key)
-        : recorded.AsParallel().Where(entry => Changed(entry, root)).Select(static entry => entry.Key).ToArray();
+    public static IEnumerable<string> Changed(ConcurrentDictionary<string, FileStamp> recorded, string root)
+    {
+        var entries = recorded.ToArray();
+
+        return entries.Length < ParallelFrom
+            ? entries.Where(entry => Changed(entry, root)).Select(static entry => entry.Key)
+            : entries.AsParallel().Where(entry => Changed(entry, root)).Select(static entry => entry.Key).ToArray();
+    }
 
     private static bool Changed(KeyValuePair<string, FileStamp> entry, string root) =>
         Moved(entry.Key, entry.Value) && Tracked(entry.Key, root);

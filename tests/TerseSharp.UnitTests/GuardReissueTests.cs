@@ -64,6 +64,11 @@ public sealed class GuardReissueTests
     [InlineData("cd web && { npm run a; git status; }; npm run b", "git status", ", and keep each && and || condition on it")]
     [InlineData("f() { npm run a; git status; }; f", "git status", "")]
     [InlineData("(npm run a; git status)", "git status", "")]
+    [InlineData("( cd web; git status; npm test ) 2>&1; npm run b", "git status", "")]
+    [InlineData("{ git status; npm run a; } 2>/dev/null", "git status", "")]
+    [InlineData("{ git status; npm run a; } 2>>err.log", "git status", "")]
+    [InlineData("{ git status; npm run a; } >&2", "git status", "")]
+    [InlineData("{ git status; npm run a; } > /dev/null", "git status", "")]
     [InlineData("git status; npm run a \\\n  --flag", "git status", "")]
     public void Routing_ForAScriptTooLongOrTooEntangledToList_NamesOnlyWhatToLeaveOut(string command, string replaced, string condition)
     {
@@ -77,6 +82,8 @@ public sealed class GuardReissueTests
     [InlineData("{ git diff --cached; npm run a; } | sort -o x.txt", Diff)]
     [InlineData("(git diff --cached; npm run a) > x.txt", Diff)]
     [InlineData("{ git diff --cached; npm run a; } | git apply", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } >> x.txt 2>&1", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } 1> x.txt", Diff)]
     [InlineData("for f in a b; do git diff --cached; done | sort -o x.txt", Diff)]
     [InlineData("{ git status; npm run a; } | tee notes.txt", "changed_files")]
     public void Routing_ForABlockThatPassesAReplacedReadOn_NamesTheWholeBlockAndNeverSaysToRunItWithoutTheRead(string command, string call)
