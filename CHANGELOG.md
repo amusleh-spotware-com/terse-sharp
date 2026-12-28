@@ -15,6 +15,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ### Fixed
 
+- **A file deleted after an interrupted add no longer stays in the workspace.** When MSBuild's build host dropped the call that adds a file (`rename_symbol renameFile=true`, `move_type_to_file`, `extract_interface`, a new file of `write_text`), the workspace could keep the new document. Deleting that file outside terse was then not noticed, so the next edit was refused with `CS0101` for a type that was no longer on disk. The workspace now reloads. It is the likely cause of one failed rename test on the Windows CI leg of `c433512`; that run did not record the dropped call itself. Covered by `SyncAsync_ForADeletedFileAnInterruptedAddLeftInTheWorkspace_AsksForAFullReload` and `SyncAsync_AfterAnApplyThatThrewHalfway_NoticesTheDeletedFileWithoutAnyFileEvent`.
 - Tests: the E2E servers no longer inherit `CLAUDE_CONFIG_DIR`. With it set, a server started by a test refreshed the skill in the developer's own Claude Code configuration with the one under development.
 
 ## [0.91.0] - 2026-12-28

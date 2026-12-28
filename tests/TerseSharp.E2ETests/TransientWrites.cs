@@ -52,6 +52,7 @@ internal static class TransientWrites
             if (!text.StartsWith("ERROR Transient", StringComparison.Ordinal) && !text.Contains("build host dropped the call", StringComparison.Ordinal))
                 break;
 
+            TestContext.Current.TestOutputHelper?.WriteLine(text);
             await putBack();
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }

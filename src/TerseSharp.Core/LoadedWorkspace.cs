@@ -147,10 +147,25 @@ public sealed class LoadedWorkspace : IDisposable
 
     public string[] TakeOvertaken() => writes.TakeOvertaken();
 
+    private void Interrupted()
+    {
+        var before = Solution;
+
+        Sync.Disturb();
+        Solution = Forked();
+
+        foreach (var path in Paths(before, Solution, static change => change.GetAddedDocuments()))
+            Sync.Notice(path);
+    }
+
     private static IEnumerable<string> ChangedPaths(Solution before, Solution after) =>
+        Paths(before, after, static change => change.GetChangedDocuments());
+
+    private static IEnumerable<string> Paths(Solution before, Solution after, Func<ProjectChanges, IEnumerable<DocumentId>> selected) =>
         after.GetChanges(before)
             .GetProjectChanges()
-            .SelectMany(change => change.GetChangedDocuments().Select(id => after.GetDocument(id)?.FilePath))
+            .SelectMany(selected)
+            .Select(id => after.GetDocument(id)?.FilePath)
             .OfType<string>();
 
     public async Task<bool> TryApplyAsync(
@@ -802,10 +817,7 @@ public sealed class LoadedWorkspace : IDisposable
         finally
         {
             if (attempted && !applied)
-            {
-                Sync.Disturb();
-                Solution = Forked();
-            }
+                Interrupted();
         }
 
         return applied;

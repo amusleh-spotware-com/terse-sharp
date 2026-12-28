@@ -237,6 +237,52 @@ public sealed class WorkspaceSyncTests
     }
 
     [Fact]
+    public async Task SyncAsync_ForADeletedFileAnInterruptedAddLeftInTheWorkspace_AsksForAFullReload()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Interrupted.cs");
+
+        loaded.Sync.Notice(path);
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+
+        var project = loaded.Workspace.Solution.Projects.First(candidate => candidate.FilePath == loaded.Files.ProjectPath);
+        var added = project.AddDocument("Interrupted.cs", "namespace Fixture; public sealed class Interrupted;", filePath: path).Project.Solution;
+
+        Assert.True(await loaded.Workspace.AdoptAsync(added, TestContext.Current.CancellationToken));
+        Assert.True(File.Exists(path));
+
+        File.Delete(path);
+        loaded.Sync.Notice(path);
+
+        Assert.True(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SyncAsync_AfterAnApplyThatThrewHalfway_NoticesTheDeletedFileWithoutAnyFileEvent()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var landed = Path.Combine(loaded.Files.ProjectDirectory, "Landed.cs");
+        var blocked = Path.Combine(loaded.Files.ProjectDirectory, "Blocked.cs");
+
+        loaded.Sync.Notice(landed);
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+        Directory.CreateDirectory(blocked);
+
+        var project = loaded.Workspace.Solution.Projects.First(candidate => candidate.FilePath == loaded.Files.ProjectPath);
+        var added = project
+            .AddDocument("Landed.cs", "namespace Fixture; public sealed class Landed;", filePath: landed).Project
+            .AddDocument("Blocked.cs", "namespace Fixture; public sealed class Blocked;", filePath: blocked).Project.Solution;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => loaded.Workspace.AdoptAsync(added, TestContext.Current.CancellationToken));
+        Assert.NotEmpty(loaded.Workspace.Solution.GetDocumentIdsWithFilePath(landed));
+        Assert.True(File.Exists(landed));
+
+        File.Delete(landed);
+
+        Assert.True(await loaded.SyncAsync(landed, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task SyncAsync_ForAProjectFileChange_AsksForAFullReload()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);

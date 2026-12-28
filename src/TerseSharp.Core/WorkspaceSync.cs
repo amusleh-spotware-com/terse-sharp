@@ -377,10 +377,12 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         CancellationToken cancellationToken)
     {
         var stamp = FileStamp.Of(path);
-        if (stamps.TryGetValue(path, out var known) && known == stamp)
+        var held = Find(solution, path);
+
+        if (stamps.TryGetValue(path, out var known) && known == stamp && (held is null || stamp != FileStamp.Missing))
             return solution;
 
-        if (Find(solution, path) is not { } document)
+        if (held is not { } document)
         {
             stamps[path] = stamp;
 
