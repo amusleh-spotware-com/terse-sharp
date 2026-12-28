@@ -20,7 +20,7 @@ internal static class ConfigurationEdits
 
         var joined = await JoinedAsync(new Join(edit.Before, loaded, other, rewritten), cancellationToken).ConfigureAwait(false);
 
-        return await ProvenAsync(other, joined, cancellationToken).ConfigureAwait(false) ? joined : loaded;
+        return !ReferenceEquals(joined.Solution, loaded.Solution) && await ProvenAsync(other, joined, cancellationToken).ConfigureAwait(false) ? joined : loaded;
     }
 
     private static async Task<Solution?> RewrittenAsync(ConfigurationEdit edit, Solution other, CancellationToken cancellationToken) =>
@@ -82,18 +82,18 @@ internal static class ConfigurationEdits
         foreach (var id in joined.Changed)
             edited = edited.WithDocumentText(id, await joined.Solution.GetDocument(id)!.GetTextAsync(cancellationToken).ConfigureAwait(false));
 
-        foreach (var id in other.Paths.SelectMany(path => LinkedEdits.Twins(other.Solution, edited, path)))
+        foreach (var project in joined.Changed.Select(static id => id.ProjectId).Distinct())
         {
-            if (await ErrorsAsync(edited, id, cancellationToken).ConfigureAwait(false) > await ErrorsAsync(other.Solution, id, cancellationToken).ConfigureAwait(false))
+            if (await ErrorsAsync(edited, project, cancellationToken).ConfigureAwait(false) > await ErrorsAsync(other.Solution, project, cancellationToken).ConfigureAwait(false))
                 return false;
         }
 
         return true;
     }
 
-    private static async Task<int> ErrorsAsync(Solution solution, DocumentId id, CancellationToken cancellationToken) =>
-        await solution.GetDocument(id)!.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is { } model
-            ? model.GetDiagnostics(cancellationToken: cancellationToken).Count(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error)
+    private static async Task<int> ErrorsAsync(Solution solution, ProjectId id, CancellationToken cancellationToken) =>
+        await solution.GetProject(id)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation
+            ? compilation.GetDiagnostics(cancellationToken).Count(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error)
             : 0;
 
     private readonly record struct Join(Solution Before, LinkedEdit Loaded, OtherBuild Other, Solution Rewritten);

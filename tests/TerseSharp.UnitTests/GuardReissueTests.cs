@@ -31,6 +31,14 @@ public sealed class GuardReissueTests
     [InlineData("uniq - out.txt")]
     [InlineData("git apply")]
     [InlineData("sh")]
+    [InlineData("xargs rm -f")]
+    [InlineData("awk '{print > \"out.txt\"}'")]
+    [InlineData("awk -i inplace '{print}'")]
+    [InlineData("sudo tee x.conf")]
+    [InlineData("dd of=snap.patch")]
+    [InlineData("python apply.py")]
+    [InlineData("gh pr comment 5 -F -")]
+    [InlineData("sort 2>/dev/null -o snap.txt")]
     public void Guard_ForABatchWhoseReplacedPipelineWritesThroughALaterStage_DeniesItWholeInsteadOfDroppingTheWrite(string stage)
     {
         var verdict = Bash("npm test; git diff --cached | " + stage);
@@ -45,6 +53,8 @@ public sealed class GuardReissueTests
     [InlineData("npm test; git diff --cached | sort -rn 2>/dev/null")]
     [InlineData("npm test; git diff --cached | sort > snap.txt")]
     [InlineData("npm test; git diff --cached | awk '{print $1}'")]
+    [InlineData("npm test; git diff --cached | grep -c foo 2>/dev/null")]
+    [InlineData("npm test; git diff --cached | jq .")]
     [InlineData("npm test; git diff --cached | sed -n 1,5p | head -3")]
     public void Guard_ForABatchWhoseReplacedPipelineOnlyPrints_StillRunsTheRestWithoutIt(string command) =>
         Assert.Equal("npm test", Bash(command).Rewrite);
@@ -62,6 +72,25 @@ public sealed class GuardReissueTests
         Assert.True(verdict.Denied, command);
         Assert.Equal("changed_files  |  re-issue the command in Bash without '" + replaced + "', everything else unchanged" + condition, verdict.Routing);
     }
+
+    [Theory]
+    [InlineData("{ git diff --cached; npm run a; } | sort -o x.txt", Diff)]
+    [InlineData("(git diff --cached; npm run a) > x.txt", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } | git apply", Diff)]
+    [InlineData("for f in a b; do git diff --cached; done | sort -o x.txt", Diff)]
+    [InlineData("{ git status; npm run a; } | tee notes.txt", "changed_files")]
+    public void Routing_ForABlockThatPassesAReplacedReadOn_NamesTheWholeBlockAndNeverSaysToRunItWithoutTheRead(string command, string call)
+    {
+        var alone = Bash(command);
+        var followed = Bash(command + "; npm run b $(date)");
+
+        Assert.Equal(call + "  |  '" + command + "' passes the replaced output on, so none of it is listed - redo it from the call's answer", alone.Routing);
+        Assert.Equal(alone.Routing + Listed + "npm run b $(date)", followed.Routing);
+    }
+
+    [Fact]
+    public void Routing_ForAGroupedReadPipedOn_NamesItWithBothBrackets() =>
+        Assert.Equal(Diff + "  |  '(git diff --cached) | sh'" + Pipeline + Listed + "npm run a", Bash("npm run a; (git diff --cached) | sh").Routing);
 
     [Fact]
     public void Routing_ForFiveUnreplacedSegments_StillListsEachOfThem() =>

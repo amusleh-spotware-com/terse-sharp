@@ -4,9 +4,14 @@ public static partial class ToolGuard
 {
     private const int MaxListed = 5;
 
-    private readonly record struct Unit(string Text, bool Feeds);
+    private readonly record struct Unit(string Text, string Fate);
 
-    private sealed record Batch(Stage[] Stages, GuardVerdict[] Verdicts, bool[] Replaced, string Text, Placement[] Placed);
+    private readonly record struct Reach(int First, int Last);
+
+    private sealed record Batch(Stage[] Stages, GuardVerdict[] Verdicts, bool[] Replaced, string Text, Placement[] Placed)
+    {
+        public string Between(int first, int last) => Text[Placed[first].Span.Start..Placed[last].Span.End].Trim();
+    }
 
     private static List<Unit> Units(Batch batch)
     {
@@ -17,14 +22,51 @@ public static partial class ToolGuard
             if (!batch.Replaced[index])
                 continue;
 
-            var last = Ended(batch, index);
+            var block = Enclosing(batch, index);
+            var reach = block ?? new Reach(index, Ended(batch, index));
 
-            units.Add(new Unit(Plain(batch.Text[batch.Placed[index].Span.Start..batch.Placed[last].Span.End]), Feeding(batch, index, last)));
-            Array.Fill(batch.Replaced, true, index, last - index + 1);
-            index = last;
+            units.Add(block is null ? Alone(batch, reach) : new Unit(batch.Between(reach.First, reach.Last), " passes the replaced output on, so none of it is listed - redo it from the call's answer"));
+            Array.Fill(batch.Replaced, true, reach.First, reach.Last - reach.First + 1);
+            index = reach.Last;
         }
 
         return units;
+    }
+
+    private static Unit Alone(Batch batch, Reach reach) => new(
+        Plain(batch.Between(reach.First, reach.Last)),
+        Feeding(batch, reach) ? " is one pipeline, so its later stages are not listed - do their part from the call's answer" : string.Empty);
+
+    private static Reach? Enclosing(Batch batch, int index)
+    {
+        for (var first = 0; first <= index; first++)
+        {
+            var last = Closing(batch, first);
+
+            if (last >= index && Onward(batch, last))
+                return new Reach(first, Ended(batch, last));
+        }
+
+        return null;
+    }
+
+    private static int Closing(Batch batch, int first)
+    {
+        var depth = Depth(batch.Between(first, first));
+        var last = first;
+
+        while (depth > 0 && ++last < batch.Stages.Length)
+            depth += Depth(batch.Between(last, last));
+
+        return depth is 0 && last > first ? last : -1;
+    }
+
+    private static bool Onward(Batch batch, int last)
+    {
+        var closer = batch.Between(last, last).AsSpan();
+
+        return closer[(closer.LastIndexOfAny(')', '}') + 1)..].Contains('>')
+            || (last + 1 < batch.Stages.Length && batch.Stages[last + 1].Fed);
     }
 
     private static int Ended(Batch batch, int first)
@@ -38,11 +80,11 @@ public static partial class ToolGuard
     }
 
     private static bool Opened(Batch batch, int first, int last) =>
-        last > first && Depth(batch.Text[batch.Placed[first + 1].Span.Start..batch.Placed[last].Span.End]) > 0;
+        last > first && Depth(batch.Between(first + 1, last)) > 0;
 
-    private static bool Feeding(Batch batch, int first, int last)
+    private static bool Feeding(Batch batch, Reach reach)
     {
-        for (var index = first + 1; index <= last; index++)
+        for (var index = reach.First + 1; index <= reach.Last; index++)
         {
             if (!batch.Verdicts[index].Denied && !Filters(batch.Stages[index].Text))
                 return true;
@@ -51,18 +93,17 @@ public static partial class ToolGuard
         return false;
     }
 
-    private static string Plain(string unit)
+    private static string Plain(string unit) => Depth(unit) switch
     {
-        var bare = Unkeyworded(unit.Trim().TrimStart('(', '{', ' '));
-
-        return Depth(bare) < 0 ? bare.TrimEnd(')', '}', ' ') : bare;
-    }
+        > 0 => Unkeyworded(unit.TrimStart('(', '{', ' ')),
+        < 0 => Unkeyworded(unit.TrimEnd(')', '}', ' ')),
+        _ => Unkeyworded(unit),
+    };
 
     private static string Named(Unit unit) => "'" + Abridged(unit.Text) + "'";
 
     private static string Orphaned(List<Unit> units) =>
-        string.Concat(units.FindAll(static unit => unit.Feeds).ConvertAll(static unit =>
-            "  |  " + Named(unit) + " is one pipeline, so its later stages are not listed - do their part from the call's answer"));
+        string.Concat(units.FindAll(static unit => unit.Fate.Length > 0).ConvertAll(static unit => "  |  " + Named(unit) + unit.Fate));
 
     private static string Omitting(List<Unit> units, bool gated) =>
         "  |  re-issue the command in Bash without " + string.Join(" and ", units.ConvertAll(Named).Distinct(StringComparer.Ordinal))

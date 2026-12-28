@@ -1,25 +1,29 @@
+using System.Text.RegularExpressions;
+
 namespace TerseSharp.Server;
 
 public static partial class ToolGuard
 {
+    private static readonly string[] Viewers = ["jq", "column", "tac", "rev", "fold"];
+    private static readonly string[] AwkReaches = [">", QuotedGreater.ToString(), "|", "system", "getline"];
+
     private static bool Lossy(Judgement entry) =>
         entry.Pipeline.Text.Contains("<<", StringComparison.Ordinal) || Array.Exists(Stages(entry.Pipeline.Text), Acts);
 
-    private static bool Acts(Stage stage) =>
-        stage.Fed && Command(stage.Text) is [var driver, .. var arguments] && Changes(Driver(driver), Unredirected(arguments));
+    private static bool Acts(Stage stage) => stage.Fed && !Prints(WithoutRedirects(stage.Text));
 
-    private static bool Changes(string driver, string[] arguments) => driver switch
+    private static bool Prints(string stage) => Filters(stage) || Command(stage) switch
     {
-        "sh" or "bash" or "git" or "patch" => true,
-        "tee" => Array.Exists(arguments, static argument => !argument.StartsWith('-')),
-        "sed" or "sort" or "uniq" or "iconv" or "dos2unix" or "unix2dos" => !WritesOnlyStdout(driver, arguments),
+        ["awk", .. var arguments] => Reports(arguments),
+        [var driver, ..] => Viewers.Contains(driver, StringComparer.Ordinal),
         _ => false,
     };
 
-    private static string[] Unredirected(string[] arguments)
-    {
-        var redirect = Array.FindIndex(arguments, static argument => RedirectOperatorLength(argument) > 0);
+    private static bool Reports(string[] arguments) =>
+        !Array.Exists(arguments, static argument => argument is ['-', 'f' or 'i' or '-' or 'e', ..] || Array.Exists(AwkReaches, reach => argument.Contains(reach, StringComparison.Ordinal)));
 
-        return redirect < 0 ? arguments : arguments[..redirect];
-    }
+    private static string WithoutRedirects(string stage) => PlainRedirect().Replace(stage, string.Empty);
+
+    [GeneratedRegex(@"(?<=\s)(?:\d*|&)(?:>>|>\||>)\s*[^\s(]\S*")]
+    private static partial Regex PlainRedirect();
 }

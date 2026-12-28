@@ -5,6 +5,7 @@ namespace TerseSharp.Core;
 internal static class StampSweep
 {
     public const int DocumentLimit = 2_000;
+    private const int ParallelFrom = 64;
 
     public static IReadOnlyCollection<string> Documents(Solution solution, string root)
     {
@@ -15,6 +16,13 @@ internal static class StampSweep
 
         return paths.Count > DocumentLimit ? [] : paths;
     }
+
+    public static IEnumerable<string> Changed(KeyValuePair<string, FileStamp>[] recorded, string root) => recorded.Length < ParallelFrom
+        ? recorded.Where(entry => Changed(entry, root)).Select(static entry => entry.Key)
+        : recorded.AsParallel().Where(entry => Changed(entry, root)).Select(static entry => entry.Key).ToArray();
+
+    private static bool Changed(KeyValuePair<string, FileStamp> entry, string root) =>
+        Moved(entry.Key, entry.Value) && Tracked(entry.Key, root);
 
     public static bool Moved(string path, FileStamp known) =>
         known != FileStamp.Missing && Written(path) is { } ticks && ticks != known.Ticks;

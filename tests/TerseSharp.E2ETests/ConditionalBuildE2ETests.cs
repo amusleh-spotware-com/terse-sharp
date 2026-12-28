@@ -208,6 +208,22 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     }
 
     [Fact]
+    public async Task RenameSymbol_WhenAnotherFileOfTheOtherConfigurationDeclaresTheName_LeavesThatCodeAndWarns()
+    {
+        await server.LoadedAsync();
+        await server.CallAsync("edit_text", new() { ["path"] = "src/Conditional.App/Gate.cs", ["edits"] = new[] { new { oldText = "static class", newText = "static partial class" }, new { oldText = "    public static int Check(int value) => value;", newText = "#if DEBUG\n    public static int Check(int value) => value;\n#else\n    public static int Check(int value) => -value;\n#endif" } } });
+        await server.CallAsync("edit_text", new() { ["path"] = "src/Conditional.App/Vault.Release.cs", ["oldText"] = "public partial class Vault", ["newText"] = "public static partial class Gate\n{\n    public static int Verify(int value) => 0;\n}\n\npublic partial class Vault" });
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Verify" });
+        var source = await server.SourceAsync("Conditional.App", "Gate.cs");
+
+        Assert.Contains("WARNING 2 line(s) name Check " + Uncompiled, renamed, StringComparison.Ordinal);
+        Assert.Contains("Gate.cs:8", renamed, StringComparison.Ordinal);
+        Assert.Contains("Verify(int value) => value;", source, StringComparison.Ordinal);
+        Assert.Contains("Check(int value) => -value;", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Cleanup_OfAUsingOneFrameworkNeeds_KeepsItAndStillRemovesTheOneNoneNeeds()
     {
         await server.LoadedAsync();

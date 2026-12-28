@@ -397,7 +397,7 @@ public sealed class RemainingToolsE2ETests(TerseServerFixture server)
         });
         var token = refused[(refused.LastIndexOf("retryWith=", StringComparison.Ordinal) + "retryWith=".Length)..].Trim();
 
-        var replayed = await server.CallAsync("write_text", new() { ["retryWith"] = token, ["force"] = true, ["dryRun"] = true });
+        var replayed = await server.CallAsync("write_text", new() { ["retryWith"] = token, ["force"] = true, ["dryRun"] = true, ["verbose"] = true });
 
         Assert.StartsWith("ERROR InvalidArgument", refused, StringComparison.Ordinal);
         Assert.DoesNotContain("ERROR", replayed, StringComparison.Ordinal);

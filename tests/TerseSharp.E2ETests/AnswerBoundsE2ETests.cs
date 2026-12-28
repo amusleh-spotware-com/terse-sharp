@@ -93,10 +93,7 @@ public sealed class AnswerBoundsE2ETests(TerseServerFixture server)
         finally
         {
             for (var index = 0; index < paths.Length; index++)
-            {
-                await File.WriteAllBytesAsync(paths[index], originals[index], TestContext.Current.CancellationToken);
-                File.SetLastWriteTimeUtc(paths[index], stamps[index]);
-            }
+                await FixtureFile.RestoreAsync(paths[index], originals[index], stamps[index]);
         }
     }
 

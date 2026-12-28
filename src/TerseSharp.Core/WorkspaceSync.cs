@@ -270,11 +270,8 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         if (State is not WatchState.Active || Reloading)
             return;
 
-        foreach (var (path, stamp) in stamps)
-        {
-            if (StampSweep.Moved(path, stamp) && StampSweep.Tracked(path, root))
-                Notice(path);
-        }
+        foreach (var path in StampSweep.Changed([.. stamps], root))
+            Notice(path);
     }
 
     private async Task<bool> DrainAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)

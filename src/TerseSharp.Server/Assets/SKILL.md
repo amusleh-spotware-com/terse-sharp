@@ -229,7 +229,7 @@ check, so never shell out for them - and **`cleanup verify=true fix=ci` is both 
 
 **One replaced command no longer kills a batch.** The guard strips those commands, rewrites the
 rest and lets them RUN, naming what it removed (on stderr too) — call the tools for those, do NOT re-run the batch. It
-rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped into `tee`, `sh` or `sort -o` is **denied
+rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped past stdout filters (`tee`, `xargs`) is **denied
 whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call
 **and** the unreplaced ones; past 5, or when one cannot run alone, only what to leave out.
 Except an `&&` chain whose replaced links are only a trailing read, piped into stdin filters or not: it runs without them — make those calls only if it succeeded. A remainder of bare `echo`/`printf` framing is denied whole too.

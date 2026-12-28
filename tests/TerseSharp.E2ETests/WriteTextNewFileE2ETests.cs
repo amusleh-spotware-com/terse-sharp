@@ -84,8 +84,7 @@ public sealed class WriteTextNewFileE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllBytesAsync(full, bytes, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(full, stamp);
+            await FixtureFile.RestoreAsync(full, bytes, stamp);
         }
     }
 

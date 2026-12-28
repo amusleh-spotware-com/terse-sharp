@@ -144,7 +144,6 @@ public sealed class WorkspaceSyncTests
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
 
         await loaded.MaterialiseAsync(TestContext.Current.CancellationToken);
-        loaded.Sync.Baseline(StampSweep.Documents(loaded.Workspace.Solution, loaded.Workspace.Root), DateTime.UtcNow);
         loaded.Sync.Watching();
         await AppendAsync(loaded.Files.OrderServicePath, "// CaughtBeforeItsEvent\n");
 
