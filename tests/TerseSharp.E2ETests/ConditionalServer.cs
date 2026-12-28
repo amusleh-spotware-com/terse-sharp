@@ -21,7 +21,9 @@ public sealed class ConditionalServer : IAsyncLifetime
             [TerseServerFixture.ServerAssemblyPath(), "serve", "--tools", "all", "--workspace", SolutionPath],
             TestContext.Current.CancellationToken);
 
-        Assert.StartsWith("build ok", await CallAsync("build", []), StringComparison.Ordinal);
+        var built = await CallAsync("build", []);
+
+        Assert.True(built.StartsWith("build ok", StringComparison.Ordinal), built);
     }
 
     public async ValueTask DisposeAsync()
