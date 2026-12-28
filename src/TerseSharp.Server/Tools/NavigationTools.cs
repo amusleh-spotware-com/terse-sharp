@@ -319,10 +319,11 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         if (!target.IsOk)
             return target.Error!.Render();
 
-        var found = await SymbolSearch.FindAsync(workspace, new SymbolSearchRequest(query, kind, scope, maxResults) { FoldTests = true, InFile = target.Value.File, Under = target.Value.Under?.Under, Indexed = true }, cancellationToken).ConfigureAwait(false);
+        var request = new SymbolSearchRequest(query, kind, scope, maxResults) { FoldTests = true, InFile = target.Value.File, Under = target.Value.Under?.Under, Indexed = true };
+        var found = await SymbolSearch.FindAsync(workspace, request, cancellationToken).ConfigureAwait(false);
 
         if (target.Value.Under is { } within && found.Total is 0)
-            return Unmatched(query, within.Label);
+            return await SymbolSearch.NotedAsync(workspace, [request], Unmatched(query, within.Label), cancellationToken).ConfigureAwait(false);
 
         var components = found.Scoped
             ? []
@@ -332,7 +333,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         var unscoped = target.Value.File is { Length: > 0 } && !found.Scoped;
 
         if (declared + found.Total is 0)
-            return await NoneAsync(workspace, query, kind, scope, maxResults, unscoped, cancellationToken).ConfigureAwait(false);
+            return await SymbolSearch.NotedAsync(workspace, [request], await NoneAsync(workspace, query, kind, scope, maxResults, unscoped, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
         var budget = ResultCap.Shown(declared + found.Total, maxResults);
         var shownComponents = Math.Min(declared, budget);
@@ -575,11 +576,14 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         if (!target.IsOk)
             return target.Error!.Render();
 
-        var found = await Task.WhenAll(queries.Select(query => SymbolSearch.FindAsync(workspace, new SymbolSearchRequest(query, shape.Kind, shape.Scope, shape.MaxResults) { FoldTests = true, InFile = target.Value.File, Under = target.Value.Under?.Under, Indexed = true }, cancellationToken))).ConfigureAwait(false);
+        SymbolSearchRequest[] requests = [.. queries.Select(query => new SymbolSearchRequest(query, shape.Kind, shape.Scope, shape.MaxResults) { FoldTests = true, InFile = target.Value.File, Under = target.Value.Under?.Under, Indexed = true })];
+        var found = await Task.WhenAll(requests.Select(request => SymbolSearch.FindAsync(workspace, request, cancellationToken))).ConfigureAwait(false);
         var rendered = RenderedMany(workspace, queries, found, shape.MaxResults, target.Value.File is { Length: > 0 });
         var noted = SymbolSearch.UngeneratedNote(found.Max(matches => matches.Ungenerated)) is { } note ? rendered + "\n" + note : rendered;
 
-        return target.Value.Under is { } under ? noted + "\n" + Within(under.Label) : noted;
+        var answer = target.Value.Under is { } under ? noted + "\n" + Within(under.Label) : noted;
+
+        return await SymbolSearch.NotedAsync(workspace, [.. requests.Where((_, index) => found[index].Total is 0)], answer, cancellationToken).ConfigureAwait(false);
     }
 
     private static string RenderedMany(LoadedWorkspace workspace, ImmutableArray<string> queries, SymbolMatches[] found, int maxResults, bool inFile)

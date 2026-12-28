@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-public sealed record DocumentDiff(string Path, string Text, int ChangedLines, string Schema = "")
+public sealed record DocumentDiff(string Path, string Text, int ChangedLines, string Schema = "", bool Created = false)
 {
     public static async Task<DocumentDiff?> CreateAsync(
         SolutionChange change,
@@ -25,7 +25,7 @@ public sealed record DocumentDiff(string Path, string Text, int ChangedLines, st
         var path = updated.FilePath ?? updated.Name;
         var report = UnifiedDiff.Report(PositionFormat.Relative(change.Root, path), originalText, updatedText);
 
-        return new DocumentDiff(path, report.Text, report.ChangedLines, priced ? await SchemaAsync(original, updated, updatedText, cancellationToken).ConfigureAwait(false) : string.Empty);
+        return new DocumentDiff(path, report.Text, report.ChangedLines, priced ? await SchemaAsync(original, updated, updatedText, cancellationToken).ConfigureAwait(false) : string.Empty, original is null && !File.Exists(path));
     }
 
     private static async Task<string> Read(Document document, CancellationToken cancellationToken)
@@ -43,4 +43,4 @@ public sealed record DocumentDiff(string Path, string Text, int ChangedLines, st
 
 public sealed record SolutionChange(Solution Before, Solution After, IReadOnlyList<DocumentId> Changed, string Root);
 
-public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null, string? Path = null);
+public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null, string? Path = null, bool Restored = false);

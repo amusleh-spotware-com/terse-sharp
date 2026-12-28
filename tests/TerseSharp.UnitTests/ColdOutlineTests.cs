@@ -20,12 +20,19 @@ public sealed class ColdOutlineTests
         SetSolution(loaded.Workspace, loaded.Workspace.Solution.AddDocument(gated));
         ColdOutline.BudgetOverride.Value = TimeSpan.Zero;
 
-        var outline = await OutlineService.FileAsync(loaded.Workspace, document.FilePath!, true, "short", false, TestContext.Current.CancellationToken);
-        opened.SetResult();
+        try
+        {
+            var outline = await OutlineService.FileAsync(loaded.Workspace, document.FilePath!, true, "short", false, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
 
-        Assert.True(outline.IsOk, outline.Error?.Message);
-        Assert.Contains("OrderService.Submit", outline.Value!, StringComparison.Ordinal);
-        Assert.Contains("HEURISTIC parsed from syntax", outline.Value!, StringComparison.Ordinal);
+            Assert.True(outline.IsOk, outline.Error?.Message);
+            Assert.Contains("OrderService.Submit", outline.Value!, StringComparison.Ordinal);
+            Assert.Contains("HEURISTIC parsed from syntax", outline.Value!, StringComparison.Ordinal);
+        }
+        finally
+        {
+            opened.SetResult();
+        }
     }
 
     [Fact]

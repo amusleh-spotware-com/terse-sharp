@@ -32,8 +32,7 @@ public sealed class AnswerBoundsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllBytesAsync(path, original, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, stamp);
+            await FixtureFile.RestoreAsync(path, original, stamp);
         }
     }
 
@@ -130,8 +129,8 @@ public sealed class AnswerBoundsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            root.Delete(recursive: true);
-            target.Delete(recursive: true);
+            TerseTempSolution.Delete(root.FullName);
+            TerseTempSolution.Delete(target.FullName);
         }
     }
 

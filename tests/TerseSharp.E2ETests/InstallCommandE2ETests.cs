@@ -114,7 +114,7 @@ public sealed class InstallCommandE2ETests : IDisposable
         Assert.Contains("invalid JSON in vscode -> " + vsCodeConfig, output, StringComparison.Ordinal);
     }
 
-    public void Dispose() => Directory.Delete(home, recursive: true);
+    public void Dispose() => TerseTempSolution.Delete(home);
 
     private string ConfigDirectory => Path.Combine(home, ".claude-profile");
 

@@ -143,8 +143,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, original, CancellationToken.None);
-            File.SetLastWriteTimeUtc(path, written);
+            await FixtureFile.RestoreAsync(path, original, written);
         }
     }
     private static string[] Records(string listing) =>
@@ -706,8 +705,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, original, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, written);
+            await FixtureFile.RestoreAsync(path, original, written);
         }
     }
 
@@ -738,8 +736,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, original, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, stamp);
+            await FixtureFile.RestoreAsync(path, original, stamp);
         }
     }
 
@@ -842,8 +839,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, original, CancellationToken.None);
-            File.SetLastWriteTimeUtc(path, written);
+            await FixtureFile.RestoreAsync(path, original, written);
         }
     }
 
@@ -1073,10 +1069,8 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(book, bookText, TestContext.Current.CancellationToken);
-            await File.WriteAllTextAsync(router, routerText, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(book, bookWritten);
-            File.SetLastWriteTimeUtc(router, routerWritten);
+            await FixtureFile.RestoreAsync(book, bookText, bookWritten);
+            await FixtureFile.RestoreAsync(router, routerText, routerWritten);
         }
     }
 
@@ -1146,8 +1140,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, original, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, written);
+            await FixtureFile.RestoreAsync(path, original, written);
         }
     }
 

@@ -33,7 +33,7 @@ public sealed class ToolSettingsE2ETests : IAsyncLifetime
     {
         await server.StopAsync();
 
-        root.Delete(recursive: true);
+        TerseTempSolution.Delete(root.FullName);
     }
 
     [Fact]

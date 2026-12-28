@@ -25,7 +25,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await server.StopAsync();
-        await File.WriteAllTextAsync(CalculatorPath, original);
+        await FixtureFile.RestoreAsync(CalculatorPath, original);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
         finally
         {
             File.Delete(full);
-            await File.WriteAllBytesAsync(project, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(project, before);
         }
     }
 
@@ -356,7 +356,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
         finally
         {
             File.Delete(full);
-            await File.WriteAllBytesAsync(project, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(project, before);
         }
     }
 
@@ -384,7 +384,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
         finally
         {
             File.Delete(created);
-            await File.WriteAllBytesAsync(project, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(project, before);
         }
     }
 

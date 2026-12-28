@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
-public static class FileService
+public static partial class FileService
 {
     public const string UnforcedRefusal = "C# file(s) no project compiles yet are written only with force: ";
 
@@ -563,10 +563,7 @@ public static class FileService
         string path,
         string full,
         string content,
-        bool dryRun,
-        bool allowErrors,
-        bool verbose,
-        bool allowPolicy,
+        TextWrite write,
         CancellationToken cancellationToken)
     {
         if (!SourceFile.IsCSharp(path))
@@ -575,7 +572,7 @@ public static class FileService
         if (await StagedAsync(workspace, path, full, content, cancellationToken).ConfigureAwait(false) is not { } staged)
             return null;
 
-        var options = new EditOptions("write_text", dryRun, allowErrors, verbose, AllowPolicy: allowPolicy);
+        var options = new EditOptions("write_text", write.DryRun, write.AllowErrors, write.Verbose, AllowPolicy: write.AllowPolicy, Restored: write.Restored);
 
         return await EditGate.ApplyAsync(workspace, staged.Updated, staged.Ids, options, cancellationToken).ConfigureAwait(false);
     }
@@ -1060,7 +1057,7 @@ public static class FileService
         if (!dryRun && Rewrites(entry, inside) && await StoredIfUnchangedAsync(workspace, entry.Full, entry.Before, entry.After, cancellationToken).ConfigureAwait(false) is { } overtaken)
             return overtaken.Render();
 
-        return DiffResponse("write_text", inside ? entry.Path : entry.Full, entry.Before, entry.After, dryRun, verbose, inside ? null : entry.Full);
+        return Shown(entry, default(TextWrite) with { DryRun = dryRun, Verbose = verbose }, inside);
     }
 
     public static long? ByteLength(string? full) =>
@@ -1545,7 +1542,7 @@ public static class FileService
         var dropped = write.Restored ? null : DroppedDeclarations.Warning(path, before, after);
         var quiet = !write.DryRun && !write.Verbose;
 
-        if (await GatedAsync(workspace, path, full, after, write.DryRun, write.AllowErrors, write.Verbose, write.AllowPolicy, cancellationToken).ConfigureAwait(false) is { } gated)
+        if (await GatedAsync(workspace, path, full, after, write, cancellationToken).ConfigureAwait(false) is { } gated)
             return gated.IsOk ? Result.Ok(DroppedDeclarations.Warned(ReplacedContent.Marked(DroppedDeclarations.Warned(gated.Value!, dropped), before, after, quiet), ending)) : gated;
 
         var policy = await PolicedAsync(workspace, [new PolicySource(full, before, after)], write.DryRun, write.AllowPolicy, cancellationToken).ConfigureAwait(false);
@@ -1556,7 +1553,7 @@ public static class FileService
         if (!write.DryRun && !string.Equals(before, after, StringComparison.Ordinal) && await StoredIfUnchangedAsync(workspace, full, before, after, cancellationToken).ConfigureAwait(false) is { } overtaken)
             return Result.Fail<string>(overtaken);
 
-        return Result.Ok(Policed(policy.Value!, write.DryRun, DroppedDeclarations.Warned(ReplacedContent.Marked(DroppedDeclarations.Warned(DiffResponse("write_text", path, before, after, write.DryRun, write.Verbose), dropped), before, after, quiet), ending)));
+        return Result.Ok(Policed(policy.Value!, write.DryRun, DroppedDeclarations.Warned(ReplacedContent.Marked(DroppedDeclarations.Warned(Shown(new PendingWrite(path, full, before, after, null, false), write, inside: true), dropped), before, after, quiet), ending)));
     }
 
     private static async Task<Result<string>> OutsideWriteAsync(
@@ -1575,7 +1572,7 @@ public static class FileService
         if (!write.DryRun && !string.Equals(before, after, StringComparison.Ordinal) && await StoredIfUnchangedAsync(workspace, full, before, after, cancellationToken).ConfigureAwait(false) is { } overtaken)
             return Result.Fail<string>(overtaken);
 
-        return Result.Ok(Policed(policy.Value!, write.DryRun, DroppedDeclarations.Warned(DiffResponse("write_text", full, before, after, write.DryRun, write.Verbose, full), ending)));
+        return Result.Ok(Policed(policy.Value!, write.DryRun, DroppedDeclarations.Warned(Shown(new PendingWrite(full, full, before, after, null, false), write, inside: false), ending)));
     }
 
     private static void AppendSections(ResponseBuilder response, string path, string text, ReadRequest request, LineSelection selection)
@@ -2655,7 +2652,7 @@ public static class FileService
         if (!dryRun && !string.Equals(before, after, StringComparison.Ordinal))
             await AtomicWrite.TextAsync(full, after, cancellationToken).ConfigureAwait(false);
 
-        return Result.Ok(Policed(policy.Value!, dryRun, DroppedDeclarations.Warned(DiffResponse("write_text", full, before, after, dryRun, verbose, full), ending)));
+        return Result.Ok(Policed(policy.Value!, dryRun, DroppedDeclarations.Warned(Shown(new PendingWrite(full, full, before, after, null, false), default(TextWrite) with { DryRun = dryRun, Verbose = verbose }, inside: false), ending)));
     }
 
     private static async Task<(string Before, string After, string? Ending)> UnboundAsync(string full, string content, CancellationToken cancellationToken)

@@ -62,7 +62,7 @@ public sealed class DerivationScopeE2ETests
         finally
         {
             await server.StopAsync();
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 }

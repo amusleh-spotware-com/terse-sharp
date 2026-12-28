@@ -329,7 +329,7 @@ public static class Errors
     internal static string Missing(IReadOnlyList<string> imports, string? tool) => tool switch
     {
         _ when HoldsUsings(tool) || tool is "edit_text" => "retry with usings=[" + QuotedList(imports) + "] and the retryWith token below, which lands the import in the same compile-gated edit, or pass allowErrors=true to apply it anyway",
-        "write_text" => "retry with usings=[" + QuotedList(imports) + "], force=true and the retryWith token below, which adds the import to the content the token holds - to every held .cs file of a files= batch - and lands it in the same compile-gated edit, or pass allowErrors=true to apply it anyway",
+        "write_text" => "retry with usings=[" + QuotedList(imports) + "], force=true and the retryWith token below, which adds the import to the content the token holds - in a files= batch only to the .cs files that use it - and lands it in the same compile-gated edit, or pass allowErrors=true to apply it anyway",
         _ => tool + " declares no usings= and no retryWith=, so put " + QuotedList(imports) + " in the file's own using directives in the content you send, or pass allowErrors=true to apply it anyway",
     };
 

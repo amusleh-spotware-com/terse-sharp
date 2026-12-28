@@ -176,8 +176,6 @@ public sealed class WorkspaceSyncE2ETests
     [Fact]
     public async Task TheFirstExternalSaveOfAProcess_IsInTheAnswerOfALookupSentRightAfterIt()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "macOS delivers every file event late, not only the first one, so the same assertion there measures FSEvents");
-
         const int Sessions = 3;
         var current = 0;
 
@@ -195,7 +193,7 @@ public sealed class WorkspaceSyncE2ETests
             current += after.Contains("Awkward.cs", StringComparison.Ordinal) ? 1 : 0;
         }
 
-        Assert.True(current >= 2, current + " of " + Sessions + " fresh servers answered from the text after the save");
+        Assert.Equal(Sessions, current);
     }
 
     [Fact]

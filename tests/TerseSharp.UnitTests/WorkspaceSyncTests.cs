@@ -139,6 +139,28 @@ public sealed class WorkspaceSyncTests
     }
 
     [Fact]
+    public async Task SyncAsync_ForASaveWhoseEventHasNotArrived_ReadsItWithoutAPathHintAndOnlyOnce()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+
+        await loaded.MaterialiseAsync(TestContext.Current.CancellationToken);
+        loaded.Sync.Baseline(StampSweep.Documents(loaded.Workspace.Solution, loaded.Workspace.Root), DateTime.UtcNow);
+        loaded.Sync.Watching();
+        await AppendAsync(loaded.Files.OrderServicePath, "// CaughtBeforeItsEvent\n");
+
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+        Assert.Equal(1, loaded.Sync.Events);
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+
+        var settled = loaded.Sync.Events;
+
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+        Assert.Equal(settled, loaded.Sync.Events);
+        Assert.Equal(1, loaded.Sync.Generation(ChangeKind.Code));
+        Assert.Contains("CaughtBeforeItsEvent", await TextOfAsync(loaded), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SyncAsync_WithAPathHintAndNoNotice_StillCatchesTheChange()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);

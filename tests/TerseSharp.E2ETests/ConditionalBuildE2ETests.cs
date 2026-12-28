@@ -99,20 +99,35 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     }
 
     [Fact]
-    public async Task LookupsAndRename_OnADefaultLoad_NameTheLineOnlyReleaseCompiles()
+    public async Task Lookups_OnADefaultLoad_NameTheLineOnlyReleaseCompiles()
     {
         await server.LoadedAsync();
 
         var quiet = await server.CallAsync("find_usages", new() { ["symbol"] = "Gate.Quiet" });
         var outline = await server.CallAsync("get_file_outline", new() { ["path"] = "src/Conditional.App/Calls.cs" });
-        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Verify" });
 
         Assert.StartsWith("0 usages in 0 files", quiet, StringComparison.Ordinal);
         Assert.Contains("HEURISTIC 1 line(s) name Quiet " + Uncompiled, quiet, StringComparison.Ordinal);
         Assert.Contains("Calls.cs:7", quiet, StringComparison.Ordinal);
         Assert.Contains("(this outline answers for NET11_0 DEBUG): NotDebug - load_workspace targetFramework= or configuration=", outline, StringComparison.Ordinal);
-        Assert.Contains("WARNING 1 line(s) name Check " + Uncompiled, renamed, StringComparison.Ordinal);
-        Assert.Contains("Calls.cs:7", renamed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchSymbols_ForAMemberOnlyReleaseCompiles_NamesItsLineInsteadOfABareZero()
+    {
+        await server.LoadedAsync();
+
+        var plain = await server.CallAsync("search_symbols", new() { ["query"] = "NotDebug" });
+        var filtered = await server.CallAsync("search_symbols", new() { ["query"] = "Calls.notdebug", ["kind"] = "method", ["path"] = "src/Conditional.App" });
+        var batch = await server.CallAsync("search_symbols", new() { ["queries"] = new[] { "Gate", "NotDebug" } });
+        var elsewhere = await server.CallAsync("search_symbols", new() { ["query"] = "NotDebug", ["path"] = "src/Conditional.Core" });
+        var absent = await server.CallAsync("search_symbols", new() { ["query"] = "NoSuchName" });
+
+        Assert.All([plain, filtered], text => Assert.StartsWith("0 symbols", text, StringComparison.Ordinal));
+        Assert.All([plain, filtered, batch], text => Assert.Contains("HEURISTIC 1 line(s) name NotDebug " + Uncompiled, text, StringComparison.Ordinal));
+        Assert.All([plain, filtered, batch], text => Assert.Contains("Calls.cs:7 - not searched", text, StringComparison.Ordinal));
+        Assert.Contains("T:Conditional.App.Gate", batch, StringComparison.Ordinal);
+        Assert.All([elsewhere, absent], text => Assert.DoesNotContain(Uncompiled, text, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -129,10 +144,10 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     }
 
     [Theory]
-    [InlineData("Customer.Name", "Title", "Customer.cs:16")]
-    [InlineData("Ticket.Number", "Index", "Customer.cs:17")]
-    [InlineData("Vault.Secret", "Hidden", "Vault.Release.cs:6")]
-    public async Task LookupAndRename_OfAMemberOnlyReleaseCodeNamesElsewhere_BothNameThatLine(string symbol, string renamed, string site)
+    [InlineData("Customer.Name", "Title", "Customer.cs:16", "+    public string Printed(Customer customer) => $\"for {customer.Title}\";")]
+    [InlineData("Ticket.Number", "Index", "Customer.cs:17", "+    public int Numbered(Ticket ticket) => ticket.Index;")]
+    [InlineData("Vault.Secret", "Hidden", "Vault.Release.cs:6", "+    public int Reveal() => Hidden();")]
+    public async Task LookupAndRename_OfAMemberOnlyReleaseCodeNamesElsewhere_NameThatLineAndRewriteIt(string symbol, string renamed, string site, string rewritten)
     {
         await server.LoadedAsync();
 
@@ -141,8 +156,55 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
 
         Assert.Contains("HEURISTIC 1 line(s) name", usages, StringComparison.Ordinal);
         Assert.Contains(site + " - not searched", usages, StringComparison.Ordinal);
-        Assert.Contains("WARNING 1 line(s) name", edit, StringComparison.Ordinal);
-        Assert.Contains(site, edit, StringComparison.Ordinal);
+        Assert.Contains(rewritten, edit, StringComparison.Ordinal);
+        Assert.DoesNotContain(Uncompiled, edit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameAndChangeSignature_OnADefaultLoad_RewriteTheCallsOnlyReleaseCompiles()
+    {
+        await server.LoadedAsync();
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Verify" });
+        var changed = await server.CallAsync("change_signature", new() { ["symbol"] = "Gate.Quiet", ["parameters"] = "int value, int step", ["arguments"] = "step: 3" });
+        var released = await server.CallAsync("build", new() { ["configuration"] = "Release" });
+
+        Assert.Contains("Calls.cs  changedLines=2", renamed, StringComparison.Ordinal);
+        Assert.Contains("Calls.cs  changedLines=1", changed, StringComparison.Ordinal);
+        Assert.DoesNotContain(Uncompiled, renamed + changed, StringComparison.Ordinal);
+        Assert.Contains("NotDebug() => Gate.Verify(2) + Gate.Quiet(2, 3);", await server.SourceAsync("Conditional.App", "Calls.cs"), StringComparison.Ordinal);
+        Assert.StartsWith("build ok", released, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_OfACallNeitherConfigurationCompiles_RewritesTheReleaseOneAndWarnsForTheOther()
+    {
+        await server.LoadedAsync();
+        await server.CallAsync("edit_text", new() { ["path"] = "src/Conditional.App/Calls.cs", ["oldText"] = "#endif", ["newText"] = "#endif\n#if EXTRA\n    public static int Extra() => Gate.Check(3);\n#endif" });
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Verify" });
+        var source = await server.SourceAsync("Conditional.App", "Calls.cs");
+
+        Assert.Contains("Calls.cs  changedLines=2", renamed, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Check " + Uncompiled, renamed, StringComparison.Ordinal);
+        Assert.Contains("Calls.cs:10", renamed, StringComparison.Ordinal);
+        Assert.Contains("NotDebug() => Gate.Verify(2)", source, StringComparison.Ordinal);
+        Assert.Contains("Extra() => Gate.Check(3)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_ToANameTheOtherConfigurationDeclares_LeavesThatCodeAndWarns()
+    {
+        await server.LoadedAsync();
+        await server.CallAsync("edit_text", new() { ["path"] = "src/Conditional.App/Gate.cs", ["oldText"] = "value + 1;", ["newText"] = "value + 1;\n#if !DEBUG\n    public static int Twice(int value) => Check(value);\n    public static int Verify(int value) => 0;\n#endif" });
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Verify" });
+
+        Assert.Contains("Calls.cs  changedLines=1", renamed, StringComparison.Ordinal);
+        Assert.Contains("WARNING", renamed, StringComparison.Ordinal);
+        Assert.Contains("Calls.cs:7", renamed, StringComparison.Ordinal);
+        Assert.Contains("Gate.cs:8", renamed, StringComparison.Ordinal);
+        Assert.Contains("Twice(int value) => Check(value)", await server.SourceAsync("Conditional.App", "Gate.cs"), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1007,7 +1007,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 
@@ -1028,7 +1028,7 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 

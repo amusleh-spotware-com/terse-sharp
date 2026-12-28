@@ -823,44 +823,40 @@ public sealed class EditErgonomicsE2ETests(TerseServerFixture server)
         const string Tree = "terse-recursive-folder";
         const string Guarded = "src/Fixture.Trading/terse-recursive-probe";
         var files = new List<Dictionary<string, object?>>
-    {
-        new() { ["path"] = Tree + "/notes.md", ["content"] = "probe\n" },
-        new() { ["path"] = Tree + "/nested/deep.md", ["content"] = "probe\n" },
-    };
-
-        await server.CallAsync("write_text", new() { ["files"] = files });
-        await server.CallAsync("write_text", new() { ["path"] = Guarded + "/Probe.cs", ["content"] = "namespace Fixture.Trading;\n\npublic sealed class TerseRecursiveProbe;\n", ["force"] = true });
-        try
         {
-            var refused = await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true });
+            new() { ["path"] = Tree + "/notes.md", ["content"] = "probe\n" },
+            new() { ["path"] = Tree + "/nested/deep.md", ["content"] = "probe\n" },
+        };
 
-            Assert.Contains("recursive=true", refused, StringComparison.Ordinal);
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, TestContext.Current.CancellationToken);
 
-            var preview = await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true, ["dryRun"] = true });
-            var again = await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true, ["dryRun"] = true });
+        await solution.CallAsync("write_text", new() { ["files"] = files });
+        await solution.CallAsync("write_text", new() { ["path"] = Guarded + "/Probe.cs", ["content"] = "namespace Fixture.Trading;\n\npublic sealed class TerseRecursiveProbe;\n", ["force"] = true });
 
-            Assert.Contains("dryRun", preview, StringComparison.Ordinal);
-            Assert.Contains("files=2", preview, StringComparison.Ordinal);
-            Assert.Contains("files=2", again, StringComparison.Ordinal);
+        var refused = await solution.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true });
 
-            var removed = await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true });
-            var gone = await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true });
+        Assert.Contains("recursive=true", refused, StringComparison.Ordinal);
 
-            Assert.Contains("deleted", removed, StringComparison.Ordinal);
-            Assert.Contains("files=2", removed, StringComparison.Ordinal);
-            Assert.Contains("ERROR", gone, StringComparison.Ordinal);
+        var preview = await solution.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true, ["dryRun"] = true });
+        var again = await solution.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true, ["dryRun"] = true });
 
-            var held = await server.CallAsync("write_text", new() { ["path"] = Guarded, ["delete"] = true, ["recursive"] = true });
+        Assert.Contains("dryRun", preview, StringComparison.Ordinal);
+        Assert.Contains("files=2", preview, StringComparison.Ordinal);
+        Assert.Contains("files=2", again, StringComparison.Ordinal);
 
-            Assert.Contains("this workspace compiles", held, StringComparison.Ordinal);
-            Assert.Contains("Probe.cs", held, StringComparison.Ordinal);
-            Assert.Contains("force=true", held, StringComparison.Ordinal);
-        }
-        finally
-        {
-            await server.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true });
-            await server.CallAsync("write_text", new() { ["path"] = Guarded, ["delete"] = true, ["recursive"] = true, ["force"] = true });
-        }
+        var removed = await solution.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true });
+        var gone = await solution.CallAsync("write_text", new() { ["path"] = Tree, ["delete"] = true, ["recursive"] = true });
+
+        Assert.Contains("deleted", removed, StringComparison.Ordinal);
+        Assert.Contains("files=2", removed, StringComparison.Ordinal);
+        Assert.Contains("ERROR", gone, StringComparison.Ordinal);
+
+        var held = await solution.CallAsync("write_text", new() { ["path"] = Guarded, ["delete"] = true, ["recursive"] = true });
+
+        Assert.Contains("this workspace compiles", held, StringComparison.Ordinal);
+        Assert.Contains("Probe.cs", held, StringComparison.Ordinal);
+        Assert.Contains("force=true", held, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(solution.Root, Guarded, "Probe.cs")), held);
     }
 
     [Theory]

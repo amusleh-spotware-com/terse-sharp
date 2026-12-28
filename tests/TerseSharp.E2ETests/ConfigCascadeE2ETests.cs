@@ -45,7 +45,7 @@ public sealed class ConfigCascadeE2ETests : IAsyncLifetime
     {
         await server.StopAsync();
 
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     [Fact]

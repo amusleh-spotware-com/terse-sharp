@@ -128,7 +128,7 @@ public sealed class UpdateE2ETests : IAsyncLifetime
         foreach (var feed in feeds)
             feed.Dispose();
 
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     private string ConfigDirectory => Path.Combine(home, ".claude-profile");

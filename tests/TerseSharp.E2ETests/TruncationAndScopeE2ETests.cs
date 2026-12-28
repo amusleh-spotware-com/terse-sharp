@@ -409,7 +409,7 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            TerseTempSolution.Delete(directory);
         }
     }
 
@@ -429,7 +429,7 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            TerseTempSolution.Delete(directory);
         }
     }
 
@@ -455,7 +455,7 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            TerseTempSolution.Delete(directory);
         }
     }
 
@@ -483,7 +483,7 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
         finally
         {
             await server.CallAsync("unload_workspace", new() { ["workspace"] = "hostpick" });
-            Directory.Delete(directory, recursive: true);
+            TerseTempSolution.Delete(directory);
         }
     }
 }

@@ -28,7 +28,7 @@ public sealed class CodeHealthE2ETests(TerseServerFixture shared) : IAsyncLifeti
     {
         await policy.StopAsync();
 
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     [Fact]

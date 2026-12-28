@@ -29,7 +29,7 @@ public sealed class ServerHealthE2ETests : IAsyncLifetime
     {
         await server.StopAsync();
         TerseTempSolution.Delete(root);
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     [Fact]

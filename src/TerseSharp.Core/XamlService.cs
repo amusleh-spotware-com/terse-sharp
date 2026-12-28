@@ -293,7 +293,7 @@ public static class XamlService
     private static string BindingRecord(string relative, XamlBindingSite site, string confidence, string verdict) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{relative}:{site.Line}  {confidence}  {site.Element.TypeName}.{site.Attribute.Name.LocalName}  {site.Expression}").TrimEnd()
+            $"{relative}:{site.Line}  {confidence} {site.Element.TypeName}.{site.Attribute.Name.LocalName}  {site.Expression}").TrimEnd()
         + (verdict.Length is 0 ? string.Empty : "  " + verdict);
 
     private static string NameRecord(string relative, XamlElementInfo element)

@@ -19,24 +19,31 @@ public static class RenameService
         if (await RazorRename.TryAsync(workspace, symbol, newName, options, cancellationToken).ConfigureAwait(false) is { } razor)
             return razor;
 
-        var updated = await Renamer
-            .RenameSymbolAsync(workspace.Solution, symbol, new SymbolRenameOptions(), newName, cancellationToken)
-            .ConfigureAwait(false);
+        var renamed = await RenamedAsync(workspace, symbol, newName, cancellationToken).ConfigureAwait(false);
 
-        var changed = ChangedDocuments(workspace.Solution, updated);
-
-        if (changed.Length is 0)
+        if (renamed.Changed is [])
             return Result.Ok(Unchanged(symbol, newName));
 
-        var applied = await EditGate.ApplyAsync(workspace, updated, changed, options, cancellationToken).ConfigureAwait(false);
+        var applied = await EditGate.ApplyAsync(workspace, renamed.Solution, renamed.Changed, options, cancellationToken).ConfigureAwait(false);
 
         if (!applied.IsOk)
             return applied;
 
         var withXaml = await WithXaml(workspace, symbol, newName, options, applied.Value!).ConfigureAwait(false);
 
-        return Result.Ok(await WithTextAsync(updated, changed, symbol.Name, workspace.Root, withXaml, cancellationToken).ConfigureAwait(false));
+        return Result.Ok(await WithTextAsync(renamed.Solution, renamed.Changed, symbol.Name, workspace.Root, withXaml, cancellationToken).ConfigureAwait(false));
     }
+
+    private static async Task<LinkedEdit> RenamedAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken)
+    {
+        var before = workspace.Solution;
+        var updated = await Renamer.RenameSymbolAsync(before, symbol, new SymbolRenameOptions(), newName, cancellationToken).ConfigureAwait(false);
+        var loaded = new LinkedEdit(updated, ChangedDocuments(before, updated));
+        var edit = new ConfigurationEdit(workspace, before, symbol, async (solution, twin) => await Renamer.RenameSymbolAsync(solution, twin, new SymbolRenameOptions(), newName, cancellationToken).ConfigureAwait(false));
+
+        return loaded.Changed is [] ? loaded : await ConfigurationEdits.CompletedAsync(edit, loaded, cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task<string> WithXaml(
         LoadedWorkspace workspace,
         ISymbol symbol,

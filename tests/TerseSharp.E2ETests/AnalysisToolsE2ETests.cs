@@ -820,7 +820,7 @@ public sealed class AnalysisToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 

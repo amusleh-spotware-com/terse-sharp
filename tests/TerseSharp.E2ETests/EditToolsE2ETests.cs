@@ -434,7 +434,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(OrderServicePath, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(OrderServicePath, before);
         }
     }
 
@@ -463,8 +463,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, written);
+            await FixtureFile.RestoreAsync(path, before, written);
         }
     }
 
@@ -724,8 +723,7 @@ public sealed class EditToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(OrderServicePath, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(OrderServicePath, stamp);
+            await FixtureFile.RestoreAsync(OrderServicePath, before, stamp);
         }
     }
 
@@ -1954,10 +1952,8 @@ public sealed class RegionTail
         }
         finally
         {
-            await File.WriteAllTextAsync(OrderServicePath, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(OrderServicePath, stamp);
-            await File.WriteAllTextAsync(props, propsBefore, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(props, propsStamp);
+            await FixtureFile.RestoreAsync(OrderServicePath, before, stamp);
+            await FixtureFile.RestoreAsync(props, propsBefore, propsStamp);
             await server.CallAsync("load_workspace", new() { ["path"] = solution, ["reload"] = true });
         }
     }

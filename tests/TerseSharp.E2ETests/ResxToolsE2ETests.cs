@@ -183,7 +183,7 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(ScratchPath, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ScratchPath, before);
         }
     }
 
@@ -210,7 +210,7 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(ScratchPath, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ScratchPath, before);
         }
     }
 
@@ -305,7 +305,7 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(ScratchPath, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ScratchPath, before);
         }
     }
 
@@ -362,8 +362,8 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(ScratchPath, before, TestContext.Current.CancellationToken);
-            await File.WriteAllTextAsync(ScratchFrenchPath, french, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ScratchPath, before);
+            await FixtureFile.RestoreAsync(ScratchFrenchPath, french);
         }
     }
 
@@ -449,8 +449,8 @@ public sealed class ResxToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllTextAsync(ScratchPath, before, TestContext.Current.CancellationToken);
-            await File.WriteAllTextAsync(ScratchFrenchPath, french, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ScratchPath, before);
+            await FixtureFile.RestoreAsync(ScratchFrenchPath, french);
         }
     }
 

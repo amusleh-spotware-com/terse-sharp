@@ -97,7 +97,7 @@ public sealed class ToolHappyPathE2ETests(TerseServerFixture server)
         ("clean", new() { ["dryRun"] = true }, "directories"),
         ("gate", new() { ["path"] = "src/Fixture.Trading/Order.cs", ["dryRun"] = true }, "remaining="),
         ("read_text", new() { ["path"] = "appsettings.json" }, "1: "),
-        ("write_text", new() { ["path"] = "happy.json", ["content"] = "{}", ["dryRun"] = true }, "changedLines="),
+        ("write_text", new() { ["path"] = "happy.json", ["content"] = "{}", ["dryRun"] = true }, "happy.json  new file  lines=1"),
         ("edit_text", new() { ["path"] = "appsettings.json", ["oldText"] = "MaxVolume", ["newText"] = "PeakVolume", ["dryRun"] = true }, "changedLines="),
         ("find_files", new() { ["glob"] = "*.cs" }, "OrderService.cs"),
         ("changed_files", new() { ["maxResults"] = 5 }, "files"),

@@ -46,7 +46,7 @@ public sealed class ChangedTestSelectionE2ETests
         finally
         {
             await server.StopAsync();
-            await File.WriteAllTextAsync(AdderPath, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(AdderPath, before);
         }
     }
 
@@ -267,8 +267,7 @@ public sealed class ChangedTestSelectionE2ETests
         finally
         {
             await server.StopAsync();
-            await File.WriteAllTextAsync(adder, original, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(adder, written);
+            await FixtureFile.RestoreAsync(adder, original, written);
         }
     }
 
@@ -943,8 +942,7 @@ public sealed class ChangedTestSelectionE2ETests
         finally
         {
             await server.StopAsync();
-            await File.WriteAllTextAsync(AdderPath, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(AdderPath, stamp);
+            await FixtureFile.RestoreAsync(AdderPath, before, stamp);
         }
     }
 
@@ -996,7 +994,7 @@ public sealed class ChangedTestSelectionE2ETests
         finally
         {
             await server.StopAsync();
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 
@@ -1025,7 +1023,7 @@ public sealed class ChangedTestSelectionE2ETests
         finally
         {
             await server.StopAsync();
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 

@@ -25,18 +25,6 @@ public static partial class ToolGuard
         return verdicts;
     }
 
-    private static bool[] Replacements(Stage[] judged, GuardVerdict[] verdicts)
-    {
-        var replaced = new bool[judged.Length];
-
-        for (var index = 0; index < judged.Length; index++)
-            replaced[index] = verdicts[index].Denied || (index > 0 && replaced[index - 1] && Filtering(judged[index]));
-
-        return replaced;
-    }
-
-    private static bool Filtering(Stage stage) => stage.Fed && Filters(stage.Text);
-
     private static List<Placement> Remaining(Stage[] judged, Placement[] placed, bool[] replaced)
     {
         List<Placement> allowed = [with(placed.Length)];
@@ -69,15 +57,16 @@ public static partial class ToolGuard
         return new(AndedOrPiped(command), conditional && Array.IndexOf(replaced, true) < Array.LastIndexOf(replaced, false));
     }
 
-    private static string Reissue(GuardVerdict[] verdicts, List<string> parts, Joint joint)
+    private static string Reissue(GuardVerdict[] verdicts, List<Unit> units, List<string> parts, Joint joint)
     {
-        var made = string.Join("  then  ", verdicts.Where(static verdict => verdict.Denied).Select(static verdict => verdict.Routing).OfType<string>().Distinct(StringComparer.Ordinal));
+        var made = string.Join("  then  ", verdicts.Where(static verdict => verdict.Denied).Select(static verdict => verdict.Routing).OfType<string>().Distinct(StringComparer.Ordinal)) + Orphaned(units);
         var rest = Carried(parts, joint.Anded);
 
-        return (rest.Count, joint.Anded) switch
+        return joint.Anded switch
         {
-            (0, _) => made,
-            (_, true) => made + "  then re-issue the allowed remainder in Bash" + (joint.Gated ? ", only if the replaced part before it held" : string.Empty) + ": " + string.Join(" && ", rest),
+            _ when parts.TrueForAll(Shifts) => made,
+            _ when rest.Count > MaxListed || parts.Exists(Torn) => made + Omitting(units, joint.Gated),
+            true => made + "  then re-issue the allowed remainder in Bash" + (joint.Gated ? ", only if the replaced part before it held" : string.Empty) + ": " + string.Join(" && ", rest),
             _ => made + "  |  not replaced, " + (joint.Gated ? "keep each && and || condition on the replaced part and " : string.Empty) + "re-issue each in Bash as it stands: " + string.Join("  |  ", rest),
         };
     }
@@ -91,7 +80,7 @@ public static partial class ToolGuard
         {
             if (Moving(part))
                 moves += part + " && ";
-            else if (!Exits(part))
+            else if (!Exits(part) && !Bracketed(part))
                 carried.Add((anded && carried.Count > 0 ? string.Empty : moves) + Abridged(part));
         }
 

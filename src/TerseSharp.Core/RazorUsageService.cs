@@ -49,7 +49,7 @@ public static class RazorUsageService
 
     public static string Describe(RazorUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{usage.Path}:{usage.Line}  {ConfidenceTag.Of(usage.Confidence)}  razor markup  {usage.Text}");
+        $"{usage.Path}:{usage.Line}  {ConfidenceTag.Of(usage.Confidence)} razor markup  {usage.Text}");
 
     private static bool Mentions(RazorDocument document, string name) =>
         document.Elements.Any(element => string.Equals(element.TagName, name, StringComparison.Ordinal));

@@ -13,7 +13,7 @@ public sealed class UnrestoredProjectsTests
 
         Added(workspace, "Restored");
 
-        var missing = UnrestoredProjects.Find(workspace.CurrentSolution, path => string.Equals(path, fresh.FilePath, StringComparison.Ordinal));
+        var missing = UnrestoredProjects.Find(workspace.CurrentSolution, project => project.Id == fresh.Id);
 
         Assert.Equal([fresh.FilePath!], missing);
     }
@@ -72,4 +72,20 @@ public sealed class UnrestoredProjectsTests
             name,
             LanguageNames.CSharp,
             filePath: Path.Combine(Path.GetTempPath(), name + ".csproj")));
+
+    [Theory]
+    [InlineData("src/App/obj/Debug/net11.0/App.dll", true)]
+    [InlineData("src/App/obj/x64/Release/net11.0/win-x64/App.dll", true)]
+    [InlineData("", true)]
+    [InlineData("artifacts/obj/App/debug/App.dll", false)]
+    [InlineData("src/App/obj/App/Debug/net11.0/App.dll", false)]
+    [InlineData("src/App/build/tmp/App.dll", false)]
+    [InlineData("src/App/objects/Debug/App.dll", false)]
+    public void UsesDefaultFolder_IsTrueOnlyWhenTheBuildWritesUnderTheProjectsOwnObj(string intermediate, bool expected)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "terse-layout");
+        var assembly = intermediate.Length is 0 ? null : Path.Combine(root, intermediate);
+
+        Assert.Equal(expected, UnrestoredProjects.UsesDefaultFolder(Path.Combine(root, "src", "App", "App.csproj"), assembly));
+    }
 }

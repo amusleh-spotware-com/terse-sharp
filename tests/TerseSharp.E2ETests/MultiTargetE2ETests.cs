@@ -87,6 +87,7 @@ public sealed class MultiTargetE2ETests : IAsyncLifetime
     {
         var path = Path.Combine(Root, "src", "Multi.Core", "Numbers.cs");
         var before = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        var stamp = File.GetLastWriteTimeUtc(path);
 
         try
         {
@@ -104,7 +105,7 @@ public sealed class MultiTargetE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(path, before, stamp);
             await server.CallAsync("load_workspace", new() { ["path"] = Path.Combine(Root, "MultiTargetSolution.slnx"), ["reload"] = true }, TestContext.Current.CancellationToken);
         }
     }
@@ -210,8 +211,7 @@ public sealed class MultiTargetE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, stamp);
+            await FixtureFile.RestoreAsync(path, before, stamp);
             await server.CallAsync("load_workspace", new() { ["path"] = Path.Combine(Root, "MultiTargetSolution.slnx"), ["reload"] = true }, TestContext.Current.CancellationToken);
         }
     }
@@ -244,8 +244,7 @@ public sealed class MultiTargetE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, stamp);
+            await FixtureFile.RestoreAsync(path, before, stamp);
             await server.CallAsync("load_workspace", new() { ["path"] = Path.Combine(Root, "MultiTargetSolution.slnx"), ["reload"] = true }, TestContext.Current.CancellationToken);
         }
     }
@@ -299,8 +298,7 @@ public sealed class MultiTargetE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(path, stamp);
+            await FixtureFile.RestoreAsync(path, before, stamp);
             await server.CallAsync("load_workspace", new() { ["path"] = Path.Combine(Root, "MultiTargetSolution.slnx"), ["reload"] = true }, TestContext.Current.CancellationToken);
         }
     }

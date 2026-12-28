@@ -21,13 +21,19 @@ internal static class UnawaitedCalls
 
         return model.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol { IsAsync: true } callee
             && !SymbolEqualityComparer.Default.Equals(callee.ContainingAssembly, compilation.Assembly)
-            && !CouldBeAwaited(call, callee, model.GetEnclosingSymbol(call.SpanStart, cancellationToken));
+            && !CouldBeAwaited(model, call, callee.ReturnType, cancellationToken);
     }
 
-    private static bool CouldBeAwaited(SyntaxNode call, IMethodSymbol callee, ISymbol? caller) =>
-        callee.ReturnType.MetadataName is not ("IAsyncEnumerable`1" or "IAsyncEnumerator`1")
-        && caller is IMethodSymbol { IsAsync: true } or IMethodSymbol { Name: WellKnownMemberNames.TopLevelStatementsEntryPointMethodName }
-        && !IsInsideLock(call);
+    private static bool CouldBeAwaited(SemanticModel model, SyntaxNode call, ITypeSymbol returned, CancellationToken cancellationToken) =>
+        IsAsyncCode(model.GetEnclosingSymbol(call.SpanStart, cancellationToken))
+        && AllowsAwait(call)
+        && AwaitPattern.Fits(model, call.SpanStart, returned);
+
+    private static bool IsAsyncCode(ISymbol? caller) =>
+        caller is IMethodSymbol { IsAsync: true } or IMethodSymbol { Name: WellKnownMemberNames.TopLevelStatementsEntryPointMethodName };
+
+    private static bool AllowsAwait(SyntaxNode call) =>
+        !IsInsideLock(call) && !UnsafeContext.ForbidsAwait(call);
 
     private static bool IsInsideLock(SyntaxNode call) =>
         call.Ancestors().FirstOrDefault(static ancestor => ancestor is LockStatementSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) is LockStatementSyntax;

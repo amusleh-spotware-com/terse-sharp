@@ -28,7 +28,7 @@ internal static class LinkedEdits
         return new(aligned, [.. covered]);
     }
 
-    private static DocumentId[] Twins(Solution before, Solution after, string path)
+    internal static DocumentId[] Twins(Solution before, Solution after, string path)
     {
         DocumentId[] twins = [.. before.GetDocumentIdsWithFilePath(path).Where(id => before.GetDocument(id) is not null)];
 
@@ -51,7 +51,7 @@ internal static class LinkedEdits
         return Merged(originals[0], edits);
     }
 
-    private static async Task<SourceText[]> TextsAsync(Solution solution, DocumentId[] documents, CancellationToken cancellationToken)
+    internal static async Task<SourceText[]> TextsAsync(Solution solution, DocumentId[] documents, CancellationToken cancellationToken)
     {
         var texts = new SourceText[documents.Length];
 
@@ -61,7 +61,7 @@ internal static class LinkedEdits
         return texts;
     }
 
-    private static bool AllEqual(SourceText[] texts) => Array.TrueForAll(texts, text => text.ContentEquals(texts[0]));
+    internal static bool AllEqual(SourceText[] texts) => Array.TrueForAll(texts, text => text.ContentEquals(texts[0]));
 
     internal static SourceText Merged(SourceText original, IReadOnlyList<TextChange[]> edits) =>
         original.WithChanges(Clusters(edits).Select(cluster => Resolved(original, cluster)));

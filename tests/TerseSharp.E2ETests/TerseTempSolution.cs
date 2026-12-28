@@ -70,7 +70,18 @@ internal sealed class TerseTempSolution : IAsyncDisposable
             CopyFile(file, Path.Combine(destination, Path.GetFileName(file)));
 
         foreach (var directory in Directory.EnumerateDirectories(source).Where(Copyable))
-            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+    }
+
+    private static void CopyDirectory(string directory, string destination)
+    {
+        try
+        {
+            Copy(directory, destination);
+        }
+        catch (Exception vanished) when (vanished is IOException or UnauthorizedAccessException && !Directory.Exists(directory))
+        {
+        }
     }
 
     private static void CopyFile(string file, string destination)

@@ -86,7 +86,7 @@ public static class EditGate
             response.Note(note);
 
         if (options.DryRun && !options.Verbose)
-            response.Note(withheld ? "dryRun - the deleted text is withheld; verbose=true shows the diff" : "dryRun");
+            response.Note(withheld ? "dryRun - the deleted text is withheld; verbose=true shows the diff" : NewFilePreview.Note(options, diffs));
 
         if (report is not null)
             Announce(response, report, options.Verbose || options.DryRun, options.Tool, options.DryRun);
@@ -99,10 +99,7 @@ public static class EditGate
         if (condensed || withheld)
             return Compact(response, diffs, root);
 
-        foreach (var diff in diffs)
-            response.Line(diff.Text).Line(string.Create(CultureInfo.InvariantCulture, $"changedLines={diff.ChangedLines}{diff.Schema}"));
-
-        return response.ToString();
+        return NewFilePreview.Rendered(response, options, diffs, root);
     }
     private const int MaxNewWarnings = 5;
 

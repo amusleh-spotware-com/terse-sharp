@@ -45,7 +45,7 @@ public sealed class FolderRulesE2ETests : IDisposable
         Assert.Contains("Use NUnit classic asserts only.", output["permissionDecisionReason"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    public void Dispose() => Directory.Delete(sandbox, recursive: true);
+    public void Dispose() => TerseTempSolution.Delete(sandbox);
 
     private JsonObject Payload(string hookEvent, string tool, string path) => new()
     {

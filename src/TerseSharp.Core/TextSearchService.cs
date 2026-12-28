@@ -63,15 +63,12 @@ public static partial class TextSearchService
         CancellationToken cancellationToken)
     {
         var chosen = Stopwatch.GetTimestamp();
-        var matcher = TextMatcher.Create(request.Patterns, request.Regex, request.Word);
-        var perFile = new FileHits[files.Count];
+        var scanned = await EachAsync(files, request, cancellationToken).ConfigureAwait(false);
 
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, files.Count),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) => perFile[index] = await ScanAsync(files[index], matcher, request, token).ConfigureAwait(false))
-            .ConfigureAwait(false);
+        if (!scanned.IsOk)
+            return scanned.Error!.Render();
 
+        var perFile = scanned.Value!;
         var skipped = Array.FindIndex(perFile, file => file.Skipped > 0);
         var answer = Render(request, perFile, skipped < 0 ? null : files[skipped].RelativePath);
 
@@ -688,7 +685,7 @@ public static partial class TextSearchService
     private static void Annotate(ResponseBuilder response, int records, TextSearchRequest request, SearchTally tally)
     {
         if (records > 0)
-            response.Note("HEURISTIC  text match");
+            response.Note("HEURISTIC text match");
 
         if (request.Root is { Length: > 0 } root)
             response.Note("outside-workspace  " + root);

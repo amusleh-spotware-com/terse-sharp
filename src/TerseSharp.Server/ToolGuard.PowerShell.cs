@@ -86,7 +86,9 @@ public static partial class ToolGuard
             .Replace("guard: Bash on '", "guard: PowerShell on '", StringComparison.Ordinal)
             .Replace("this Bash command", "this PowerShell command", StringComparison.Ordinal)
             .Replace("do not run this in Bash again", "do not run this in PowerShell again", StringComparison.Ordinal),
-        Routing = verdict.Routing?.Replace("re-issue each in Bash", "re-issue each in PowerShell", StringComparison.Ordinal),
+        Routing = verdict.Routing?
+            .Replace("re-issue each in Bash", "re-issue each in PowerShell", StringComparison.Ordinal)
+            .Replace("re-issue the command in Bash", "re-issue the command in PowerShell", StringComparison.Ordinal),
     };
 
     private static string Bashed(string command)

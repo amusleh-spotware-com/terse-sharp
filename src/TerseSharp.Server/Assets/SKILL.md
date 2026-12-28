@@ -229,9 +229,9 @@ check, so never shell out for them - and **`cleanup verify=true fix=ci` is both 
 
 **One replaced command no longer kills a batch.** The guard strips those commands, rewrites the
 rest and lets them RUN, naming what it removed (on stderr too) — call the tools for those, do NOT re-run the batch. It
-rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&` (each link gated on the last), `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape or a shell keyword is **denied
+rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped into `tee`, `sh` or `sort -o` is **denied
 whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call
-**and** every unreplaced one, `&&`-chained when sound, else one by one, plus the construct and its offset.
+**and** the unreplaced ones; past 5, or when one cannot run alone, only what to leave out.
 Except an `&&` chain whose replaced links are only a trailing read, piped into stdin filters or not: it runs without them — make those calls only if it succeeded. A remainder of bare `echo`/`printf` framing is denied whole too.
 
 **A `maxResults=` you pass is taken as your bound.** `search_text`, `search_regex`, `find_files`,
@@ -306,8 +306,8 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 what it needs, then warms the rest in the background. While the startup load runs, the
 text, file and git tools already answer. A plain load compiles every target framework, as Debug;
 `load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
-A line no loaded build compiles is neither searched nor edited: a lookup names it (`HEURISTIC N line(s) name X under an #if
-this load does not compile`), a rename or signature edit says `WARNING` (operators and indexers excepted) - fix those lines by hand; an outline names such members. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
+A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`).
+`rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` (not for operators, indexers) - fix by hand. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
 Unloading ends with a compacting collection (about a second; skipped by the locked-output retry, and - `the workspace was NOT unloaded` - when every named holder is another live process). A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.
@@ -545,7 +545,7 @@ compile-gated edit — so a set of members that reference each other needs no de
 `add_member` take `usings: ["System.Collections.Immutable"]`, added to the file's using block —
 sorted System-first, one already present ignored — inside the **same** compile-gated write as the
 declaration. That is the answer to a `CS0246` rollback: pass the namespace instead of paying a
-rejected edit, an `edit_text force=true` on the file header and a `retryWith`. A multi-file batch - `edit_text edits=` too - lands
+rejected edit and a `retryWith`. A multi-file batch - `edit_text edits=` and a `write_text` retry too - lands
 each entry only where it is needed.
 
 **`replace_symbol` also edits several files as one compile-gated edit.** Pass `symbolIds` and
@@ -689,7 +689,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    passed the path in; a `write_text` over a file that already had content opens with `overwrote existing  `, so an overwrite you took for a create is visible without the diff. A clean gate prints no counters at all; `errors=`/`warnings=` appear only when
    there is a non-zero count or delta to report. Pass `verbose=true` on any edit, refactor,
    `write_text`, `edit_text`, `xaml_*`, `razor_*`, `resx_*`, `project_*`, `package_*` or `solution_*`
-   write for the full diff. **`dryRun: true` keeps the diff**, except `delete_symbol`'s (`verbose=true`
+   write for the full diff. **`dryRun: true` keeps the diff**, except `delete_symbol`'s and a new file's (`verbose=true`
    adds it).
    **Every caveat still prints in full**, condensed or not: the `errors=/warnings=` deltas, a rollback,
    a new compile error, `0 files changed` — which now also carries

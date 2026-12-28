@@ -100,9 +100,8 @@ public sealed class RazorToolsE2ETests : IAsyncLifetime
         var text = await RazorAsync("razor_bindings", new() { ["path"] = Card, ["validate"] = true });
 
         Assert.Contains("context=Fixture.Blazor.Components.Card", text, StringComparison.Ordinal);
-        Assert.Contains("@onclick", text, StringComparison.Ordinal);
-        Assert.Contains("EXACT", text, StringComparison.Ordinal);
-        Assert.Contains("Filter", text, StringComparison.Ordinal);
+        Assert.Contains("Card.razor:7  EXACT event  button @onclick=\"Toggle\"  void Card.Toggle()", text, StringComparison.Ordinal);
+        Assert.Contains("Card.razor:8  EXACT bind  input @bind-value=\"Filter\"  string Card.Filter", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -254,8 +253,7 @@ public sealed class RazorToolsE2ETests : IAsyncLifetime
         var text = (await RazorAsync("find_usages", new() { ["symbolId"] = "T:Fixture.Blazor.Components.Card" }))
             .Replace('\\', '/');
 
-        Assert.Contains(Home + ":6", text, StringComparison.Ordinal);
-        Assert.Contains("razor markup", text, StringComparison.Ordinal);
+        Assert.Contains(Home + ":6  EXACT razor markup  <Card>", text, StringComparison.Ordinal);
         Assert.DoesNotContain("_razor.g.cs", text, StringComparison.Ordinal);
     }
 
@@ -416,7 +414,7 @@ public sealed class RazorToolsE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(path, before);
         }
     }
 

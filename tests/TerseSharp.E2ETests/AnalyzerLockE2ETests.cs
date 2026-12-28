@@ -135,7 +135,7 @@ public sealed class AnalyzerLockE2ETests : IAsyncLifetime
         }
         finally
         {
-            await File.WriteAllBytesAsync(ConsumerPath, original, TestContext.Current.CancellationToken);
+            await FixtureFile.RestoreAsync(ConsumerPath, original);
         }
     }
 

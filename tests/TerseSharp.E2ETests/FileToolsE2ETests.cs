@@ -687,7 +687,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(outside, recursive: true);
+            TerseTempSolution.Delete(outside);
         }
     }
 
@@ -1854,7 +1854,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 
@@ -2233,7 +2233,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 
@@ -2998,7 +2998,7 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         finally
         {
             File.SetAttributes(path, FileAttributes.Normal);
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 

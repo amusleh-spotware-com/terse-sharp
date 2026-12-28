@@ -33,7 +33,7 @@ public static class XamlLocalization
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{uid.File}:{uid.Line}  {(matches.Length is 0 ? "HEURISTIC" : "EXACT")}  {uid.TypeName}  uid={uid.Uid}  {resolution}");
+            $"{uid.File}:{uid.Line}  {(matches.Length is 0 ? "HEURISTIC" : "EXACT")} {uid.TypeName}  uid={uid.Uid}  {resolution}");
     }
 
     private static ILookup<string, ResourceEntry> Entries(ResxIndex index) => index

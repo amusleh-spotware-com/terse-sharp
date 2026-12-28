@@ -2195,7 +2195,7 @@ public sealed class BacklogClosureE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 

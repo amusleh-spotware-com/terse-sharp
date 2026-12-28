@@ -115,6 +115,41 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task SearchRegex_WhenTheExpressionOutlastsItsLimitInsideTheWorkspace_AnswersTimeoutNamingTheFile()
+    {
+        var text = await server.CallAsync("search_regex", new() { ["query"] = "^(.+)+~$", ["glob"] = "src/Fixture.Trading/OrderService.cs" });
+
+        Assert.StartsWith(
+            "ERROR Timeout: the expression '^(.+)+~$' ran past its 2 s limit in src/Fixture.Trading/OrderService.cs, so the search stopped and no match is shown\nremedy: simplify the expression",
+            text.Replace('\\', '/').ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("InvalidArgument", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchRegex_WhenTheExpressionOutlastsItsLimitInOneFileUnderRoot_ShowsNoMatchFromTheOthersAsIfComplete()
+    {
+        var directory = Directory.CreateTempSubdirectory("terse-i1069-");
+
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "clean.txt"), "~\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "slow.txt"), new string('a', 200) + "\n", TestContext.Current.CancellationToken);
+
+            var text = await server.CallAsync("search_regex", new() { ["query"] = "^(.+)+~$|^~$", ["root"] = directory.FullName });
+
+            Assert.StartsWith("ERROR Timeout: the expression '^(.+)+~$|^~$' ran past its 2 s limit in slow.txt, so the search stopped and no match is shown", text, StringComparison.Ordinal);
+            Assert.Contains("remedy: simplify the expression", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("clean.txt", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("server defect", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SearchRegex_WithLookaround_FallsBackAndStillAnswers()
     {
         var text = await server.CallAsync("search_regex", new() { ["pattern"] = "public(?=\\s)", ["glob"] = "*.cs" });
@@ -496,7 +531,7 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(unloaded, recursive: true);
+            TerseTempSolution.Delete(unloaded);
         }
     }
 
@@ -516,7 +551,7 @@ public sealed class ToolEdgeCaseE2ETests(TerseServerFixture server)
         }
         finally
         {
-            Directory.Delete(outside, recursive: true);
+            TerseTempSolution.Delete(outside);
         }
     }
 

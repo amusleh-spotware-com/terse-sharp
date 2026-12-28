@@ -150,7 +150,7 @@ bool verbose) =>
         [Description("Apply a write the .terse.json code policy would reject; the response names every rule it bypassed. Default false.")] bool allowPolicy = false,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
         [Description("Token a rejected write, or a dryRun that would land, printed on its LAST line, e.g. r3. It holds every file's content, so the retry re-sends nothing. A path or content you pass outranks a one-file token's held one.")] string? retryWith = null,
-        [Description("Namespaces added to each .cs file this retry replays. Ignored without retryWith=.")] string[]? usings = null,
+        [Description("Namespaces added to each replayed .cs file, in a batch where used. Only with retryWith=.")] string[]? usings = null,
         [Description("Replace a file even when this write keeps under a quarter of its content lines; force=true does not lift that refusal.")] bool overwrite = false,
         [Description("Write content= to the git INDEX only, as git add would stage it, working tree untouched; with ref= reset that path's index entry to the ref. Default false.")] bool stage = false,
         CancellationToken cancellationToken = default)
@@ -946,20 +946,27 @@ context.RejectWrite() is { } rejection
                 ? foreign.Render()
                 : Raced(loaded, targets, options.IfUnchangedSince) is { } raced
                     ? await raced.ConfigureAwait(false)
-                    : Previewed(
-                        options.DryRun,
-                        await LandedWrites.GuardedAsync(
-                            loaded.Root,
-                            files,
-                            options.DryRun,
-                            () => FileService.WriteTextManyAsync(
-                                loaded, files, options.DryRun, options.Force, options.AllowErrors, options.Verbose, options.AllowPolicy, options.Overwrite, cancellationToken),
-                            cancellationToken).ConfigureAwait(false),
-                        new EditTools.Carry("write_text", Array.ConvertAll(files, file => file.Path), Array.ConvertAll(files, file => file.Content), Usings: usings is null ? null : [.. usings], Forced: Array.ConvertAll(files, file => options.Force || file.Force), Overwrite: options.Overwrite),
-                        loaded.Root)),
+                    : await LandedManyAsync(loaded, await FileService.ImportedManyAsync(loaded, files, usings ?? [], cancellationToken).ConfigureAwait(false), options, usings, cancellationToken).ConfigureAwait(false)),
             files.Any(file => SourceFile.IsCSharp(file.Path)),
             cancellationToken);
     }
+
+    private static async Task<string> LandedManyAsync(
+        LoadedWorkspace loaded,
+        FileService.FileWrite[] files,
+        WriteOptions options,
+        IReadOnlyList<string>? usings,
+        CancellationToken cancellationToken) => Previewed(
+            options.DryRun,
+            await LandedWrites.GuardedAsync(
+                loaded.Root,
+                files,
+                options.DryRun,
+                () => FileService.WriteTextManyAsync(
+                    loaded, files, options.DryRun, options.Force, options.AllowErrors, options.Verbose, options.AllowPolicy, options.Overwrite, cancellationToken),
+                cancellationToken).ConfigureAwait(false),
+            new EditTools.Carry("write_text", Array.ConvertAll(files, file => file.Path), Array.ConvertAll(files, file => file.Content), Usings: usings is null ? null : [.. usings], Forced: Array.ConvertAll(files, file => options.Force || file.Force), Overwrite: options.Overwrite),
+            loaded.Root);
 
     private static TerseError? Refused(string? path, string? content, bool delete, bool allowEmpty, FileService.FileWrite[] files)
     {
@@ -1457,15 +1464,13 @@ context.RejectWrite() is { } rejection
     internal static bool Lands(string preview) =>
         !RollbackLine.Any(preview) && !preview.StartsWith("0 files changed", StringComparison.Ordinal);
 
-    private static FileService.FileWrite[] Replays(RejectedEdit held, IReadOnlyList<string> usings)
+    private static FileService.FileWrite[] Replays(RejectedEdit held)
     {
         var files = new FileService.FileWrite[held.Targets.Count];
 
         for (var index = 0; index < files.Length; index++)
         {
-            var target = held.Targets[index];
-            var content = SourceFile.IsCSharp(target) ? WriteRetry.WithUsings(held.Payloads[index], usings) : held.Payloads[index];
-            files[index] = new FileService.FileWrite(target, content, held.Forced is { } forced && index < forced.Count && forced[index]);
+            files[index] = new FileService.FileWrite(held.Targets[index], held.Payloads[index], held.Forced is { } forced && index < forced.Count && forced[index]);
         }
 
         return files;
@@ -1565,7 +1570,7 @@ context.RejectWrite() is { } rejection
 
         var imports = usings is { Length: > 0 } ? usings : held.Usings;
 
-        return WrittenMany(workspace, null, null, false, false, Replays(held, imports), options with { Overwrite = options.Overwrite || held.Overwrite }, held.Root, imports, cancellationToken);
+        return WrittenMany(workspace, null, null, false, false, Replays(held), options with { Overwrite = options.Overwrite || held.Overwrite }, held.Root, imports, cancellationToken);
     }
 
     private readonly record struct StageArguments(string? Path, string? Content, string? Reference, bool Unstageable);

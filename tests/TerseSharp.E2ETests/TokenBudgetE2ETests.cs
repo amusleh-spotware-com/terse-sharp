@@ -299,7 +299,7 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         Assert.DoesNotContain("gen=c", quiet, StringComparison.Ordinal);
         Assert.DoesNotContain("index=xaml(", quiet, StringComparison.Ordinal);
         Assert.DoesNotContain("lastUsedUtc=", quiet, StringComparison.Ordinal);
-        Assert.Equal(5, WithoutAssetWarnings(quiet).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.True(WithoutAssetWarnings(quiet).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length is 5, Report("workspace_status", quiet));
         Assert.True(Tokens(quiet) * 2 < Tokens(loud), Report("workspace_status", quiet, loud));
         Assert.Contains("watch=", loud, StringComparison.Ordinal);
         Assert.Contains("gen=c", loud, StringComparison.Ordinal);
@@ -381,7 +381,20 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
         var status = await server.CallAsync("workspace_status", []);
 
         Assert.DoesNotContain("mapped=", status, StringComparison.Ordinal);
-        Assert.True(Tokens(WithoutAssetWarnings(status)) < 120, Report("workspace_status", status, status));
+        Assert.True(Tokens(WithoutAssetWarnings(status)) < 120, Report("workspace_status", status));
+    }
+
+    [Fact]
+    public async Task WorkspaceStatus_OnAFixtureCopyNeverRestored_AddsOneRestoreLineTheLineCountLeavesOut()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, TestContext.Current.CancellationToken);
+
+        var status = await solution.CallAsync("workspace_status", []);
+        var restore = Assert.Single(status.Split('\n'), line => line.StartsWith("restore=", StringComparison.Ordinal));
+
+        Assert.StartsWith("restore=missing in 1 project(s): Fixture.Trading.csproj - no project.assets.json", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain(restore, WithoutAssetWarnings(status), StringComparison.Ordinal);
+        Assert.Contains("documents=", WithoutAssetWarnings(status), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -575,7 +588,11 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
             StringComparison.Ordinal);
     }
 
-    private static readonly string[] AmbientWarningPrefixes = ["WARNING guard=", "WARNING skill=", "WARNING terse crashed at "];
+    private static readonly string[] AmbientWarningPrefixes =
+    [
+        "WARNING guard=", "WARNING skill=", "WARNING terse crashed at ",
+        "restore=", "compilations=realized in ", "timing callMs=",
+    ];
 
     private const string LingeringServerWarning = " other terse server(s) running for over a day: ";
 
@@ -779,5 +796,28 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
 
         Assert.Contains("AmbiguousSymbol", refusal, StringComparison.Ordinal);
         Assert.True(answer.Length < refusal.Length + batch.Length, $"{answer.Length} >= {refusal.Length} + {batch.Length}");
+    }
+
+    [Fact]
+    public async Task MarkupUsageBindingAndUidRecordsAndTheSearchNote_WriteOneSpaceAfterAClosedTag()
+    {
+        const string Bound = "src/Fixture.Trading/Views/BoundView.xaml";
+        var usages = await server.CallAsync("find_usages", new() { ["symbolId"] = "OrderViewModel.Symbol" });
+        var impact = await server.CallAsync("find_usages", new() { ["symbolId"] = "OrderViewModel.Symbol", ["impact"] = true });
+        var bindings = await server.CallAsync("xaml_bindings", new() { ["path"] = Bound, ["validate"] = true });
+        var uids = await server.CallAsync("xaml_localization", []);
+        var found = await server.CallAsync("search_text", new() { ["query"] = "OrderViewModel", ["glob"] = "src/Fixture.Trading/Views/*.xaml" });
+
+        Assert.Contains("BoundView.xaml:7  EXACT xaml binding  {Binding Symbol}", usages, StringComparison.Ordinal);
+        Assert.Contains("OrderView.xaml:9  HEURISTIC xaml binding  {Binding Symbol}", impact, StringComparison.Ordinal);
+        Assert.Contains("BoundView.xaml:7  EXACT TextBlock.Text  {Binding Symbol}  OK Symbol on ", bindings, StringComparison.Ordinal);
+        Assert.Contains("BoundView.xaml:7  EXACT TextBlock  uid=BoundView_Symbol  1 entry(s): ", uids, StringComparison.Ordinal);
+        Assert.Contains("\nHEURISTIC text match\n", found.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+        foreach (var text in new[] { usages, impact, bindings, uids, found })
+        {
+            Assert.DoesNotContain("EXACT  ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("HEURISTIC  ", text, StringComparison.Ordinal);
+        }
     }
 }

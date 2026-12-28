@@ -50,7 +50,7 @@ internal static class LinkedSymbols
     private static bool SameProjectFile(Project project, Project declaring) =>
         project.Id == declaring.Id || (project.FilePath is { Length: > 0 } path && PathBoundary.SameFile(path, declaring.FilePath));
 
-    private static async Task<ISymbol?> DeclaredAsync(Project project, string id, CancellationToken cancellationToken)
+    internal static async Task<ISymbol?> DeclaredAsync(Project project, string id, CancellationToken cancellationToken)
     {
         if (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return null;

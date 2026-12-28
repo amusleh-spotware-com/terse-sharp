@@ -94,7 +94,7 @@ public static class ExploreService
 
     private static string Describe(XamlUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{usage.File}:{usage.Line}  {usage.Confidence}  xaml {usage.Kind}  {usage.Text}");
+        $"{usage.File}:{usage.Line}  {usage.Confidence} xaml {usage.Kind}  {usage.Text}");
 
     private static void Counted(ResponseBuilder response, Reach reach)
     {

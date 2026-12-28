@@ -13,6 +13,9 @@ internal static class InactiveReferences
         return InactiveSite.LookupNote(sites);
     }
 
+    public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
+        FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null), cancellationToken);
+
     public static async Task<string?> EditNoteAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
     {
         var before = await RootsAsync(change.Before, change.Changed, cancellationToken).ConfigureAwait(false);
@@ -27,6 +30,9 @@ internal static class InactiveReferences
 
         return InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));
     }
+
+    public static async Task<string?> SearchNoteAsync(LoadedWorkspace workspace, InactiveReach reach, CancellationToken cancellationToken) =>
+        InactiveSite.LookupNote(await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false));
 
     private static async Task<SyntaxNode[]> RootsAsync(Solution solution, IReadOnlyList<DocumentId> documents, CancellationToken cancellationToken)
     {

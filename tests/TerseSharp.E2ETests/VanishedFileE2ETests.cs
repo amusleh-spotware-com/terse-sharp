@@ -23,7 +23,7 @@ public sealed class VanishedFileE2ETests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await server.StopAsync();
-        Directory.Delete(root, recursive: true);
+        TerseTempSolution.Delete(root);
     }
 
     [Fact]

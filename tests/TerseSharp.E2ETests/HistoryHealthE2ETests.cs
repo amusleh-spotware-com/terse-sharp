@@ -34,7 +34,7 @@ public sealed class HistoryHealthE2ETests : IAsyncLifetime
             File.SetAttributes(file, FileAttributes.Normal);
 
         TerseTempSolution.Delete(root);
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     [Fact]

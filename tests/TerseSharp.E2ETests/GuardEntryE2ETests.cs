@@ -37,7 +37,7 @@ public sealed class GuardEntryE2ETests : IDisposable
         Assert.Contains("--no-such-flag", run.Output + run.Error, StringComparison.Ordinal);
     }
 
-    public void Dispose() => Directory.Delete(sandbox, recursive: true);
+    public void Dispose() => TerseTempSolution.Delete(sandbox);
 
     private async Task<GuardRun> GuardAsync(string payload, params string[] arguments)
     {

@@ -230,7 +230,7 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
                         : await GateSkips.GatedAsync(
                             loaded,
                             new GateRequest(Scope, Changed: changedScope, dryRun, verbose, Touched),
-                            targets.Narrowed(Touched),
+                            await targets.NarrowedAsync(loaded, Touched, cancellationToken).ConfigureAwait(false),
                             cancellationToken).ConfigureAwait(false);
                 }),
                 cancellationToken).ConfigureAwait(false);

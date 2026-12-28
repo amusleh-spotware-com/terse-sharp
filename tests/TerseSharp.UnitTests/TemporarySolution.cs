@@ -83,24 +83,21 @@ public sealed class TemporarySolution : IDisposable
         Directory.CreateDirectory(destination);
 
         foreach (var file in Directory.EnumerateFiles(source).Where(Durable))
-            CopyFile(file, Path.Combine(destination, Path.GetFileName(file)));
+            CopyUnlessGone(file, Path.Combine(destination, Path.GetFileName(file)), File.Copy, File.Exists);
 
         foreach (var directory in Directory.EnumerateDirectories(source).Where(Copyable))
-            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            CopyUnlessGone(directory, Path.Combine(destination, Path.GetFileName(directory)), Copy, Directory.Exists);
     }
 
     private static bool Durable(string file) => !TerseSharp.Core.WorkspaceFiles.IsTemporary(file);
 
-    private static void CopyFile(string file, string destination)
+    private static void CopyUnlessGone(string entry, string destination, Action<string, string> copy, Predicate<string> exists)
     {
         try
         {
-            File.Copy(file, destination);
+            copy(entry, destination);
         }
-        catch (FileNotFoundException)
-        {
-        }
-        catch (IOException) when (!File.Exists(file))
+        catch (Exception vanished) when (vanished is IOException or UnauthorizedAccessException && !exists(entry))
         {
         }
     }

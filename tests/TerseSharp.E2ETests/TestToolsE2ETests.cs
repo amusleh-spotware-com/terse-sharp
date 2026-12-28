@@ -613,8 +613,7 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllBytesAsync(source, bytes, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(source, stamp);
+            await FixtureFile.RestoreAsync(source, bytes, stamp);
         }
     }
 
@@ -649,8 +648,7 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
         }
         finally
         {
-            await File.WriteAllBytesAsync(source, bytes, TestContext.Current.CancellationToken);
-            File.SetLastWriteTimeUtc(source, stamp);
+            await FixtureFile.RestoreAsync(source, bytes, stamp);
         }
     }
 

@@ -117,22 +117,13 @@ public static class MarkupGate
 
     private static async Task<List<Judged>> WithDroppedKeysAsync(List<Judged> found, string root, TouchedLines? touched, CancellationToken cancellationToken)
     {
-        if (touched is not { Original: { } original } || !found.Exists(static finding => finding is { Introduced: false, Missing: not null }))
+        if (touched is null || !found.Exists(static finding => finding is { Introduced: false, Missing: not null }))
             return found;
 
-        var before = await Task.WhenAll(touched.Sources.Where(path => Indexed(root, path)).Select(path => original(path, cancellationToken))).ConfigureAwait(false);
-        HashSet<string> declared = [with(StringComparer.Ordinal), .. before.OfType<string>().SelectMany(DeclaredKeys)];
+        var declared = await XamlLostKeys.DeclaredAsync(root, touched, cancellationToken).ConfigureAwait(false);
 
         return found.ConvertAll(finding => finding.Missing is { } key && declared.Contains(key) ? finding with { Introduced = true } : finding);
     }
-
-    private static bool Indexed(string root, string path) =>
-        XamlDocument.IsXaml(path) && !XamlFiles.IsExcluded(Path.GetFullPath(path, root), root);
-
-    private static IEnumerable<string> DeclaredKeys(string text) =>
-        XamlDocument.Parse(string.Empty, text) is { IsOk: true, Value: { } document }
-            ? document.Elements().Select(element => element.Key).OfType<string>()
-            : [];
 }
 
 public sealed record MarkupVerdict(int Resources, int Markup, string[] Findings, int PreExisting, int Designer)

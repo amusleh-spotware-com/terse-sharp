@@ -6,14 +6,14 @@ public static class UnrestoredProjects
 {
     public static string[] Find(Solution solution) => Find(solution, IsUnrestored);
 
-    public static string[] Find(Solution solution, Func<string, bool> isUnrestored)
+    public static string[] Find(Solution solution, Func<Project, bool> isUnrestored)
     {
         var seen = new HashSet<string>(StringComparer.FromComparison(PathBoundary.Comparison));
         var missing = new List<string>();
 
         foreach (var project in solution.Projects)
         {
-            if (project.FilePath is { Length: > 0 } path && seen.Add(path) && isUnrestored(path))
+            if (project.FilePath is { Length: > 0 } path && seen.Add(path) && isUnrestored(project))
                 missing.Add(path);
         }
 
@@ -24,13 +24,34 @@ public static class UnrestoredProjects
         !AssetsPresent(projectPath) && ProjectGlobs.Memoized(projectPath);
 
     public static bool AssetsPresent(string projectPath) =>
-        File.Exists(Path.Combine(Path.GetDirectoryName(projectPath) ?? string.Empty, "obj", "project.assets.json"))
-        || EvaluatedAssetsPresent(projectPath);
+        File.Exists(EvaluatedAssets(projectPath) ?? DefaultAssets(projectPath));
 
-    private static bool EvaluatedAssetsPresent(string projectPath)
+    private static string? EvaluatedAssets(string projectPath)
     {
         MsBuildBootstrap.Ensure();
 
-        return File.Exists(ProjectGlobs.AssetsFile(projectPath));
+        return ProjectGlobs.AssetsFile(projectPath);
     }
+
+    private static bool IsUnrestored(Project project) =>
+        project.FilePath is { Length: > 0 } path
+        && !RestoredInPlace(path, project.CompilationOutputInfo.AssemblyPath)
+        && IsUnrestored(path);
+
+    private static bool RestoredInPlace(string projectPath, string? intermediateAssembly) =>
+        File.Exists(DefaultAssets(projectPath)) && UsesDefaultFolder(projectPath, intermediateAssembly);
+
+    internal static bool UsesDefaultFolder(string projectPath, string? intermediateAssembly)
+    {
+        if (intermediateAssembly is not { Length: > 0 })
+            return true;
+
+        var folder = Path.Combine(Path.GetDirectoryName(projectPath) ?? string.Empty, "obj");
+
+        return PathBoundary.Contains(folder, intermediateAssembly)
+            && !PathBoundary.Contains(Path.Combine(folder, Path.GetFileNameWithoutExtension(projectPath)), intermediateAssembly);
+    }
+
+    private static string DefaultAssets(string projectPath) =>
+        Path.Combine(Path.GetDirectoryName(projectPath) ?? string.Empty, "obj", "project.assets.json");
 }

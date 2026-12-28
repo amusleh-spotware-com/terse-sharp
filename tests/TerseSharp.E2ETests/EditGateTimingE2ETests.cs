@@ -58,7 +58,7 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
         finally
         {
             await isolated.StopAsync();
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 
@@ -90,7 +90,7 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
         finally
         {
             await isolated.StopAsync();
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 

@@ -60,8 +60,41 @@ public sealed class UnawaitedCallsTests
     [InlineData("Task.CompletedTask.HandleAsync(); await Task.CompletedTask;", 1)]
     [InlineData("lock (new object()) { Task.CompletedTask.HandleAsync(); }", 0)]
     [InlineData("Action drop = () => Task.CompletedTask.HandleAsync(); drop();", 0)]
+    [InlineData("unsafe { Task.CompletedTask.HandleAsync(); }", 0)]
     public Task CompilerAsync_ForADroppedCallInTopLevelStatements_ReportsWhatTheBuildReports(string statements, int expected) =>
         MatchesTheBuildAsync(statements, OutputKind.ConsoleApplication, [], expected);
+
+    [Theory]
+    [InlineData("static class Caller { static async Task Drops(Task task) { unsafe { task.HandleAsync(); } await task; } }", LanguageVersion.CSharp12, 0)]
+    [InlineData("static class Caller { static async Task Drops(Task task) { unsafe { task.HandleAsync(); } await task; } }", LanguageVersion.CSharp14, 0)]
+    [InlineData("static class Caller { static async Task Drops(Task task) { unsafe { task.HandleAsync(); } await task; } }", LanguageVersion.Latest, 0)]
+    [InlineData("static class Caller { static async Task Drops(Task task) { unsafe { task.HandleAsync(); } await task; } }", LanguageVersion.Preview, 1)]
+    [InlineData("static class Caller { static async Task Drops(Task task) { unsafe { } task.HandleAsync(); await task; } }", LanguageVersion.Latest, 1)]
+    [InlineData("static class Caller { static unsafe async Task Drops(Task task) { task.HandleAsync(); } }", LanguageVersion.Latest, 0)]
+    [InlineData("static unsafe class Caller { static async Task Drops(Task task) { task.HandleAsync(); } }", LanguageVersion.Latest, 0)]
+    [InlineData("static unsafe class Outer { static class Caller { static async Task Drops(Task task) { task.HandleAsync(); } } }", LanguageVersion.Latest, 0)]
+    [InlineData("static class Caller { static void Drops(Task task) { unsafe { Func<Task> drop = async () => { task.HandleAsync(); }; drop.Invoke(); } } }", LanguageVersion.Latest, 0)]
+    [InlineData("static class Caller { static void Drops(Task task) { unsafe async Task DropAsync() { task.HandleAsync(); } _ = DropAsync(); } }", LanguageVersion.Latest, 0)]
+    [InlineData("static unsafe class Caller { static async System.Collections.Generic.IAsyncEnumerable<int> Drops(Task task) { task.HandleAsync(); yield return 1; } }", LanguageVersion.CSharp12, 0)]
+    [InlineData("static unsafe class Caller { static async System.Collections.Generic.IAsyncEnumerable<int> Drops(Task task) { task.HandleAsync(); yield return 1; } }", LanguageVersion.Latest, 1)]
+    [InlineData("static class Caller { static unsafe async System.Collections.Generic.IAsyncEnumerable<int> Drops(Task task) { task.HandleAsync(); yield return 1; } }", LanguageVersion.Latest, 1)]
+    [InlineData("static unsafe class Caller { static async System.Collections.Generic.IAsyncEnumerable<int> Drops(Task task) { Func<Task> drop = async () => { task.HandleAsync(); }; _ = drop(); yield return 1; } }", LanguageVersion.Latest, 1)]
+    public Task CompilerAsync_ForADroppedCallInAnUnsafeContext_ReportsItOnlyWhereTheBuildDoes(string source, LanguageVersion version, int expected) =>
+        MatchesTheBuildAsync(source, OutputKind.DynamicallyLinkedLibrary, [], expected, version);
+
+    [Theory]
+    [InlineData("public static System.Runtime.CompilerServices.TaskAwaiter GetAwaiter<T>(this System.Collections.Generic.IAsyncEnumerable<T> items) => default;", 1)]
+    [InlineData("extension<T>(System.Collections.Generic.IAsyncEnumerable<T> items) { public System.Runtime.CompilerServices.TaskAwaiter GetAwaiter() => default; }", 1)]
+    [InlineData("public static System.Runtime.CompilerServices.TaskAwaiter GetAwaiter(this System.Collections.Generic.IAsyncEnumerable<string> items) => default;", 0)]
+    [InlineData("public static System.Runtime.CompilerServices.TaskAwaiter GetAwaiter<T>(this System.Collections.Generic.IAsyncEnumerable<T> items, int count = 0) => default;", 0)]
+    [InlineData("public static int GetAwaiter<T>(this System.Collections.Generic.IAsyncEnumerable<T> items) => 1;", 0)]
+    [InlineData("public struct Waiter { public bool IsCompleted => true; public void GetResult() { } } public static Waiter GetAwaiter<T>(this System.Collections.Generic.IAsyncEnumerable<T> items) => default;", 0)]
+    public Task CompilerAsync_ForADroppedAsyncSequence_ReportsItOnlyWhereAGetAwaiterMakesItAwaitable(string members, int expected) =>
+        MatchesTheBuildAsync(
+            $"static class Caller {{ static async Task Drops(Task task) {{ task.ManyAsync(); await task; }} }}\n\nstatic class Awaiting {{ {members} }}\n",
+            OutputKind.DynamicallyLinkedLibrary,
+            [],
+            expected);
 
     [Fact]
     public Task CompilerAsync_WhenAnAnalyzerSuppressesAnotherWarning_StillReportsWhatTheBuildReports() =>
@@ -71,10 +104,10 @@ public sealed class UnawaitedCallsTests
             [new AnalyzerImageReference([new UnusedVariableSuppressor()])],
             expected: 0);
 
-    private static async Task MatchesTheBuildAsync(string source, OutputKind kind, AnalyzerReference[] analyzers, int expected)
+    private static async Task MatchesTheBuildAsync(string source, OutputKind kind, AnalyzerReference[] analyzers, int expected, LanguageVersion version = LanguageVersion.Latest)
     {
         using var workspace = new AdhocWorkspace();
-        var project = Referencing(workspace, source, kind).WithAnalyzerReferences(analyzers);
+        var project = Referencing(workspace, source, kind, version).WithAnalyzerReferences(analyzers);
         var compilation = (await project.GetCompilationAsync(TestContext.Current.CancellationToken))!;
 
         var reported = await SuppressedDiagnostics.CompilerAsync(project, compilation, TestContext.Current.CancellationToken);
@@ -84,11 +117,13 @@ public sealed class UnawaitedCallsTests
         Assert.Equal(await BuiltAsync(project, compilation), Unawaited(reported));
     }
 
-    private static Project Referencing(AdhocWorkspace workspace, string source, OutputKind kind)
+    private static Project Referencing(AdhocWorkspace workspace, string source, OutputKind kind, LanguageVersion version)
     {
         var library = Added(workspace, "Lib", Library, OutputKind.DynamicallyLinkedLibrary);
         var caller = Added(workspace, "App", $"using System;\nusing System.Threading.Tasks;\nusing Lib;\n\n{source}", kind);
-        var solution = caller.Solution.AddProjectReference(caller.Id, new ProjectReference(library.Id));
+        var solution = caller.Solution
+            .AddProjectReference(caller.Id, new ProjectReference(library.Id))
+            .WithProjectParseOptions(caller.Id, new CSharpParseOptions(version));
 
         return solution.GetProject(caller.Id)!;
     }
@@ -101,7 +136,7 @@ public sealed class UnawaitedCallsTests
             name,
             name,
             LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(kind),
+            compilationOptions: new CSharpCompilationOptions(kind, allowUnsafe: true),
             metadataReferences: [Runtime]));
 
         workspace.AddDocument(project.Id, $"{name}.cs", Microsoft.CodeAnalysis.Text.SourceText.From(source));

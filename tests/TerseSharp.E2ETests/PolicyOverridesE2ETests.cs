@@ -53,7 +53,7 @@ public sealed class PolicyOverridesE2ETests : IAsyncLifetime
     {
         await policy.StopAsync();
 
-        Directory.Delete(home, recursive: true);
+        TerseTempSolution.Delete(home);
     }
 
     [Fact]

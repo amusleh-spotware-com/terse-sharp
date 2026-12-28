@@ -188,7 +188,7 @@ public static class ReferenceService
 
     private static string DescribeXaml(XamlUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{usage.File}:{usage.Line}  {usage.Confidence}  xaml {usage.Kind}  {usage.Text}");
+        $"{usage.File}:{usage.Line}  {usage.Confidence} xaml {usage.Kind}  {usage.Text}");
 
     private static string Positions(IEnumerable<ReferenceLocation> locations) =>
         string.Join(", ", locations.Select(Position));

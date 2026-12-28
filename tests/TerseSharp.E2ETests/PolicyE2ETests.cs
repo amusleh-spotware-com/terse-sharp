@@ -455,7 +455,7 @@ public sealed class PolicyE2ETests : IAsyncLifetime
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            TerseTempSolution.Delete(root);
         }
     }
 

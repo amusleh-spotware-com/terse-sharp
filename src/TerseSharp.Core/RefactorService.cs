@@ -283,44 +283,19 @@ public static class RefactorService
         EditOptions options,
         CancellationToken cancellationToken)
     {
-        var reference = symbol.DeclaringSyntaxReferences.FirstOrDefault();
-        var node = reference is null ? null : await reference.GetSyntaxAsync(cancellationToken).ConfigureAwait(false);
+        var before = workspace.Solution;
+        var rewritten = await SignatureRewrite.OfAsync(before, symbol, text, cancellationToken).ConfigureAwait(false);
 
-        if (node is not MethodDeclarationSyntax method || symbol is not IMethodSymbol target)
-            return Result.Fail<string>(Errors.Invalid("the symbol is not a method", "pass a method symbol id"));
+        if (rewritten.Value is not { } rewrite)
+            return Result.Fail<string>(rewritten.Error!);
 
-        var parsed = SyntaxFactory.ParseParameterList("(" + text.Parameters + ")");
+        if (rewrite.Unplaced.Count > 0)
+            return Result.Fail<string>(Unplaceable(workspace.Root, rewrite.Unplaced));
 
-        if (parsed.ContainsDiagnostics)
-            return Result.Fail<string>(Errors.Invalid("the parameter list did not parse", "pass e.g. 'int count, string name'"));
+        var edit = new ConfigurationEdit(workspace, before, symbol, (solution, twin) => SignatureRewrite.PlacedAsync(solution, twin, text, cancellationToken));
+        var completed = await ConfigurationEdits.CompletedAsync(edit, new LinkedEdit(rewrite.Solution, rewrite.Changed), cancellationToken).ConfigureAwait(false);
 
-        var values = ArgumentValues.Parse(text.Arguments, parsed, target);
-
-        return (values.Error, workspace.Solution.GetDocument(node.SyntaxTree)) switch
-        {
-            ({ } error, _) => Result.Fail<string>(error),
-            (_, { } document) => await SignatureChangedAsync(
-                workspace,
-                new SignatureTarget(document, method, target),
-                new SignatureChange([.. target.Parameters.Select(parameter => parameter.Name)], ParameterLayout.Kept(method.ParameterList, parsed), values.Value!),
-                options,
-                cancellationToken).ConfigureAwait(false),
-            _ => Result.Fail<string>(Errors.DocumentNotFound(node.SyntaxTree.FilePath)),
-        };
-    }
-
-    private static async Task<Result<string>> SignatureChangedAsync(
-        LoadedWorkspace workspace,
-        SignatureTarget target,
-        SignatureChange change,
-        EditOptions options,
-        CancellationToken cancellationToken)
-    {
-        var rewrite = await CallSiteRewriter.RewrittenAsync(workspace.Solution, target, change, cancellationToken).ConfigureAwait(false);
-
-        return rewrite.Unplaced.Count > 0
-            ? Result.Fail<string>(Unplaceable(workspace.Root, rewrite.Unplaced))
-            : await EditGate.ApplyAsync(workspace, rewrite.Solution, rewrite.Changed, options, cancellationToken).ConfigureAwait(false);
+        return await EditGate.ApplyAsync(workspace, completed.Solution, completed.Changed, options, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Result<string>> CreateSiblingAsync(

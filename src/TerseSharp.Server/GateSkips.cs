@@ -4,12 +4,14 @@ internal readonly record struct GateTargets(string? Path, string?[]? Paths, stri
 {
     private bool Scoped => Path is not null || Paths is not null;
 
-    public GateTargets Narrowed(TouchedLines? touched) => (touched, Scoped) switch
+    public async Task<GateTargets> NarrowedAsync(LoadedWorkspace workspace, TouchedLines? touched, CancellationToken cancellationToken) => (touched, Scoped) switch
     {
         (null, false) => this,
-        (null, true) => this with { Markup = [.. Markup.Union(Swept, PathBoundary.Comparer)] },
-        _ => this with { Markup = [.. Markup.Union(Swept.Where(touched.Touches), PathBoundary.Comparer)] },
+        (null, true) => Adding(Swept),
+        _ => Adding([.. Swept.Where(touched.Touches), .. await XamlLostKeys.ReferencesAsync(workspace, Swept, touched, cancellationToken).ConfigureAwait(false)]),
     };
+
+    private GateTargets Adding(string[] files) => this with { Markup = [.. Markup.Union(files, PathBoundary.Comparer)] };
 
     public bool Empty => Path is null && Paths is null && Markup.Length + Skipped.Length > 0;
 }

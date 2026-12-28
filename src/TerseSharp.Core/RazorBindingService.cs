@@ -113,5 +113,5 @@ public static class RazorBindingService
 
     private static string Describe(RazorContext context, RazorBindingSite site, string confidence, string detail) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{context.Relative}:{site.Attribute.Line}  {confidence}  {site.Kind}  {site.Element.TagName} {site.Attribute.Name}=\"{site.Attribute.Value}\"  {detail}");
+        $"{context.Relative}:{site.Attribute.Line}  {confidence} {site.Kind}  {site.Element.TagName} {site.Attribute.Name}=\"{site.Attribute.Value}\"  {detail}");
 }

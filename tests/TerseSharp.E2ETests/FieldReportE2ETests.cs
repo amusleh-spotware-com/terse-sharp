@@ -132,7 +132,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 
@@ -542,7 +542,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
             foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
                 File.SetAttributes(file, FileAttributes.Normal);
 
-            Directory.Delete(Root, recursive: true);
+            TerseTempSolution.Delete(Root);
         }
 
         private static string[] Identity(params string[] arguments) =>

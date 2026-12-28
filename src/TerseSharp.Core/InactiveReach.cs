@@ -32,7 +32,11 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
         return new([.. altered.SelectMany(static name => Spellings(name.Name)).Distinct(StringComparer.Ordinal)], documents);
     }
 
-    public bool Holds(InactiveName name) => Array.IndexOf(Names, name.Name) >= 0;
+    public bool Partial { get; init; }
+
+    public bool Holds(InactiveName name) => Partial
+        ? Array.Exists(Names, part => name.Name.Contains(part, StringComparison.OrdinalIgnoreCase))
+        : Array.IndexOf(Names, name.Name) >= 0;
 
     private static bool IsPartial(ISymbol owner) => owner.DeclaringSyntaxReferences
         .Select(static reference => reference.GetSyntax())

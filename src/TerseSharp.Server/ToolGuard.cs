@@ -1027,10 +1027,11 @@ public static partial class ToolGuard
             return Unreplaced(Array.Find(verdicts, static verdict => verdict.Allowance is not null)?.Allowance);
 
         var (text, placed) = Placing(judged, command, origin);
-        var replaced = Replacements(judged, verdicts);
+        var replaced = Array.ConvertAll(verdicts, static verdict => verdict.Denied);
+        var units = Units(new Batch(judged, verdicts, replaced, text, placed));
         var parts = Grouped(Remaining(judged, placed, replaced), placed, text).ConvertAll(entry => text[entry.Span].Trim());
 
-        return refused with { Routing = Reissue(verdicts, parts, Joining(command, replaced)) };
+        return refused with { Routing = Reissue(verdicts, units, parts, Joining(command, replaced)) };
     }
 
     private static JsonObject Denying(GuardVerdict verdict)
@@ -2136,7 +2137,7 @@ public static partial class ToolGuard
     private static bool Unsplittable(List<Judgement> kept, List<Judgement> dropped) =>
         dropped.Count is 0
         || kept.TrueForAll(entry => Framing(entry.Pipeline.Text))
-        || dropped.Exists(entry => entry.Pipeline.Text.Contains("<<", StringComparison.Ordinal));
+        || dropped.Exists(Lossy);
 
     private static bool Leads(ReadOnlySpan<char> word) => word is "do" or "then" or "else" or "elif" or "if" or "while" or "until" or "!";
 

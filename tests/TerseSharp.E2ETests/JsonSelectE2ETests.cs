@@ -26,7 +26,7 @@ public sealed class JsonSelectE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 
@@ -47,7 +47,7 @@ public sealed class JsonSelectE2ETests(TerseServerFixture server)
         }
         finally
         {
-            directory.Delete(recursive: true);
+            TerseTempSolution.Delete(directory.FullName);
         }
     }
 

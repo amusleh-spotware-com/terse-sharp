@@ -168,6 +168,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
     private async Task ObserveAsync(LoadedWorkspace workspace, string? pathHint, CancellationToken cancellationToken)
     {
         Verify(workspace, pathHint);
+        Sweep();
 
         if (await HeadMovedAsync(workspace.Git, cancellationToken).ConfigureAwait(false))
             Rebuild();
@@ -262,6 +263,18 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
             return;
 
         Notice(full);
+    }
+
+    private void Sweep()
+    {
+        if (State is not WatchState.Active || Reloading)
+            return;
+
+        foreach (var (path, stamp) in stamps)
+        {
+            if (StampSweep.Moved(path, stamp) && StampSweep.Tracked(path, root))
+                Notice(path);
+        }
     }
 
     private async Task<bool> DrainAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
