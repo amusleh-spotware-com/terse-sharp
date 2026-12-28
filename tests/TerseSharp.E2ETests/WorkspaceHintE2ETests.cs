@@ -18,6 +18,7 @@ public sealed class WorkspaceHintE2ETests
             var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Worker.Run", ["newName"] = "Execute", ["workspace"] = "fix-12" }, TestContext.Current.CancellationToken);
 
             Assert.All([searched, byFolder, renamed], text => Assert.StartsWith("ERROR WorkspaceNotFound: no loaded workspace matches '", text, StringComparison.Ordinal));
+            Assert.All([searched, byFolder, renamed], text => Assert.Contains("load_workspace path=" + twelve, text, StringComparison.Ordinal));
             Assert.All([twelve, longer], solution => Assert.Contains("Run(int count)", File.ReadAllText(Source(solution, "Worker.cs")), StringComparison.Ordinal));
 
             foreach (var hint in new[] { "fix-123", Path.GetDirectoryName(longer)!, Path.GetDirectoryName(Path.GetDirectoryName(longer))!, "fix-123/src", longer })
@@ -28,6 +29,8 @@ public sealed class WorkspaceHintE2ETests
             Assert.Contains("T:Demo.Only12 ", await SearchedAsync(server, "fix-12"), StringComparison.Ordinal);
             Assert.Contains("T:Demo.Only12 ", await SearchedAsync(server, folder), StringComparison.Ordinal);
             Assert.Contains("T:Demo.Only123", await SearchedAsync(server, "fix-123"), StringComparison.Ordinal);
+            Assert.DoesNotContain("not loaded", await server.CallAsync("unload_workspace", new() { ["path"] = folder }, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.StartsWith("ERROR WorkspaceNotFound", await SearchedAsync(server, "fix-12"), StringComparison.Ordinal);
         }
         finally
         {

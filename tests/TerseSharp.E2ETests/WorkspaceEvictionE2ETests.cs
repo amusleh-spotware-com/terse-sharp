@@ -18,7 +18,9 @@ public sealed class WorkspaceEvictionE2ETests
             var evicting = await server.CallAsync("load_workspace", new() { ["path"] = second }, TestContext.Current.CancellationToken);
             var refused = await server.CallAsync("search_symbols", new() { ["query"] = "Class1", ["workspace"] = first }, TestContext.Current.CancellationToken);
             var reloaded = await server.CallAsync("load_workspace", new() { ["path"] = first }, TestContext.Current.CancellationToken);
+            var replacing = await server.CallAsync("load_workspace", new() { ["path"] = second, ["reload"] = true }, TestContext.Current.CancellationToken);
 
+            Assert.Contains("unloaded " + first, replacing, StringComparison.Ordinal);
             Assert.DoesNotContain("evicted ", evicting, StringComparison.Ordinal);
             Assert.Contains("unloaded " + first + ", the least recently used - at most 1 workspace(s) stay loaded", evicting, StringComparison.Ordinal);
             Assert.StartsWith("ERROR WorkspaceNotFound", refused, StringComparison.Ordinal);

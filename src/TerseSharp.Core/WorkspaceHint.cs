@@ -3,9 +3,9 @@ namespace TerseSharp.Core;
 internal static class WorkspaceHint
 {
     public const int Worktree = 3;
-    public const int Suffix = 5;
+    public const int Suffix = 6;
     private const int Folder = 4;
-    private const int Checkout = 6;
+    private const int Checkout = 5;
 
     public static int Matched(LoadedWorkspace workspace, string hint)
     {
@@ -14,7 +14,10 @@ internal static class WorkspaceHint
         return tier is int.MaxValue && workspace.Git.Root is { } checkout && SameFolder(checkout, hint) ? Checkout : tier;
     }
 
-    public static int Matched(string solutionPath, string root, string worktreeName, string hint) => hint switch
+    public static int Matched(string solutionPath, string root, string worktreeName, string hint) =>
+        Written(solutionPath, root, worktreeName, Path.TrimEndingDirectorySeparator(hint));
+
+    private static int Written(string solutionPath, string root, string worktreeName, string hint) => hint switch
     {
         _ when Path.IsPathRooted(hint) && PathBoundary.SameFile(solutionPath, Path.GetFullPath(hint)) => 0,
         _ when Same(Path.GetFileName(solutionPath), hint) => 1,
@@ -32,7 +35,7 @@ internal static class WorkspaceHint
         && PathBoundary.SameFile(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(Path.GetFullPath(hint)));
 
     private static bool EndsWith(string path, string hint) =>
-        Path.TrimEndingDirectorySeparator(hint) is { Length: > 0 } tail
-        && !Path.IsPathRooted(tail)
-        && path.EndsWith(Path.DirectorySeparatorChar + tail.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar), PathBoundary.Comparison);
+        hint.Length > 0
+        && !Path.IsPathRooted(hint)
+        && path.EndsWith(Path.DirectorySeparatorChar + hint.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar), PathBoundary.Comparison);
 }

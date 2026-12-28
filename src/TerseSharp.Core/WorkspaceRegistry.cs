@@ -45,9 +45,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
             existing?.Dispose();
 
-            return eviction is null && added.Evicted is []
-                ? added.Loaded.Load
-                : added.Loaded.Load with { Eviction = eviction, Displaced = WorkspaceEviction.Displaced(added.Evicted, maxWorkspaces) };
+            return eviction is null ? Reported(added) : Reported(added) with { Eviction = eviction };
         }
         finally
         {
@@ -254,7 +252,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         return best switch
         {
             [var only] => Ok(only, semantic),
-            [] => Result.Fail<WorkspaceLease>(Errors.WorkspaceNotFound(hint, Names(loaded), Unloaded([.. loaded.Select(workspace => workspace.Root)], hint))),
+            [] => Result.Fail<WorkspaceLease>(Errors.WorkspaceNotFound(hint, Names(loaded), Suggested(loaded, hint))),
             _ when OneCheckout([.. best.Select(workspace => workspace.Git)]) && AtWorktreeRoot(best, hint) is { } rooted => Rooted(rooted, best.Length, semantic),
             _ => Result.Fail<WorkspaceLease>(Errors.AmbiguousWorkspace(Names(best))),
         };
@@ -313,7 +311,11 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         ReloadAsync(path, default, cancellationToken);
 
     public async Task<WorkspaceLoadResult> ReloadAsync(string path, LoadAxes axes, CancellationToken cancellationToken) =>
-        (await SwapAsync(Path.GetFullPath(path), null, axes, cancellationToken).ConfigureAwait(false)).Load;
+        Reported(await SwapAsync(Path.GetFullPath(path), null, axes, cancellationToken).ConfigureAwait(false));
+
+    private WorkspaceLoadResult Reported(Addition added) => added.Evicted is []
+        ? added.Loaded.Load
+        : added.Loaded.Load with { Displaced = WorkspaceEviction.Displaced(added.Evicted, maxWorkspaces) };
 
     private WorkspaceSeed Seed(LoadedWorkspace? previous) => previous is null
         ? WorkspaceSeed.Fresh(watch)
@@ -324,9 +326,9 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             previous.Load.Axes,
             previous.ChangedSinceUtc);
     public async Task<WorkspaceLoadResult> RefreshAsync(LoadedWorkspace stale, CancellationToken cancellationToken) =>
-        (await SwapAsync(Path.GetFullPath(stale.SolutionPath), stale, default, cancellationToken).ConfigureAwait(false)).Load;
+        Reported(await SwapAsync(Path.GetFullPath(stale.SolutionPath), stale, default, cancellationToken).ConfigureAwait(false));
 
-    private async Task<LoadedWorkspace> SwapAsync(string full, LoadedWorkspace? stale, LoadAxes axes, CancellationToken cancellationToken)
+    private async Task<Addition> SwapAsync(string full, LoadedWorkspace? stale, LoadAxes axes, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -335,14 +337,14 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             var previous = Existing(full);
 
             if (stale is not null && !ReferenceEquals(previous, stale))
-                return previous ?? stale;
+                return new(previous ?? stale, []);
 
             var seed = Seed(previous);
             var added = await AddAsync(Key(previous, full), seed with { Axes = axes.Over(seed.Axes) }, cancellationToken).ConfigureAwait(false);
 
             previous?.Dispose();
 
-            return added.Loaded;
+            return added;
         }
         finally
         {
@@ -488,6 +490,17 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     }
 
     public Func<bool> Pressured { get; init; } = static () => UnderPressure(GC.GetTotalMemory(forceFullCollection: false));
+
+    private static string[] Suggested(LoadedWorkspace[] loaded, string hint) =>
+    [
+        .. Unloaded([.. loaded.Select(workspace => workspace.Root)], hint)
+            .Concat(loaded.SelectMany(workspace => InCheckout(workspace, hint)))
+            .Distinct(PathBoundary.Comparer),
+    ];
+
+    private static string[] InCheckout(LoadedWorkspace workspace, string hint) => workspace.Git.Root is { } checkout
+        ? [.. Unloaded([checkout], hint), .. Unloaded([checkout], Path.Join(hint, Path.GetRelativePath(checkout, workspace.SolutionPath)))]
+        : [];
 
     internal static string[] Unloaded(IReadOnlyList<string> roots, string hint)
     {
