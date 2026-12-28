@@ -236,9 +236,8 @@ public static class SymbolEditService
         var references = await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder
             .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
             .ConfigureAwait(false);
-        Location[] outside = [.. references
-            .SelectMany(reference => reference.Locations)
-            .Where(location => !location.IsImplicit && !Inside(location.Location, deleted))
+        Location[] outside = [.. WrittenReferences.Of(symbol, references)
+            .Where(location => !Inside(location.Location, deleted))
             .Select(location => location.Location)];
 
         Array.Sort(outside, Positional);

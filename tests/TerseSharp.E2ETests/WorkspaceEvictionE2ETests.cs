@@ -16,9 +16,14 @@ public sealed class WorkspaceEvictionE2ETests
         try
         {
             var evicting = await server.CallAsync("load_workspace", new() { ["path"] = second }, TestContext.Current.CancellationToken);
+            var refused = await server.CallAsync("search_symbols", new() { ["query"] = "Class1", ["workspace"] = first }, TestContext.Current.CancellationToken);
             var reloaded = await server.CallAsync("load_workspace", new() { ["path"] = first }, TestContext.Current.CancellationToken);
 
             Assert.DoesNotContain("evicted ", evicting, StringComparison.Ordinal);
+            Assert.Contains("unloaded " + first + ", the least recently used - at most 1 workspace(s) stay loaded", evicting, StringComparison.Ordinal);
+            Assert.StartsWith("ERROR WorkspaceNotFound", refused, StringComparison.Ordinal);
+            Assert.Contains("load_workspace path=" + first, refused, StringComparison.Ordinal);
+            Assert.Contains("unloaded " + second, reloaded, StringComparison.Ordinal);
             Assert.Contains("ago by the load of ", reloaded, StringComparison.Ordinal);
             Assert.Contains("Second.csproj - at most 1 workspace(s) stay loaded", reloaded, StringComparison.Ordinal);
         }

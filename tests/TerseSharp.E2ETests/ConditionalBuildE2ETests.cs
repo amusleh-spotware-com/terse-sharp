@@ -223,6 +223,36 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
         Assert.Contains("Check(int value) => -value;", source, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("M:Conditional.App.Widget.#ctor(System.Int32)", 3, "Widget.cs  EXACT ref  src 11:32, 17:43, 18:37")]
+    [InlineData("M:Conditional.App.Widget.#ctor(System.String)", 1, "Widget.cs  EXACT ref  src 19:37")]
+    public async Task Usages_OfAConstructorCalledWithoutItsTypeName_CountEveryWrittenCall(string constructor, int count, string sites)
+    {
+        await server.LoadedAsync();
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = constructor });
+        var impact = await server.CallAsync("find_usages", new() { ["symbol"] = constructor, ["impact"] = true });
+        var described = await server.CallAsync("get_symbol", new() { ["symbol"] = constructor, ["usages"] = true });
+        var deleted = await server.CallAsync("delete_symbol", new() { ["symbol"] = constructor, ["dryRun"] = true });
+
+        Assert.StartsWith(count + " usages in 1 files", usages, StringComparison.Ordinal);
+        Assert.Contains(sites, usages, StringComparison.Ordinal);
+        Assert.All([impact, described], text => Assert.Contains("usages=" + count + " (test=0)", text, StringComparison.Ordinal));
+        Assert.StartsWith("ERROR", deleted, StringComparison.Ordinal);
+        Assert.Contains("Widget.cs:", deleted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindUsages_OfAType_StillCountsOnlyThePlacesThatNameIt()
+    {
+        await server.LoadedAsync();
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = "T:Conditional.App.Widget" });
+
+        Assert.StartsWith("7 usages in 1 files", usages, StringComparison.Ordinal);
+        Assert.DoesNotContain("18:37", usages, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Cleanup_OfAUsingOneFrameworkNeeds_KeepsItAndStillRemovesTheOneNoneNeeds()
     {

@@ -15,6 +15,8 @@ public sealed record WorkspaceLoadResult(
     WorkspaceEviction? Eviction = null,
     string? Configuration = null)
 {
+    public string? Displaced { get; init; }
+
     public LoadAxes Axes => new(TargetFramework, Configuration);
 
     public UnresolvedAnalyzers Unresolved => Analyzers ?? UnresolvedAnalyzers.None;

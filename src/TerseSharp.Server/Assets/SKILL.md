@@ -287,7 +287,7 @@ A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_
 ## Behaviour the table cannot carry
 
 **Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
-workspace gone from `list_workspaces` was evicted, not lost; the next call naming it reloads it. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
+workspace gone from `list_workspaces` was evicted - the evicting load names it; `load_workspace` it again. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
 loaded 148-project tree costs roughly 3 GB.
 **The advertised surface is derived from what the solution holds** — no `.xaml`/`.axaml` hides the 13
 `xaml_*` tools, no `.razor`/`.cshtml` the 10 `razor_*`, no `.resx`/`.resw` the 8 `resx_*`: 55 tools instead of 86 on a plain C# solution. Loading a

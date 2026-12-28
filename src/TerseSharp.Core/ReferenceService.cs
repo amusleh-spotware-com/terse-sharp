@@ -18,9 +18,7 @@ public static class ReferenceService
             .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
             .ConfigureAwait(false);
 
-        var all = SourcePosition.Distinct(references
-            .SelectMany(reference => reference.Locations)
-            .Where(location => !location.IsImplicit && !HiddenInGenerated(location)));
+        var all = SourcePosition.Distinct(WrittenReferences.Of(symbol, references).Where(location => !HiddenInGenerated(location)));
         var locations = scope is { Length: > 0 }
             ? Array.FindAll(all, location => string.Equals(TestScope.Of(location.Document.Project), scope, StringComparison.Ordinal))
             : all;

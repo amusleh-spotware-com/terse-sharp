@@ -326,6 +326,9 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         if (result.Eviction is { } eviction)
             response.Note(eviction.Describe(DateTimeOffset.UtcNow));
 
+        if (result.Displaced is { } displaced)
+            response.Note(displaced);
+
         AppendLoadDiagnostics(response, result, verbose);
         AppendRestoreState(response, result.Unrestored);
 

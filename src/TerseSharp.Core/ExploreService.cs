@@ -69,9 +69,7 @@ public static class ExploreService
             .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
             .ConfigureAwait(false);
 
-        var locations = SourcePosition.Distinct(references
-            .SelectMany(reference => reference.Locations)
-            .Where(location => !location.IsImplicit));
+        var locations = SourcePosition.Distinct(WrittenReferences.Of(symbol, references));
 
         var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
 

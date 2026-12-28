@@ -38,14 +38,16 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             }
 
             var eviction = existing is null ? evictions.Recalled(full) : null;
-            var loaded = await AddAsync(
+            var added = await AddAsync(
                 Key(existing, full),
                 WorkspaceSeed.Fresh(watch, axes ?? CarriedAxes(full)),
                 cancellationToken).ConfigureAwait(false);
 
             existing?.Dispose();
 
-            return eviction is null ? loaded.Load : loaded.Load with { Eviction = eviction };
+            return eviction is null && added.Evicted is []
+                ? added.Loaded.Load
+                : added.Loaded.Load with { Eviction = eviction, Displaced = WorkspaceEviction.Displaced(added.Evicted, maxWorkspaces) };
         }
         finally
         {
@@ -167,7 +169,9 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         }
     }
 
-    private async Task<LoadedWorkspace> AddAsync(string full, WorkspaceSeed seed, CancellationToken cancellationToken)
+    private readonly record struct Addition(LoadedWorkspace Loaded, LoadedWorkspace[] Evicted);
+
+    private async Task<Addition> AddAsync(string full, WorkspaceSeed seed, CancellationToken cancellationToken)
     {
         var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full), History = seed.History ?? CarriedHistory(full) }, cancellationToken).ConfigureAwait(false);
         var evicted = Store(full, loaded);
@@ -181,7 +185,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         foreach (var workspace in evicted)
             workspace.Dispose();
 
-        return loaded;
+        return new(loaded, evicted);
     }
 
     private LoadAxes CarriedAxes(string full)
@@ -276,25 +280,13 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             : Result.Fail<WorkspaceLease>(Errors.AmbiguousWorkspace(Names(loaded)));
 
     private static int Tier(LoadedWorkspace workspace, string hint) =>
-        Tier(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint);
+        Ranked(WorkspaceHint.Matched(workspace, hint), workspace.Git.WorktreeName, hint);
 
-    internal static int Tier(string solutionPath, string root, string worktreeName, string hint)
-    {
-        var tier = Matched(solutionPath, root, worktreeName, hint);
+    internal static int Tier(string solutionPath, string root, string worktreeName, string hint) =>
+        Ranked(WorkspaceHint.Matched(solutionPath, root, worktreeName, hint), worktreeName, hint);
 
-        return tier is int.MaxValue ? tier : (2 * tier) + (Same(worktreeName, hint) ? 0 : 1);
-    }
-
-    private static int Matched(string solutionPath, string root, string worktreeName, string hint) => hint switch
-    {
-        _ when Path.IsPathRooted(hint) && PathBoundary.SameFile(solutionPath, Path.GetFullPath(hint)) => 0,
-        _ when Same(Path.GetFileName(solutionPath), hint) => 1,
-        _ when Same(Path.GetFileNameWithoutExtension(solutionPath), hint) => 2,
-        _ when Same(worktreeName, hint) => WorktreeTier,
-        _ when Same(Path.GetFileName(root), hint) => 4,
-        _ when solutionPath.Contains(hint, StringComparison.OrdinalIgnoreCase) => Fragment,
-        _ => int.MaxValue,
-    };
+    private static int Ranked(int tier, string worktreeName, string hint) =>
+        tier is int.MaxValue ? tier : (2 * tier) + (WorkspaceHint.Same(worktreeName, hint) ? 0 : 1);
 
     private static Result<WorkspaceLease> Ok(LoadedWorkspace workspace, bool semantic)
     {
@@ -313,8 +305,6 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             ? []
             : [.. ranked.Where(entry => entry.Tier == ranked.Min(other => other.Tier)).Select(entry => entry.Workspace)];
     }
-
-    private static bool Same(string left, string right) => left.Equals(right, StringComparison.OrdinalIgnoreCase);
 
     private static string[] Names(LoadedWorkspace[] loaded) =>
         [.. loaded.Select(workspace => Path.GetFileName(workspace.SolutionPath) + " (" + workspace.Git.WorktreeName + ") -> " + workspace.SolutionPath)];
@@ -348,11 +338,11 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
                 return previous ?? stale;
 
             var seed = Seed(previous);
-            var loaded = await AddAsync(Key(previous, full), seed with { Axes = axes.Over(seed.Axes) }, cancellationToken).ConfigureAwait(false);
+            var added = await AddAsync(Key(previous, full), seed with { Axes = axes.Over(seed.Axes) }, cancellationToken).ConfigureAwait(false);
 
             previous?.Dispose();
 
-            return loaded;
+            return added.Loaded;
         }
         finally
         {
@@ -506,7 +496,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
         try
         {
-            return [.. Candidates(roots, hint).Where(Directory.Exists).SelectMany(Loadable).Distinct(StringComparer.OrdinalIgnoreCase)];
+            return [.. Candidates(roots, hint).SelectMany(Loadable).Distinct(StringComparer.OrdinalIgnoreCase)];
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -521,15 +511,20 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(parent => Path.GetFullPath(Path.Combine(parent, hint)));
 
-    private static string[] Loadable(string directory) =>
-        Entries(directory, SolutionExtensions) is { Length: > 0 } solutions ? solutions : Entries(directory, ProjectFileExtensions);
+    private static string[] Loadable(string path) => path switch
+    {
+        _ when File.Exists(path) => IsLoadable(path) ? [path] : [],
+        _ when !Directory.Exists(path) => [],
+        _ => Entries(path, SolutionExtensions) is { Length: > 0 } solutions ? solutions : Entries(path, ProjectFileExtensions),
+    };
+
+    private static bool IsLoadable(string path) =>
+        Path.GetExtension(path) is var extension && SolutionExtensions.Concat(ProjectFileExtensions).Contains(extension, StringComparer.OrdinalIgnoreCase);
 
     private static string[] Entries(string directory, string[] extensions) =>
         [.. Directory.EnumerateFiles(directory)
         .Where(path => extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
         .Order(StringComparer.Ordinal)];
-
-    private const int Fragment = 5;
 
     public LoadedWorkspace[] Named(string hint)
     {
@@ -539,7 +534,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
                 return [aliased];
         }
 
-        return Best([.. Snapshot().Where(workspace => Matched(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint) < Fragment)], hint);
+        return Best([.. Snapshot().Where(workspace => WorkspaceHint.Matched(workspace, hint) < WorkspaceHint.Suffix)], hint);
     }
 
     public Result<WorkspaceLease> ResolveSelecting(string? workspaceHint, bool semantic, Func<LoadedWorkspace, bool> answers)
@@ -586,7 +581,6 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         return only;
     }
 
-    private const int WorktreeTier = 3;
     private readonly EvictionMemory evictions = new();
 
     private static LoadedWorkspace? AtWorktreeRoot(LoadedWorkspace[] tied, string hint)
@@ -595,7 +589,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
         foreach (var workspace in tied)
         {
-            if (Matched(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint) is not WorktreeTier)
+            if (WorkspaceHint.Matched(workspace, hint) is not WorkspaceHint.Worktree)
                 return null;
 
             if (!SitsAtWorktreeRoot(workspace.Root, workspace.Git))
@@ -705,7 +699,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     }
 
     private string? Held(string name, string full) =>
-        aliases.TryGetValue(name, out var held) && workspaces.ContainsKey(held) && !Same(held, full) ? held : null;
+        aliases.TryGetValue(name, out var held) && workspaces.ContainsKey(held) && !WorkspaceHint.Same(held, full) ? held : null;
 
     private LoadedWorkspace? Aliased(string hint) =>
         aliases.TryGetValue(hint, out var full) && workspaces.TryGetValue(full, out var workspace) ? workspace : null;
@@ -714,7 +708,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     {
         foreach (var (name, held) in aliases)
         {
-            if (Same(held, full))
+            if (WorkspaceHint.Same(held, full))
                 aliases.Remove(name);
         }
     }
