@@ -1,0 +1,61 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace TerseSharp.Core;
+
+internal readonly record struct InactiveReach(string[] Names, IEnumerable<Document> Documents)
+{
+    private const string AttributeSuffix = "Attribute";
+
+    public static InactiveReach Of(Solution solution, ISymbol symbol, string? half)
+    {
+        var documents = symbol is { DeclaredAccessibility: Accessibility.Private, ContainingType: { } owner } && !IsPartial(owner)
+            ? Declaring(solution, owner)
+            : Searched(solution, symbol).SelectMany(static project => project.Documents);
+        var kept = half is { Length: > 0 }
+            ? documents.Where(document => string.Equals(TestScope.Of(document.Project), half, StringComparison.Ordinal))
+            : documents;
+
+        return new(NamesOf(symbol), kept);
+    }
+
+    public static InactiveReach Of(SolutionChange change, DeclaredShape[] altered)
+    {
+        var documents = Array.TrueForAll(altered, static name => name.Confined)
+            ? change.Changed.Select(change.After.GetDocument).OfType<Document>()
+            : change.Changed.Select(static id => id.ProjectId)
+                .Concat(EditGate.Dependents(change.After, change.Changed))
+                .Distinct()
+                .SelectMany(id => change.After.GetProject(id)?.Documents ?? []);
+
+        return new([.. altered.SelectMany(static name => Spellings(name.Name)).Distinct(StringComparer.Ordinal)], documents);
+    }
+
+    public bool Holds(InactiveName name) => Array.IndexOf(Names, name.Name) >= 0;
+
+    private static bool IsPartial(ISymbol owner) => owner.DeclaringSyntaxReferences
+        .Select(static reference => reference.GetSyntax())
+        .OfType<TypeDeclarationSyntax>()
+        .Any(static declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword));
+
+    private static IEnumerable<Document> Declaring(Solution solution, ISymbol owner) => owner.DeclaringSyntaxReferences
+        .SelectMany(reference => solution.GetDocumentIdsWithFilePath(reference.SyntaxTree.FilePath))
+        .Select(solution.GetDocument)
+        .OfType<Document>();
+
+    private static IEnumerable<Project> Searched(Solution solution, ISymbol symbol) =>
+        LinkedSymbols.Dependents(solution, symbol) is { Length: > 0 } dependents ? dependents : solution.Projects;
+
+    private static string[] NamesOf(ISymbol symbol) => symbol switch
+    {
+        IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor or MethodKind.Destructor } => [symbol.ContainingType.Name],
+        IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } or IPropertySymbol { IsIndexer: true } => [],
+        _ => Spellings(symbol.Name[(symbol.Name.LastIndexOf('.') + 1)..]),
+    };
+
+    private static string[] Spellings(string name) =>
+        name.Length > AttributeSuffix.Length && name.EndsWith(AttributeSuffix, StringComparison.Ordinal)
+            ? [name, name[..^AttributeSuffix.Length]]
+            : [name];
+}

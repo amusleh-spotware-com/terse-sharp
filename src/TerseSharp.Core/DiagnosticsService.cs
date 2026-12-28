@@ -10,11 +10,7 @@ public static class DiagnosticsService
         var scope = DiagnosticScope.For(workspace, request.Path);
 
         if (scope.Files is { Count: 0 })
-        {
-            return Errors.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"'{request.Path}' matches no document of the workspace"),
-                "pass a file, a directory or a glob under the workspace root, or drop path= and paths= for the whole solution").Render();
-        }
+            return NothingSelected(workspace.Root, request.Path!).Render();
 
         var found = new ConcurrentBag<Diagnostic>();
 
@@ -28,6 +24,12 @@ public static class DiagnosticsService
 
         return Render(workspace.Root, request, split, declaration, workspace.Load);
     }
+
+    private static TerseError NothingSelected(string root, string path) => DiagnosticPathScope.Selects(root, path)
+        ? Errors.Invalid(
+            string.Create(CultureInfo.InvariantCulture, $"'{path}' matches no document of the workspace"),
+            "pass a file, a directory or a glob under the workspace root, or drop path= and paths= for the whole solution")
+        : Errors.DocumentNotFound(path);
 
     private static async ValueTask CollectAsync(
         Project project,

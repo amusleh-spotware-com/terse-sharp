@@ -421,7 +421,7 @@ public sealed class ToolCensusE2ETests(TerseServerFixture server)
         Assert.True(missing.Count is 0, "promoted but never advertised: " + string.Join(", ", missing));
     }
 
-    private static readonly string[] VerdictShape = ["configuration", "targetFramework"];
+    private static readonly string[] VerdictShape = ["configuration", "targetFramework", "properties"];
 
     [Fact]
     public async Task EveryToolWhoseSuccessIsAVerdict_IsDiscoveredFromTheAdvertisedSurface()

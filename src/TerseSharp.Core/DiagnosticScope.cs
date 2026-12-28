@@ -8,7 +8,7 @@ public readonly record struct DiagnosticScope(string Root, IReadOnlySet<string>?
     {
         null => new(workspace.Root, null),
         _ when DiagnosticPathScope.Selects(workspace.Root, path) => Of(workspace.Root, DiagnosticPathScope.Selected(workspace, path)),
-        _ => new(workspace.Root, Set([Resolve(workspace.Root, path)])),
+        _ => Of(workspace.Root, Known(workspace, Resolve(workspace.Root, path))),
     };
 
     public static DiagnosticScope Of(string root, IEnumerable<string> files) => new(root, Set(files));
@@ -24,6 +24,9 @@ public readonly record struct DiagnosticScope(string Root, IReadOnlySet<string>?
 
     private bool NamesTheFile(string? file) =>
         Files is null || (file is { Length: > 0 } named && Files.Contains(Resolve(Root, named)));
+
+    private static string[] Known(LoadedWorkspace workspace, string full) =>
+        workspace.Solution.GetDocumentIdsWithFilePath(full).IsEmpty && !GeneratedCode.IsGenerated(workspace.Root, full) ? [] : [full];
 
     private static HashSet<string> Set(IEnumerable<string> files) =>
         files.ToHashSet(PathBoundary.Comparer);

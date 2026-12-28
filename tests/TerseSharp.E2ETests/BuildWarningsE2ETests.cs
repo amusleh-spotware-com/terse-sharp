@@ -117,7 +117,7 @@ public sealed class BuildWarningsE2ETests : IAsyncLifetime
         family.Length is 0 ? "(none)" : string.Join(", ", family);
 
     private static bool Scoped(McpClientTool tool) =>
-        Declares(tool, "configuration") && Declares(tool, "targetFramework");
+        Declares(tool, "configuration") && Declares(tool, "targetFramework") && Declares(tool, "properties");
 
     private static bool Declares(McpClientTool tool, string parameter) =>
         tool.JsonSchema.TryGetProperty("properties", out var properties)

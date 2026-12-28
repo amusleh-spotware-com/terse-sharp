@@ -5,15 +5,22 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     private readonly Dictionary<string, LoadedWorkspace> workspaces = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, DateTimeOffset> carriedEpochs = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, IReadOnlyList<LoadedWorkspace.HistoryEntry>> carriedHistory = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, LoadAxes> carriedAxes = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Lock map = new();
     private readonly int maxWorkspaces = maxWorkspaces;
     private readonly bool watch = watch;
 
     public Task<WorkspaceLoadResult> LoadAsync(string path, CancellationToken cancellationToken) =>
-        LoadAsync(path, null, cancellationToken);
+        LoadedAsync(path, null, cancellationToken);
 
-    public async Task<WorkspaceLoadResult> LoadAsync(string path, string? targetFramework, CancellationToken cancellationToken)
+    public Task<WorkspaceLoadResult> LoadAsync(string path, string? targetFramework, CancellationToken cancellationToken) =>
+        LoadAsync(path, new LoadAxes(targetFramework), cancellationToken);
+
+    public Task<WorkspaceLoadResult> LoadAsync(string path, LoadAxes axes, CancellationToken cancellationToken) =>
+        LoadedAsync(path, axes, cancellationToken);
+
+    private async Task<WorkspaceLoadResult> LoadedAsync(string path, LoadAxes? axes, CancellationToken cancellationToken)
     {
         var full = Path.GetFullPath(path);
 
@@ -23,7 +30,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         {
             var existing = Existing(full);
 
-            if (existing is not null && SameFramework(existing.Load.TargetFramework, targetFramework))
+            if (existing is not null && existing.Load.Axes.Same(axes ?? existing.Load.Axes))
             {
                 existing.Touch();
 
@@ -33,7 +40,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             var eviction = existing is null ? evictions.Recalled(full) : null;
             var loaded = await AddAsync(
                 Key(existing, full),
-                WorkspaceSeed.Fresh(watch, targetFramework),
+                WorkspaceSeed.Fresh(watch, axes ?? CarriedAxes(full)),
                 cancellationToken).ConfigureAwait(false);
 
             existing?.Dispose();
@@ -46,9 +53,6 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             ReclaimIfRequested();
         }
     }
-
-    private static bool SameFramework(string? left, string? right) =>
-        string.Equals(left ?? string.Empty, right ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyList<LoadedWorkspace> All() => Snapshot();
 
@@ -66,12 +70,14 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             {
                 carriedEpochs.Remove(full);
                 carriedHistory.Remove(full);
+                carriedAxes.Remove(full);
                 Forget(full);
             }
             else
             {
                 carriedEpochs[full] = workspace.ChangedSinceUtc;
                 carriedHistory[full] = workspace.CarriedHistory();
+                carriedAxes[full] = workspace.Load.Axes;
             }
         }
 
@@ -178,6 +184,12 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         return loaded;
     }
 
+    private LoadAxes CarriedAxes(string full)
+    {
+        lock (map)
+            return carriedAxes.GetValueOrDefault(full);
+    }
+
     private DateTimeOffset? Carried(string full)
     {
         lock (map)
@@ -214,6 +226,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
         {
             workspaces[full] = loaded;
             evictions.Forget(full);
+            carriedAxes.Remove(full);
 
             var evicted = new List<LoadedWorkspace>();
 
@@ -306,8 +319,11 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     private static string[] Names(LoadedWorkspace[] loaded) =>
         [.. loaded.Select(workspace => Path.GetFileName(workspace.SolutionPath) + " (" + workspace.Git.WorktreeName + ") -> " + workspace.SolutionPath)];
 
-    public async Task<WorkspaceLoadResult> ReloadAsync(string path, CancellationToken cancellationToken) =>
-        (await SwapAsync(Path.GetFullPath(path), null, cancellationToken).ConfigureAwait(false)).Load;
+    public Task<WorkspaceLoadResult> ReloadAsync(string path, CancellationToken cancellationToken) =>
+        ReloadAsync(path, default, cancellationToken);
+
+    public async Task<WorkspaceLoadResult> ReloadAsync(string path, LoadAxes axes, CancellationToken cancellationToken) =>
+        (await SwapAsync(Path.GetFullPath(path), null, axes, cancellationToken).ConfigureAwait(false)).Load;
 
     private WorkspaceSeed Seed(LoadedWorkspace? previous) => previous is null
         ? WorkspaceSeed.Fresh(watch)
@@ -315,10 +331,12 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             previous.Sync.Generations.Reloaded(),
             watch,
             previous.UndoNote(),
-            previous.Load.TargetFramework,
+            previous.Load.Axes,
             previous.ChangedSinceUtc);
     public async Task<WorkspaceLoadResult> RefreshAsync(LoadedWorkspace stale, CancellationToken cancellationToken) =>
-        (await SwapAsync(Path.GetFullPath(stale.SolutionPath), stale, cancellationToken).ConfigureAwait(false)).Load; private async Task<LoadedWorkspace> SwapAsync(string full, LoadedWorkspace? stale, CancellationToken cancellationToken)
+        (await SwapAsync(Path.GetFullPath(stale.SolutionPath), stale, default, cancellationToken).ConfigureAwait(false)).Load;
+
+    private async Task<LoadedWorkspace> SwapAsync(string full, LoadedWorkspace? stale, LoadAxes axes, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -329,7 +347,8 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
             if (stale is not null && !ReferenceEquals(previous, stale))
                 return previous ?? stale;
 
-            var loaded = await AddAsync(Key(previous, full), Seed(previous), cancellationToken).ConfigureAwait(false);
+            var seed = Seed(previous);
+            var loaded = await AddAsync(Key(previous, full), seed with { Axes = axes.Over(seed.Axes) }, cancellationToken).ConfigureAwait(false);
 
             previous?.Dispose();
 

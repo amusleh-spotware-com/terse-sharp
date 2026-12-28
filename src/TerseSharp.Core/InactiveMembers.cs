@@ -7,7 +7,6 @@ namespace TerseSharp.Core;
 public static class InactiveMembers
 {
     private const int NamesShown = 8;
-    private const string OrGreater = "_OR_GREATER";
 
     public static string? Note(MemberDeclarationSyntax declaration, SemanticModel model, string? contains)
     {
@@ -21,7 +20,7 @@ public static class InactiveMembers
             ? null
             : string.Create(
                 CultureInfo.InvariantCulture,
-                $"  HEURISTIC {inactive.Count} member(s) under an inactive #if not shown{Framework(model)}: {Shown(inactive)} - load_workspace targetFramework=<the framework that defines them> outlines them");
+                $"  HEURISTIC {inactive.Count} member(s) under an inactive #if not shown{Framework(model)}: {Shown(inactive)} - load_workspace targetFramework= or configuration=, whichever defines them, outlines them");
     }
 
     private static IEnumerable<string> Names(TypeDeclarationSyntax type) =>
@@ -61,12 +60,7 @@ public static class InactiveMembers
             : string.Join(", ", names);
 
     private static string Framework(SemanticModel model) =>
-        model.SyntaxTree.Options.PreprocessorSymbolNames.LastOrDefault(IsFramework) is { } symbol
-            ? " (this outline answers for " + symbol + ")"
+        LoadedBuild.Describe(model.SyntaxTree.Options) is { Length: > 0 } build
+            ? " (this outline answers for " + build + ")"
             : string.Empty;
-
-    private static bool IsFramework(string symbol) =>
-        symbol.StartsWith("NET", StringComparison.Ordinal)
-        && !symbol.EndsWith(OrGreater, StringComparison.Ordinal)
-        && symbol.AsSpan().ContainsAnyInRange('0', '9');
 }

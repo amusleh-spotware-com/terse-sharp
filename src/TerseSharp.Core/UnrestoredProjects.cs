@@ -24,5 +24,13 @@ public static class UnrestoredProjects
         !AssetsPresent(projectPath) && ProjectGlobs.Memoized(projectPath);
 
     public static bool AssetsPresent(string projectPath) =>
-        File.Exists(Path.Combine(Path.GetDirectoryName(projectPath) ?? string.Empty, "obj", "project.assets.json"));
+        File.Exists(Path.Combine(Path.GetDirectoryName(projectPath) ?? string.Empty, "obj", "project.assets.json"))
+        || EvaluatedAssetsPresent(projectPath);
+
+    private static bool EvaluatedAssetsPresent(string projectPath)
+    {
+        MsBuildBootstrap.Ensure();
+
+        return File.Exists(ProjectGlobs.AssetsFile(projectPath));
+    }
 }

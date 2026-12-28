@@ -265,14 +265,14 @@ public static class FormatService
         if (model is null || root is null)
             return document;
 
-        var unnecessary = UnnecessaryUsings(model, root, touched, cancellationToken);
+        var unnecessary = await LinkedUsings.UnneededAsync(document, UnnecessaryUsings(model, root, touched, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         return unnecessary.Length is 0
             ? document
             : document.WithSyntaxRoot(HeaderKept(root, root.RemoveNodes(unnecessary, SyntaxRemoveOptions.KeepNoTrivia)!, unnecessary));
     }
 
-    private static UsingDirectiveSyntax[] UnnecessaryUsings(SemanticModel model, SyntaxNode root, TouchedLines? touched, CancellationToken cancellationToken) =>
+    internal static UsingDirectiveSyntax[] UnnecessaryUsings(SemanticModel model, SyntaxNode root, TouchedLines? touched, CancellationToken cancellationToken) =>
         [.. model
             .GetDiagnostics(cancellationToken: cancellationToken)
             .Where(diagnostic => diagnostic.Id is "CS8019" && (touched is null || touched.Covers(diagnostic)))

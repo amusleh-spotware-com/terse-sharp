@@ -11,9 +11,11 @@ internal static class WorkspaceLoader
     {
         MsBuildBootstrap.Ensure();
 
+        var warmed = seed.Watch ? WatcherWarmup.OnceAsync() : Task.CompletedTask;
+
         var full = Path.GetFullPath(path);
         var reported = new ConcurrentQueue<WorkspaceDiagnostic>();
-        var workspace = Created(seed.TargetFramework);
+        var workspace = MSBuildWorkspace.Create(seed.Axes.Properties());
 
         workspace.SkipUnrecognizedProjects = true;
         workspace.RegisterWorkspaceFailedHandler(args => reported.Enqueue(args.Diagnostic));
@@ -24,18 +26,17 @@ internal static class WorkspaceLoader
 
         stopwatch.Stop();
 
-        var mapping = await ConfigurationMapping.MismatchesAsync(full, cancellationToken).ConfigureAwait(false);
-        var result = Describe(full, solution, stopwatch.ElapsedMilliseconds, reported, seed.TargetFramework) with { ConfigurationMismatches = mapping.Warnings, SeverityRemaps = mapping.Remaps };
+        var mapping = seed.Axes.Configuration is { Length: > 0 }
+            ? ConfigurationMapping.MappingCheck.None
+            : await ConfigurationMapping.MismatchesAsync(full, cancellationToken).ConfigureAwait(false);
+        var result = Describe(full, solution, stopwatch.ElapsedMilliseconds, reported, seed.Axes) with { ConfigurationMismatches = mapping.Warnings, SeverityRemaps = mapping.Remaps };
 
         var loaded = new LoadedWorkspace(workspace, result, GitContext.Detect(full), seed);
         loaded.Sync.Baseline(Loaded(solution), started);
+        await warmed.ConfigureAwait(false);
 
         return loaded;
     }
-
-    private static MSBuildWorkspace Created(string? targetFramework) => targetFramework is { Length: > 0 } framework
-        ? MSBuildWorkspace.Create(new Dictionary<string, string>(StringComparer.Ordinal) { ["TargetFramework"] = framework })
-        : MSBuildWorkspace.Create();
 
     private static async Task<Solution> OpenAsync(
         MSBuildWorkspace workspace,
@@ -55,7 +56,7 @@ internal static class WorkspaceLoader
         Solution solution,
         long elapsedMilliseconds,
         IReadOnlyCollection<WorkspaceDiagnostic> reported,
-        string? targetFramework)
+        LoadAxes axes)
     {
         var loaded = Loaded(solution).GetAlternateLookup<ReadOnlySpan<char>>();
         var stopped = Messages(reported, loaded, stopped: true);
@@ -68,9 +69,10 @@ internal static class WorkspaceLoader
             elapsedMilliseconds,
             empty.Length is 0 ? stopped : [.. stopped, .. empty],
             Messages(reported, loaded, stopped: false),
-            targetFramework,
+            axes.TargetFramework,
             AnalyzerRebind.Unresolved(solution),
-            RestoreMissing: UnrestoredProjects.Find(solution));
+            RestoreMissing: UnrestoredProjects.Find(solution),
+            Configuration: axes.Configuration);
     }
 
     private static string[] Messages(

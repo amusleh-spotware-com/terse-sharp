@@ -1,0 +1,118 @@
+using System.Collections.Concurrent;
+using Microsoft.CodeAnalysis;
+
+namespace TerseSharp.Core;
+
+internal static class InactiveReferences
+{
+    public static async Task<string?> LookupNoteAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken)
+    {
+        var reach = InactiveReach.Of(workspace.Solution, symbol, half);
+        var sites = await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false);
+
+        return InactiveSite.LookupNote(sites);
+    }
+
+    public static async Task<string?> EditNoteAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
+    {
+        var before = await RootsAsync(change.Before, change.Changed, cancellationToken).ConfigureAwait(false);
+        var after = await RootsAsync(change.After, change.Changed, cancellationToken).ConfigureAwait(false);
+        var altered = AlteredNames.Between(before, after);
+
+        if (altered is [])
+            return null;
+
+        var reach = InactiveReach.Of(change, altered);
+        var sites = await FindAsync(workspace, change.After, reach, cancellationToken).ConfigureAwait(false);
+
+        return InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task<SyntaxNode[]> RootsAsync(Solution solution, IReadOnlyList<DocumentId> documents, CancellationToken cancellationToken)
+    {
+        List<SyntaxNode> roots = [with(documents.Count)];
+
+        foreach (var id in documents)
+        {
+            if (solution.GetDocument(id) is { } document && await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root)
+                roots.Add(root);
+        }
+
+        return [.. roots];
+    }
+
+    private static async Task<InactiveSite[]> UntouchedAsync(SolutionChange change, InactiveSite[] sites, CancellationToken cancellationToken)
+    {
+        List<InactiveSite> kept = [with(sites.Length)];
+
+        foreach (var site in sites)
+        {
+            if (await HeldBeforeAsync(change, site, cancellationToken).ConfigureAwait(false))
+                kept.Add(site);
+        }
+
+        return [.. kept];
+    }
+
+    private static async Task<bool> HeldBeforeAsync(SolutionChange change, InactiveSite site, CancellationToken cancellationToken)
+    {
+        if (change.Before.GetDocument(site.Document) is not { } before || change.After.GetDocument(site.Document) is not { } after)
+            return false;
+
+        var landed = await after.GetTextAsync(cancellationToken).ConfigureAwait(false);
+        var original = await before.GetTextAsync(cancellationToken).ConfigureAwait(false);
+
+        return landed.ContentEquals(original) || original.ToString().Contains(landed.Lines[site.Line - 1].ToString(), StringComparison.Ordinal);
+    }
+
+    private static async Task<InactiveSite[]> FindAsync(LoadedWorkspace workspace, Solution solution, InactiveReach reach, CancellationToken cancellationToken)
+    {
+        if (reach.Names is [])
+            return [];
+
+        var found = new ConcurrentBag<InactiveSite>();
+        var documents = reach.Documents
+            .Where(document => document.FilePath is { Length: > 0 } path && document.Project.Language is LanguageNames.CSharp && !GeneratedCode.IsGenerated(workspace.Root, path))
+            .DistinctBy(static document => document.FilePath, PathBoundary.Comparer);
+
+        await Parallel.ForEachAsync(
+            documents,
+            ParallelWork.Options(cancellationToken),
+            async (document, token) =>
+            {
+                foreach (var name in await InactiveEverywhereAsync(workspace.Indexes.Inactive, solution, document, reach, token).ConfigureAwait(false))
+                    found.Add(new InactiveSite(document.Id, PositionFormat.Relative(workspace.Root, document.FilePath), name.Line, name.Name, Builds(solution, document)));
+            }).ConfigureAwait(false);
+
+        return
+        [
+            .. found
+                .DistinctBy(static site => (site.Path, site.Line))
+                .OrderBy(static site => site.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static site => site.Line),
+        ];
+    }
+
+    private static async Task<InactiveName[]> InactiveEverywhereAsync(InactiveIndex index, Solution solution, Document document, InactiveReach reach, CancellationToken cancellationToken)
+    {
+        InactiveName[] names = [.. (await index.NamesAsync(document, cancellationToken).ConfigureAwait(false)).Where(reach.Holds)];
+
+        foreach (var id in solution.GetDocumentIdsWithFilePath(document.FilePath))
+        {
+            if (names is [])
+                return names;
+
+            if (id != document.Id && solution.GetDocument(id) is { } twin)
+                names = [.. names.Intersect(await index.NamesAsync(twin, cancellationToken).ConfigureAwait(false))];
+        }
+
+        return names;
+    }
+
+    private static string Builds(Solution solution, Document document) => string.Join(
+        ", ",
+        solution.GetDocumentIdsWithFilePath(document.FilePath)
+            .Select(id => LoadedBuild.Describe(solution.GetProject(id.ProjectId)?.ParseOptions))
+            .Where(static build => build.Length > 0)
+            .Distinct(StringComparer.Ordinal));
+}

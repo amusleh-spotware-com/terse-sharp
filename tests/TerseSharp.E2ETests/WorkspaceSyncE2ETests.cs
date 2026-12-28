@@ -174,6 +174,31 @@ public sealed class WorkspaceSyncE2ETests
     }
 
     [Fact]
+    public async Task TheFirstExternalSaveOfAProcess_IsInTheAnswerOfALookupSentRightAfterIt()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "macOS delivers every file event late, not only the first one, so the same assertion there measures FSEvents");
+
+        const int Sessions = 3;
+        var current = 0;
+
+        for (var session = 0; session < Sessions; session++)
+        {
+            await using var solution = await StartAsync(watch: true);
+            var lookup = new Dictionary<string, object?> { ["symbolId"] = "OrderService.Submit" };
+
+            await solution.CallAsync("find_usages", lookup);
+            var before = await solution.CallAsync("find_usages", lookup);
+            await File.WriteAllTextAsync(Path.Combine(solution.ProjectDirectory, "Awkward.cs"), "namespace Fixture.Trading;\n\npublic static class Awkward { public static object Probe(OrderService service, Order order) => service.Submit(order); }\n", TestContext.Current.CancellationToken);
+            var after = await solution.CallAsync("find_usages", lookup);
+
+            Assert.DoesNotContain("Awkward.cs", before, StringComparison.Ordinal);
+            current += after.Contains("Awkward.cs", StringComparison.Ordinal) ? 1 : 0;
+        }
+
+        Assert.True(current >= 2, current + " of " + Sessions + " fresh servers answered from the text after the save");
+    }
+
+    [Fact]
     public async Task ExternalEdit_WithTheWatcherOff_IsInvisibleUntilACallNamesThePath()
     {
         await using var solution = await StartAsync(watch: false);

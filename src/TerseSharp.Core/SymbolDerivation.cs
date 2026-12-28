@@ -9,9 +9,23 @@ public static class SymbolDerivation
     public static async Task<ISymbol[]> FindAsync(LoadedWorkspace workspace, ISymbol symbol, CancellationToken cancellationToken)
     {
         var solution = workspace.Solution;
-        var projects = await DerivationScope.ProjectsAsync(workspace.Indexes.Names, solution, symbol, cancellationToken).ConfigureAwait(false);
+        List<ISymbol> found = [];
 
-        return await FindAsync(solution, symbol, cancellationToken, projects).ConfigureAwait(false);
+        foreach (var linked in await LinkedSymbols.FindAsync(solution, symbol, cancellationToken).ConfigureAwait(false))
+        {
+            var projects = await DerivationScope.ProjectsAsync(workspace.Indexes.Names, solution, linked, cancellationToken).ConfigureAwait(false);
+
+            found.AddRange(await FindAsync(solution, linked, cancellationToken, projects).ConfigureAwait(false));
+        }
+
+        return [.. found.DistinctBy(Declared)];
+    }
+
+    private static (string Id, string? Path, int Start) Declared(ISymbol symbol)
+    {
+        var location = symbol.Locations.FirstOrDefault(static candidate => candidate.IsInSource);
+
+        return (SymbolId.From(symbol).Value, location?.SourceTree?.FilePath, location?.SourceSpan.Start ?? -1);
     }
 
     public static async Task<ISymbol[]> FindAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken, IImmutableSet<Project>? projects = null)

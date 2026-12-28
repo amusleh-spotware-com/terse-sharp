@@ -304,10 +304,10 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 `TERSE_IDLE_MINUTES`, `.terse.json` `workspace.idleMinutes`; `0` off; `load_workspace` says so), and under memory pressure so does every OTHER workspace idle a minute; an active session keeps its compilations, but the sweep hands its garbage back;
 `workspace_status` then says `idle=<n>m compilations=dropped` and the next semantic call re-realizes
 what it needs, then warms the rest in the background. While the startup load runs, the
-text, file and git tools already answer. On a **multi-targeted** solution pass
-`load_workspace(targetFramework: "net11.0")`: without it MSBuild picks, and an `#if NET6_0` branch can
-be invisible to `find_usages` with every gate green; whatever was chosen is printed as
-`targetFramework=`; an outline names members an inactive `#if` hides. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
+text, file and git tools already answer. A plain load compiles every target framework, as Debug;
+`load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
+A line no loaded build compiles is neither searched nor edited: a lookup names it (`HEURISTIC N line(s) name X under an #if
+this load does not compile`), a rename or signature edit says `WARNING` (operators and indexers excepted) - fix those lines by hand; an outline names such members. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
 Unloading ends with a compacting collection (about a second; skipped by the locked-output retry, and - `the workspace was NOT unloaded` - when every named holder is another live process). A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.

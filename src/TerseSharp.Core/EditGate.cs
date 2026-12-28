@@ -18,28 +18,32 @@ public static class EditGate
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var adopted = await AdoptEndingsAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false);
-        var change = new SolutionChange(workspace.Solution, adopted, changed, workspace.Root);
+        var aligned = await LinkedEdits.AlignedAsync(
+            workspace.Solution,
+            await AdoptEndingsAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false),
+            changed,
+            cancellationToken).ConfigureAwait(false);
+        var change = new SolutionChange(workspace.Solution, aligned.Solution, aligned.Changed, workspace.Root);
         var diff = await DiffAsync(change, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
-        var invisible = await InvisiblePayload.NoteAsync(workspace.Solution, adopted, changed, workspace.Root, cancellationToken).ConfigureAwait(false);
+        var notes = await NotesAsync(workspace, change, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
 
         var discard = workspace.LastDiscard;
         var report = options.AllowErrors
             ? null
-            : await AnalyseAsync(workspace.Solution, adopted, changed, workspace.Root, discard, options, cancellationToken).ConfigureAwait(false);
+            : await AnalyseAsync(change.Before, change.After, change.Changed, workspace.Root, discard, options, cancellationToken).ConfigureAwait(false);
         var analysed = Stopwatch.GetTimestamp();
 
-        var policy = await PolicyGate.EvaluateAsync(workspace, adopted, changed, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicyGate.EvaluateAsync(workspace, change.After, change.Changed, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
         var policed = Stopwatch.GetTimestamp();
 
         if (options.DryRun)
-            return Result.Ok(GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default).Appended(Render(options, diff, "dryRun", report, workspace.Root, policy, invisible), GateTiming.SlowAfter));
+            return Result.Ok(GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default).Appended(Render(options, diff, "dryRun", report, workspace.Root, policy, notes), GateTiming.SlowAfter));
 
         if (Blocked(report, policy, options.Tool) is { } failure)
             return Forgotten(workspace.Root, failure);
 
-        if (!await workspace.TryApplyAsync(adopted, changed, cancellationToken).ConfigureAwait(false))
+        if (!await workspace.TryApplyAsync(change.After, change.Changed, cancellationToken).ConfigureAwait(false))
             return Forgotten(workspace.Root, Rejection(workspace));
 
         workspace.Sync.Landed(errorFree: report is { Unresolved.Length: 0, Pending.Length: 0 });
@@ -52,13 +56,21 @@ public static class EditGate
 
         workspace.QueueWarm(Uncompiled(report, forced, change));
 
-        return Result.Ok(timing.Including(forced.Timing).Appended(Render(options, diff, "applied", report, workspace.Root, policy, invisible), GateTiming.SlowAfter) + workspace.TakeUnrestored() + forced.Note);
+        return Result.Ok(timing.Including(forced.Timing).Appended(Render(options, diff, "applied", report, workspace.Root, policy, notes), GateTiming.SlowAfter) + workspace.TakeUnrestored() + forced.Note);
+    }
+
+    private static async Task<string[]> NotesAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
+    {
+        var invisible = await InvisiblePayload.NoteAsync(change.Before, change.After, change.Changed, change.Root, cancellationToken).ConfigureAwait(false);
+        var inactive = await InactiveReferences.EditNoteAsync(workspace, change, cancellationToken).ConfigureAwait(false);
+
+        return [.. new[] { invisible, inactive }.OfType<string>()];
     }
 
     private static ProjectId[] Uncompiled(GateReport? report, ForcedDiagnosis forced, SolutionChange change) =>
         report is { Timing.Scope.Narrowed: true } || forced.Uncompiled > 0 ? Dependents(change.After, change.Changed) : [];
 
-    private static string Render(EditOptions options, DocumentDiff[] diffs, string state, GateReport? report, string root, PolicyVerdict policy, string? invisible)
+    private static string Render(EditOptions options, DocumentDiff[] diffs, string state, GateReport? report, string root, PolicyVerdict policy, string[] notes)
     {
         var response = new ResponseBuilder(options.Tool, state).Verbose(options.Verbose);
         var condensed = Condensed(options, diffs, report, policy);
@@ -70,8 +82,8 @@ public static class EditGate
         if (diffs.Length is 0)
             response.Note("no change - the result is identical to what is already there");
 
-        if (invisible is not null)
-            response.Note(invisible);
+        foreach (var note in notes)
+            response.Note(note);
 
         if (options.DryRun && !options.Verbose)
             response.Note(withheld ? "dryRun - the deleted text is withheld; verbose=true shows the diff" : "dryRun");
@@ -833,7 +845,7 @@ public static class EditGate
         && Array.TrueForAll(regressions, key => IsMissingName(key) || UnresolvedName(key))
         && Erroring(after, root, regressions[0], changed) is { FilePath: { Length: > 0 } project }
         && UnrestoredProjects.IsUnrestored(project)
-            ? string.Create(CultureInfo.InvariantCulture, $"restore=missing - {Path.GetFileName(project.AsSpan())} has no obj/project.assets.json, so its package types and generated global usings do not resolve; build once, then load_workspace reload=true and retry")
+            ? string.Create(CultureInfo.InvariantCulture, $"restore=missing - {Path.GetFileName(project.AsSpan())} has no project.assets.json, so its package types and generated global usings do not resolve; build once, then load_workspace reload=true and retry")
             : null;
 
     private static TerseError Rejection(LoadedWorkspace workspace) =>

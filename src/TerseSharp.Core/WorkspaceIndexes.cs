@@ -13,6 +13,8 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal DocumentIndex Names { get; } = new();
 
+    internal InactiveIndex Inactive { get; } = new();
+
     public XamlResourceGraph Xaml() =>
         xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous));
 

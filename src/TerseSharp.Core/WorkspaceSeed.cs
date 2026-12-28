@@ -4,11 +4,11 @@ internal readonly record struct WorkspaceSeed(
     WorkspaceGenerations Generations,
     bool Watch,
     string? UndoNote,
-    string? TargetFramework = null,
+    LoadAxes Axes = default,
     DateTimeOffset? ChangedSinceUtc = null,
     IReadOnlyList<LoadedWorkspace.HistoryEntry>? History = null)
 {
     public static WorkspaceSeed Fresh(bool watch) => new(default, watch, null);
 
-    public static WorkspaceSeed Fresh(bool watch, string? targetFramework) => new(default, watch, null, targetFramework);
+    public static WorkspaceSeed Fresh(bool watch, LoadAxes axes) => new(default, watch, null, axes);
 }

@@ -12,8 +12,11 @@ public sealed record WorkspaceLoadResult(
     IReadOnlyList<string>? ConfigurationMismatches = null,
     IReadOnlyList<SeverityRemap>? SeverityRemaps = null,
     IReadOnlyList<string>? RestoreMissing = null,
-    WorkspaceEviction? Eviction = null)
+    WorkspaceEviction? Eviction = null,
+    string? Configuration = null)
 {
+    public LoadAxes Axes => new(TargetFramework, Configuration);
+
     public UnresolvedAnalyzers Unresolved => Analyzers ?? UnresolvedAnalyzers.None;
 
     public IReadOnlyList<string> Mismatched => ConfigurationMismatches ?? [];

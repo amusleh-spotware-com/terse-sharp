@@ -7,7 +7,7 @@ namespace TerseSharp.Server.Tools;
 public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
 {
     [McpServerTool(Name = "load_workspace")]
-    [Description("Load a .sln/.slnx/.slnf/.csproj into memory. Call once per solution; every other tool needs it. Pass no path to auto-discover from the current directory, a directory to load the one solution directly in it, or discover=true to list what a directory contains without loading it. External edits are picked up automatically, so reload=true is only for a change the server cannot see, or to re-run a load an identical earlier call answered, which is otherwise replayed. On a multi-targeted solution, targetFramework picks the framework every semantic tool answers from; loading the same solution under a different framework replaces the first, and replace=true unloads every OTHER loaded solution once this one loads, so later calls need no workspace=. A load ends with compilations=cold when nothing is realized yet, and the first semantic call that realizes them reports how long that took. It also warns when the PreToolUse guard or the skill is not installed.")]
+    [Description("Load a .sln/.slnx/.slnf/.csproj into memory. Call once per solution; every other tool needs it. Pass no path to auto-discover from the current directory, a directory to load the one solution directly in it, or discover=true to list what a directory contains without loading it. External edits are picked up automatically, so reload=true is only for a change the server cannot see, or to re-run a load an identical earlier call answered, which is otherwise replayed. On a multi-targeted solution, targetFramework picks the framework every semantic tool answers from, and configuration=Release the code Release alone compiles; loading the same solution under a different one replaces the first, and replace=true unloads every OTHER loaded solution once this one loads, so later calls need no workspace=. A load ends with compilations=cold when nothing is realized yet, and the first semantic call that realizes them reports how long that took. It also warns when the PreToolUse guard or the skill is not installed.")]
     public Task<string> LoadWorkspace(
         [Description("Path to the solution or project, or a directory holding exactly one - a .slnx or .sln beside its own .slnf counts as one, as does App.sln beside App.Mac.slnx. Empty = discover upwards from the working directory.")] string? path = null,
         [Description("Discard the in-memory solution and read it from disk again. Generation counters carry over and the undo history is cleared. It always runs, so it is also the escape from a replayed answer.")] bool reload = false,
@@ -17,10 +17,11 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
         [Description("Max candidates when discover=true (100).")] int maxResults = 0,
         [Description("Unload every other loaded solution after this one loads. Default false keeps them.")] bool replace = false,
         [Description("Short handle later calls pass as workspace=; refused while another loaded solution holds it.")] string? name = null,
+        [Description("Build configuration to evaluate every project as, e.g. Release. Empty keeps each project's own default, usually Debug.")] string? configuration = null,
         CancellationToken cancellationToken = default) =>
         replay.ReplayedAsync(
             "load_workspace",
-            ReplayGate.Key("load_workspace", path, targetFramework, verbose.ToString(), discover.ToString(), maxResults.ToString(CultureInfo.InvariantCulture), replace.ToString(), name),
+            ReplayGate.Key("load_workspace", path, targetFramework, verbose.ToString(), discover.ToString(), maxResults.ToString(CultureInfo.InvariantCulture), replace.ToString(), name, configuration),
             reload,
             () => ToolBoundary.RunAsync(async () =>
             {
@@ -42,9 +43,10 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
 
                 var before = context.Served();
 
+                var axes = new LoadAxes(targetFramework, configuration);
                 var result = reload
-                    ? await context.Registry.ReloadAsync(target, cancellationToken).ConfigureAwait(false)
-                    : await context.Registry.LoadAsync(target, targetFramework, cancellationToken).ConfigureAwait(false);
+                    ? await context.Registry.ReloadAsync(target, axes, cancellationToken).ConfigureAwait(false)
+                    : await context.Registry.LoadAsync(target, axes, cancellationToken).ConfigureAwait(false);
 
                 var rendered = await AssetBanner.RefreshedAsync(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + WorkspaceDiscovery.HostSkippedLine(path) + RoslynGapLine(), Path.GetDirectoryName(result.SolutionPath), cancellationToken).ConfigureAwait(false);
 
@@ -303,10 +305,13 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
 
     private static string Describe(LoadedWorkspace workspace, bool relative) => string.Create(
     CultureInfo.InvariantCulture,
-    $"{(relative ? PositionFormat.Relative(workspace.Root, workspace.SolutionPath) : workspace.SolutionPath)}  worktree={workspace.Git.WorktreeName} branch={workspace.Git.Branch}  projects={workspace.Load.ProjectCount}{Framework(workspace.Load.TargetFramework)}");
+    $"{(relative ? PositionFormat.Relative(workspace.Root, workspace.SolutionPath) : workspace.SolutionPath)}  worktree={workspace.Git.WorktreeName} branch={workspace.Git.Branch}  projects={workspace.Load.ProjectCount}{Chosen(workspace.Load.Axes)}");
 
-    private static string Framework(string? targetFramework) =>
-        targetFramework is { Length: > 0 } chosen ? "  targetFramework=" + chosen : string.Empty;
+    private static string Chosen(LoadAxes axes) => string.Concat(axes.Properties().Select(static property => property.Key switch
+    {
+        "Configuration" => "  configuration=" + property.Value,
+        _ => "  targetFramework=" + property.Value,
+    }));
 
     private static string Render(WorkspaceRegistry registry, WorkspaceLoadResult result, bool verbose)
     {
@@ -337,10 +342,10 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
     private static string Loaded(WorkspaceLoadResult result, bool verbose) => verbose
         ? string.Create(
             CultureInfo.InvariantCulture,
-            $"projects={result.ProjectCount} documents={result.DocumentCount} elapsedMs={result.ElapsedMilliseconds} failures={result.Failures.Count} warnings={result.Warnings.Count}{Framework(result.TargetFramework)}")
+            $"projects={result.ProjectCount} documents={result.DocumentCount} elapsedMs={result.ElapsedMilliseconds} failures={result.Failures.Count} warnings={result.Warnings.Count}{Chosen(result.Axes)}")
         : string.Create(
             CultureInfo.InvariantCulture,
-            $"projects={result.ProjectCount} documents={result.DocumentCount} failures={result.Failures.Count}{Framework(result.TargetFramework)}");
+            $"projects={result.ProjectCount} documents={result.DocumentCount} failures={result.Failures.Count}{Chosen(result.Axes)}");
 
     private static void AppendLoadDiagnostics(ResponseBuilder response, WorkspaceLoadResult result, bool verbose)
     {
@@ -698,7 +703,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
     private const int MaxRestoreNames = 5;
 
     private static void AppendRestore(ResponseBuilder response, IReadOnlyList<string> unrestored) =>
-        AppendRestoreLine(response, "missing", unrestored, "no obj/project.assets.json, so package types and generated global usings answer CS0246/CS0103; build once, then load_workspace reload=true");
+        AppendRestoreLine(response, "missing", unrestored, "no project.assets.json, so package types and generated global usings answer CS0246/CS0103; build once, then load_workspace reload=true");
 
     private static string RestoreNames(IReadOnlyList<string> projects) => projects.Count > MaxRestoreNames
         ? string.Join(", ", projects.Take(MaxRestoreNames).Select(project => Path.GetFileName(project.AsSpan()).ToString())) + string.Create(CultureInfo.InvariantCulture, $" +{projects.Count - MaxRestoreNames} more")

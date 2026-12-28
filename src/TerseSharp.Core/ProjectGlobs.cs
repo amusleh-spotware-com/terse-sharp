@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
 
@@ -5,7 +6,19 @@ namespace TerseSharp.Core;
 
 public static class ProjectGlobs
 {
-    public static bool? CompilesByGlob(string projectPath)
+    private const int MaxRememberedProjects = 256;
+    private const string SharedProperties = "Directory.Build.props";
+    private static readonly ConcurrentDictionary<ShapeKey, ProjectShape> Shapes = new();
+
+    internal static readonly Lock EvaluationGate = new();
+
+    public static bool? CompilesByGlob(string projectPath) => Shape(projectPath)?.Globs;
+
+    public static bool Memoized(string projectPath) => Remembered(projectPath) is { Globs: true };
+
+    internal static string? AssetsFile(string projectPath) => Remembered(projectPath)?.AssetsFile;
+
+    private static ProjectShape? Shape(string projectPath)
     {
         try
         {
@@ -17,7 +30,7 @@ public static class ProjectGlobs
         }
     }
 
-    private static bool Evaluated(string projectPath)
+    private static ProjectShape Evaluated(string projectPath)
     {
         lock (EvaluationGate)
         {
@@ -26,7 +39,9 @@ public static class ProjectGlobs
 
             try
             {
-                return Sdk(project) && Enabled(project, "EnableDefaultItems") && Enabled(project, "EnableDefaultCompileItems");
+                return new(
+                    Sdk(project) && Enabled(project, "EnableDefaultItems") && Enabled(project, "EnableDefaultCompileItems"),
+                    Rooted(project.DirectoryPath, project.GetPropertyValue("ProjectAssetsFile")));
             }
             finally
             {
@@ -35,37 +50,40 @@ public static class ProjectGlobs
         }
     }
 
+    private static string? Rooted(string directory, string assets) =>
+        assets.Length is 0 ? null : Path.GetFullPath(Path.Combine(directory, assets.Replace('\\', Path.DirectorySeparatorChar)));
+
     private static bool Sdk(Project project) =>
         string.Equals(project.GetPropertyValue("UsingMicrosoftNETSdk"), "true", StringComparison.OrdinalIgnoreCase);
 
     private static bool Enabled(Project project, string property) =>
         !string.Equals(project.GetPropertyValue(property), "false", StringComparison.OrdinalIgnoreCase);
 
-    public static bool Memoized(string projectPath)
+    private static ProjectShape? Remembered(string projectPath)
     {
         if (Stamp(projectPath) is not { } key)
-            return false;
+            return null;
 
-        if (Verdicts.TryGetValue(key, out var known))
+        if (Shapes.TryGetValue(key, out var known))
             return known;
 
-        var verdict = CompilesByGlob(projectPath) is true;
+        var shape = Shape(projectPath) ?? default;
 
-        if (Verdicts.Count >= MaxRememberedProjects)
-            Verdicts.Clear();
+        if (Shapes.Count >= MaxRememberedProjects)
+            Shapes.Clear();
 
-        Verdicts[key] = verdict;
+        Shapes[key] = shape;
 
-        return verdict;
+        return shape;
     }
 
-    private static GlobKey? Stamp(string path)
+    private static ShapeKey? Stamp(string path)
     {
         try
         {
             var file = new FileInfo(path);
 
-            return new GlobKey(path, file.LastWriteTimeUtc, file.Length);
+            return new ShapeKey(path, file.LastWriteTimeUtc, file.Length, SharedStamp(file.Directory));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -73,10 +91,20 @@ public static class ProjectGlobs
         }
     }
 
-    private const int MaxRememberedProjects = 256;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<GlobKey, bool> Verdicts = new();
+    private static DateTime SharedStamp(DirectoryInfo? directory)
+    {
+        for (var current = directory; current is not null; current = current.Parent)
+        {
+            var shared = new FileInfo(Path.Combine(current.FullName, SharedProperties));
 
-    private readonly record struct GlobKey(string Path, DateTime LastWriteUtc, long Length);
+            if (shared.Exists)
+                return shared.LastWriteTimeUtc;
+        }
 
-    internal static readonly Lock EvaluationGate = new();
+        return default;
+    }
+
+    private readonly record struct ProjectShape(bool Globs, string? AssetsFile);
+
+    private readonly record struct ShapeKey(string Path, DateTime LastWriteUtc, long Length, DateTime SharedWriteUtc);
 }

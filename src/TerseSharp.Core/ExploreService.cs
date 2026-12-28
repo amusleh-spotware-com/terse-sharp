@@ -22,7 +22,7 @@ public static class ExploreService
             "find_usages impact=true for the full list");
         response.Note(Signature(workspace.Root, symbol));
         Documentation(response, symbol);
-        response.Note(Counts(reach));
+        Counted(response, reach);
 
         foreach (var line in reach.Files.Take(ExploreFiles))
             response.Line(line);
@@ -45,7 +45,7 @@ public static class ExploreService
         var named = string.Join(", ", projects.Take(8));
 
         response.Summary(ResultCap.Shown(records.Length, maxResults), records.Length, "affected files", "maxResults=");
-        response.Note(Counts(reach));
+        Counted(response, reach);
         response.Note(string.Create(CultureInfo.InvariantCulture, $"projects that would recompile: {projects.Length} ({named})"));
 
         if (tests)
@@ -69,10 +69,9 @@ public static class ExploreService
             .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
             .ConfigureAwait(false);
 
-        var locations = references
+        var locations = SourcePosition.Distinct(references
             .SelectMany(reference => reference.Locations)
-            .Where(location => !location.IsImplicit)
-            .ToArray();
+            .Where(location => !location.IsImplicit));
 
         var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
 
@@ -82,7 +81,8 @@ public static class ExploreService
             implementations.Length,
             [.. Grouped(workspace.Root, locations)],
             [.. XamlUsageService.Find(workspace, symbol, symbol.Name).Select(Describe)],
-            locations);
+            locations,
+            await InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken).ConfigureAwait(false));
     }
 
     private static IEnumerable<string> Grouped(string root, IReadOnlyList<ReferenceLocation> locations) => locations
@@ -95,6 +95,14 @@ public static class ExploreService
     private static string Describe(XamlUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
         $"{usage.File}:{usage.Line}  {usage.Confidence}  xaml {usage.Kind}  {usage.Text}");
+
+    private static void Counted(ResponseBuilder response, Reach reach)
+    {
+        response.Note(Counts(reach));
+
+        if (reach.Inactive is { } inactive)
+            response.Note(inactive);
+    }
 
     private static string Counts(Reach reach) => string.Create(
         CultureInfo.InvariantCulture,
@@ -112,22 +120,8 @@ public static class ExploreService
             response.Note(documentation.Trim());
     }
 
-    private static string[] Dependents(LoadedWorkspace workspace, ISymbol symbol)
-    {
-        var owner = workspace.Solution.GetProject(symbol.ContainingAssembly);
-
-        if (owner is null)
-            return [];
-
-        var graph = workspace.Solution.GetProjectDependencyGraph();
-
-        return [.. graph
-            .GetProjectsThatTransitivelyDependOnThisProject(owner.Id)
-            .Append(owner.Id)
-            .Select(id => workspace.Solution.GetProject(id)?.Name)
-            .OfType<string>()
-            .Order(StringComparer.Ordinal)];
-    }
+    private static string[] Dependents(LoadedWorkspace workspace, ISymbol symbol) =>
+        [.. LinkedSymbols.Dependents(workspace.Solution, symbol).Select(static project => project.Name).Order(StringComparer.Ordinal)];
 
     private readonly record struct Reach(
             int Usages,
@@ -135,7 +129,8 @@ public static class ExploreService
             int Implementations,
             IReadOnlyList<string> Files,
             IReadOnlyList<string> Xaml,
-            IReadOnlyList<ReferenceLocation> Locations);
+            IReadOnlyList<ReferenceLocation> Locations,
+            string? Inactive);
 
     private const int MaxTestClasses = 10;
 

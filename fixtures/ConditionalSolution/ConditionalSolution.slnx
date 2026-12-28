@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Conditional.Core/Conditional.Core.csproj" />
+  <Project Path="src/Conditional.App/Conditional.App.csproj" />
+</Solution>

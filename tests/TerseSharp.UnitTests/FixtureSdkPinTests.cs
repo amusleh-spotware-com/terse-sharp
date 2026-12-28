@@ -4,11 +4,13 @@ namespace TerseSharp.UnitTests;
 
 public sealed class FixtureSdkPinTests
 {
-    [Fact]
-    public async Task EveryFixtureCopiedIntoATempRoot_PinsTheSameSdkBandAsTheRepository()
+    [Theory]
+    [InlineData("FixtureSolution")]
+    [InlineData("ConditionalSolution")]
+    public async Task EveryFixtureCopiedIntoATempRoot_PinsTheSameSdkBandAsTheRepository(string name)
     {
         var repository = await PinAsync(Path.Combine(Fixtures.RepositoryRoot, "global.json"));
-        var fixture = await PinAsync(Path.Combine(Fixtures.RepositoryRoot, "fixtures", "FixtureSolution", "global.json"));
+        var fixture = await PinAsync(Path.Combine(Fixtures.RepositoryRoot, "fixtures", name, "global.json"));
 
         Assert.Equal(repository, fixture);
         Assert.Equal(("11.0.100", "latestPatch"), fixture);

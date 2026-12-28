@@ -18,14 +18,9 @@ public static class ReferenceService
             .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
             .ConfigureAwait(false);
 
-        var all = references
+        var all = SourcePosition.Distinct(references
             .SelectMany(reference => reference.Locations)
-            .Where(location => !location.IsImplicit && !HiddenInGenerated(location))
-            .OrderBy(location => location.Document.FilePath, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(location => location.Location.SourceSpan.Start)
-            .ThenBy(location => location.IsCandidateLocation ? 1 : 0)
-            .Distinct(SourcePosition.Instance)
-            .ToArray();
+            .Where(location => !location.IsImplicit && !HiddenInGenerated(location)));
         var locations = scope is { Length: > 0 }
             ? Array.FindAll(all, location => string.Equals(TestScope.Of(location.Document.Project), scope, StringComparison.Ordinal))
             : all;
@@ -68,6 +63,9 @@ public static class ReferenceService
 
         if (found.Length is 0)
             response.Note(SymbolDerivation.WhyEmpty(symbol));
+
+        if (await InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken).ConfigureAwait(false) is { } inactive)
+            response.Note(inactive);
 
         return response.ToString();
     }
@@ -118,6 +116,9 @@ public static class ReferenceService
             response.Note(scope);
 
         HiddenNote(response, half, sites.Length - xaml.Length);
+
+        if (await InactiveReferences.LookupNoteAsync(workspace, symbol, half.Scope, cancellationToken).ConfigureAwait(false) is { } inactive)
+            response.Note(inactive);
 
         var grouped = await GroupAsync(workspace.Root, locations.Take(shown), containers, cancellationToken).ConfigureAwait(false);
 
@@ -217,20 +218,6 @@ public static class ReferenceService
             ClassifyKind(location),
             TestScope.Of(root, location.Document),
             UsageContainer.Of(syntax, location.Location.SourceSpan));
-    }
-
-    private sealed class SourcePosition : IEqualityComparer<ReferenceLocation>
-    {
-        public static readonly SourcePosition Instance = new();
-
-        public bool Equals(ReferenceLocation left, ReferenceLocation right) =>
-            left.Location.SourceSpan == right.Location.SourceSpan
-            && string.Equals(PathOf(left), PathOf(right), StringComparison.OrdinalIgnoreCase);
-
-        public int GetHashCode(ReferenceLocation location) =>
-            HashCode.Combine(location.Location.SourceSpan, StringComparer.OrdinalIgnoreCase.GetHashCode(PathOf(location)));
-
-        private static string PathOf(ReferenceLocation location) => location.Document.FilePath ?? location.Document.Name;
     }
 
     private static (string Path, int Line) Ordinal(string root, ISymbol symbol)

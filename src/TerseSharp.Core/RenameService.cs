@@ -109,7 +109,7 @@ public static class RenameService
 
         response.Note(applied);
 
-        foreach (var note in lingering)
+        foreach (var note in lingering.Distinct(StringComparer.Ordinal))
             response.Note(note);
 
         if (lingering.Count >= MaxLingering)

@@ -49,6 +49,25 @@ public sealed class RestoreMissingE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LoadWorkspace_WithTheArtifactsLayout_LooksForTheAssetsWhereThatLayoutPutsThem()
+    {
+        await File.WriteAllTextAsync(Path.Combine(Fresh, "Directory.Build.props"), "<Project><PropertyGroup><UseArtifactsOutput>true</UseArtifactsOutput></PropertyGroup></Project>", TestContext.Current.CancellationToken);
+
+        var arguments = new Dictionary<string, object?> { ["path"] = Path.Combine(Fresh, "Fresh.csproj"), ["reload"] = true };
+        var before = await server.CallAsync("load_workspace", arguments, TestContext.Current.CancellationToken);
+
+        Directory.CreateDirectory(Path.Combine(Fresh, "artifacts", "obj", "Fresh"));
+        await File.WriteAllTextAsync(Path.Combine(Fresh, "artifacts", "obj", "Fresh", "project.assets.json"), "{}", TestContext.Current.CancellationToken);
+
+        var done = await server.CallAsync("workspace_status", [], TestContext.Current.CancellationToken);
+        var after = await server.CallAsync("load_workspace", arguments, TestContext.Current.CancellationToken);
+
+        Assert.Contains("restore=missing in 1 project(s): Fresh.csproj - no project.assets.json", before, StringComparison.Ordinal);
+        Assert.Contains("restore=done since load in 1 project(s): Fresh.csproj", done, StringComparison.Ordinal);
+        Assert.DoesNotContain("restore=", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WorkspaceStatus_OnAProjectNeverRestored_NamesItAndOnceItsAssetsAppearSaysToReload()
     {
         var project = Path.Combine(Fresh, "Fresh.csproj");
