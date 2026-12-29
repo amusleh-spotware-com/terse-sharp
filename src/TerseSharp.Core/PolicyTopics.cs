@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace TerseSharp.Core;
 
 internal static class PolicyTopics
@@ -50,6 +48,12 @@ internal static class PolicyTopics
         Topic(PolicyRule.BannedApis, "bannedApis", PolicyGroup.Bans, "use what the project names instead"),
         Topic(PolicyRule.BannedConstructs, "bannedConstructs", PolicyGroup.Bans, "write it without the construct this project forbids"),
         Topic(PolicyRule.Events, "events", PolicyGroup.Bans, "return a value, take a callback, or hand out an IDisposable subscription, IObservable<T>, Channel<T> or IAsyncEnumerable<T>"),
+        Topic(PolicyRule.TestStrength, "testStrength", PolicyGroup.Frameworks, "write a test that can fail"),
+        Topic(PolicyRule.LibraryMisuse, "libraryMisuse", PolicyGroup.Frameworks, "use the library call in the form that has an effect"),
+        Topic(PolicyRule.WebSecurity, "webSecurity", PolicyGroup.Security, "check what comes from the request before it is used"),
+        Topic(PolicyRule.ResourceLimits, "resourceLimits", PolicyGroup.Security, "keep a limit on what a caller can make the server read"),
+        Topic(PolicyRule.UiCode, "uiCode", PolicyGroup.Frameworks, "follow the thread and property rules of the UI framework"),
+        Topic(PolicyRule.XamlRules, "xamlRules", PolicyGroup.Frameworks, "write the markup the framework can load and show"),
     ];
 
     private static PolicyRuleInfo Topic(PolicyRule rule, string key, PolicyGroup group, string remedy) =>

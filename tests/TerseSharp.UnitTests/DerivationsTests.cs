@@ -112,7 +112,7 @@ public sealed class DerivationsTests
         var type = root!.DescendantNodes().OfType<TypeDeclarationSyntax>().First();
         var context = new RuleContext(PolicyOptions.Off, model) { Project = document.Project, Compilations = [model.Compilation] };
 
-        return new(type, Assert.IsAssignableFrom<INamedTypeSymbol>(context.DeclaredBy(type)), context);
+        return new(type, Assert.IsType<INamedTypeSymbol>(context.DeclaredBy(type), exactMatch: false), context);
     }
 
     private sealed record Judged(TypeDeclarationSyntax Type, INamedTypeSymbol Symbol, RuleContext Context);

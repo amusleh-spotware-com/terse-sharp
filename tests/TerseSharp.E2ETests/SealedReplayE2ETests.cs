@@ -33,7 +33,7 @@ public sealed class SealedReplayE2ETests : IAsyncLifetime
             Assert.Contains("TERSE151", rejected, StringComparison.Ordinal);
             Assert.False(File.Exists(ProbePath));
 
-            string[] lines = rejected.TrimEnd().Split('\n');
+            var lines = rejected.TrimEnd().Split('\n');
             Assert.StartsWith("retryWith=", lines[^1], StringComparison.Ordinal);
             Assert.Equal("the token holds the same edit with sealed added to every class named above, so retryWith alone lands it sealed", lines[^2].TrimEnd());
 

@@ -1,4 +1,8 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TerseSharp.Core;
+using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.UnitTests;
 
@@ -48,6 +52,20 @@ public sealed class EfCoreRuleTests
     [InlineData("sealed class Store : Shop { public override int SaveChanges() => base.SaveChanges(true); }")]
     [InlineData("abstract class Book { public virtual int SaveChanges() => 0; } sealed class Notes : Book { public override int SaveChanges() { Console.Beep(); return 1; } }")]
     public void Findings_ForAWholeSavePair_AreNone(string source) => AssertSilent(source);
+
+    [Fact]
+    public void Judge_ForHalfOfASavePairInATestProject_LeavesItAlone()
+    {
+        using var workspace = new AdhocWorkspace();
+        var tests = workspace.AddProject("Sample.Tests", LanguageNames.CSharp).AddMetadataReference(MetadataReference.CreateFromFile(typeof(FactAttribute).Assembly.Location));
+        var tree = CSharpSyntaxTree.ParseText("sealed class CompetingInsert : SaveChangesInterceptor { public override int SavingChanges(DbContextEventData data, int result) => result + 1; }", cancellationToken: TestContext.Current.CancellationToken);
+        var insert = tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes().OfType<ClassDeclarationSyntax>().Single();
+        var context = new RuleContext(PolicySettings.Parse("""{"policy":{}}"""), null);
+        var rule = Assert.Single(EfSavePairs.Rules);
+
+        Assert.Single(rule.Judge(insert, context));
+        Assert.Empty(rule.Judge(insert, context with { Project = tests }));
+    }
 
     [Theory]
     [InlineData("void Run(Shop db) { using var change = db.Database.BeginTransaction(); db.SaveChanges(); }", "after the last write: change.Commit()")]

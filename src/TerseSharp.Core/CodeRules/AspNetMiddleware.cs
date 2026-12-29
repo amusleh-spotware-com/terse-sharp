@@ -57,7 +57,7 @@ internal static class AspNetMiddleware
 
     private static IEnumerable<StatementSyntax> Levels(StatementSyntax written)
     {
-        for (StatementSyntax? current = written; current is not null; current = Around(current))
+        for (var current = written; current is not null; current = Around(current))
             yield return current;
     }
 

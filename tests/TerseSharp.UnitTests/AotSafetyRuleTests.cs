@@ -3,7 +3,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core;
-using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.UnitTests;
 

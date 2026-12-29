@@ -37,10 +37,10 @@ public static class PolicyGroups
         Warned(PolicyGroup.PatternMatching, "patternMatching", "IDE0019", "IDE0020", "IDE0041", "IDE0066", "IDE0078", "IDE0083", "IDE0260"),
         Warned(PolicyGroup.Performance, "performance", "CA1827", "CA1829", "CA1845", "CA1846", "CA1854", "CA1858", "CA1860", "CA1861", "CA1862", "CA1864", "CA1865", "CA1866", "CA1868", "CA1869", "CA1870", "CA1872", "CA1874", "CA1875"),
         Warned(PolicyGroup.ModernApi, "modernApi", "IDE0028", "CA2026", "CA2028"),
-        Warned(PolicyGroup.Security, "security", "CA5350", "CA5351", "CA5359", "CA5358", "CA5380", "CA5389", "CA5390", "CA5397", "CA5404", "CA2326", "CA2350"),
+        Warned(PolicyGroup.Security, "security", "CA5350", "CA5351", "CA5359", "CA5358", "CA5380", "CA5389", "CA5390", "CA5397", "CA5404", "CA2326", "CA2350", "ASP0026"),
         Warned(PolicyGroup.Types, "types"),
         Quiet(PolicyGroup.Functional, "functional"),
-        Warned(PolicyGroup.Frameworks, "frameworks", "ASP0018", "CA3003", "EF1001", "EF1002", "EF1003", "EF1004", "CA2100", "UNT0006", "UNT0007", "UNT0008", "UNT0010", "UNT0011", "UNT0023", "UNT0029", "UNT0033", "SYSLIB1034", "SYSLIB1045", "SYSLIB1054", "BL0001", "BL0002", "BL0003", "BL0004", "BL0005", "BL0006", "BL0007", "BL0008", "BL0009", "BL0010", "BL0011", "BL0012", "BL0013", "BL0014", "BL0015", "S6797", "S6798", "S6800"),
+        Warned(PolicyGroup.Frameworks, "frameworks", "ASP0018", "CA3003", "EF1001", "EF1002", "EF1003", "EF1004", "CA2100", "UNT0006", "UNT0007", "UNT0008", "UNT0010", "UNT0011", "UNT0023", "UNT0029", "UNT0033", "SYSLIB1034", "SYSLIB1045", "SYSLIB1054", "BL0001", "BL0002", "BL0003", "BL0004", "BL0005", "BL0006", "BL0007", "BL0008", "BL0009", "BL0010", "BL0011", "BL0012", "BL0013", "BL0014", "BL0015", "S6797", "S6798", "S6800", "xUnit1031", "xUnit1048", "xUnit1051", "xUnit2021", "NUnit2023", "NUnit2059", "MSTEST0032", "MSTEST0040", "MSTEST0058", "Moq1200", "CA2017", "CA2023", "CA2254"),
         Warned(PolicyGroup.Generators, "generators", "RS1024", "RS1035", "RS1036", "RS1038", "RS1041", "RS1042"),
         Quiet(PolicyGroup.Bans, "bans"),
     ];

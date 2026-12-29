@@ -8,7 +8,7 @@ internal static class AspNetChains
 {
     public static IEnumerable<InvocationExpressionSyntax> Links(ExpressionSyntax outermost)
     {
-        for (ExpressionSyntax? current = outermost; current is InvocationExpressionSyntax call; current = CallSyntax.ReceiverOf(call.Expression))
+        for (var current = outermost; current is InvocationExpressionSyntax call; current = CallSyntax.ReceiverOf(call.Expression))
             yield return call;
     }
 

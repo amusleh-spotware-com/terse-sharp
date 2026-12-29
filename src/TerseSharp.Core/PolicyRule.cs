@@ -77,6 +77,12 @@ public enum PolicyRule
     BannedApis,
     BannedConstructs,
     Events,
+    TestStrength,
+    LibraryMisuse,
+    WebSecurity,
+    ResourceLimits,
+    UiCode,
+    XamlRules,
     Analyzer,
 }
 

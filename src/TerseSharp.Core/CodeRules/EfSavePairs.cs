@@ -19,7 +19,7 @@ internal static class EfSavePairs
 
     private static ImmutableArray<RuleHit> Halved(SyntaxNode node, RuleContext context)
     {
-        if (node is not ClassDeclarationSyntax { BaseList: not null } declared)
+        if (context.IsTest || node is not ClassDeclarationSyntax { BaseList: not null } declared)
             return [];
 
         var hooks = declared.Members.OfType<MethodDeclarationSyntax>().Where(IsWork).DistinctBy(static method => method.Identifier.ValueText).ToArray();

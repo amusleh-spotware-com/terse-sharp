@@ -45,5 +45,10 @@ internal static class CodeRuleCatalog
         .. SourceGeneratorRule.Rules,
         .. BannedApisRule.Rules,
         .. BannedConstructsRule.Rules,
+        .. TestStrengthRule.Rules,
+        .. LibraryMisuseRule.Rules,
+        .. WebSecurityRule.Rules,
+        .. ResourceLimitsRule.Rules,
+        .. UiCodeRule.Rules,
     ];
 }
