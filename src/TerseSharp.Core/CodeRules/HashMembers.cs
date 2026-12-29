@@ -59,7 +59,7 @@ internal static class HashMembers
         .DescendantNodes()
         .OfType<ThisExpressionSyntax>()
         .Any(static self => self.Parent is not MemberAccessExpressionSyntax
-            && self.Parent is not ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: nameof(ReferenceEquals) } } });
+            and not ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: nameof(ReferenceEquals) } } });
 
     private static bool IsCache(ISymbol member, MethodDeclarationSyntax hash, RuleContext context) =>
         member.Name.Contains("hash", StringComparison.OrdinalIgnoreCase)

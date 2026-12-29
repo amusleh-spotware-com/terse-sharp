@@ -18,14 +18,26 @@ public sealed class LifetimeAndLocksRuleTests
     [InlineData("async Task<string> Load(string url) { using var client = new HttpClient(); return await client.GetStringAsync(url); }")]
     [InlineData("async Task<string> Load(string url) { HttpClient client = new(); return await client.GetStringAsync(url); }")]
     [InlineData("Task<string> Load(string url) => new HttpClient().GetStringAsync(url);")]
-    [InlineData("async Task Load() { using (var client = new HttpClient(new HttpClientHandler())) { await client.GetStringAsync(\"a\"); } }")]
+    [InlineData("async Task Load() { using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1) }) { await client.GetStringAsync(\"a\"); } }")]
     public void Findings_ForAnHttpClientPerCall_OfferASharedOne(string member)
     {
         var finding = Assert.Single(Found(member));
 
         Assert.Equal("creates an HttpClient on every call", finding.Measured);
-        Assert.Equal("share one: static readonly HttpClient Client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })", finding.Fix);
+        Assert.Equal("share one, set up like this one: static readonly HttpClient Client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })", finding.Fix);
     }
+
+    [Fact]
+    public void Findings_ForAnHttpClientOverItsOwnHandler_KeepTheHandlerSettings()
+    {
+        var finding = Assert.Single(Found("void Load() { using var handler = new SocketsHttpHandler { AllowAutoRedirect = false }; using var client = new HttpClient(handler); }"));
+
+        Assert.Equal("share one client over one handler in static readonly fields, and keep the settings of handler", finding.Fix);
+    }
+
+    [Fact]
+    public void Findings_ForAnHttpClientInATopLevelProgram_AreEmpty() =>
+        Assert.Empty(Probe.Findings("using System.Net.Http; Load(); void Load() { using var client = new HttpClient(); }"));
 
     [Fact]
     public void Findings_ForAnHttpClientWhereTheFactoryIsReferenced_OfferTheFactory()

@@ -56,6 +56,5 @@ internal static class LateNullChecks
         context.SymbolOf(value) is ILocalSymbol or IParameterSymbol && context.TypeOf(value) is { IsReferenceType: true };
 
     private static bool IsInstance(ISymbol? member) =>
-        member is { IsStatic: false, ContainingType: { IsStatic: false, ContainingType: null or { IsStatic: false } } }
-        && member is not IMethodSymbol { IsExtensionMethod: true };
+        member is { IsStatic: false, ContainingType: { IsStatic: false, ContainingType: null or { IsStatic: false } } } and not IMethodSymbol { IsExtensionMethod: true };
 }

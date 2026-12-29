@@ -62,7 +62,8 @@ public sealed class KeptAliveRuleTests
     public void Findings_ForAnEventThatEndsWithItsSubscriber_AreEmpty(string source) => AssertSilent(source);
 
     [Theory]
-    [InlineData("sealed class Sample { void Run(CancellationToken token) { token.Register(() => { }); } }", "drops what token.Register returns, so nothing can end it", "keep it and dispose it: using var registration = token.Register(...)")]
+    [InlineData("sealed class Sample { void Run(CancellationToken token) { token.Register(() => { }); } }", "drops what token.Register returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = token.Register(...)")]
+    [InlineData("sealed class Sample { async Task Run(CancellationToken token) { token.Register(() => { }); await Task.Delay(1, token); } }", "drops what token.Register returns, so nothing can end it", "keep it and dispose it: using var registration = token.Register(...)")]
     [InlineData("sealed class Sample(IObservable<int> source) { void Start(IObserver<int> sink) { source.Subscribe(sink); } }", "drops what source.Subscribe returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = source.Subscribe(...)")]
     [InlineData("sealed class Sample(IOptionsMonitor<string> options) { void Start() { _ = options.OnChange((_, _) => { }); } }", "drops what options.OnChange returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = options.OnChange(...)")]
     [InlineData("sealed class Sample { void Start() { ChangeToken.OnChange(() => this, () => { }); } }", "drops what ChangeToken.OnChange returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = ChangeToken.OnChange(...)")]
@@ -73,6 +74,7 @@ public sealed class KeptAliveRuleTests
 
     [Theory]
     [InlineData("sealed class Sample { void Run(CancellationToken token) { using var registration = token.Register(() => { }); } }")]
+    [InlineData("sealed class Sample { void Run(Action<Action<CancellationToken>> run) => run(token => { token.Register(() => { }); }); }")]
     [InlineData("sealed class Sample { void Run() { using var own = new CancellationTokenSource(); own.Token.Register(() => { }); } }")]
     [InlineData("sealed class Sample : IHostedService { void Run(CancellationToken token) { token.Register(() => { }); } }")]
     [InlineData("sealed class Sample { readonly Subject subject = new(); void Start(IObserver<int> sink) { subject.Subscribe(sink); } }")]
@@ -108,11 +110,10 @@ public sealed class KeptAliveRuleTests
     [InlineData("sealed class Sample { void Trace() { new ActivitySource(\"a\").StartActivity(\"b\"); } }", "creates an ActivitySource per call, and each one stays registered", "keep one: static readonly ActivitySource Source = new ActivitySource(\"a\")")]
     [InlineData("sealed class Sample { void Save(Stream stream, object item) { new XmlSerializer(typeof(int), new XmlRootAttribute(\"a\")).Serialize(stream, item); } }", "loads a new assembly for this XmlSerializer on every call", "keep one: static readonly XmlSerializer Serializer = new XmlSerializer(typeof(int), new XmlRootAttribute(\"a\"))")]
     [InlineData("static class Sample { static readonly Shop Context = new(); }", "keeps the DbContext Context in a static field", "create one per operation with IDbContextFactory<Shop>, or inject a scoped Shop")]
-    [InlineData("static class Sample { static readonly Dictionary<string, int> Items = new(); static int Read(string key) { Items[key] = 1; return Items[key]; } }", "the static Items only ever grows", "remove entries when they end, or use a MemoryCache with a size limit")]
-    [InlineData("static class Sample { static readonly List<string> Items = new(); static void Keep(string item) { Items.Add(item); } }", "the static Items only ever grows", "remove entries when they end, or use a MemoryCache with a size limit")]
+    [InlineData("static class Sample { static readonly List<string> Items = new(); static void Keep(string item) { Items.Add(item); } }", "the static Items only ever grows", "remove entries when they end, or cap its size")]
     [InlineData("static class Sample { static void Keep(IMemoryCache cache, string key, int value) { cache.Set(key, value); } }", "caches an entry that never expires", "cache.Set(key, value, TimeSpan.FromMinutes(5))")]
-    [InlineData("static class Sample { static void Register(IServiceCollection services) { services.AddTransient<Job>(); } }", "registers the disposable Job as transient, so the root provider keeps every instance", "AddScoped<Job>()")]
-    [InlineData("static class Sample { static void Register(IServiceCollection services) { services.AddTransient<IDisposable, Job>(); } }", "registers the disposable Job as transient, so the root provider keeps every instance", "AddScoped<IDisposable, Job>()")]
+    [InlineData("static class Sample { static void Register(IServiceCollection services) { services.AddTransient<Job>(); } }", "registers the disposable Job as transient, so one resolved from the root provider lives until shutdown", "AddScoped<Job>(), or create it where it is used and dispose it there")]
+    [InlineData("static class Sample { static void Register(IServiceCollection services) { services.AddTransient<IDisposable, Job>(); } }", "registers the disposable Job as transient, so one resolved from the root provider lives until shutdown", "AddScoped<IDisposable, Job>(), or create it where it is used and dispose it there")]
     public void Findings_ForAnObjectTheRuntimeKeeps_NameIt(string source, string measured, string fix) => AssertFound(source, measured, fix);
 
     [Theory]
@@ -125,8 +126,9 @@ public sealed class KeptAliveRuleTests
     [InlineData("sealed class Sample { readonly Shop context = new(); Shop Read() => context; }")]
     [InlineData("static class Sample { static readonly Dictionary<Type, int> Items = new(); static void Keep(Type key) { Items[key] = 1; } }")]
     [InlineData("static class Sample { static readonly Dictionary<DayOfWeek, int> Items = new(); static void Keep(DayOfWeek key) { Items[key] = 1; } }")]
-    [InlineData("static class Sample { static readonly Dictionary<string, int> Items = new(); static void Keep(string key) { Items[key] = 1; } static void Drop(string key) { Items.Remove(key); } }")]
-    [InlineData("static class Sample { static readonly Dictionary<string, int> Items = new(); static Sample() { Items[\"a\"] = 1; } static int Read(string key) => Items[key]; }")]
+    [InlineData("static class Sample { static readonly Dictionary<string, int> Items = new(); static int Read(string key) { Items[key] = 1; return Items[key]; } }")]
+    [InlineData("static class Sample { static readonly List<string> Items = new(); static void Keep(string item) { Items.Add(item); } static void Drop(string item) { Items.Remove(item); } }")]
+    [InlineData("static class Sample { static readonly List<string> Items = new(); static Sample() { Items.Add(\"a\"); } static string Read() => Items[0]; }")]
     [InlineData("static class Sample { static readonly List<string> Items = new(); static void Keep(string item) { if (Items.Count < 9) Items.Add(item); } }")]
     [InlineData("static class Sample { static readonly List<string> Items = new(); static List<string> Keep(string item) { Items.Add(item); return Items; } }")]
     [InlineData("static class Sample { static void Keep(IMemoryCache cache, string key, int value) { cache.Set(key, value, TimeSpan.FromMinutes(1)); } }")]

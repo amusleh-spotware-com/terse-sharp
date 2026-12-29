@@ -4,7 +4,7 @@ namespace TerseSharp.Core;
 
 internal sealed class PolicyBaseline(FrozenSet<string> names, FrozenDictionary<string, int> counts)
 {
-    public static PolicyBaseline Empty { get; } = new([], FrozenDictionary<string, int>.Empty);
+    public static PolicyBaseline Empty { get; } = new([], []);
 
     public static PolicyBaseline From(IReadOnlyList<PolicyFinding> findings) => new(
         findings.Where(finding => JudgesAName(finding.Rule)).Select(Named).ToFrozenSet(StringComparer.Ordinal),

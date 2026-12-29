@@ -852,7 +852,7 @@ public sealed class EditTools(ToolContext context)
     }
 
     private static bool RolledBack(string preview, Carry carry) =>
-        carry is { Preview: true, Tool: { Length: > 0 }, Targets: [{ Length: > 0 }, ..] }
+        carry is { Preview: true, Tool.Length: > 0, Targets: [{ Length: > 0 }, ..] }
         && Worth(carry)
         && RollbackLine.Compiled(preview);
 

@@ -29,7 +29,7 @@ internal static class KeptServices
         if (context.Model is not null && !(context.TypeOf(implementation) is { TypeKind: TypeKind.Class } type && LifetimeOwners.IsDisposable(type)))
             return [];
 
-        return [new("registers the disposable " + implementation + " as transient, so the root provider keeps every instance", "AddScoped" + ((GenericNameSyntax)access.Name).TypeArgumentList + "()") { Advisory = true }];
+        return [new("registers the disposable " + implementation + " as transient, so one resolved from the root provider lives until shutdown", "AddScoped" + ((GenericNameSyntax)access.Name).TypeArgumentList + "(), or create it where it is used and dispose it there") { Advisory = true }];
     }
 
     private static bool IsMethodOf(MemberAccessExpressionSyntax access, string type, RuleContext context) =>

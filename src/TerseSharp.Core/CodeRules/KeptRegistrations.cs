@@ -26,16 +26,21 @@ internal static class KeptRegistrations
 
     private static string? Kept(MemberAccessExpressionSyntax access) => access.Name.Identifier.ValueText switch
     {
-        "Register" or "UnsafeRegister" => "keep it and dispose it: using var registration = ",
-        "Subscribe" or "OnChange" => "keep it in a field and dispose it in Dispose: _registration = ",
+        "Register" or "UnsafeRegister" when AwaitsAfter(access) => "keep it and dispose it: using var registration = ",
+        "Register" or "UnsafeRegister" or "Subscribe" or "OnChange" => "keep it in a field and dispose it in Dispose: _registration = ",
         _ => null,
     };
+
+    private static bool AwaitsAfter(SyntaxNode node) => LifetimeScope.Function(node) is { } function && function
+        .DescendantNodes()
+        .OfType<AwaitExpressionSyntax>()
+        .Any(awaited => awaited.SpanStart > node.Span.End && LifetimeScope.Function(awaited) == function);
 
     private static bool IsRegistration(MemberAccessExpressionSyntax access, RuleContext context) => context.SymbolOf(access) switch
     {
         IMethodSymbol { Name: "Subscribe" } method => RuleGuards.IsNamed(method.ReturnType, "System.IDisposable") && LifetimeSources.IsReceived(access.Expression, context),
         IMethodSymbol { Name: "OnChange", ContainingType: var type } => RuleGuards.FullName(type) is "Microsoft.Extensions.Primitives.ChangeToken" or "Microsoft.Extensions.Options.IOptionsMonitor`1" or "Microsoft.Extensions.Options.OptionsMonitorExtensions",
-        IMethodSymbol method => RuleGuards.IsNamed(method.ContainingType, "System.Threading.CancellationToken") && context.SymbolOf(access.Expression) is IParameterSymbol or IFieldSymbol,
+        IMethodSymbol method => RuleGuards.IsNamed(method.ContainingType, "System.Threading.CancellationToken") && context.SymbolOf(access.Expression) is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.Ordinary } } or IFieldSymbol,
         _ => false,
     };
 

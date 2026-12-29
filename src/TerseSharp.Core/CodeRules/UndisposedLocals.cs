@@ -23,7 +23,7 @@ internal static class UndisposedLocals
 
     private static string? Problem(ExpressionSyntax created, RuleContext context) => LifetimeFates.FateOf(created) switch
     {
-        CreatedFate.Step when LifetimeFates.IsAbandoned(created, context) => "uses the " + context.TypeOf(created)?.Name + " for one step of a chain and never disposes it",
+        CreatedFate.Step when LifetimeFates.IsAbandoned(created, context) || IsJsonStep(created, context) => "uses the " + context.TypeOf(created)?.Name + " for one step of a chain and never disposes it",
         CreatedFate.Local when LifetimeFates.IsAbandoned(created, context) => "never disposes " + NameOf(created),
         CreatedFate.Local when UndisposedExits.IsLate(created) => "can leave before " + NameOf(created) + " is disposed",
         _ => null,

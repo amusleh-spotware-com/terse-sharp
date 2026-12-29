@@ -7,7 +7,7 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class SilencingDirectives
 {
-    public static ImmutableArray<RuleHit> Pragmas(SyntaxNode node, RuleContext context) =>
+    public static ImmutableArray<RuleHit> Pragmas(SyntaxNode node, RuleContext _) =>
     [
         .. Active<PragmaWarningDirectiveTriviaSyntax>(node)
             .Where(static directive => Disables(directive.DisableOrRestoreKeyword))

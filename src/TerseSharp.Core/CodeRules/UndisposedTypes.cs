@@ -82,7 +82,13 @@ internal static class UndisposedTypes
         && containers.Any(container => RuleGuards.IsOrDerivesFrom(type, container));
 
     private static bool HoldsResource(BaseObjectCreationExpressionSyntax made, string type, RuleContext context) =>
-        !Harmless.Contains(type) && NeedsEnd(made, type) && !IsView(made, type, context);
+        !Harmless.Contains(type) && NeedsEnd(made, type) && !IsStandIn(made, type, context);
+
+    private static bool IsStandIn(BaseObjectCreationExpressionSyntax made, string type, RuleContext context) =>
+        HasForgivenNull(made) || IsView(made, type, context);
+
+    private static bool HasForgivenNull(BaseObjectCreationExpressionSyntax made) =>
+        made.ArgumentList?.Arguments.Any(static argument => argument.Expression.ToString() is "null!" or "default!") is true;
 
     private static bool NeedsEnd(BaseObjectCreationExpressionSyntax made, string type) =>
         !NeededAfter.TryGetValue(type, out var member)

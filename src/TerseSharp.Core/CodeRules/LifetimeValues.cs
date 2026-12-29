@@ -23,6 +23,19 @@ internal static class LifetimeValues
         _ => false,
     };
 
+    public static bool LeavesWith(ExpressionSyntax whole, RuleContext context)
+    {
+        var outer = Outer(whole);
+
+        if (context.Model is null || IsPlain(context.TypeOf(outer)))
+            return false;
+
+        return IsLeaving(outer) || (LifetimeLocal.Holding(outer) is { } next && next.References.Any(reference => IsReturned(reference, context)));
+    }
+
+    private static bool IsReturned(SyntaxNode reference, RuleContext context) =>
+        reference.FirstAncestorOrSelf<ReturnStatementSyntax>()?.Expression is { } value && !IsPlain(context.TypeOf(value));
+
     public static bool IsPlain(ITypeSymbol? type) => type switch
     {
         IArrayTypeSymbol array => IsPlain(array.ElementType),

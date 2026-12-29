@@ -17,7 +17,7 @@ internal static class UnresolvedWorkspace
 
     public static EditTools.Carry Writing(FileService.FileWrite[]? files, FileService.FileWrite single, bool overwrite, string[]? usings)
     {
-        FileService.FileWrite[] sent = files is { Length: > 0 } ? files : [single];
+        var sent = files is { Length: > 0 } ? files : [single];
 
         return new EditTools.Carry(
             "write_text",

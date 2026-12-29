@@ -114,7 +114,7 @@ internal static class PolicyAnalyzers
         return
         [
             .. options.Analyzers.Keys
-                .Select(id => (Id: id, Reason: Reason(descriptors[id].ToArray())))
+                .Select(id => (Id: id, Reason: Reason([.. descriptors[id]])))
                 .Where(static entry => entry.Reason is not null && OfferMemo.First(MemoKey, entry.Id))
                 .Select(static entry => entry.Id + " " + entry.Reason),
         ];

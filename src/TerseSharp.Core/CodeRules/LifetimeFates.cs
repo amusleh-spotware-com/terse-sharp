@@ -24,7 +24,7 @@ internal static class LifetimeFates
 
     public static bool IsAbandoned(ExpressionSyntax created, RuleContext context) => FateOf(created) switch
     {
-        CreatedFate.Step => created is InvocationExpressionSyntax || !HandsBack(LifetimeScope.Whole(created), context),
+        CreatedFate.Step => !IsHandedOn(created, LifetimeScope.Whole(created), context),
         CreatedFate.Local => LifetimeLocal.Holding(created) is { } local && IsLeft(local, context),
         _ => false,
     };
@@ -57,15 +57,11 @@ internal static class LifetimeFates
     private static bool IsOnlyRead(IdentifierNameSyntax reference, RuleContext context) =>
         LifetimeUses.Classify(reference) is LifetimeUse.Look && !CarriesOut(LifetimeScope.Whole(reference), context);
 
-    private static bool CarriesOut(ExpressionSyntax whole, RuleContext context)
-    {
-        if (context.Model is null || LifetimeUses.Member(whole) is null)
-            return false;
+    private static bool IsHandedOn(ExpressionSyntax created, ExpressionSyntax whole, RuleContext context) =>
+        LifetimeValues.LeavesWith(whole, context) || (created is not InvocationExpressionSyntax && HandsBack(whole, context));
 
-        var outer = LifetimeValues.Outer(whole);
-
-        return HandsBack(whole, context) || (LifetimeValues.IsLeaving(outer) && !LifetimeValues.IsPlain(context.TypeOf(outer)));
-    }
+    private static bool CarriesOut(ExpressionSyntax whole, RuleContext context) =>
+        LifetimeUses.Member(whole) is not null && (HandsBack(whole, context) || LifetimeValues.LeavesWith(whole, context));
 
     private static bool HandsBack(ExpressionSyntax whole, RuleContext context) =>
         LifetimeUses.Member(whole) is { } member
