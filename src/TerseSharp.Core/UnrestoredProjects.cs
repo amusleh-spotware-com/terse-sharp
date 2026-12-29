@@ -26,6 +26,16 @@ public static class UnrestoredProjects
     public static bool AssetsPresent(string projectPath) =>
         File.Exists(EvaluatedAssets(projectPath) ?? DefaultAssets(projectPath));
 
+    internal static bool DeclaresTestPackage(Project project)
+    {
+        if (project.FilePath is not { Length: > 0 } path)
+            return false;
+
+        MsBuildBootstrap.Ensure();
+
+        return ProjectGlobs.DeclaresTestPackage(path, evaluate: !RestoredInPlace(path, project.CompilationOutputInfo.AssemblyPath));
+    }
+
     private static string? EvaluatedAssets(string projectPath)
     {
         MsBuildBootstrap.Ensure();

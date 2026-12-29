@@ -70,6 +70,8 @@ public sealed class ErrorsAsResultsRuleTests
 
     [Theory]
     [InlineData("void Run() { Save(); }", "drops the Result that Save returns", "keep it and handle the failure: var result = Save()")]
+    [InlineData("void Run() => Save();", "drops the Result that Save returns", "keep it and handle the failure: var result = Save()")]
+    [InlineData("async Task Run() => await SaveAsync();", "drops the Result that SaveAsync returns", "keep it and handle the failure: var result = await SaveAsync()")]
     [InlineData("async Task Run() { await SaveAsync(); }", "drops the Result that SaveAsync returns", "keep it and handle the failure: var result = await SaveAsync()")]
     [InlineData("int Run() => Save().Value;", "reads Value of Save() without testing for success", "test it first, or match on it with a switch")]
     [InlineData("async Task<int> Run() => (await SaveAsync()).Value;", "reads Value of await SaveAsync() without testing for success", "test it first, or match on it with a switch")]

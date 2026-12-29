@@ -44,6 +44,10 @@ public sealed class KeptAliveRuleTests
     [InlineData("sealed class Sample { int count; void Start() { Feed.Fired += (_, _) => count++; } }", "the static event Feed.Fired keeps this object alive, nothing removes the handler", "in Dispose: Feed.Fired -= OnFired")]
     [InlineData("sealed class Sample { void Start() { Feed.Fired += OnFired; } ~Sample() { Feed.Fired -= OnFired; }" + OnFired, "only the finalizer removes the handler of the static event Feed.Fired, and it cannot run while the event holds this object", "in Dispose: Feed.Fired -= OnFired")]
     [InlineData("sealed class Sample : IDisposable { readonly Feed feed; Sample(Feed feed) { this.feed = feed ?? throw new ArgumentNullException(nameof(feed)); this.feed.Changed += OnChanged; } public void Dispose() { }" + OnChanged, "never removes its handler from this.feed.Changed, which can outlive this object", "in Dispose: this.feed.Changed -= OnChanged")]
+    [InlineData("sealed class Sample { public Sample() => Feed.Fired += OnFired;" + OnFired, "the static event Feed.Fired keeps this object alive, nothing removes the handler", "in Dispose: Feed.Fired -= OnFired")]
+    [InlineData("sealed class Sample { void Start() => Feed.Fired += OnFired;" + OnFired, "the static event Feed.Fired keeps this object alive, nothing removes the handler", "in Dispose: Feed.Fired -= OnFired")]
+    [InlineData("sealed class Sample { Action Hook() => () => Feed.Fired += OnFired;" + OnFired, "the static event Feed.Fired keeps this object alive, nothing removes the handler", "in Dispose: Feed.Fired -= OnFired")]
+    [InlineData("sealed class Sample(Feed feed) : IDisposable { public void Dispose() => feed.Changed += OnChanged;" + OnChanged, "subscribes to feed.Changed inside Dispose", "feed.Changed -= OnChanged")]
     public void Findings_ForAnEventThatKeepsTheSubscriber_NameTheRemoval(string source, string measured, string fix) => AssertFound(source, measured, fix);
 
     [Theory]
@@ -59,6 +63,8 @@ public sealed class KeptAliveRuleTests
     [InlineData("sealed class Sample(Feed feed) { void Start() { feed.Changed += OnChanged; }" + OnChanged)]
     [InlineData("sealed class Sample : IDisposable { void Start(Func<Feed> make) { make().Changed += OnChanged; } public void Dispose() { }" + OnChanged)]
     [InlineData("sealed class Sample { int count; void Start(int step) { count += step; } int Count() => count; }")]
+    [InlineData("sealed class Sample : IDisposable { public Sample() => Feed.Fired += OnFired; public void Dispose() => Feed.Fired -= OnFired;" + OnFired)]
+    [InlineData("sealed class Sample { int count; int Add(int step) => count += step; }")]
     public void Findings_ForAnEventThatEndsWithItsSubscriber_AreEmpty(string source) => AssertSilent(source);
 
     [Theory]
@@ -70,6 +76,8 @@ public sealed class KeptAliveRuleTests
     [InlineData("sealed class Sample { void Watch(PropertyDescriptor property, object item) { property.AddValueChanged(item, OnFired); }" + OnFired, "adds a value-changed handler that nothing removes", "in Dispose: property.RemoveValueChanged(item, OnFired)")]
     [InlineData("sealed class Sample { async Task Run(CancellationToken token) { var both = CancellationTokenSource.CreateLinkedTokenSource(token); await Task.Delay(1, both.Token); } }", "never disposes the linked token source, which stays registered on its parent tokens", "using var both = CancellationTokenSource.CreateLinkedTokenSource(token)")]
     [InlineData("sealed class Sample { Task Run(CancellationToken token) => Task.Delay(1, CancellationTokenSource.CreateLinkedTokenSource(token).Token); }", "never disposes the linked token source, which stays registered on its parent tokens", "using var linked = CancellationTokenSource.CreateLinkedTokenSource(token)")]
+    [InlineData("sealed class Sample { void Run(CancellationToken token) => token.Register(() => { }); }", "drops what token.Register returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = token.Register(...)")]
+    [InlineData("sealed class Sample { void Run(CancellationToken token) => _ = token.Register(() => { }); }", "drops what token.Register returns, so nothing can end it", "keep it in a field and dispose it in Dispose: _registration = token.Register(...)")]
     public void Findings_ForARegistrationNothingEnds_NameWhatToKeep(string source, string measured, string fix) => AssertFound(source, measured, fix);
 
     [Theory]

@@ -6,7 +6,7 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class LibraryLogScopes
 {
-    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.LibraryMisuse, [SyntaxKind.ExpressionStatement], Unclosed)];
+    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.LibraryMisuse, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Unclosed)];
 
     private static ImmutableArray<RuleHit> Unclosed(SyntaxNode node, RuleContext context)
     {

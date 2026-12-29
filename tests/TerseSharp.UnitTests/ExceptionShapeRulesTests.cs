@@ -14,6 +14,7 @@ public sealed class ExceptionShapeRulesTests
     [InlineData("void Run() { try { Work(); } catch (System.Exception) { /* fine */ } }", "an empty catch (Exception) hides every failure")]
     [InlineData("void Run() { try { Work(); } catch (NullReferenceException) { Work(); } }", "catches NullReferenceException")]
     [InlineData("void Run() { new InvalidOperationException(\"x\"); }", "creates InvalidOperationException and never throws it")]
+    [InlineData("void Run() => new InvalidOperationException(\"x\");", "creates InvalidOperationException and never throws it")]
     [InlineData("void Run() => throw new Exception(\"x\");", "throws Exception, which no caller can catch on its own")]
     [InlineData("void Run() { throw new(\"x\"); }", "throws Exception, which no caller can catch on its own")]
     [InlineData("void Run() { throw new SystemException(\"x\"); }", "throws SystemException, which no caller can catch on its own")]

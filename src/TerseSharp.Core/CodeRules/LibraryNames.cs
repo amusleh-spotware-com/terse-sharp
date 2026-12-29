@@ -9,11 +9,11 @@ internal static class LibraryNames
         symbol?.ContainingNamespace?.ToDisplayString() is { } space && IsUnder(space, root);
 
     public static InvocationExpressionSyntax? Dropped(SyntaxNode node) =>
-        node is ExpressionStatementSyntax statement ? CallOf(statement.Expression) : null;
+        DroppedCall.ValueOf(node) is { } dropped ? CallOf(dropped) : null;
 
-    public static InvocationExpressionSyntax? DroppedOrDiscarded(SyntaxNode node) => node switch
+    public static InvocationExpressionSyntax? DroppedOrDiscarded(SyntaxNode node) => DroppedCall.ValueOf(node) switch
     {
-        ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" }, Right: var value } } => CallOf(value),
+        AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" }, Right: var value } => CallOf(value),
         _ => Dropped(node),
     };
 

@@ -594,19 +594,11 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
 
         try
         {
+            var before = await SyncCounters.ReadAsync(server);
+
             await File.WriteAllBytesAsync(source, [.. bytes, (byte)'\n'], TestContext.Current.CancellationToken);
 
-            var repeat = primed;
-
-            for (var attempt = 0; attempt < 50; attempt++)
-            {
-                repeat = await server.CallAsync("run_tests", [with(arguments)]);
-
-                if (!repeat.StartsWith("run_tests UNCHANGED", StringComparison.Ordinal))
-                    break;
-
-                await Task.Delay(100, TestContext.Current.CancellationToken);
-            }
+            var repeat = await RanOnceSeenAsync(arguments, before);
 
             Assert.StartsWith("run_tests PASSED", repeat, StringComparison.Ordinal);
             Assert.DoesNotContain("NOTE re-ran", repeat, StringComparison.Ordinal);
@@ -663,6 +655,18 @@ public sealed partial class TestToolsE2ETests(TerseServerFixture server)
     {
         for (var attempt = 0; attempt < 100 && await WatcherGenerationAsync() == before; attempt++)
             await Task.Delay(100, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<string> RanOnceSeenAsync(Dictionary<string, object?> arguments, string before)
+    {
+        var answer = await server.CallAsync("run_tests", [with(arguments)]);
+
+        if (!answer.StartsWith("run_tests UNCHANGED", StringComparison.Ordinal))
+            return answer;
+
+        Assert.NotEqual(before, await SyncCounters.MovedAsync(server, before));
+
+        return await server.CallAsync("run_tests", [with(arguments)]);
     }
 
     private async Task<string> ReplayedOnceSettledAsync(Dictionary<string, object?> arguments)

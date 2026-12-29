@@ -35,6 +35,7 @@ public sealed class AsyncShapeRuleTests
     [InlineData("Task Run() => new Task(() => { });", "creates a Task that does not start by itself", "call Task.Run with the same delegate")]
     [InlineData("TaskCompletionSource<int> Run() => new();", "TaskCompletionSource<int> runs its continuations inside the call that completes it", "new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously)")]
     [InlineData("TaskCompletionSource Run() => new TaskCompletionSource(TaskCreationOptions.LongRunning);", "TaskCompletionSource runs its continuations inside the call that completes it", "add TaskCreationOptions.RunContinuationsAsynchronously to the constructor arguments")]
+    [InlineData("void Run(Stream stream) => stream.FlushAsync();", "drops the task of stream.FlushAsync()", "return or await it, or write _ = stream.FlushAsync() when nothing waits for it")]
     public void Findings_ForATaskThatIsNullDroppedOrCold_NamesTheReplacement(string member, string measured, string fix) => AssertFound(member, measured, fix);
 
     [Theory]
@@ -64,6 +65,9 @@ public sealed class AsyncShapeRuleTests
     [InlineData("TaskCompletionSource<int> Run() => new(TaskCreationOptions.RunContinuationsAsynchronously);")]
     [InlineData("TaskCompletionSource<int> Run(TaskCreationOptions options) => new(options);")]
     [InlineData("List<Task> Run() => new List<Task>();")]
+    [InlineData("void Run(Stream stream) => _ = stream.FlushAsync();")]
+    [InlineData("Task Run(Stream stream) => stream.FlushAsync();")]
+    [InlineData("Func<Task> Run(Stream stream) => () => stream.FlushAsync();")]
     public void Findings_ForATaskThatIsKept_IsSilent(string member) => AssertSilent(member);
 
     private static void AssertFound(string member, string measured, string fix)

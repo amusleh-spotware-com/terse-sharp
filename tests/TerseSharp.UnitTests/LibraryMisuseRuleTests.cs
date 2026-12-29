@@ -61,6 +61,7 @@ public sealed class LibraryMisuseRuleTests
     [InlineData("sealed class Cart : Grain { readonly Timer timer = new Timer(_ => { }, null, 0, 1000); }", OutsideGrain, "RegisterTimer(...), whose callback runs inside the grain")]
     [InlineData("sealed class Cart : Grain { Timer? timer; public void Start() { timer = new(_ => { }, null, 0, 1000); } }", OutsideGrain, "RegisterTimer(...), whose callback runs inside the grain")]
     [InlineData("void Run(ILogger logger) { logger.BeginScope(\"order\"); logger.LogInformation(\"paid\"); }", "nothing closes the scope of logger.BeginScope, so later log lines carry it too", "using var scope = logger.BeginScope(\"order\")")]
+    [InlineData("void Run(ILogger logger) => logger.BeginScope(\"order\");", "nothing closes the scope of logger.BeginScope, so later log lines carry it too", "using var scope = logger.BeginScope(\"order\")")]
     [InlineData("void Run(ILogger? logger) { _ = logger?.BeginScope(\"order\"); }", "nothing closes the scope of logger.BeginScope, so later log lines carry it too", "using var scope = logger.BeginScope(\"order\")")]
     public void Findings_ForAGrainOrAScope_SayWhatHappens(string member, string measured, string fix) => AssertFinding(Member(member), measured, fix);
 

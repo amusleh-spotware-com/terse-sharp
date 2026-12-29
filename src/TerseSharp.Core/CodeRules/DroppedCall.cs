@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.CodeRules;
@@ -16,6 +17,29 @@ internal static class DroppedCall
         AwaitExpressionSyntax or ParenthesizedExpressionSyntax => IsOne(call.Parent),
         MemberAccessExpressionSyntax { Name.Identifier.ValueText: Configured, Parent: InvocationExpressionSyntax configured } => IsOne(configured),
         AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: Discard } } discarded => IsOne(discarded),
+        _ => false,
+    };
+
+    public static ExpressionSyntax? ValueOf(SyntaxNode node) => node switch
+    {
+        ExpressionStatementSyntax statement => statement.Expression,
+        ArrowExpressionClauseSyntax { Parent: { } member } arrow when ReturnsNothing(member) => arrow.Expression,
+        _ => null,
+    };
+
+    private static bool ReturnsNothing(SyntaxNode member) => member switch
+    {
+        ConstructorDeclarationSyntax or DestructorDeclarationSyntax => true,
+        AccessorDeclarationSyntax accessor => !accessor.IsKind(SyntaxKind.GetAccessorDeclaration),
+        MethodDeclarationSyntax method => IsNothing(method.ReturnType, method.Modifiers),
+        LocalFunctionStatementSyntax local => IsNothing(local.ReturnType, local.Modifiers),
+        _ => false,
+    };
+
+    private static bool IsNothing(TypeSyntax returned, SyntaxTokenList modifiers) => returned switch
+    {
+        PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword } => true,
+        IdentifierNameSyntax { Identifier.ValueText: "Task" or "ValueTask" } => modifiers.Any(SyntaxKind.AsyncKeyword),
         _ => false,
     };
 

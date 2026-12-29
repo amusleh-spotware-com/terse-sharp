@@ -386,8 +386,12 @@ public sealed class TruncationAndScopeE2ETests(TerseServerFixture server)
 
         Assert.DoesNotContain("ERROR", directory, StringComparison.Ordinal);
         Assert.DoesNotContain(".slnf", directory, StringComparison.Ordinal);
-        Assert.StartsWith(directory, named, StringComparison.Ordinal);
+        Assert.EndsWith("FixtureSolution.slnx", Loaded(directory)[0], StringComparison.Ordinal);
+        Assert.StartsWith("projects=1 documents=", Loaded(directory)[1], StringComparison.Ordinal);
+        Assert.Equal(Loaded(named), Loaded(directory));
     }
+
+    private static string[] Loaded(string answer) => [.. answer.Split('\n').Take(2)];
 
     [Fact]
     public async Task LoadWorkspace_WithADirectoryHoldingTwoProjects_ListsThemAsPathsToPass()

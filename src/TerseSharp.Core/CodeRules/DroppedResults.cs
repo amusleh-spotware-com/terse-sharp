@@ -22,18 +22,18 @@ internal static class DroppedResults
 
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
-        new(PolicyRule.IgnoredOrWrongValue, [SyntaxKind.ExpressionStatement], Dropped),
+        new(PolicyRule.IgnoredOrWrongValue, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Dropped),
     ];
 
     private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax statement || Called(statement.Expression) is not { } call || IsThrowProbe(statement))
+        if (DroppedCall.ValueOf(node) is not { } dropped || Called(dropped) is not { } call || IsThrowProbe(node))
             return [];
 
         if (context.Model is not null && !OnlyReturns(context.SymbolOf(call)))
             return [];
 
-        return [new("ignores the result of " + RuleGuards.Shown(statement.Expression), Fix(call, context))];
+        return [new("ignores the result of " + RuleGuards.Shown(dropped), Fix(call, context))];
     }
 
     private static InvocationExpressionSyntax? Called(ExpressionSyntax expression) => expression switch
@@ -43,8 +43,8 @@ internal static class DroppedResults
         _ => null,
     };
 
-    private static bool IsThrowProbe(ExpressionStatementSyntax statement) =>
-        statement.Parent is BlockSyntax { Statements.Count: 1, Parent: AnonymousFunctionExpressionSyntax or TryStatementSyntax };
+    private static bool IsThrowProbe(SyntaxNode node) =>
+        node.Parent is BlockSyntax { Statements.Count: 1, Parent: AnonymousFunctionExpressionSyntax or TryStatementSyntax };
 
     private static bool OnlyReturns(ISymbol? symbol) =>
         symbol is IMethodSymbol { IsStatic: false, ReturnsVoid: false, MethodKind: MethodKind.Ordinary, Name: not nameof(ToString) } method

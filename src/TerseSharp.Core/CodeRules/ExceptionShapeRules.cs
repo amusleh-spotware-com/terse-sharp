@@ -21,7 +21,7 @@ internal static class ExceptionShapeRules
         new(PolicyRule.ExceptionShape, [SyntaxKind.CatchClause], EmptyBare) { Syntactic = true },
         new(PolicyRule.ExceptionShape, [SyntaxKind.CatchClause], EmptyTyped),
         new(PolicyRule.ExceptionShape, [SyntaxKind.CatchClause], NullReference),
-        new(PolicyRule.ExceptionShape, [SyntaxKind.ExpressionStatement], Dropped),
+        new(PolicyRule.ExceptionShape, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Dropped),
         new(PolicyRule.ExceptionShape, [SyntaxKind.ThrowStatement, SyntaxKind.ThrowExpression], Vague),
         .. LostCauseShape.Rules,
         .. CancellationCatchShape.Rules,
@@ -46,7 +46,7 @@ internal static class ExceptionShapeRules
 
     private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax { Expression: ObjectCreationExpressionSyntax created })
+        if (DroppedCall.ValueOf(node) is not ObjectCreationExpressionSyntax created)
             return [];
 
         if (context.Model is not null && !RuleGuards.IsOrDerivesFrom(context.TypeOf(created), ExceptionSyntax.Root))

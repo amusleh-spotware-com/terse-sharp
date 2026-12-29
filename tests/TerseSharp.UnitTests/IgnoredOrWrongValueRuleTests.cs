@@ -18,6 +18,7 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("void Run(IImmutableList<int> items) { items.Add(1); }", "ignores the result of items.Add(1)", "items = items.Add(1)")]
     [InlineData("void Run(List<DateTime> dates) { foreach (var date in dates) { date.AddDays(1); } }", "ignores the result of date.AddDays(1)", "use the value it returns, or delete the call")]
     [InlineData("void Run() { DateTime.UtcNow.AddDays(1); }", "ignores the result of DateTime.UtcNow.AddDays(1)", "use the value it returns, or delete the call")]
+    [InlineData("void Run(DateTime date) => date.AddDays(1);", "ignores the result of date.AddDays(1)", "date = date.AddDays(1)")]
     public void Findings_ForADroppedResult_NameTheCallAndTheAssignment(string member, string measured, string fix) => AssertFinding(member, measured, fix);
 
     [Theory]
@@ -31,6 +32,7 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("void Run(ImmutableQueue<int> items) { items.Dequeue(out var first); }")]
     [InlineData("void Run(DateTime date, string format) { date.ToString(format); }")]
     [InlineData("void Run(string text) { text.Any(); }")]
+    [InlineData("DateTime Run(DateTime date) => date.AddDays(1);")]
     public void Findings_ForACallThatDoesSomethingElseOrIsUsed_AreNone(string member) => AssertSilent(member);
 
     [Theory]

@@ -1,11 +1,12 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
 public static class TestScope
 {
-    private static readonly string[] Frameworks = ["xunit", "nunit", "mstest", "Microsoft.TestPlatform", "Microsoft.VisualStudio.TestPlatform"];
+    private static readonly ConditionalWeakTable<Project, StrongBox<bool>> Verdicts = [];
 
     public static string Of(Project project) => IsTest(project) ? "test" : "src";
 
@@ -20,12 +21,8 @@ public static class TestScope
     private static bool IsQuietInTests(PolicyFinding finding) =>
         finding is { Rule: PolicyRule.DuplicatedLiterals, Override: null };
 
-    internal static bool IsTest(Project project) => project.MetadataReferences
-        .Select(reference => reference.Display)
-        .OfType<string>()
-        .Select(Path.GetFileNameWithoutExtension)
-        .Any(assembly => Frameworks.Any(framework =>
-            assembly?.Contains(framework, StringComparison.OrdinalIgnoreCase) is true));
+    internal static bool IsTest(Project project) =>
+        Verdicts.GetValue(project, static asked => new(TestFrameworks.AreReferencedBy(asked) || UnrestoredProjects.DeclaresTestPackage(asked))).Value;
 
     public static string Of(string root, Document document) =>
             GeneratedCode.IsGenerated(root, document.FilePath) ? "gen" : Of(document.Project);

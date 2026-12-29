@@ -886,7 +886,7 @@ ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
 | `functional`, `bans` | off: immutable data, a pure core; your own forbidden APIs, constructs, events, text, files |
 | `conventions` | off: paired calls, type contracts, layout |
 
-`analyzers` adds any referenced analyzer id, even hidden. `NOTE policy` names what was not judged, in `gate` too.
+`analyzers` adds any referenced analyzer id. `NOTE policy` names what was not judged, in `gate` too.
 
 **`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate takes it; the
 edit lands with `WARNING policy overridden` naming every rule bypassed. `"allowOverride": false` refuses it.

@@ -9,13 +9,13 @@ internal static class ResultUseShape
 {
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
-        new(PolicyRule.ErrorsAsResults, [SyntaxKind.ExpressionStatement], Dropped),
+        new(PolicyRule.ErrorsAsResults, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Dropped),
         new(PolicyRule.ErrorsAsResults, [SyntaxKind.SimpleMemberAccessExpression], Untested),
     ];
 
     private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax { Expression: var expression } || Call(expression) is not { } call)
+        if (DroppedCall.ValueOf(node) is not { } expression || Call(expression) is not { } call)
             return [];
 
         if (context.Model is null)

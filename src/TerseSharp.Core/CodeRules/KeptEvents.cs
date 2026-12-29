@@ -22,7 +22,7 @@ internal static class KeptEvents
 
     private static ImmutableArray<RuleHit> Added(SyntaxNode node, RuleContext context)
     {
-        if (node is not AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } added || added.Right is LiteralExpressionSyntax || LifetimeScope.Owner(added) is not { } owner)
+        if (node is not AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax or ArrowExpressionClauseSyntax or LambdaExpressionSyntax } added || added.Right is LiteralExpressionSyntax || LifetimeScope.Owner(added) is not { } owner)
             return [];
 
         if (context.Model is null)

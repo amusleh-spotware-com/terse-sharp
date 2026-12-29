@@ -34,8 +34,8 @@ internal static class LifetimeFates
 
     private static CreatedFate Held(SyntaxNode? parent) => parent switch
     {
-        ExpressionStatementSyntax => CreatedFate.Dropped,
-        AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" }, Parent: ExpressionStatementSyntax } => CreatedFate.Dropped,
+        { } step when DroppedCall.ValueOf(step) is not null => CreatedFate.Dropped,
+        AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" }, Parent: { } step } when DroppedCall.ValueOf(step) is not null => CreatedFate.Dropped,
         UsingStatementSyntax => CreatedFate.Using,
         EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: var statement } } } => Declared(statement),
         _ => CreatedFate.Elsewhere,

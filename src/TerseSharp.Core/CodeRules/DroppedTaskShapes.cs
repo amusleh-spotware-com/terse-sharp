@@ -7,23 +7,23 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class DroppedTaskShapes
 {
-    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AsyncShape, [SyntaxKind.ExpressionStatement], Dropped)];
+    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AsyncShape, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Dropped)];
 
     private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax or ConditionalAccessExpressionSyntax } statement || !IsInSynchronousCode(statement))
+        if (DroppedCall.ValueOf(node) is not { } dropped || dropped is not (InvocationExpressionSyntax or ConditionalAccessExpressionSyntax) || !IsInSynchronousCode(node))
             return [];
 
-        if (context.Model is not null && (!TaskTypes.IsWork(context.TypeOf(statement.Expression)) || IsMeant(statement.Expression, context)))
+        if (context.Model is not null && (!TaskTypes.IsWork(context.TypeOf(dropped)) || IsMeant(dropped, context)))
             return [];
 
-        var shown = RuleGuards.Shown(statement.Expression);
+        var shown = RuleGuards.Shown(dropped);
 
         return [new("drops the task of " + shown, string.Create(CultureInfo.InvariantCulture, $"return or await it, or write _ = {shown} when nothing waits for it"))];
     }
 
-    private static bool IsInSynchronousCode(ExpressionStatementSyntax statement) =>
-        AsyncScope.FunctionOf(statement) is { } function and not GlobalStatementSyntax && !AsyncScope.IsAsync(function);
+    private static bool IsInSynchronousCode(SyntaxNode node) =>
+        AsyncScope.FunctionOf(node) is { } function and not GlobalStatementSyntax && !AsyncScope.IsAsync(function);
 
     private static bool IsMeant(ExpressionSyntax expression, RuleContext context) =>
         expression is InvocationExpressionSyntax call && (IsPassedThrough(call, context) || IsCheckedCall(call));

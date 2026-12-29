@@ -9,8 +9,8 @@ internal static class AssertDrops
 {
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
-        new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement], Unfinished),
-        new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement], Unread),
+        new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Unfinished),
+        new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Unread),
     ];
 
     private static ImmutableArray<RuleHit> Unfinished(SyntaxNode node, RuleContext context)
@@ -28,7 +28,7 @@ internal static class AssertDrops
 
     private static ImmutableArray<RuleHit> Unread(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax statement || Recorded(statement.Expression) is not { } call || TestMarkers.Follow(statement))
+        if (DroppedCall.ValueOf(node) is not { } dropped || Recorded(dropped) is not { } call || IsChecked(node))
             return [];
 
         if (context.Model is not null && !RuleGuards.IsNamed(context.SymbolOf(call)?.ContainingType, "Xunit.Record"))
@@ -38,9 +38,11 @@ internal static class AssertDrops
         [
             new(
                 "the exception " + OperandSyntax.OneLine(call.Expression) + " returns is dropped, so the test passes whatever is thrown",
-                "Assert.Null(" + OperandSyntax.OneLine(statement.Expression) + ")"),
+                "Assert.Null(" + OperandSyntax.OneLine(dropped) + ")"),
         ];
     }
+
+    private static bool IsChecked(SyntaxNode node) => node is StatementSyntax statement && TestMarkers.Follow(statement);
 
     private static InvocationExpressionSyntax? Recorded(ExpressionSyntax expression) => expression switch
     {

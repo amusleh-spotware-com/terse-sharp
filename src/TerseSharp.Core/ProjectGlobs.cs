@@ -18,6 +18,12 @@ public static class ProjectGlobs
 
     internal static string? AssetsFile(string projectPath) => Remembered(projectPath)?.AssetsFile;
 
+    internal static bool DeclaresTestPackage(string projectPath, bool evaluate) =>
+        (Known(projectPath) ?? (evaluate ? Remembered(projectPath) : null)) is { Tests: true };
+
+    private static ProjectShape? Known(string projectPath) =>
+        Stamp(projectPath) is { } key && Shapes.TryGetValue(key, out var known) ? known : null;
+
     private static ProjectShape? Shape(string projectPath)
     {
         try
@@ -41,7 +47,8 @@ public static class ProjectGlobs
             {
                 return new(
                     Sdk(project) && Enabled(project, "EnableDefaultItems") && Enabled(project, "EnableDefaultCompileItems"),
-                    Rooted(project.DirectoryPath, project.GetPropertyValue("ProjectAssetsFile")));
+                    Rooted(project.DirectoryPath, project.GetPropertyValue("ProjectAssetsFile")),
+                    project.GetItems("PackageReference").Any(static package => TestFrameworks.IsPackage(package.EvaluatedInclude)));
             }
             finally
             {
@@ -104,7 +111,7 @@ public static class ProjectGlobs
         return default;
     }
 
-    private readonly record struct ProjectShape(bool Globs, string? AssetsFile);
+    private readonly record struct ProjectShape(bool Globs, string? AssetsFile, bool Tests);
 
     private readonly record struct ShapeKey(string Path, DateTime LastWriteUtc, long Length, DateTime SharedWriteUtc);
 }

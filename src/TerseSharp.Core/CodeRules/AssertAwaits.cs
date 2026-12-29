@@ -7,7 +7,7 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class AssertAwaits
 {
-    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement], Unawaited)];
+    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.TestStrength, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Unawaited)];
 
     private static ImmutableArray<RuleHit> Unawaited(SyntaxNode node, RuleContext context)
     {

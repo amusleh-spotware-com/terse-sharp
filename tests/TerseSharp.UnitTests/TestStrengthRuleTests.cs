@@ -20,6 +20,9 @@ public sealed class TestStrengthRuleTests
     [InlineData("[Fact] public void Runs() { var total = 4; total.Should(); }", "total.Should() checks nothing by itself", "total.Should().Be(expected)")]
     [InlineData("[Fact] public void Runs() { Record.Exception(() => Console.WriteLine()); }", "the exception Record.Exception returns is dropped, so the test passes whatever is thrown", "Assert.Null(Record.Exception(() => Console.WriteLine()))")]
     [InlineData("[Fact] public async Task Runs() { await Record.ExceptionAsync(() => Task.CompletedTask); }", "the exception Record.ExceptionAsync returns is dropped, so the test passes whatever is thrown", "Assert.Null(await Record.ExceptionAsync(() => Task.CompletedTask))")]
+    [InlineData("[Fact] public void Runs() => Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask);", "nothing awaits Assert.ThrowsAsync<InvalidOperationException>, so what it finds is lost", "make Runs async and await Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask)")]
+    [InlineData("[Fact] public void Runs() => Record.Exception(() => Console.WriteLine());", "the exception Record.Exception returns is dropped, so the test passes whatever is thrown", "Assert.Null(Record.Exception(() => Console.WriteLine()))")]
+    [InlineData("[Fact] public async Task Runs() => await Record.ExceptionAsync(() => Task.CompletedTask);", "the exception Record.ExceptionAsync returns is dropped, so the test passes whatever is thrown", "Assert.Null(await Record.ExceptionAsync(() => Task.CompletedTask))")]
     public void Findings_ForAnAssertionNobodyReads_SayHow(string member, string measured, string fix) => AssertFinding(Xunit(member), measured, fix);
 
     [Theory]
@@ -46,6 +49,7 @@ public sealed class TestStrengthRuleTests
     [InlineData("sealed class Rule { public Rule Should() => this; } public void Runs() { var rule = new Rule(); rule.Should(); }")]
     [InlineData("[Fact] public void Runs() { var thrown = Record.Exception(() => Console.WriteLine()); Assert.Null(thrown); }")]
     [InlineData("[Fact] public void Runs() { var total = Math.Abs(-4); Record.Exception(() => Console.WriteLine()); Assert.Equal(4, total); }")]
+    [InlineData("[Fact] public Task Runs() => Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask);")]
     public void Findings_ForAnAssertionThatIsRead_AreNone(string member) => AssertSilent(Xunit(member));
 
     [Theory]

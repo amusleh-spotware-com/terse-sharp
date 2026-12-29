@@ -14,11 +14,11 @@ internal static class AspNetResults
         "File", "Forbid", "InternalServerError", "Json", "LocalRedirect", "NoContent", "NotFound", "Ok", "Page", "PartialView", "Problem", "Redirect", "RedirectToAction",
         "RedirectToPage", "RedirectToRoute", "SignIn", "SignOut", "StatusCode", "Stream", "Text", "Unauthorized", "UnprocessableEntity", "ValidationProblem", "View");
 
-    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AspNetCore, [SyntaxKind.ExpressionStatement], Dropped)];
+    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AspNetCore, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Dropped)];
 
     private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)
     {
-        if (node is not ExpressionStatementSyntax { Expression: var made } || !MayBeResult(made))
+        if (DroppedCall.ValueOf(node) is not { } made || !MayBeResult(made))
             return [];
 
         if (context.Model is null)

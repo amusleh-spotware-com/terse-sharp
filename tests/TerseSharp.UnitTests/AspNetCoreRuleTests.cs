@@ -19,6 +19,7 @@ public sealed class AspNetCoreRuleTests
     [Theory]
     [InlineData("IResult Run(int id) { if (id < 0) Results.BadRequest(); return Results.Ok(id); }", "Results.BadRequest() is created and never returned, so the client never sees it", "return Results.BadRequest() from the handler")]
     [InlineData("IActionResult Run(int id) { if (id < 0) { new BadRequestResult(); } return new ObjectResult(); }", "new BadRequestResult() is created and never returned, so the client never sees it", "return new BadRequestResult() from the handler")]
+    [InlineData("void Run() => Results.BadRequest();", "Results.BadRequest() is created and never returned, so the client never sees it", "return Results.BadRequest() from the handler")]
     [InlineData("IResult Run(Task<int> work) => Results.Ok(work);", "Results.Ok gets the task work, not its result", "pass its result: make Run async and await work")]
     [InlineData("IResult Run(ValueTask<int> work) => TypedResults.Ok(work);", "TypedResults.Ok gets the task work, not its result", "pass its result: make Run async and await work")]
     [InlineData("async Task<IResult> Run(Task<int> work, bool ready) { await Task.Yield(); return Results.Ok(ready ? work : Task.FromResult(1)); }", "Results.Ok gets the task ready ? work : Task.FromResult(1), not its result", "pass its result: await (ready ? work : Task.FromResult(1))")]
