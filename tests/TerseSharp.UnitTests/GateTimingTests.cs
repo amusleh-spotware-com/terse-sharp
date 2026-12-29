@@ -22,6 +22,20 @@ public sealed class GateTimingTests
     public void Appended_ForANarrowedOrAnUnanalysedGate_NamesItsScope(bool narrowed, int projects, string expected) =>
         Assert.EndsWith(expected, new GateTiming(TimeSpan.FromSeconds(11), TimeSpan.Zero, new AnalysisTiming(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, new GateScope(narrowed, projects)), TimeSpan.Zero, TimeSpan.Zero).Appended(Applied, TimeSpan.FromSeconds(10)), StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("write_text", 11, 84, true)]
+    [InlineData("edit_text", 11, 84, true)]
+    [InlineData("rename_symbol", 11, 84, false)]
+    [InlineData("write_text", 11, 0, false)]
+    [InlineData("write_text", 10, 84, false)]
+    public void Previewed_ForASlowCompiledDryRun_NamesTheCallThatAnswersThePolicyAlone(string tool, int seconds, int projects, bool isNamed)
+    {
+        var analysis = new AnalysisTiming(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, new GateScope(false, projects));
+        var previewed = new GateTiming(TimeSpan.FromSeconds(seconds), TimeSpan.Zero, analysis, TimeSpan.Zero, TimeSpan.Zero).Previewed(Applied, tool, TimeSpan.FromSeconds(10));
+
+        Assert.Equal(isNamed, previewed.EndsWith("\nNOTE only the policy verdict needed? allowErrors=true beside dryRun=true skips this compile", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Appended_AtExactlyTheThreshold_ReturnsTheResponseUntouched() =>
         Assert.Same(Applied, new GateTiming(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(4), default, TimeSpan.Zero, TimeSpan.FromSeconds(6)).Appended(Applied, TimeSpan.FromSeconds(10)));

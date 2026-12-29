@@ -20,8 +20,9 @@ from `tests/CLAUDE.md` holds for `tests/` only.
 3. **Check each API id** with `get_symbol` or `get_type_outline ids=full` before you write it. A wrong id bans nothing.
 4. **Write `.terse.json`** beside the solution, everything at `warn`. One file at the repository root can serve several solutions, but
    each matches paths from its own folder: write them as `**/tests/**` there.
-5. **Prove each rule both ways** with `write_text dryRun=true`, in a folder it covers: code that breaks it is reported, code that
-   follows it is not. Try the exempt folder too. Use a path a loaded project compiles: API and type rules judge no other file.
+5. **Prove each rule both ways** with `write_text dryRun=true allowErrors=true`, in a folder it covers: code that breaks it is
+   reported, code that follows it is not. It answers the policy without the compile gate, so when a rule stays silent, repeat without
+   `allowErrors` to see that the sample compiles. Try the exempt folder too. Use a path a loaded project compiles: API and type rules judge no other file.
 6. **Read the notices** on those answers. `WARNING terse: policy ignored <key>` is a key or value it cannot read (or a server
    older than the key): fix it. `NOTE policy ... resolves to nothing in <project>` is a wrong id, or a project without that
    library: check the id. It is checked once, on the first edit inside the entry's `paths`.

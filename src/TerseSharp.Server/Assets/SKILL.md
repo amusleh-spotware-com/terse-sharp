@@ -851,7 +851,7 @@ files (`policy=`, the last wins per key); `read_text` each. Then write code that
   carry the attribute or interface, put the member in its slot, take the pattern.
 - `rules` hold limits, `groups` topics; **one the file does not name still runs, at the default below**. `paths`/`except` say
   where an entry holds: check your folder.
-- `reject` first, `warn` too. Unsure of a new shape: `dryRun=true` once, then write the rest that way.
+- `reject` first, `warn` too. Unsure of a shape? `dryRun=true allowErrors=true` judges policy alone.
 
 **Refused anyway?** The `fix:` line is the form to write: correct the text and replay its
 `retryWith`. Never edit `.terse.json`, split the edit or pass `allowPolicy=true` to get past it unless the user says so.

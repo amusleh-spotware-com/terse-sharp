@@ -128,6 +128,10 @@ public sealed partial class PolicyDocsTests
         Assert.Contains("`terse-policy`", await TextOfAsync(Skill), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ThePolicySkill_ProvesARuleWithTheDryRunThatSkipsTheCompile() =>
+        Assert.Contains("`write_text dryRun=true allowErrors=true`", await TextOfAsync(PolicySkill), StringComparison.Ordinal);
+
     private static bool IsNamed(PolicyRuleInfo rule, string readme) =>
         readme.Contains("`" + rule.Id + "`", StringComparison.Ordinal)
         && (rule.Group is PolicyGroup.Structure || readme.Contains("`" + rule.Key + "`", StringComparison.Ordinal));

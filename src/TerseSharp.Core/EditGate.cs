@@ -37,7 +37,7 @@ public static class EditGate
         var policed = Stopwatch.GetTimestamp();
 
         if (options.DryRun)
-            return Result.Ok(GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default).Appended(Render(options, diff, "dryRun", report, workspace.Root, policy, notes), GateTiming.SlowAfter));
+            return Result.Ok(GateTiming.Since(started, diffed, analysed, policed, report?.Timing ?? default).Previewed(Render(options, diff, "dryRun", report, workspace.Root, policy, notes), options.Tool, GateTiming.SlowAfter));
 
         if (Blocked(report, policy, options.Tool) is { } failure)
             return Forgotten(workspace.Root, failure);
