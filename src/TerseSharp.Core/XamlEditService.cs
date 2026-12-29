@@ -190,7 +190,7 @@ public static class XamlEditService
         bool dryRun,
         bool verbose)
     {
-        var before = await File.ReadAllTextAsync(full).ConfigureAwait(false);
+        var before = await EncodedFile.TextAsync(full, CancellationToken.None).ConfigureAwait(false);
         var span = TagSpan.At(before, line);
 
         if (span is null)

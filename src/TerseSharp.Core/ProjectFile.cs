@@ -397,7 +397,7 @@ public static class ProjectFile
         if (!File.Exists(full))
             return null;
 
-        var text = await File.ReadAllTextAsync(full).ConfigureAwait(false);
+        var text = await EncodedFile.TextAsync(full, CancellationToken.None).ConfigureAwait(false);
 
         return new ProjectSource(XDocument.Parse(text, LoadOptions.PreserveWhitespace), text);
     }

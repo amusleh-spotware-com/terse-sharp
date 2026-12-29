@@ -49,14 +49,13 @@ public sealed class ResxIndex
             names.Remove(path);
     }
 
-    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Synchronous .resx index leaf, called from the parsed-document cache that every resx tool shares. Removing it means an async index, not a local change.")]
     private static Result<ResxDocument> Parse(string path)
     {
         string text;
 
         try
         {
-            text = File.ReadAllText(path);
+            text = EncodedFile.Text(path);
         }
         catch (IOException exception)
         {

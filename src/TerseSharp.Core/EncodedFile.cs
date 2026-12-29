@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.CodeAnalysis.Text;
 
@@ -19,6 +20,9 @@ internal static class EncodedFile
 
     public static async Task<string> TextAsync(string path, CancellationToken cancellationToken) =>
         Text(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one synchronous read of the Razor and .resx index leaves, whose callers are synchronous projections over a file set. Removing it means an async index, not a local change.")]
+    public static string Text(string path) => Text(File.ReadAllBytes(path));
 
     public static async Task<string> TextAsync(Stream stream, CancellationToken cancellationToken)
     {

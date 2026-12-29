@@ -519,7 +519,7 @@ public sealed class WorkspaceSyncTests
 
         await File.WriteAllTextAsync(path, newer, TestContext.Current.CancellationToken);
 
-        Assert.False(await loaded.Workspace.AbsorbAsync(updated, static () => false, TestContext.Current.CancellationToken));
+        Assert.False(await loaded.Workspace.AbsorbAsync(loaded.Workspace.Solution, updated, static () => false, TestContext.Current.CancellationToken));
         Assert.Equal(newer, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 
@@ -533,6 +533,7 @@ public sealed class WorkspaceSyncTests
         var absorbed = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken) + "// absorbed\n";
 
         Assert.True(await loaded.Workspace.AbsorbAsync(
+            loaded.Workspace.Solution,
             loaded.Workspace.Solution.WithDocumentText(id, Microsoft.CodeAnalysis.Text.SourceText.From(absorbed)),
             static () => true,
             TestContext.Current.CancellationToken));

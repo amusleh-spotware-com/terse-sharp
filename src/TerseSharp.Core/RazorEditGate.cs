@@ -44,8 +44,10 @@ public static class RazorEditGate
         if (AdditionalId(context) is not { } id)
             return false;
 
+        var encoding = await EncodedFile.EncodingAsync(context.FullPath, cancellationToken).ConfigureAwait(false);
+
         return await context.Workspace.AdoptAsync(
-            context.Workspace.Solution.WithAdditionalDocumentText(id, SourceText.From(updatedText)),
+            context.Workspace.Solution.WithAdditionalDocumentText(id, SourceText.From(updatedText, encoding)),
             cancellationToken).ConfigureAwait(false);
     }
 

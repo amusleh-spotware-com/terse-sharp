@@ -80,6 +80,19 @@ public sealed partial class WorkspaceRoutingE2ETests : IAsyncLifetime
     });
 
     [Fact]
+    public Task ANameSharedByALoadedAndAnEvictedSolution_IsNeverAnsweredFromTheLoadedOne() => ServedAsync(Directory.CreateDirectory(Path.Combine(root, "elsewhere")).FullName, 2, async server =>
+    {
+        await LoadAsync(server, Other, First);
+        var refused = await server.CallAsync("replace_symbol_body", new() { ["symbolId"] = "Class1.Run", ["body"] = "=> 9", ["workspace"] = "Demo" }, Token);
+
+        Assert.StartsWith("ERROR AmbiguousWorkspace: ", refused, StringComparison.Ordinal);
+        Assert.Contains("Demo.slnx (evicted) -> " + Home, refused, StringComparison.Ordinal);
+        Assert.Contains(" -> " + Other, refused, StringComparison.Ordinal);
+        Assert.Contains("Run() => 1;", await SourceAsync(Other), StringComparison.Ordinal);
+        Assert.Contains("was loaded again", await SearchedAsync(server, Home), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task TheSolutionOfTheServersOwnDirectory_IsEvictedLast() => ServedAsync(Path.GetDirectoryName(Home)!, 2, async server =>
     {
         await LoadAsync(server, First);

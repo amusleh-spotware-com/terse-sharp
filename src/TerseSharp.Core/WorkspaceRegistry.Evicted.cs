@@ -80,6 +80,15 @@ public sealed partial class WorkspaceRegistry
         return meant is [var only] ? only : WorkspaceIdentity.AtCheckoutRoot(meant, hint);
     }
 
+    private string[] Rivals(string hint)
+    {
+        var closest = WorkspaceIdentity.Closest(Known(), hint);
+
+        return WorkspaceIdentity.AtCheckoutRoot(closest, hint) is { Evicted: false }
+            ? []
+            : [.. closest.Where(static candidate => candidate.Evicted && File.Exists(candidate.SolutionPath)).Select(static gone => Path.GetFileName(gone.SolutionPath) + " (evicted) -> " + gone.SolutionPath)];
+    }
+
     private TerseError Missing(LoadedWorkspace[] loaded, string hint) => Errors.WorkspaceNotFound(
         hint,
         Names(loaded),

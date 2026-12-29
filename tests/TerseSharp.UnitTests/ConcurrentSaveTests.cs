@@ -1,0 +1,124 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace TerseSharp.UnitTests;
+
+[Collection(nameof(FixtureSolutionCollection))]
+public sealed class ConcurrentSaveTests
+{
+    private const string Saved = "// saved outside\n";
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task SyncAsync_WhileAnEditOfAnotherFileLands_KeepsBothTextsAndTheNextEditBuildsOnThem()
+    {
+        using var loaded = await OpenedAsync();
+        var other = Other(loaded);
+
+        await SaveAsync(loaded, Saved);
+        loaded.Workspace.BeforeApply = async () => Assert.True(await EditedAsync(loaded, other, "// first\n"));
+        await loaded.SyncAsync(null, Token);
+        loaded.Workspace.BeforeApply = null;
+
+        Assert.EndsWith(Saved, await HeldAsync(loaded, Service(loaded)), StringComparison.Ordinal);
+        Assert.True(await EditedAsync(loaded, other, "// second\n"));
+        Assert.EndsWith("// first\n// second\n", await File.ReadAllTextAsync(loaded.Workspace.Solution.GetDocument(other)!.FilePath!, Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_WhileAReadAbsorbsASaveOfTheSameFile_RefusesAndKeepsTheSave()
+    {
+        using var loaded = await OpenedAsync();
+        var landed = true;
+
+        await SaveAsync(loaded, Saved);
+        loaded.Workspace.BeforeApply = async () => landed = await EditedAsync(loaded, Service(loaded), "// edit of the older text\n");
+        await loaded.SyncAsync(null, Token);
+        loaded.Workspace.BeforeApply = null;
+
+        Assert.False(landed);
+        Assert.EndsWith(Saved, await File.ReadAllTextAsync(loaded.Files.OrderServicePath, Token), StringComparison.Ordinal);
+        Assert.EndsWith(Saved, await HeldAsync(loaded, Service(loaded)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_WhenTheFileWasSavedOutsideWhileTheGateRan_RefusesAndReadsTheSaveNext()
+    {
+        using var loaded = await OpenedAsync();
+        var edited = await ForkedAsync(loaded, Service(loaded), "// edit\n");
+
+        await SaveAsync(loaded, Saved);
+
+        Assert.False(await loaded.Workspace.TryApplyAsync(edited, [Service(loaded)], Token));
+        Assert.EndsWith(Saved, await File.ReadAllTextAsync(loaded.Files.OrderServicePath, Token), StringComparison.Ordinal);
+
+        await loaded.SyncAsync(null, Token);
+
+        Assert.EndsWith(Saved, await HeldAsync(loaded, Service(loaded)), StringComparison.Ordinal);
+        Assert.True(await EditedAsync(loaded, Service(loaded), "// edit\n"));
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_AfterAReadAbsorbedAnotherFile_KeepsTheAbsorbedText()
+    {
+        using var loaded = await OpenedAsync();
+        var other = Other(loaded);
+        var edited = await ForkedAsync(loaded, other, "// edit\n");
+
+        await SaveAsync(loaded, Saved);
+        await loaded.SyncAsync(null, Token);
+
+        Assert.True(await loaded.Workspace.TryApplyAsync(edited, [other], Token));
+        Assert.EndsWith(Saved, await HeldAsync(loaded, Service(loaded)), StringComparison.Ordinal);
+        Assert.EndsWith("// edit\n", await HeldAsync(loaded, other), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_RightAfterAnUndo_LandsWithoutWaitingForTheWatcher()
+    {
+        using var loaded = await OpenedAsync();
+
+        Assert.True(await EditedAsync(loaded, Service(loaded), "// first\n"));
+        Assert.Equal("reverted the last change", await loaded.Workspace.UndoAsync(Token));
+        Assert.True(await EditedAsync(loaded, Service(loaded), "// second\n"));
+    }
+
+    private static DocumentId Service(TemporaryWorkspace loaded) => loaded.Document("OrderService.cs").Id;
+
+    private static DocumentId Other(TemporaryWorkspace loaded) => loaded.Workspace.Solution.Projects
+        .Single()
+        .Documents
+        .First(document => document.Name is not "OrderService.cs" && string.Equals(Path.GetDirectoryName(document.FilePath), loaded.Files.ProjectDirectory, StringComparison.OrdinalIgnoreCase))
+        .Id;
+
+    private static async Task SaveAsync(TemporaryWorkspace loaded, string appended)
+    {
+        await File.AppendAllTextAsync(loaded.Files.OrderServicePath, appended, Token);
+        loaded.Sync.Notice(loaded.Files.OrderServicePath);
+    }
+
+    private static async Task<Solution> ForkedAsync(TemporaryWorkspace loaded, DocumentId id, string appended)
+    {
+        var solution = loaded.Workspace.Solution;
+        var text = await solution.GetDocument(id)!.GetTextAsync(Token);
+
+        return solution.WithDocumentText(id, SourceText.From(text + appended, new UTF8Encoding(false)));
+    }
+
+    private static async Task<bool> EditedAsync(TemporaryWorkspace loaded, DocumentId id, string appended) =>
+        await loaded.Workspace.TryApplyAsync(await ForkedAsync(loaded, id, appended), [id], Token);
+
+    private static async Task<string> HeldAsync(TemporaryWorkspace loaded, DocumentId id) =>
+        (await loaded.Workspace.Solution.GetDocument(id)!.GetTextAsync(Token)).ToString();
+
+    private static async Task<TemporaryWorkspace> OpenedAsync()
+    {
+        var loaded = await TemporaryWorkspace.OpenAsync(Token);
+
+        await loaded.MaterialiseAsync(Token);
+
+        return loaded;
+    }
+}

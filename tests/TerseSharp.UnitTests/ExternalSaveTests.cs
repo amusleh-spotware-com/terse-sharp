@@ -46,7 +46,7 @@ public sealed class ExternalSaveTests
         var id = loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path)[0];
         var older = loaded.Workspace.Solution.WithDocumentText(id, SourceText.From(original + "// older\n"));
 
-        Assert.True(await loaded.Workspace.AbsorbAsync(older, () => SavedNow(path, original + "// newer\n"), TestContext.Current.CancellationToken));
+        Assert.True(await loaded.Workspace.AbsorbAsync(loaded.Workspace.Solution, older, () => SavedNow(path, original + "// newer\n"), TestContext.Current.CancellationToken));
         Assert.Equal(original + "// newer\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
 
         await loaded.SyncAsync(path, TestContext.Current.CancellationToken);

@@ -317,12 +317,12 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         lock (historyGate)
         {
-            if (writes.Overtaken(entry.Paths).Length > 0 || !Applied(rebased))
+            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(rebased))
                 return false;
 
             Record(entry);
 
-            Solution = forked;
+            Solution = WithAbsorbed(forked, entry.Paths);
             LastDiscard = CompilationDiscard.Edit;
             writes.Wrote(entry.Paths);
 
@@ -372,6 +372,9 @@ public sealed partial class LoadedWorkspace : IDisposable
 
             Solution = restored;
             writes.Wrote(entry.Paths);
+
+            foreach (var path in entry.Paths)
+                Sync.Settled(path);
 
             if (history.Count > 0 && ReferenceEquals(history[^1], entry))
                 history.RemoveAt(history.Count - 1);

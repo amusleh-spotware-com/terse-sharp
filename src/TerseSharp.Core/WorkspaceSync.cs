@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
-public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDisposable
+public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed) : IDisposable
 {
     public const int PendingCap = 5_000;
 
@@ -340,36 +340,6 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
             Rebuild();
     }
 
-    private async Task<List<string>> AbsorbAsync(
-    LoadedWorkspace workspace,
-    List<string> code,
-    HashSet<ChangeKind> kinds,
-    CancellationToken cancellationToken)
-    {
-        var changed = new List<string>();
-        if (code.Count is 0 || Reloading)
-            return changed;
-
-        var updated = workspace.Solution;
-        foreach (var path in code)
-            updated = await MergeAsync(updated, path, changed, cancellationToken).ConfigureAwait(false);
-
-        if (changed.Count is 0)
-            return changed;
-
-        if (Shifted(changed))
-            return [];
-
-        if (await workspace.AbsorbAsync(updated, () => changed.All(Stable), cancellationToken).ConfigureAwait(false))
-            kinds.Add(ChangeKind.Code);
-        else if (Shifted(changed))
-            return [];
-        else
-            Rebuild();
-
-        return changed;
-    }
-
     private async Task<Solution> MergeAsync(
         Solution solution,
         string path,
@@ -404,10 +374,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
             return solution;
         }
 
-        if (FileStamp.Of(path) == stamp)
-            stamps[path] = stamp;
-
-        return merged;
+        return Stamped(path, stamp, solution, merged);
     }
     private static async Task<Solution> ReplaceAsync(
         Document document,
@@ -510,25 +477,6 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         Bumped(ChangeKind.Files);
     }
 
-    private bool Shifted(List<string> changed)
-    {
-        if (changed.All(Stable))
-            return false;
-
-        foreach (var path in changed)
-            Requeue(path);
-
-        return true;
-    }
-
-    private bool Stable(string path) =>
-        stamps.TryGetValue(path, out var stamp) && stamp == FileStamp.Of(path);
-
-    private void Requeue(string path)
-    {
-        stamps.TryRemove(path, out _);
-        pending[path] = 0;
-    }
 
     private int noticedEvents;
 

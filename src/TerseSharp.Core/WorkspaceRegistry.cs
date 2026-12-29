@@ -248,6 +248,7 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
 
         return best switch
         {
+            [_] when Rivals(hint) is { Length: > 0 } rivals => Result.Fail<WorkspaceLease>(Errors.AmbiguousWorkspace([.. Names(best), .. rivals])),
             [var only] => Ok(only, semantic),
             [] => Result.Fail<WorkspaceLease>(Missing(loaded, hint)),
             _ when OneCheckout([.. best.Select(workspace => workspace.Git)]) && AtWorktreeRoot(best, hint) is { } rooted => Rooted(rooted, best.Length, semantic),

@@ -56,7 +56,7 @@ public static class LandedWrites
     }
 
     internal static async Task<bool> HoldsAsync(string full, string content, CancellationToken cancellationToken) =>
-        File.Exists(full) && Same(await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false), content);
+        File.Exists(full) && Same(await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false), content);
 
     private static int Skip(ReadOnlySpan<char> text, int index) =>
         index + 1 < text.Length && text[index] is '\r' && text[index + 1] is '\n' ? index + 1 : index;

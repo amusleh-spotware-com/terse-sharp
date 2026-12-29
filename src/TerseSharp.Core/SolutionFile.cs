@@ -72,7 +72,7 @@ public static class SolutionFile
         string tool,
         string relative)
     {
-        var before = await File.ReadAllTextAsync(solutionPath).ConfigureAwait(false);
+        var before = await EncodedFile.TextAsync(solutionPath, CancellationToken.None).ConfigureAwait(false);
         var after = document.ToString() + Environment.NewLine;
 
         if (!dryRun)

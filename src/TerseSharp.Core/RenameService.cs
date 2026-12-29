@@ -24,6 +24,9 @@ public static class RenameService
         if (renamed.Changed is [])
             return Result.Ok(Unchanged(symbol, newName));
 
+        if (await XamlRename.RefusalAsync(workspace, symbol, newName, cancellationToken).ConfigureAwait(false) is { } unencodable)
+            return Result.Fail<string>(unencodable);
+
         var applied = await EditGate.ApplyAsync(workspace, renamed.Solution, renamed.Changed, options, cancellationToken).ConfigureAwait(false);
 
         if (!applied.IsOk)

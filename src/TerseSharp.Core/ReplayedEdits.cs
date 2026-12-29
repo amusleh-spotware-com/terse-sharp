@@ -34,7 +34,7 @@ public sealed record ReplayedEdits(FileService.TextEdit[] Pending, string[] Appl
         if (!Expands(edit) || Readable(root, edit.Path) is not { } full)
             return false;
 
-        return Landed(await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false), edit);
+        return Landed(await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false), edit);
     }
 
     private static string? Readable(string root, string? path) =>

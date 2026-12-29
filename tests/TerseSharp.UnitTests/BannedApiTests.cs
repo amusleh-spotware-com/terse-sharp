@@ -2,7 +2,7 @@ namespace TerseSharp.UnitTests;
 
 public sealed class BannedApiTests
 {
-    private const int MaxSuppressions = 18;
+    private const int MaxSuppressions = 15;
 
     private static readonly string Source = Path.Combine(Fixtures.RepositoryRoot, "src");
 

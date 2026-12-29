@@ -9,23 +9,18 @@ internal sealed class WriteLedger
 
     public void MarkRead() => Current.Value = new ReadMark(this, Interlocked.Read(ref generation));
 
-    public string[] Overtaken(IReadOnlyList<string> paths)
+    public string[] Overtaken(IReadOnlyList<string> paths, Predicate<string> savedOutside)
     {
-        if (Mark() is not { } mark)
-            return [];
+        var mark = Mark();
+        string[] overtaken = [.. paths.Where(path => savedOutside(path) || IsWrittenAfter(path, mark))];
 
-        var overtaken = new List<string>(paths.Count);
+        mark?.Overtaken = overtaken;
 
-        foreach (var path in paths)
-        {
-            if (written.TryGetValue(path, out var stamp) && stamp.Generation > mark.Generation && !ReferenceEquals(stamp.Writer, mark))
-                overtaken.Add(path);
-        }
-
-        mark.Overtaken = [.. overtaken];
-
-        return mark.Overtaken;
+        return overtaken;
     }
+
+    private bool IsWrittenAfter(string path, ReadMark? mark) =>
+        mark is not null && written.TryGetValue(path, out var stamp) && stamp.IsAfter(mark);
 
     public void Wrote(IEnumerable<string> paths)
     {
@@ -50,7 +45,10 @@ internal sealed class WriteLedger
     private ReadMark? Mark() =>
         Current.Value is { } mark && ReferenceEquals(mark.Ledger, this) ? mark : null;
 
-    private readonly record struct Stamp(long Generation, ReadMark? Writer);
+    private readonly record struct Stamp(long Generation, ReadMark? Writer)
+    {
+        public bool IsAfter(ReadMark mark) => Generation > mark.Generation && !ReferenceEquals(Writer, mark);
+    }
 
     private sealed class ReadMark(WriteLedger ledger, long generation)
     {
