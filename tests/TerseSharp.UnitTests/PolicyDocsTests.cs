@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
 
-public sealed class PolicyDocsTests
+public sealed partial class PolicyDocsTests
 {
+    [GeneratedRegex(@"```json\s+(.*?)```", RegexOptions.Singleline)]
+    private static partial Regex Sample { get; }
+
     private const string Skill = "src/TerseSharp.Server/Assets/SKILL.md";
 
     [Fact]
@@ -40,6 +44,24 @@ public sealed class PolicyDocsTests
         var topics = PolicyRules.All.Count(static rule => rule.Group is not PolicyGroup.Structure);
 
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"`{PolicyRules.All[^1].Id}`: {topics} rules in {PolicyGroups.All.Count} groups"), await TextOfAsync(Skill), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("NUGET_README.md")]
+    [InlineData(Skill)]
+    public async Task TheDocs_ShowOnlyPoliciesTheServerReadsWhole(string document)
+    {
+        var samples = Sample.Matches(await TextOfAsync(document)).Select(static match => match.Groups[1].Value).Where(static text => text.Contains("\"policy\"", StringComparison.Ordinal)).ToArray();
+
+        Assert.NotEmpty(samples);
+        Assert.All(samples, static sample =>
+        {
+            var options = PolicySettings.Parse(sample);
+
+            Assert.Null(options.Failure);
+            Assert.Empty(options.Ignored);
+        });
     }
 
     private static bool IsNamed(PolicyRuleInfo rule, string readme) =>

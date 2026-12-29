@@ -38,22 +38,13 @@ internal static class ProjectDiagnostics
     }
 
     private static bool Produces(DiagnosticAnalyzer analyzer, IReadOnlyList<string> ids) =>
-        Supported(analyzer).Any(descriptor => DiagnosticIds.MatchesAny(descriptor.Id, ids));
+        AnalyzerReadings.Reported(analyzer).Any(descriptor => DiagnosticIds.MatchesAny(descriptor.Id, ids));
 
     public static ImmutableArray<DiagnosticAnalyzer> Producing(Project project, IReadOnlyList<string> ids) =>
         ids.Count is 0 ? Analyzers(project) : [.. Analyzers(project).Where(analyzer => Produces(analyzer, ids))];
 
-    public static ImmutableArray<DiagnosticAnalyzer> Suppressing(Project project, IReadOnlyList<string> ids)
-    {
-        try
-        {
-            return [.. Analyzers(project).OfType<DiagnosticSuppressor>().Where(suppressor => suppressor.SupportedSuppressions.Any(descriptor => DiagnosticIds.MatchesAny(descriptor.SuppressedDiagnosticId, ids)))];
-        }
-        catch (Exception exception) when (exception is TypeLoadException or MissingMemberException or FileNotFoundException)
-        {
-            return [];
-        }
-    }
+    public static ImmutableArray<DiagnosticAnalyzer> Suppressing(Project project, IReadOnlyList<string> ids) =>
+        [.. Analyzers(project).OfType<DiagnosticSuppressor>().Where(suppressor => AnalyzerReadings.Suppressed(suppressor).Any(descriptor => DiagnosticIds.MatchesAny(descriptor.SuppressedDiagnosticId, ids)))];
 
     public static async Task<ImmutableArray<Diagnostic>> OfProjectAsync(
         Project project,
@@ -69,19 +60,7 @@ internal static class ProjectDiagnostics
     }
 
     internal static IEnumerable<DiagnosticDescriptor> Descriptors(Project project) =>
-        Analyzers(project).SelectMany(static analyzer => Supported(analyzer));
-
-    private static ImmutableArray<DiagnosticDescriptor> Supported(DiagnosticAnalyzer analyzer)
-    {
-        try
-        {
-            return analyzer.SupportedDiagnostics;
-        }
-        catch (Exception exception) when (exception is TypeLoadException or MissingMemberException or FileNotFoundException)
-        {
-            return [];
-        }
-    }
+        Analyzers(project).SelectMany(static analyzer => AnalyzerReadings.Reported(analyzer));
 
     public static string[] Unsupported(IEnumerable<Project> projects, IReadOnlyList<string> ids, IEnumerable<Diagnostic> found, IEnumerable<string> emitted)
     {
@@ -94,7 +73,7 @@ internal static class ProjectDiagnostics
         {
             foreach (var analyzer in Analyzers(project))
             {
-                foreach (var descriptor in Supported(analyzer))
+                foreach (var descriptor in AnalyzerReadings.Reported(analyzer))
                     declared.Add(descriptor.Id);
             }
         }

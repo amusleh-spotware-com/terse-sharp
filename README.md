@@ -209,7 +209,8 @@ compiles, with the exact replacement in the `fix:` line. One line sets a whole t
     "bans": { "apis": { "T:System.Collections.ArrayList": "use List<T>" }, "presets": ["syncOverAsync"], "constructs": { "region": true } } } }
 ```
 
-`analyzers` judges the edit with any analyzer your projects reference, also one the build hides or turns off. `bans` names
+`analyzers` judges the edit with any analyzer your projects reference, also one the build hides or turns off; an id that only a group
+brings stays silent where your `.editorconfig` or `NoWarn` turns it off. `bans` names
 the APIs and constructs your team does not use; it reads an existing `BannedSymbols.txt` too.
 
 <details>

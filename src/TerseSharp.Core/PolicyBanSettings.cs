@@ -33,11 +33,20 @@ internal static class PolicyBanSettings
 
         ignored.AddRange(bans.Select(static entry => entry.Key).Where(static key => !Keys.Contains(key)).Select(static key => Section + "." + key));
 
-        return Raised(options with { Bans = Read(bans, options.Bans, ignored) });
+        var held = Read(bans, options.Bans, ignored) with { IsRuled = Rules(policy, PolicyRule.BannedApis) };
+
+        return Raised(options with { Bans = held }, policy, Read(bans, PolicyBanList.None, ImmutableArray.CreateBuilder<string>()));
     }
 
-    public static PolicyOptions Raised(PolicyOptions options) =>
-        Raised(Raised(options, PolicyRule.BannedApis, options.Bans.ApiAction), PolicyRule.BannedConstructs, options.Bans.ConstructAction);
+    public static PolicyOptions Raised(PolicyOptions options, PolicyRule rule, PolicyAction strongest)
+    {
+        if (strongest is PolicyAction.Off)
+            return options;
+
+        var held = options.Limit(rule).Action;
+
+        return new PolicyRuleDelta(rule, strongest > held ? strongest : held, null).Applied(options);
+    }
 
     public static JsonObject Entries(JsonObject bans, string key, ImmutableArray<string>.Builder ignored)
     {
@@ -69,7 +78,7 @@ internal static class PolicyBanSettings
     {
         var actions = switches.Held.ToDictionary(StringComparer.Ordinal);
 
-        foreach (var (key, value) in Entries(bans, switches.Key, ignored))
+        foreach (var (key, value) in Switches(bans, switches.Key, ignored))
         {
             if (switches.Names.TryGetValue(key, out var name) && PolicyBanEntries.ActionOf(value) is { } action)
                 actions[name] = action;
@@ -93,13 +102,20 @@ internal static class PolicyBanSettings
         return null;
     }
 
-    private static PolicyOptions Raised(PolicyOptions options, PolicyRule rule, PolicyAction strongest)
+    private static IEnumerable<KeyValuePair<string, JsonNode?>> Switches(JsonObject bans, string key, ImmutableArray<string>.Builder ignored) => bans[key] is JsonArray names
+        ? names.Select(static name => KeyValuePair.Create(name?.ToString() ?? "null", (JsonNode?)JsonValue.Create(true)))
+        : Entries(bans, key, ignored);
+
+    private static PolicyOptions Raised(PolicyOptions options, JsonObject policy, PolicyBanList added)
     {
-        if (strongest is PolicyAction.Off)
-            return options;
+        var apis = Rules(policy, PolicyRule.BannedApis) ? options : Raised(options, PolicyRule.BannedApis, added.ApiAction);
 
-        var held = options.Limit(rule).Action;
-
-        return new PolicyRuleDelta(rule, strongest > held ? strongest : held, null).Applied(options);
+        return Rules(policy, PolicyRule.BannedConstructs) ? apis : Raised(apis, PolicyRule.BannedConstructs, added.ConstructAction);
     }
+
+    private static bool Rules(JsonObject policy, PolicyRule rule) =>
+        policy["rules"] is JsonObject entries && entries.Any(entry => ActionOf(entry, rule) is not null);
+
+    private static PolicyAction? ActionOf(KeyValuePair<string, JsonNode?> entry, PolicyRule rule) =>
+        PolicyRules.ByKey(entry.Key) is { } info && info.Rule == rule ? PolicySettings.Delta(entry.Value, info)?.Action : null;
 }

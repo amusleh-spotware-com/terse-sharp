@@ -24,6 +24,8 @@ public sealed record PolicyBanList(
 
     public string? File { get; init; }
 
+    public bool IsRuled { get; init; }
+
     public ImmutableArray<BannedApi> Own { get; init; } = [];
 
     public ImmutableArray<BanFile> Files { get; init; } = [];

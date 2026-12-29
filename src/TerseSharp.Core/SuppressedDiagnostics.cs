@@ -69,15 +69,6 @@ internal static class SuppressedDiagnostics
         return [.. declared.Where(suppressor => Suppresses(suppressor, ids))];
     }
 
-    private static bool Suppresses(DiagnosticSuppressor suppressor, HashSet<string> ids)
-    {
-        try
-        {
-            return suppressor.SupportedSuppressions.Any(descriptor => ids.Contains(descriptor.SuppressedDiagnosticId));
-        }
-        catch (Exception exception) when (exception is TypeLoadException or MissingMemberException or FileNotFoundException)
-        {
-            return false;
-        }
-    }
+    private static bool Suppresses(DiagnosticSuppressor suppressor, HashSet<string> ids) =>
+        AnalyzerReadings.Suppressed(suppressor).Any(descriptor => ids.Contains(descriptor.SuppressedDiagnosticId));
 }

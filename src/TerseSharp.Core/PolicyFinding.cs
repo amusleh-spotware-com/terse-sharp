@@ -21,13 +21,15 @@ public sealed record PolicyFinding(
 
     public string? Fix { get; init; }
 
+    public string? Shape { get; init; }
+
     public string Id => Code ?? PolicyRules.Of(Rule).Id;
 
     public string Remedy => Fix ?? PolicyRules.Of(Rule).Remedy;
 
     public string Key => string.Create(
             CultureInfo.InvariantCulture,
-            $"{Id}|{Path}|{Declaration}");
+            $"{Id}|{Path}|{Declaration}{(Shape is null ? null : "|")}{Shape}");
 
     public string Render() => string.Create(
         CultureInfo.InvariantCulture,

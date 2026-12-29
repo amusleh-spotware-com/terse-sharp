@@ -71,6 +71,7 @@ internal static class CodeRuleScan
         return new(rule, found.Hit.Advisory ? PolicyAction.Warn : action, context.Path, position.Line + 1, position.Character + 1, DeclarationName.Of(node), found.Hit.Measured, "", "")
         {
             Fix = found.Hit.Fix,
+            Shape = found.Hit.Shape ?? found.Rule.Shape,
             Override = match?.Label(rule),
         };
     }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -61,12 +62,28 @@ internal static class FeatureProbe
         [LanguageFeature.Union] = "sealed class First { } sealed class Second { } union Probe(First, Second);",
     }.ToFrozenDictionary();
 
+    private static readonly string[] CompilerNeeds =
+    [
+        "System.Runtime.CompilerServices.IsExternalInit",
+        "System.Runtime.CompilerServices.RequiredMemberAttribute",
+        "System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute",
+        "System.Runtime.CompilerServices.CollectionBuilderAttribute",
+        "System.Runtime.CompilerServices.ParamCollectionAttribute",
+        "System.Threading.Lock",
+        "System.ReadOnlySpan`1",
+    ];
+
+    private static readonly ConditionalWeakTable<CSharpCompilation, string> Identities = [];
+
     public static bool Compiles(Compilation compilation, LanguageFeature feature) =>
         compilation is CSharpCompilation typed
         && Answers.GetOrAdd((Identity(typed), typed.LanguageVersion, feature), static (key, held) => Test(held, key.Feature), typed);
 
-    private static string Identity(CSharpCompilation compilation) =>
-        string.Create(CultureInfo.InvariantCulture, $"{compilation.AssemblyName}|{compilation.ObjectType.ContainingAssembly?.Identity}|{compilation.ExternalReferences.Length}");
+    private static string Identity(CSharpCompilation compilation) => Identities.GetValue(compilation, static held =>
+        string.Create(CultureInfo.InvariantCulture, $"{held.AssemblyName}|{held.ObjectType.ContainingAssembly?.Identity}|{held.ExternalReferences.Length}|{Needs(held)}"));
+
+    private static string Needs(CSharpCompilation compilation) =>
+        string.Concat(CompilerNeeds.Select(name => compilation.GetTypesByMetadataName(name).IsEmpty ? '0' : '1'));
 
     private static bool Test(CSharpCompilation compilation, LanguageFeature feature)
     {

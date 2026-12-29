@@ -20,7 +20,7 @@ internal sealed class PolicyBaseline(FrozenSet<string> names, FrozenDictionary<s
         ? counts.TryGetValue(count.Subject, out var before) && count.Measure <= before
         : names.Contains(Named(finding));
 
-    private static bool JudgesAName(PolicyRule rule) =>
+    public static bool JudgesAName(PolicyRule rule) =>
         rule is PolicyRule.MethodNameLength or PolicyRule.MeaninglessSuffix or PolicyRule.Naming;
 
     private static string Named(PolicyFinding finding) => finding.Key + "|" + finding.Measured;

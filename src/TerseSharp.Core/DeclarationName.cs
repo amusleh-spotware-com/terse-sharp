@@ -12,6 +12,8 @@ internal static class DeclarationName
         .DefaultIfEmpty("<file>")
         .Aggregate((outer, inner) => string.Create(CultureInfo.InvariantCulture, $"{outer}.{inner}"));
 
+    public static bool IsNamed(SyntaxNode node) => Name(node) is not null;
+
     private static string? Name(SyntaxNode node) => node switch
     {
         BaseTypeDeclarationSyntax type => type.Identifier.ValueText,

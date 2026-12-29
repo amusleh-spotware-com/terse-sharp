@@ -69,7 +69,7 @@ public static class PolicySettings
         return PolicyBanSettings.With(PolicyGroupSettings.Analyzed(ruled, policy, ignored), policy, ignored);
     }
 
-    private static PolicyOptions Uniform(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
+    internal static PolicyOptions Uniform(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
     {
         if (policy[ActionKey] is not { } declared)
             return options;

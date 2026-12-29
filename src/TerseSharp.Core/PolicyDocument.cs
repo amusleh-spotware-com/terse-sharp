@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -44,19 +45,21 @@ public static class PolicyDocument
         policy["cognitiveThreshold"] ??= JsonValue.Create(PolicyRules.CognitiveThreshold);
         policy["allowOverride"] ??= JsonValue.Create(true);
 
+        var effective = PolicySettings.Uniform(PolicyOptions.Defaults, policy, ImmutableArray.CreateBuilder<string>());
+
         foreach (var info in PolicyRules.All.Where(static info => info.Group is PolicyGroup.Structure))
-            rules[info.Key] ??= Rule(info);
+            rules[info.Key] ??= Rule(effective.Limit(info.Rule));
 
         foreach (var info in PolicyGroups.All)
-            groups[info.Key] ??= JsonValue.Create(Word(info.Default));
+            groups[info.Key] ??= JsonValue.Create(Word(effective.Groups[info.Group]));
 
         return root;
     }
 
-    private static JsonObject Rule(PolicyRuleInfo info) => new()
+    private static JsonObject Rule(PolicyLimit limit) => new()
     {
-        ["action"] = JsonValue.Create(Word(info.Action)),
-        ["limit"] = JsonValue.Create(info.Default),
+        ["action"] = JsonValue.Create(Word(limit.Action)),
+        ["limit"] = JsonValue.Create(limit.Value),
     };
 
     private static JsonObject? Section(JsonObject owner, string name)

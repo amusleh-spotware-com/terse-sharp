@@ -8,6 +8,8 @@ internal static class PolicyBanFile
 {
     public const string Origin = "bans.file";
 
+    public const long MaxBytes = 1024 * 1024;
+
     public static async Task<PolicyOptions> LoadedAsync(PolicyOptions options, string configPath, CancellationToken cancellationToken)
     {
         if (options.Bans.File is not { } file)
@@ -18,6 +20,9 @@ internal static class PolicyBanFile
 
         try
         {
+            if (new FileInfo(path).Length > MaxBytes)
+                return Ignoring(cleared, Origin + " " + file + " (is past the 1 MB ceiling)");
+
             var listed = BannedSymbolText.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), Origin);
 
             return Joined(cleared, listed, file);
@@ -31,7 +36,8 @@ internal static class PolicyBanFile
     private static PolicyOptions Joined(PolicyOptions options, BannedSymbols listed, string file)
     {
         var bans = options.Bans;
-        var joined = PolicyBanSettings.Raised(options with { Bans = bans with { Apis = PolicyBanList.Merged([.. bans.Apis, .. listed.Entries, .. bans.Own]) } });
+        var merged = options with { Bans = bans with { Apis = PolicyBanList.Merged([.. bans.Apis, .. listed.Entries, .. bans.Own]) } };
+        var joined = bans.IsRuled || listed.Entries is [] ? merged : PolicyBanSettings.Raised(merged, PolicyRule.BannedApis, PolicyAction.Warn);
 
         return listed.Malformed is 0
             ? joined

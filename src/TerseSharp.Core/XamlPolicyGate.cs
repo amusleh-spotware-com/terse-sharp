@@ -6,7 +6,7 @@ internal static class XamlPolicyGate
     {
         var (directory, display) = TextPolicyGate.Located(workspace?.Root, source.Path);
         var loaded = await PolicyCache.ForAsync(directory, cancellationToken).ConfigureAwait(false);
-        var clean = PolicyVerdict.Clean with { Overridden = overridden };
+        var clean = PolicyVerdict.Clean with { Overridden = overridden, Notice = PolicySettings.Notice(loaded) };
 
         if (!Runs(loaded.Effective) || GeneratedCode.IsGenerated(directory, source.Path))
             return clean;

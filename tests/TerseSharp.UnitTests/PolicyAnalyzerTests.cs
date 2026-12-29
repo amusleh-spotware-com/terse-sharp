@@ -69,7 +69,30 @@ public sealed class PolicyAnalyzerTests
         var result = await AddAsync(workspace, "public int Balance() => 1;");
 
         Assert.Contains("NOTE policy  ZZ9999 is declared by no analyzer this project references, so it was not judged", result.Value!, StringComparison.Ordinal);
-        Assert.Contains("NOTE policy  CA1812 is reported only when a whole compilation ends, so an edit cannot judge it - analyze does", result.Value, StringComparison.Ordinal);
+        Assert.Contains("NOTE policy  CA1812 is reported only when a whole compilation ends, so an edit cannot judge it - analyze ids=CA1812 does", result.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"policy":{"analyzers":{"CA1002":"warn"}}}""", true)]
+    [InlineData("""{"policy":{}}""", false)]
+    public async Task AnalyzeAsync_ForAnIdOnlyThePolicyTurnsOn_FindsWhatAnEditReports(string policy, bool isFound)
+    {
+        using var workspace = await OpenAsync(policy);
+
+        var edit = await AddAsync(workspace, "public static System.Collections.Generic.List<int> Totals() => [];");
+        var report = await AnalysisService.AnalyzeAsync(
+            workspace.Workspace,
+            workspace.Files.OrderServicePath,
+            Microsoft.CodeAnalysis.DiagnosticSeverity.Info,
+            ["CA1002"],
+            includeDeadCode: false,
+            maxResults: 200,
+            sinceLast: false,
+            changed: false,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(isFound, edit.Value!.Contains("WARNING policy  CA1002", StringComparison.Ordinal));
+        Assert.Equal(isFound, report.Contains("CA1002 info", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -77,12 +100,16 @@ public sealed class PolicyAnalyzerTests
     {
         using var workspace = await OpenAsync("{}");
         var solution = workspace.Workspace.Solution;
-        var target = new PolicyTarget(solution, [.. solution.Projects.First(static project => project.Name is "Fixture.Trading").DocumentIds], workspace.Workspace.Root);
+        var project = solution.Projects.First(static candidate => candidate.Name is "Fixture.Trading");
+        var target = new PolicyTarget(solution, [.. project.DocumentIds], workspace.Workspace.Root);
+        var options = PolicySettings.Parse("""{"policy":{"groups":{"performance":"off"},"analyzers":{"CA1822":"warn"}}}""");
+        var declared = ProjectDiagnostics.Descriptors(project).Select(static descriptor => descriptor.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count(options.AnalyzerActions().ContainsKey);
 
-        var scan = await PolicyAnalyzers.IntroducedAsync(target, target, PolicySettings.Parse("""{"policy":{"groups":{"performance":"off"},"analyzers":{"CA1822":"warn"}}}"""), TimeSpan.Zero, TestContext.Current.CancellationToken);
+        var scan = await PolicyAnalyzers.IntroducedAsync(target, target, options, TimeSpan.Zero, TestContext.Current.CancellationToken);
 
         Assert.Empty(scan.Findings);
-        Assert.EndsWith("analyzer id(s) not judged on this edit - they passed the 0 s budget; analyze reports them", Assert.Single(scan.Notes), StringComparison.Ordinal);
+        Assert.InRange(declared, 1, options.AnalyzerActions().Count - 1);
+        Assert.Equal(declared.ToString(System.Globalization.CultureInfo.InvariantCulture) + " analyzer id(s) not judged on this edit - they passed the 0 s budget in Fixture.Trading, which is said once per project; analyze ids= judges the ids you name", Assert.Single(scan.Notes));
     }
 
     private static async Task<TemporaryWorkspace> OpenAsync(string policy)

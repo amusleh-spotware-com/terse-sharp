@@ -46,6 +46,22 @@ public sealed class PolicyDocumentTests
     public void TopUp_ForAFileThatAlreadyDeclaresEveryRule_ChangesNothing() =>
         Assert.Null(PolicyDocument.TopUp(PolicyDocument.Render()));
 
+    [Theory]
+    [InlineData("""{"policy":{}}""")]
+    [InlineData("""{"policy":{"action":"off"}}""")]
+    [InlineData("""{"policy":{"action":"warn"}}""")]
+    [InlineData("""{"policy":{"action":"reject"}}""")]
+    [InlineData("""{"policy":{"action":"loud"}}""")]
+    [InlineData("""{"policy":{"action":"reject","groups":{"async":"off"},"rules":{"comments":"off","dateText":"warn"}}}""")]
+    public void TopUp_ForAnyTopLevelAction_ChangesNoRuleAndNoAnalyzer(string home)
+    {
+        var declared = PolicySettings.Parse(home);
+        var completed = PolicySettings.Parse(PolicyDocument.TopUp(home)!);
+
+        Assert.All(PolicyRules.All, info => Assert.Equal((info.Key, declared.Limit(info.Rule)), (info.Key, completed.Limit(info.Rule))));
+        Assert.Equal(declared.AnalyzerActions().OrderBy(static entry => entry.Key, StringComparer.Ordinal), completed.AnalyzerActions().OrderBy(static entry => entry.Key, StringComparer.Ordinal));
+    }
+
     [Fact]
     public void TopUp_ForAFileThatIsNotJson_LeavesItAlone() =>
         Assert.Null(PolicyDocument.TopUp("{ not json"));

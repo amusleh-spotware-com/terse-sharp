@@ -32,7 +32,7 @@ internal static class DeadBanIds
 
         foreach (var entry in index.Listed)
         {
-            if (Reason(entry.Id, context) is { } reason && OfferMemo.First(MemoKey, entry.Id))
+            if (Reason(entry.Id, context) is { } reason && OfferMemo.First(MemoKey, context.Project?.Solution.FilePath + "|" + entry.Id))
                 context.Notes.TryAdd(entry.Origin + ": " + entry.Id + " " + reason, 0);
         }
     }
@@ -44,6 +44,6 @@ internal static class DeadBanIds
 
         return context.Compilations.Any(compilation => BanIds.Resolves(id, compilation))
             ? null
-            : "resolves to nothing in " + (context.Project?.Name ?? context.Compilations[0].AssemblyName);
+            : "resolves to nothing in " + (context.Project?.Name ?? context.Compilations[0].AssemblyName) + ", the one project checked";
     }
 }

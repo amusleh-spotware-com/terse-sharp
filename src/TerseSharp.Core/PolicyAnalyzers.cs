@@ -8,8 +8,6 @@ namespace TerseSharp.Core;
 
 internal static class PolicyAnalyzers
 {
-    private const string MemoKey = "policy-analyzer";
-
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(3);
 
     private static readonly FrozenSet<string> QueryIds =
@@ -17,33 +15,59 @@ internal static class PolicyAnalyzers
 
     public static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, TimeSpan budget, CancellationToken cancellationToken)
     {
-        var wanted = options.AnalyzerActions();
+        var wanted = PolicyAnalyzerIds.From(options);
 
-        if (wanted.Count is 0)
+        if (wanted.IsEmpty)
             return new([], [], []);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var run = new AnalyzerRun(wanted, new PolicyAnalyzerFaults(), deadline.Token);
 
         deadline.CancelAfter(budget);
 
         try
         {
-            var current = await FoundAsync(after, wanted, deadline.Token).ConfigureAwait(false);
-            var held = current is [] ? [] : await FoundAsync(before, wanted, deadline.Token).ConfigureAwait(false);
+            var (held, current) = await PairAsync(before, after, run).ConfigureAwait(false);
 
-            return new(PolicyGate.Introduced(held, current), Undeclared(after, options), []);
+            return new(await PolicyMoves.SettledAsync(before, after, held, PolicyGate.Introduced(held, current), deadline.Token).ConfigureAwait(false), [.. PolicyAnalyzerNotes.Undeclared(after, options), .. run.Faults.Told(after)], []);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new([], [Unjudged(wanted.Count, budget)], []);
+            return new([], [.. PolicyAnalyzerNotes.Unjudged(after, wanted, budget), .. run.Faults.Told(after)], []);
         }
     }
 
-    private static string Unjudged(int count, TimeSpan budget) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{count} analyzer id(s) not judged on this edit - they passed the {budget.TotalSeconds:0} s budget; analyze reports them");
+    public static async Task<ImmutableArray<Diagnostic>> ReportedAsync(Project project, Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
+    {
+        var reported = await ProjectDiagnostics.RunAsync(compilation, project, analyzers, cancellationToken).ConfigureAwait(false);
+        var asked = await AskedAsync(project, compilation, wanted, cancellationToken).ConfigureAwait(false);
+        var known = reported.Select(static diagnostic => (diagnostic.Id, diagnostic.Location)).ToHashSet();
 
-    private static async Task<List<PolicyFinding>> FoundAsync(PolicyTarget target, FrozenDictionary<string, PolicyAction> wanted, CancellationToken cancellationToken)
+        return reported.AddRange(asked.Where(diagnostic => !known.Contains((diagnostic.Id, diagnostic.Location))));
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AskedAsync(Project project, Compilation compilation, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
+    {
+        var analyzers = wanted.IsEmpty ? [] : ProjectDiagnostics.Producing(project, wanted.Actions.Keys);
+
+        if (analyzers.IsEmpty)
+            return [];
+
+        var found = await ProjectDiagnostics
+            .RunAsync(wanted.Enabled(compilation), project, [.. analyzers, .. ProjectDiagnostics.Suppressing(project, wanted.Actions.Keys)], cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. found.Where(diagnostic => wanted.Judges(diagnostic, compilation.Options, cancellationToken))];
+    }
+
+    private static async Task<(List<PolicyFinding> Held, List<PolicyFinding> Current)> PairAsync(PolicyTarget before, PolicyTarget after, AnalyzerRun run)
+    {
+        var current = await FoundAsync(after, run).ConfigureAwait(false);
+
+        return (current is [] ? [] : await FoundAsync(before, run).ConfigureAwait(false), current);
+    }
+
+    private static async Task<List<PolicyFinding>> FoundAsync(PolicyTarget target, AnalyzerRun run)
     {
         List<PolicyFinding> found = [];
 
@@ -51,45 +75,33 @@ internal static class PolicyAnalyzers
         {
             var path = PositionFormat.Relative(target.Root, document.FilePath);
 
-            foreach (var diagnostic in await DiagnosticsAsync(document, wanted, cancellationToken).ConfigureAwait(false))
-                found.Add(await FindingAsync(diagnostic, path, wanted[diagnostic.Id], cancellationToken).ConfigureAwait(false));
+            foreach (var diagnostic in await DiagnosticsAsync(document, run).ConfigureAwait(false))
+                found.Add(await FindingAsync(diagnostic, path, run.Wanted.Actions[diagnostic.Id], run.Token).ConfigureAwait(false));
         }
 
         return found;
     }
 
-    private static async Task<IEnumerable<Diagnostic>> DiagnosticsAsync(Document document, FrozenDictionary<string, PolicyAction> wanted, CancellationToken cancellationToken)
+    private static async Task<IEnumerable<Diagnostic>> DiagnosticsAsync(Document document, AnalyzerRun run)
     {
-        var analyzers = ProjectDiagnostics.Producing(document.Project, wanted.Keys);
+        var analyzers = ProjectDiagnostics.Producing(document.Project, run.Wanted.Actions.Keys);
 
-        if (analyzers.IsEmpty || await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+        if (analyzers.IsEmpty || await document.GetSemanticModelAsync(run.Token).ConfigureAwait(false) is not { } model)
             return [];
 
-        var tree = model.SyntaxTree;
-        var enabled = Enabled(model.Compilation, tree, wanted.Keys, cancellationToken);
-        var run = enabled.WithAnalyzers([.. analyzers, .. ProjectDiagnostics.Suppressing(document.Project, wanted.Keys)], new CompilationWithAnalyzersOptions(document.Project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false));
-        var syntax = await run.GetAnalyzerSyntaxDiagnosticsAsync(tree, cancellationToken).ConfigureAwait(false);
-        var semantic = await run.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(tree), filterSpan: null, cancellationToken).ConfigureAwait(false);
-        var context = new RuleContext(PolicyOptions.Off, model) { Token = cancellationToken };
+        var enabled = run.Wanted.Enabled(model.Compilation);
+        var driver = enabled.WithAnalyzers([.. analyzers, .. ProjectDiagnostics.Suppressing(document.Project, run.Wanted.Actions.Keys)], run.Settings(document.Project));
+        var syntax = await driver.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, run.Token).ConfigureAwait(false);
+        var semantic = await driver.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(model.SyntaxTree), filterSpan: null, run.Token).ConfigureAwait(false);
+        var context = new RuleContext(PolicyOptions.Off, model) { Token = run.Token };
 
-        return syntax.Concat(semantic).Where(diagnostic => wanted.ContainsKey(diagnostic.Id) && !IsQueryFalseAlarm(diagnostic, context));
+        return syntax.Concat(semantic).Where(diagnostic => run.Wanted.Judges(diagnostic, model.Compilation.Options, run.Token) && !IsQueryFalseAlarm(diagnostic, context));
     }
 
     private static bool IsQueryFalseAlarm(Diagnostic diagnostic, RuleContext context) =>
         QueryIds.Contains(diagnostic.Id)
         && diagnostic.Location.SourceTree?.GetRoot(context.Token).FindNode(diagnostic.Location.SourceSpan) is { } node
         && RuleGuards.IsInQuery(node, context);
-
-    private static Compilation Enabled(Compilation compilation, SyntaxTree tree, IEnumerable<string> ids, CancellationToken cancellationToken)
-    {
-        var provider = compilation.Options.SyntaxTreeOptionsProvider;
-        var kept = ids.Where(id => provider?.TryGetDiagnosticValue(tree, id, cancellationToken, out var severity) is not true || severity is not ReportDiagnostic.Suppress);
-
-        return compilation.WithOptions(compilation.Options
-            .WithSyntaxTreeOptionsProvider(null)
-            .WithSpecificDiagnosticOptions(kept.Select(static id => KeyValuePair.Create(id, ReportDiagnostic.Warn)))
-            .WithGeneralDiagnosticOption(ReportDiagnostic.Default));
-    }
 
     private static async Task<PolicyFinding> FindingAsync(Diagnostic diagnostic, string path, PolicyAction action, CancellationToken cancellationToken)
     {
@@ -103,28 +115,9 @@ internal static class PolicyAnalyzers
         };
     }
 
-    private static ImmutableArray<string> Undeclared(PolicyTarget target, PolicyOptions options)
+    private sealed record AnalyzerRun(PolicyAnalyzerIds Wanted, PolicyAnalyzerFaults Faults, CancellationToken Token)
     {
-        if (options.Analyzers.Count is 0)
-            return [];
-
-        var projects = target.Documents().Select(static document => document.Project).Distinct().ToArray();
-        var descriptors = projects.SelectMany(ProjectDiagnostics.Descriptors).ToLookup(static descriptor => descriptor.Id, StringComparer.OrdinalIgnoreCase);
-
-        return
-        [
-            .. options.Analyzers.Keys
-                .Select(id => (Id: id, Reason: Reason([.. descriptors[id]])))
-                .Where(static entry => entry.Reason is not null && OfferMemo.First(MemoKey, entry.Id))
-                .Select(static entry => entry.Id + " " + entry.Reason),
-        ];
+        public CompilationWithAnalyzersOptions Settings(Project project) =>
+            new(project.AnalyzerOptions, onAnalyzerException: (cause, analyzer, _) => Faults.Add(analyzer, cause), concurrentAnalysis: true, logAnalyzerExecutionTime: false);
     }
-
-    private static string? Reason(DiagnosticDescriptor[] descriptors) => descriptors switch
-    {
-        [] => "is declared by no analyzer this project references, so it was not judged",
-        _ when descriptors.All(static descriptor => descriptor.CustomTags.Contains(WellKnownDiagnosticTags.CompilationEnd, StringComparer.Ordinal)) =>
-            "is reported only when a whole compilation ends, so an edit cannot judge it - analyze does",
-        _ => null,
-    };
 }

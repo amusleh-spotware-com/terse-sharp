@@ -141,11 +141,24 @@ public sealed class BannedApisRuleTests
         Assert.DoesNotContain(CodeRuleScan.Findings(root, context, null), static finding => finding.Rule is PolicyRule.BannedApis);
         Assert.Equal(
             [
-                "bans.apis: M:System.Console.Shout(*) resolves to nothing in Shop",
+                "bans.apis: M:System.Console.Shout(*) resolves to nothing in Shop, the one project checked",
                 "bans.apis: M:System.DateTime.op_Subtraction(System.DateTime,System.DateTime) is an operator, which is not judged",
-                "bans.apis: T:Gone.Api resolves to nothing in Shop",
+                "bans.apis: T:Gone.Api resolves to nothing in Shop, the one project checked",
             ],
             context.Notes.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("void Run() => _ = DateTime.Now;", "void Run() => Console.WriteLine(1);", 1)]
+    [InlineData("void Run() => Console.WriteLine(1);", "void Run() => Console.WriteLine(2);", 0)]
+    [InlineData("void Run() => Console.WriteLine(1);", "void Run() { Console.WriteLine(1); Console.WriteLine(2); }", 1)]
+    public void Introduced_ForOneBannedApiInPlaceOfAnother_ChargesTheNewOne(string before, string after, int expected)
+    {
+        var probe = Listing(""" "presets":{"ambientClock":"reject","consoleOutput":"reject"} """);
+
+        var introduced = PolicyGate.Introduced(probe.Findings(Class(before)), probe.Findings(Class(after)));
+
+        Assert.Equal(Enumerable.Repeat("uses Console.WriteLine, which bans.presets.consoleOutput forbids", expected), introduced.Select(static finding => finding.Measured));
     }
 
     private static CodeRuleProbe Listing(string bans) =>

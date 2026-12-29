@@ -8,7 +8,7 @@ internal sealed record ConstructShape(string Name, ImmutableArray<SyntaxKind> Ki
 {
     public bool Syntactic { get; init; }
 
-    public CodeRule Rule => new(PolicyRule.BannedConstructs, Kinds, Judged) { Syntactic = Syntactic };
+    public CodeRule Rule => new(PolicyRule.BannedConstructs, Kinds, Judged) { Syntactic = Syntactic, Shape = Name };
 
     public static ConstructShape Plain(string name, ImmutableArray<SyntaxKind> kinds, Func<SyntaxNode, ImmutableArray<RuleHit>> judge) =>
         new(name, kinds, (node, _) => judge(node)) { Syntactic = true };

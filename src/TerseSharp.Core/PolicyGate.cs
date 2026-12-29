@@ -87,7 +87,7 @@ public static class PolicyGate
         return counts;
     }
 
-    private static bool Take<TKey>(Dictionary<TKey, int> counts, TKey key)
+    internal static bool Take<TKey>(Dictionary<TKey, int> counts, TKey key)
         where TKey : notnull
     {
         if (!counts.TryGetValue(key, out var left) || left is 0)
@@ -104,7 +104,7 @@ public static class PolicyGate
 
         return current with
         {
-            Findings = Introduced(baseline.Findings, current.Findings),
+            Findings = await PolicyMoves.SettledAsync(before, after, baseline.Findings, Introduced(baseline.Findings, current.Findings), cancellationToken).ConfigureAwait(false),
             Notes = [.. baseline.Notes.Union(current.Notes, StringComparer.Ordinal)],
         };
     }

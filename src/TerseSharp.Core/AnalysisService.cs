@@ -103,7 +103,8 @@ public static class AnalysisService
         var scope = Scope(workspace, documents, unscoped);
         var harvest = new Harvest();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var bound = new Bound(deadline.Token, cancellationToken);
+        var options = await PolicyOptionsAsync(workspace, ambient, cancellationToken).ConfigureAwait(false);
+        var bound = new Bound(PolicyAnalyzerIds.Asked(options, ids), deadline.Token, cancellationToken);
 
         deadline.CancelAfter(timeout);
 
@@ -115,7 +116,6 @@ public static class AnalysisService
         var unfinished = new HashSet<ProjectId>(harvest.Unfinished);
         var finished = unfinished.Count is 0 ? targets : Array.FindAll(targets, project => !unfinished.Contains(project.Id));
         var (Findings, Finished) = await DeadCodeAsync(workspace, finished, scope, includeDeadCode, bound).ConfigureAwait(false);
-        var options = await PolicyOptionsAsync(workspace, ambient, cancellationToken).ConfigureAwait(false);
         var policy = await PolicyAsync(workspace, options, Scanned(finished, documents), cancellationToken).ConfigureAwait(false);
         var partial = new Partial(targets.Length, Unfinished(workspace, targets, documents, unfinished), !Finished, timeout);
 
@@ -164,7 +164,7 @@ public static class AnalysisService
     {
         try
         {
-            harvest.Keep(project, await ProjectFindingsAsync(project, bound.Deadline).ConfigureAwait(false));
+            harvest.Keep(project, await ProjectFindingsAsync(project, bound.Wanted, bound.Deadline).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (bound.Expired)
         {
@@ -364,7 +364,7 @@ public static class AnalysisService
 
     private readonly record struct ProjectFindings(ImmutableArray<Diagnostic> Diagnostics, bool Analyzed);
 
-    private readonly record struct Bound(CancellationToken Deadline, CancellationToken Caller)
+    private readonly record struct Bound(PolicyAnalyzerIds Wanted, CancellationToken Deadline, CancellationToken Caller)
     {
         public bool Expired => Deadline.IsCancellationRequested && !Caller.IsCancellationRequested;
     }
@@ -376,7 +376,7 @@ public static class AnalysisService
         public bool IsPartial => Unfinished.Projects is { Length: > 0 } || DeadCodeUnfinished;
     }
 
-    private static async Task<ProjectFindings> ProjectFindingsAsync(Project project, CancellationToken cancellationToken)
+    private static async Task<ProjectFindings> ProjectFindingsAsync(Project project, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -391,7 +391,7 @@ public static class AnalysisService
         if (analyzers.IsEmpty)
             return new(compiler, Analyzed: false);
 
-        var analyzed = await ProjectDiagnostics.RunAsync(compilation, project, analyzers, cancellationToken).ConfigureAwait(false);
+        var analyzed = await PolicyAnalyzers.ReportedAsync(project, compilation, analyzers, wanted, cancellationToken).ConfigureAwait(false);
 
         return new(compiler.AddRange(analyzed), Analyzed: true);
     }

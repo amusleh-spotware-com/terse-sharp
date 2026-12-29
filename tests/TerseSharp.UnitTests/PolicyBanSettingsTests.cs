@@ -41,7 +41,10 @@ public sealed class PolicyBanSettingsTests
     [Theory]
     [InlineData("\"presets\":{\"xyz\":true}", "bans.presets.xyz")]
     [InlineData("\"presets\":{\"obsolete\":\"loud\"}", "bans.presets.obsolete")]
-    [InlineData("\"presets\":[]", "bans.presets")]
+    [InlineData("\"presets\":[\"xyz\"]", "bans.presets.xyz")]
+    [InlineData("\"constructs\":[7]", "bans.constructs.7")]
+    [InlineData("\"presets\":\"obsolete\"", "bans.presets")]
+    [InlineData("\"apis\":[\"T:System.Random\"]", "bans.apis")]
     [InlineData("\"constructs\":{\"xyz\":true}", "bans.constructs.xyz")]
     [InlineData("\"apis\":{\"System.Random\":true}", "bans.apis.System.Random")]
     [InlineData("\"apis\":{\"T:System.Random\":7}", "bans.apis.T:System.Random")]
@@ -76,6 +79,50 @@ public sealed class PolicyBanSettingsTests
         Assert.Equal([new BannedApi("T:System.GC", null, PolicyAction.Reject), new BannedApi("T:System.Random", "inject it", PolicyAction.Off)], near.Bans.Apis.OrderBy(static entry => entry.Id, StringComparer.Ordinal));
         Assert.Equal(PolicyAction.Warn, near.Bans.Presets["weakCrypto"]);
     }
+
+    [Fact]
+    public void Parse_WithAListOfNames_TurnsEachOnAsTrueDoes()
+    {
+        var options = Parsed(""" "presets":["syncOverAsync"],"constructs":["region","goto"] """);
+
+        Assert.Empty(options.Ignored);
+        Assert.Equal(PolicyAction.Warn, options.Bans.Presets["syncOverAsync"]);
+        Assert.Equal(["goto", "region"], options.Bans.Constructs.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(PolicyAction.Warn, options.Limit(PolicyRule.BannedConstructs).Action);
+        Assert.Empty(Parsed(""" "presets":[] """).Ignored);
+    }
+
+    [Theory]
+    [InlineData("""{"rules":{"bannedApis":"off"},"bans":{"constructs":{"region":true}}}""", PolicyAction.Off)]
+    [InlineData("""{"rules":{"bannedApis":"off"},"bans":{"apis":{"T:System.GC":"reject"}}}""", PolicyAction.Off)]
+    [InlineData("""{"rules":{"bannedApis":"warn"},"bans":{"apis":{"T:System.GC":"reject"}}}""", PolicyAction.Warn)]
+    [InlineData("""{"rules":{"bannedApis":true},"bans":{"apis":{"T:System.GC":"reject"}}}""", PolicyAction.Reject)]
+    [InlineData("""{"bans":{"constructs":{"region":true}}}""", PolicyAction.Reject)]
+    public void Parse_WhereTheNearerFileNamesTheRule_KeepsItsActionOverEveryBan(string near, PolicyAction expected)
+    {
+        var far = Parsed(""" "presets":{"ambientClock":"reject"} """);
+        var options = PolicySettings.Parse("{\"policy\":" + near + "}", far);
+
+        Assert.Equal(expected, options.Limit(PolicyRule.BannedApis).Action);
+    }
+
+    [Fact]
+    public void Parse_WhereANearerFileBansWhatAFartherRuleTurnedOff_RunsTheBan()
+    {
+        var far = PolicySettings.Parse("""{"policy":{"rules":{"bannedApis":"off","bannedConstructs":"off"}}}""");
+        var near = PolicySettings.Parse("""{"policy":{"bans":{"constructs":{"region":"reject"}}}}""", far);
+
+        Assert.Equal(PolicyAction.Off, near.Limit(PolicyRule.BannedApis).Action);
+        Assert.Equal(PolicyAction.Reject, near.Limit(PolicyRule.BannedConstructs).Action);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WithASymbolFileBesideARuleThatIsOff_LeavesTheRuleOff() =>
+        Assert.Equal(PolicyAction.Off, (await LoadedAsync(FileOnly + "},\"rules\":{\"bannedApis\":\"off\"", "T:System.Random")).Limit(PolicyRule.BannedApis).Action);
+
+    [Fact]
+    public async Task LoadAsync_WithASymbolFilePastTheCeiling_NamesItUnread() =>
+        Assert.EndsWith("bans.file BannedSymbols.txt (is past the 1 MB ceiling)", Assert.Single((await LoadedAsync(FileOnly, new string('/', 1024 * 1024 + 1))).Ignored), StringComparison.Ordinal);
 
     [Fact]
     public void Parse_WithOnlyTheGroup_TurnsOnEventsAndListsNothing()

@@ -45,7 +45,7 @@ internal static class BanVerdict
 
         var shown = Shown(symbol);
 
-        return [new("uses " + shown + ", which " + banned.Origin + " forbids", banned.Message ?? "write it without " + shown) { Action = Capped(banned.Action, context) }];
+        return [new("uses " + shown + ", which " + banned.Origin + " forbids", banned.Message ?? "write it without " + shown) { Action = Capped(banned.Action, context), Shape = banned.Id + " " + shown }];
     }
 
     private static INamedTypeSymbol? TypeNamedBy(SyntaxNode node, ISymbol symbol) => (node, symbol) switch

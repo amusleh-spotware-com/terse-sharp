@@ -316,6 +316,10 @@ public sealed class XamlPolicyGateTests : IDisposable
     public async Task EvaluateAsync_ForAnEditThatRepairsMalformedMarkup_ChargesNothing() =>
         Assert.Empty((await VerdictAsync(Reject, "<UserControl>", View(Broken))).Rejected);
 
+    [Fact]
+    public async Task EvaluateAsync_WhereThePolicyCannotBeRead_SaysSoOnAMarkupEdit() =>
+        Assert.Contains("policy could not be read", Assert.Single((await VerdictAsync("{ not json", View(Sound), View(Broken))).Lines(dryRun: false)), StringComparison.Ordinal);
+
     private static string View(string markup) => """<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">""" + markup + "</UserControl>";
 
     private async Task<PolicyVerdict> VerdictAsync(string policy, string before, string after)

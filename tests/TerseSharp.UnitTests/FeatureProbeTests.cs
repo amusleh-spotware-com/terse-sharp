@@ -28,6 +28,18 @@ public sealed class FeatureProbeTests
     internal void Compiles_WhereTheFrameworkLacksATheCompilerNeeds_RefusesTheFeatureWhateverTheLanguage(LanguageFeature feature, bool expected) =>
         Assert.Equal(expected, FeatureProbe.Compiles(Bare(), feature));
 
+    [Fact]
+    public void Compiles_AfterTheProjectDeclaresWhatTheFrameworkLacks_AnswersAgain()
+    {
+        var tree = CSharpSyntaxTree.ParseText(
+            "namespace System.Runtime.CompilerServices { public static class IsExternalInit { } }",
+            new CSharpParseOptions(LanguageVersion.Preview),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(FeatureProbe.Compiles(Bare(), LanguageFeature.InitAccessor));
+        Assert.True(FeatureProbe.Compiles(Bare().AddSyntaxTrees(tree), LanguageFeature.InitAccessor));
+    }
+
     private static CSharpCompilation Compilation(LanguageVersion version, string name) => CSharpCompilation.Create(
         name,
         [CSharpSyntaxTree.ParseText("class Own { }", new CSharpParseOptions(version))],

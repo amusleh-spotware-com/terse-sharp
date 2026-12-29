@@ -878,8 +878,8 @@ ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
 Opt-in by their own entry: `acceptToken`, `explicitNoToken`, `catchAll`, `nullForgiving`, `inheritance`.
 **`"analyzers":{"CA1822":"reject"}`** judges the edit with any referenced analyzer, even one the build hides.
 **`"bans"`** takes `apis` (documentation id: message, or `{message, action}`), `file` (a `BannedSymbols.txt`), `presets`
-(`syncOverAsync`, `ambientClock`, `consoleOutput`, `obsolete`, ...) and `constructs` (`region`, `dynamic`, `publicSetter`,
-`boolParameter`, ...). A `NOTE policy` line names what was not judged.
+(`syncOverAsync`, `ambientClock`, `obsolete`, ...) and `constructs` (`region`, `dynamic`, `publicSetter`, ...), both as
+`[name]` or `{name: action}`. A `NOTE policy` line names what was not judged.
 
 **`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate takes it; the
 edit lands with `WARNING policy overridden` naming every rule bypassed. `"allowOverride": false` refuses it.
