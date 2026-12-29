@@ -14,7 +14,12 @@ public readonly record struct XamlElementFact(
     string? Name,
     string Path,
     string? Uid,
-    IReadOnlyList<XamlAttributeFact> Attributes);
+    IReadOnlyList<XamlAttributeFact> Attributes)
+{
+    public XamlPosition NameScope { get; init; }
+
+    public XamlPosition KeyScope { get; init; }
+}
 
 public readonly record struct XamlResourceReference(int Line, string Key);
 
@@ -147,7 +152,11 @@ public sealed partial class XamlResourceGraph
             element.Name,
             element.Path,
             element.Uid,
-            [.. element.Element.Attributes().Select(attribute => new XamlAttributeFact(attribute.Name.LocalName, attribute.Value))]));
+            [.. element.Element.Attributes().Select(attribute => new XamlAttributeFact(attribute.Name.LocalName, attribute.Value))])
+        {
+            NameScope = XamlScopes.OfName(element.Element),
+            KeyScope = XamlScopes.OfKey(element.Element),
+        });
 
         if (element.Uid is { } uid)
             found.Uids.Add(new XamlUidSite(relative, element.Line, uid, element.TypeName));

@@ -937,10 +937,10 @@ regenerate it before referencing the key from C#, or the build will not see it.
 Covers **WPF, Avalonia (`.axaml`), WinUI and MAUI**; the dialect is detected from the root markup
 namespace and reported on every outline and validation.
 
-`xaml_validate` reports duplicate `x:Key`/`x:Name` and resources that resolve to **no** declaration
+`xaml_validate` reports duplicate `x:Key`/`x:Name` per dictionary/name scope and resources that resolve to **no** declaration
 anywhere under the workspace root — a key defined in `App.xaml` or a merged dictionary is not an
 error. Pass `scope: "solution"` to check every file. If a XAML file fails to parse it says so and
-switches resource checking off rather than reporting every key in that file as missing.
+switches resource checking off.
 `XAML006`-`XAML014` name markup that builds and then throws, stays empty or ignores a value, `XAML015`-`XAML018` advise;
 policy `xamlRules` judges the ones an edit introduces.
 

@@ -372,15 +372,15 @@ public static class XamlService
 
     private static IEnumerable<XamlIssue> Issues(XamlFileRecord file, XamlResourceGraph graph)
     {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var keys = new HashSet<(XamlPosition Scope, string Key)>();
+        var names = new HashSet<(XamlPosition Scope, string Name)>();
 
         foreach (var element in file.Elements)
         {
-            if (element.Key is { } key && !keys.Add(key))
+            if (element.Key is { } key && !keys.Add((element.KeyScope, key)))
                 yield return Issue(file.Relative, element.Line, "XAML001", $"duplicate x:Key '{key}'");
 
-            if (element.Name is { } name && !names.Add(name))
+            if (element.Name is { } name && !names.Add((element.NameScope, name)))
                 yield return Issue(file.Relative, element.Line, "XAML002", $"duplicate x:Name '{name}'");
         }
 
