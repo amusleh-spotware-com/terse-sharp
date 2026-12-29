@@ -68,7 +68,7 @@ this table once.
 | **Files** | a text hit, then "which declaration is that line in?" | `search_text(query, containers: true)` / `search_regex(query, containers: true)` — each hit becomes an id `get_symbol_source` takes |
 | **Files** | `grep -w` | `search_text(query, word: true)` — `search_regex` answers it with `\b` |
 | **Edits** | change a declaration's **attributes** — a tool `[Description]`, an `[Obsolete]` — without re-sending it | `edit_text(path, force: true, oldText: "<short unique fragment>")` — compile-gated; `allowErrors: true` skips it |
-| **Files** | `grep -o` | `search_regex(query, matchesOnly: true)` — compose with `unique: true`; `search_text` refuses it |
+| **Files** | `grep -o` | `search_regex(query, matchesOnly: true)` — every match, `unique: true` composes; `search_text` refuses it |
 | **Files** | `grep -c` / "is X in these files at all?" | `search_text(query, countOnly: true)` |
 | **Files** | `grep -r` in a log folder outside the repo | `search_text(query, root: "C:/logs")` |
 | **Files** | `sort \| uniq -c` over repeated log lines | `search_text(query, unique: true)` |

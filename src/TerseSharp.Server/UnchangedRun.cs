@@ -31,7 +31,7 @@ public sealed class UnchangedRun
 
     private static string Replayed(string tool, Seen seen, long timestamp) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{seen.Verdict}\nNOTE {tool} UNCHANGED - nothing was written since this exact call {Seconds(timestamp - seen.Timestamp)}s ago, so this is that answer replayed; force=true re-runs it");
+        $"{seen.Verdict}\nNOTE {tool} UNCHANGED - nothing was written since this exact call {Seconds(timestamp - seen.Timestamp)}s ago, so this is that answer replayed; {ReplayEscape.For(tool)} re-runs it");
 
     public void Remember(string key, string stamp, string verdict, long timestamp)
     {

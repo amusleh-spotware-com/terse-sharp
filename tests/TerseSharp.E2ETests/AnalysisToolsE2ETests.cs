@@ -538,7 +538,7 @@ public sealed class AnalysisToolsE2ETests(TerseServerFixture server)
             Assert.DoesNotContain("UNCHANGED", first, StringComparison.Ordinal);
             Assert.Contains("analyze UNCHANGED", second, StringComparison.Ordinal);
             Assert.StartsWith(first, second, StringComparison.Ordinal);
-            Assert.Contains("force=true re-runs it", second, StringComparison.Ordinal);
+            Assert.Contains("a changed argument such as maxResults= re-runs it", second, StringComparison.Ordinal);
         }
         finally
         {

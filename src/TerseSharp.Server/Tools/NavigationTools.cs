@@ -526,7 +526,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         return unscoped ? referenced + "\n" + FellBack : referenced;
     }
 
-    internal const int MaxCap = 1000;
+    internal const int MaxCap = ResultCap.Ceiling;
 
     private Task<string> Outlined(
             string[] requested,

@@ -104,7 +104,7 @@ public static partial class TextSearchService
 
         public TextSearchRequest Request { get; } = request;
 
-        public List<string> Found { get; } = [];
+        public List<LineHit> Found { get; } = [];
 
         public int[] Counts { get; } = request.CountOnly ? new int[request.Patterns.Length] : [];
 

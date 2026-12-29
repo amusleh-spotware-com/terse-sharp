@@ -82,13 +82,17 @@ public sealed class ResponseBuilder(string tool, string argument)
     }
 
     private string Brief(Counted count) => count.Total > count.Shown
-        ? string.Create(CultureInfo.InvariantCulture, $"{count.Shown}/{count.Total} {count.Unit} truncated - {count.Total - count.Shown} NOT shown{Steer(count)}")
+        ? string.Create(CultureInfo.InvariantCulture, $"{count.Shown}/{count.Total} {count.Unit} truncated - {count.Total - count.Shown} NOT shown{Ceiling(count)}{Steer(count)}")
         : string.Create(CultureInfo.InvariantCulture, $"{count.Shown} {count.Unit}{Offered(count)}");
 
     private string Advertised(Counted count) =>
         count.Shown >= SteerThreshold ? Steer(count) : string.Empty;
 
-    private string Steer(Counted count) => count.NarrowWith is { Length: > 0 } narrow && Trimmed(narrow) is { Length: > 0 } kept
+    private static string Ceiling(Counted count) => count.Shown is ResultCap.Ceiling
+        ? string.Create(CultureInfo.InvariantCulture, $" - one answer holds at most {ResultCap.Ceiling}")
+        : string.Empty;
+
+    private string Steer(Counted count) => count.NarrowWith is { Length: > 0 } narrow && Trimmed(narrow, count.Shown) is { Length: > 0 } kept
         ? " - narrow with " + Filled(kept, count.Total)
         : string.Empty;
 
@@ -113,9 +117,9 @@ public sealed class ResponseBuilder(string tool, string argument)
         return this;
     }
 
-    private string Trimmed(string narrow)
+    private string Trimmed(string narrow, int shown)
     {
-        if (!chosen)
+        if (!chosen && shown < ResultCap.Ceiling)
             return narrow;
 
         var kept = new List<string>(4);
@@ -131,7 +135,7 @@ public sealed class ResponseBuilder(string tool, string argument)
 
     private string Filled(string narrow, int total) => chosen || total <= 0 || !narrow.EndsWith("maxResults=", StringComparison.Ordinal)
         ? narrow
-        : string.Create(CultureInfo.InvariantCulture, $"{narrow}{total}");
+        : string.Create(CultureInfo.InvariantCulture, $"{narrow}{Math.Min(total, ResultCap.Ceiling)}");
 
     public ResponseBuilder Answered(int answered, int requested, string unit)
     {

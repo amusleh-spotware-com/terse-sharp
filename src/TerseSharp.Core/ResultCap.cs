@@ -2,6 +2,8 @@ namespace TerseSharp.Core;
 
 public static class ResultCap
 {
+    public const int Ceiling = 10_000;
+
     private const int SlackDivisor = 10;
     private const int WholeMultiple = 2;
 

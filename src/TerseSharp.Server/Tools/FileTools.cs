@@ -530,7 +530,7 @@ bool verbose) =>
         request.CountOnly,
         request.Containers,
         request.Word,
-        request.MaxResults is > 0 and <= NavigationTools.MaxCap,
+        request.MaxResults > 0,
         globs,
         request.Half);
 

@@ -158,7 +158,7 @@ public static partial class TextSearchService
         return offset < 0 ? match.At : match.At + offset;
     }
 
-    private static string Format(string relativePath, ReadOnlySpan<char> text, TextMatch match, ref LineTracker tracker, in HitContext context)
+    private static LineHit Format(string relativePath, ReadOnlySpan<char> text, TextMatch match, ref LineTracker tracker, in HitContext context)
     {
         var request = context.Request;
         var at = Content(text, match);
@@ -167,14 +167,16 @@ public static partial class TextSearchService
 
         var start = text[..at].LastIndexOf('\n') + 1;
         var end = EndOfLine(text, at);
-        var matched = text.Slice(match.At, match.Length).Trim();
-        var payload = request.MatchesOnly && matched.Length > 0 ? matched : text[start..end].Trim();
-        var tagged = request.SeveralPatterns ? Tagged(context.Matcher, text[start..end], match.Query) + " " : string.Empty;
-        var hit = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{relativePath}:{tracker.Line}{RecordSeparator}{tagged}{Container(context.Root, at)}{Shorten(payload)}");
+        var record = new LineRecord(
+            string.Create(CultureInfo.InvariantCulture, $"{relativePath}:{tracker.Line}{RecordSeparator}"),
+            request.SeveralPatterns ? Tagged(context.Matcher, text[start..end], match.Query) + " " : string.Empty,
+            Container(context.Root, at),
+            request.Around is 0 ? string.Empty : Around(text, new LineWindow(start, end, tracker.Line), request.Around));
+        var reach = match.At..EndOfLine(text, Math.Max(at, Resumed(match, request)));
 
-        return request.Around is 0 ? hit : hit + Around(text, new LineWindow(start, end, tracker.Line), request.Around);
+        return request.MatchesOnly && EveryMatch(text, reach, context.Matcher) is { Count: > 0 } spans
+            ? record.Spanned(text, spans, request.Unique)
+            : record.Whole(text[start..end].Trim());
     }
 
     private static string Around(ReadOnlySpan<char> text, LineWindow window, int context)
@@ -258,18 +260,20 @@ public static partial class TextSearchService
         }
 
         var cap = ResultCap.Shown(total, request.MaxResults);
-        var shown = new List<string>(Math.Min(cap, 512));
+        var shown = new List<LineHit>(Math.Min(cap, 512));
 
         foreach (var file in perFile)
             shown.AddRange(file.Hits.Take(Math.Max(0, cap - shown.Count)));
 
-        var tally = new SearchTally(shown.Count, total, skipped, firstSkipped, perFile.Count(file => file.Total > 0));
+        var tally = new SearchTally(shown.Count, total, skipped, firstSkipped, perFile.Count(file => file.Total > 0)) { Matches = shown.Sum(hit => hit.Matches) };
 
-        return request.Unique
-            ? Write(response, Collapsed(shown), request, tally)
-            : Write(response, shown, request, tally);
+        return Write(response, Flattened(shown, request), request, tally);
     }
-    private readonly record struct SearchTally(int Shown, int Total, int Skipped, string? FirstSkipped = null, int Files = 0);
+
+    private readonly record struct SearchTally(int Shown, int Total, int Skipped, string? FirstSkipped = null, int Files = 0)
+    {
+        public int Matches { get; init; }
+    }
 
     private static List<string> Collapsed(List<string> shown)
     {
@@ -322,7 +326,7 @@ public static partial class TextSearchService
         Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
     };
 
-    private readonly record struct FileHits(IReadOnlyList<string> Hits, int Total, int Skipped)
+    private readonly record struct FileHits(IReadOnlyList<LineHit> Hits, int Total, int Skipped)
     {
         public static FileHits None => new([], 0, 0);
 
@@ -690,12 +694,8 @@ public static partial class TextSearchService
         if (request.Root is { Length: > 0 } root)
             response.Note("outside-workspace  " + root);
 
-        if (records < tally.Shown)
-        {
-            response.Note(string.Create(
-                CultureInfo.InvariantCulture,
-                $"unique: {records} distinct line(s) collapsed from the {tally.Shown} shown; the x<count> on a record counts only what was shown"));
-        }
+        if (CountNote(records, request, tally) is { } note)
+            response.Note(note);
 
         if (tally.Skipped > 0)
             response.Note(Skipped(tally));
@@ -898,12 +898,12 @@ public static partial class TextSearchService
             counts[match.Query]++;
     }
 
-    private static List<string> Rows(string relativePath, List<string> hits, int total, int[] counts, TextSearchRequest request)
+    private static List<LineHit> Rows(string relativePath, List<LineHit> hits, int total, int[] counts, TextSearchRequest request)
     {
         if (!request.CountOnly)
             return hits;
 
-        return total is 0 ? [] : [Tally(relativePath, total, counts, request)];
+        return total is 0 ? [] : [LineHit.Single(Tally(relativePath, total, counts, request))];
     }
 
     private static string Tally(string relativePath, int total, int[] counts, TextSearchRequest request) => request.SeveralPatterns
@@ -941,7 +941,7 @@ public static partial class TextSearchService
             matched++;
 
             if (rows.Count < maxResults)
-                rows.Add(file.Hits[0]);
+                rows.Add(file.Hits[0].Records[0]);
         }
 
         return (rows, matched, lines, skipped);
