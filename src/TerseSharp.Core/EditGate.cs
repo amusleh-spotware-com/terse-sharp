@@ -18,12 +18,11 @@ public static class EditGate
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var aligned = await LinkedEdits.AlignedAsync(
-            workspace.Solution,
-            await AdoptEndingsAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false),
-            changed,
-            cancellationToken).ConfigureAwait(false);
-        var change = new SolutionChange(workspace.Solution, aligned.Solution, aligned.Changed, workspace.Root);
+        var change = await ChangeAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false);
+
+        if (await EncodingGate.RefusalAsync(change, cancellationToken).ConfigureAwait(false) is { } unheld)
+            return Result.Fail<string>(unheld);
+
         var diff = await DiffAsync(change, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
         var notes = await NotesAsync(workspace, change, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
@@ -429,6 +428,18 @@ public static class EditGate
         return string.Equals(current, adopted, StringComparison.Ordinal)
             ? solution
             : solution.WithDocumentText(id, SourceText.From(adopted, text.Encoding));
+    }
+
+    private static async Task<SolutionChange> ChangeAsync(
+        LoadedWorkspace workspace,
+        Solution updated,
+        IReadOnlyList<DocumentId> changed,
+        CancellationToken cancellationToken)
+    {
+        var ended = await AdoptEndingsAsync(workspace, updated, changed, cancellationToken).ConfigureAwait(false);
+        var aligned = await LinkedEdits.AlignedAsync(workspace.Solution, ended, changed, cancellationToken).ConfigureAwait(false);
+
+        return new SolutionChange(workspace.Solution, aligned.Solution, aligned.Changed, workspace.Root);
     }
 
     private static async Task<Solution> AdoptEndingsAsync(

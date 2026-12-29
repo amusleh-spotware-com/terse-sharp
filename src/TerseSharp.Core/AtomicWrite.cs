@@ -24,7 +24,7 @@ public static class AtomicWrite
 
         try
         {
-            await WriteAsync(temporary, content, EncodingOf(path), cancellationToken).ConfigureAwait(false);
+            await EncodedAsync(temporary, path, content, cancellationToken).ConfigureAwait(false);
             await MoveAsync(temporary, path, cancellationToken).ConfigureAwait(false);
 
             if (workspaceDocument)
@@ -36,6 +36,20 @@ public static class AtomicWrite
                 File.Delete(temporary);
         }
     }
+    private static async Task EncodedAsync(string temporary, string path, string content, CancellationToken cancellationToken)
+    {
+        var encoding = await EncodedFile.EncodingAsync(path, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await WriteAsync(temporary, content, encoding, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EncoderFallbackException lost)
+        {
+            throw new UnencodableTextException(path, encoding, lost);
+        }
+    }
+
     private static void EnsureDirectory(string path)
     {
         if (Path.GetDirectoryName(path) is { Length: > 0 } directory && !Directory.Exists(directory))

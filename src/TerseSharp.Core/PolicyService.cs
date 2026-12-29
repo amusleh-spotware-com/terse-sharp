@@ -149,13 +149,17 @@ public static partial class PolicyService
                 string.Create(CultureInfo.InvariantCulture, $"a minimum of {minimum}"));
     }
 
-    private static Measure? AsyncVoid(MemberDeclarationSyntax member) =>
-        member is MethodDeclarationSyntax method
-            && method.Modifiers.Any(SyntaxKind.AsyncKeyword)
-            && method.ReturnType is PredefinedTypeSyntax predefined
-            && predefined.Keyword.IsKind(SyntaxKind.VoidKeyword)
-                ? new Measure("async void method", "Task or ValueTask")
-                : null;
+    private static Measure? AsyncVoid(MemberDeclarationSyntax member)
+    {
+        if (member is not MethodDeclarationSyntax { ExplicitInterfaceSpecifier: null, ReturnType: PredefinedTypeSyntax { Keyword.ValueText: "void" } } method || !method.Modifiers.Any(SyntaxKind.AsyncKeyword))
+            return null;
+
+        var isHandler = method.ParameterList.Parameters is
+            [{ Type: PredefinedTypeSyntax { Keyword.ValueText: "object" } or NullableTypeSyntax { ElementType: PredefinedTypeSyntax { Keyword.ValueText: "object" } } }, { Type: { } arguments }]
+            && arguments.ToString().Contains(nameof(EventArgs), StringComparison.Ordinal);
+
+        return isHandler || method.Modifiers.Any(SyntaxKind.OverrideKeyword) ? null : new Measure("async void method", "Task or ValueTask");
+    }
 
     private static Measure? Suffix(BaseTypeDeclarationSyntax type, Scope scope)
     {

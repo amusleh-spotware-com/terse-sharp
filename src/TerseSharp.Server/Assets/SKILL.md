@@ -637,7 +637,9 @@ workspace. It clips at **40 960** characters unless `maxChars` says otherwise (c
 default is set so a whole-file read stays inline in your client rather than being spilled to a file
 that answers nothing, and the clip always names `next: startLine=`. A file whose bytes open with a
 Unicode byte order mark - UTF-16 LE or BE, UTF-32, UTF-8 - is decoded and served, not refused as
-binary, and a write back to it keeps that encoding; only a file carrying a real NUL code unit is
+binary, and a write back to it keeps that encoding. A file that is neither UTF-8 nor marked is read and
+written in the machine's code page (Windows-1252 where there is none), and an edit adding a character it
+cannot store is refused with nothing written. Only a file carrying a real NUL code unit is
 refused. A file another process holds open for writing is read; only a handle sharing no read access
 answers `ERROR FileLocked`. `lines="40-200"` is `startLine`/`endLine` as one value; `find_files
 root=` takes `globs=` too, and a glob that opens with a folder reads only that folder, through a folder link too; `search_text`/`search_regex` take `paths=[...]`, OR-ed into one file set.

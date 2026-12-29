@@ -101,7 +101,7 @@ public static partial class FileService
         if (!File.Exists(full))
             return Result.Fail<string>(Errors.DocumentNotFound(path));
 
-        var before = await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false);
+        var before = await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false);
         var notes = new List<string>();
         var rewritten = ElidedSearch.Stub(before, ElidedSearch.Literal(path) ? request.OldText : null, request.Occurrence) is { } stub
             ? Result.Fail<string>(stub)
@@ -234,7 +234,7 @@ public static partial class FileService
             .Select(entry => new PolicySource(entry.Rewrite.Value.Write.Full, entry.Rewrite.Value.Write.Before, entry.Rewrite.Value.Write.After))];
 
     private static async Task<string> OnDiskAsync(string full, CancellationToken cancellationToken) =>
-        File.Exists(full) ? await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
+        File.Exists(full) ? await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
 
     private static bool Rewrites(PendingWrite entry, bool inside) => inside || !string.Equals(entry.Before, entry.After, StringComparison.Ordinal);
 
@@ -658,7 +658,10 @@ public static partial class FileService
             Share = FileShare.ReadWrite | FileShare.Delete,
             Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
         });
-        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        if (encoding is null)
+            return await EncodedFile.TextAsync(stream, cancellationToken).ConfigureAwait(false);
+
+        using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true);
 
         return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -788,7 +791,7 @@ public static partial class FileService
         if (!File.Exists(full))
             return Result.Fail<(string, string)>(Errors.DocumentNotFound(path));
 
-        return Result.Ok((full, await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false)));
+        return Result.Ok((full, await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false)));
     }
 
     private static string Failed(int number, TerseError error) => string.Create(
@@ -1145,7 +1148,7 @@ public static partial class FileService
             return Introduced(workspace, full, content);
 
         var existing = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        var encoding = Preamble(existing.Encoding, document.FilePath!);
+        var encoding = await PreambleAsync(existing.Encoding, document.FilePath!, cancellationToken).ConfigureAwait(false);
         var updated = WithLinkedText(workspace.Solution, document.Id, SourceText.From(content, encoding));
 
         return new StagedWrite(updated, [.. LinkedIds(workspace.Solution, document.Id)]);
@@ -1191,7 +1194,7 @@ public static partial class FileService
 
         var document = workspace.Solution.GetDocument(entry.Document)!;
         var existing = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        var encoding = Preamble(existing.Encoding, document.FilePath!);
+        var encoding = await PreambleAsync(existing.Encoding, document.FilePath!, cancellationToken).ConfigureAwait(false);
 
         return WithLinkedText(updated, entry.Document!, SourceText.From(entry.After, encoding));
     }
@@ -1519,7 +1522,7 @@ public static partial class FileService
             CancellationToken cancellationToken)
     {
         var exists = File.Exists(full);
-        var before = exists ? await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
+        var before = exists ? await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
         var ending = exists
             ? new ChosenEnding(LineEndings.Dominant(before), Own: true)
             : await NewFileEnding.ChooseAsync(full, content, workspace.Contains(full) ? workspace.LineEnding : null, cancellationToken).ConfigureAwait(false);
@@ -2218,8 +2221,8 @@ public static partial class FileService
     private static int SectionLines(LineRange range, int fileTotal) =>
         Math.Min(range.End <= 0 ? fileTotal : range.End, fileTotal) - Math.Max(1, range.Start) + 1;
 
-    private static Encoding Preamble(Encoding? existing, string path) => existing is null or UTF8Encoding
-        ? AtomicWrite.EncodingOf(path)
+    private static async Task<Encoding> PreambleAsync(Encoding? existing, string path, CancellationToken cancellationToken) => existing is null or UTF8Encoding
+        ? await EncodedFile.EncodingAsync(path, cancellationToken).ConfigureAwait(false)
         : existing;
 
     private static string Unchanged(ResponseBuilder response, string path)
@@ -2660,7 +2663,7 @@ public static partial class FileService
     private static async Task<(string Before, string After, string? Ending)> UnboundAsync(string full, string content, CancellationToken cancellationToken)
     {
         var exists = File.Exists(full);
-        var before = exists ? await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
+        var before = exists ? await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
         var adopted = LineEndings.Adopt(content, LineEndings.Dominant(exists ? before : content));
         var (after, ending) = await FileEnding.KeptAsync(full, exists, before, adopted, cancellationToken).ConfigureAwait(false);
 

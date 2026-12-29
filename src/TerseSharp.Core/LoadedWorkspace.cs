@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
-public sealed class LoadedWorkspace : IDisposable
+public sealed partial class LoadedWorkspace : IDisposable
 {
     private const int HistoryDepth = 10;
 
@@ -230,9 +230,6 @@ public sealed class LoadedWorkspace : IDisposable
 
         return false;
     }
-
-    public Task<bool> AdoptAsync(Solution solution, CancellationToken cancellationToken) =>
-        AdoptAsync(solution, static () => true, cancellationToken);
 
     public void DropSnapshots(IReadOnlyList<string> paths)
     {
@@ -609,8 +606,6 @@ public sealed class LoadedWorkspace : IDisposable
             ? AddedAsync(source, target, id, cancellationToken)
             : ChangedAsync(source, target, id, cancellationToken);
 
-    private bool Applied(Solution rebased) => Applied(rebased, static () => true);
-
     public bool CompilationsDropped { get; private set; }
 
     public int Drops { get; private set; }
@@ -801,42 +796,35 @@ public sealed class LoadedWorkspace : IDisposable
         return realized;
     }
 
-    private bool Applied(Solution rebased, Func<bool> current)
+    private bool Applied(Solution rebased)
     {
-        var attempted = false;
         var applied = false;
 
         try
         {
             lock (ProjectGlobs.EvaluationGate)
-            {
-                attempted = current();
-                applied = attempted && workspace.TryApplyChanges(rebased);
-            }
+                applied = workspace.TryApplyChanges(rebased);
         }
         finally
         {
-            if (attempted && !applied)
+            if (!applied)
                 Interrupted();
         }
 
         return applied;
     }
 
-    public async Task<bool> AdoptAsync(Solution solution, Func<bool> current, CancellationToken cancellationToken)
+    public async Task<bool> AdoptAsync(Solution solution, CancellationToken cancellationToken)
     {
         Sync.Disturb();
 
         var rebased = await AbsorbedAsync(solution, cancellationToken).ConfigureAwait(false);
 
-        if (BeforeApply is { } racing)
-            await racing().ConfigureAwait(false);
-
         lock (historyGate)
         {
             var previous = Solution;
 
-            if (!Applied(rebased, current))
+            if (!Applied(rebased))
                 return false;
 
             Solution = solution;
@@ -845,8 +833,6 @@ public sealed class LoadedWorkspace : IDisposable
             return true;
         }
     }
-
-    internal Func<Task>? BeforeApply { get; set; }
 
     internal CompilationDiscard LastDiscard { get; private set; }
 

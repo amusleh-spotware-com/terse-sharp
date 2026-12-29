@@ -112,6 +112,21 @@ public sealed class PolicyServiceTests
     public void Inspect_ForAnAsyncTaskMethod_ReportsNothing() =>
         Assert.Empty(Findings(PolicyRule.AsyncVoid, "class Sample { async System.Threading.Tasks.Task Fire() { } }"));
 
+    [Theory]
+    [InlineData("async void OnChanged(object sender, System.EventArgs change) { }")]
+    [InlineData("async void OnChanged(object? sender, RoutedPropertyChangedEventArgs<double> change) { }")]
+    [InlineData("protected override async void OnStartup(int code) { }")]
+    [InlineData("async void IJob.Run() { }")]
+    public void Inspect_ForAnAsyncVoidWhoseSignatureIsForced_ReportsNothing(string member) =>
+        Assert.Empty(Findings(PolicyRule.AsyncVoid, "class Sample { " + member + " }"));
+
+    [Theory]
+    [InlineData("async void Fire(string sender, System.EventArgs change) { }")]
+    [InlineData("async void Fire(object sender, int code) { }")]
+    [InlineData("async void Fire(System.EventArgs change) { }")]
+    public void Inspect_ForAnAsyncVoidThatOnlyLooksLikeAHandler_ReportsIt(string member) =>
+        Assert.Equal("async void method", Assert.Single(Findings(PolicyRule.AsyncVoid, "class Sample { " + member + " }")).Measured);
+
     [Fact]
     public void Inspect_ForAConstructorPastMaximumConstructorDependencies_ReportsIt()
     {

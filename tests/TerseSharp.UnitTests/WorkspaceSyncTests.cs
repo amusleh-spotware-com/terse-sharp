@@ -507,7 +507,7 @@ public sealed class WorkspaceSyncTests
     }
 
     [Fact]
-    public async Task AdoptAsync_WhenTheFileMovedOnBeforeTheApply_NeverWritesTheOlderText()
+    public async Task AbsorbAsync_WhenTheFileMovedOnBeforeTheApply_NeverWritesTheOlderText()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
         await loaded.MaterialiseAsync(TestContext.Current.CancellationToken);
@@ -519,12 +519,12 @@ public sealed class WorkspaceSyncTests
 
         await File.WriteAllTextAsync(path, newer, TestContext.Current.CancellationToken);
 
-        Assert.False(await loaded.Workspace.AdoptAsync(updated, static () => false, TestContext.Current.CancellationToken));
+        Assert.False(await loaded.Workspace.AbsorbAsync(updated, static () => false, TestContext.Current.CancellationToken));
         Assert.Equal(newer, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task AdoptAsync_WhenTheFileIsStillCurrent_AdoptsTheAbsorbedText()
+    public async Task AbsorbAsync_WhenTheFileIsStillCurrent_AdoptsTheAbsorbedText()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
         await loaded.MaterialiseAsync(TestContext.Current.CancellationToken);
@@ -532,7 +532,7 @@ public sealed class WorkspaceSyncTests
         var id = loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path)[0];
         var absorbed = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken) + "// absorbed\n";
 
-        Assert.True(await loaded.Workspace.AdoptAsync(
+        Assert.True(await loaded.Workspace.AbsorbAsync(
             loaded.Workspace.Solution.WithDocumentText(id, Microsoft.CodeAnalysis.Text.SourceText.From(absorbed)),
             static () => true,
             TestContext.Current.CancellationToken));

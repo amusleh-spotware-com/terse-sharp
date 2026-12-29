@@ -56,7 +56,7 @@ public static class WorkspaceDivergence
         try
         {
             var memory = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-            var disk = SourceText.From(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false));
+            var disk = await EncodedFile.SourceAsync(file, cancellationToken).ConfigureAwait(false);
 
             return !memory.ContentEquals(disk);
         }

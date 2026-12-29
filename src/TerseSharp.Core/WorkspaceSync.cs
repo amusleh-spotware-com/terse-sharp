@@ -360,7 +360,7 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         if (Shifted(changed))
             return [];
 
-        if (await workspace.AdoptAsync(updated, () => changed.All(Stable), cancellationToken).ConfigureAwait(false))
+        if (await workspace.AbsorbAsync(updated, () => changed.All(Stable), cancellationToken).ConfigureAwait(false))
             kinds.Add(ChangeKind.Code);
         else if (Shifted(changed))
             return [];
@@ -415,10 +415,10 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
         CancellationToken cancellationToken)
     {
         var materialised = document.TryGetText(out _);
-        var text = Read(document.FilePath!);
+        var text = await EncodedFile.SourceAsync(document.FilePath!, cancellationToken).ConfigureAwait(false);
         var current = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
 
-        if (current.ContentEquals(text))
+        if (current.ContentEquals(text) && FileEncoding.Same(current.Encoding, text.Encoding))
         {
             if (!materialised)
                 changed.Add(document.FilePath!);
@@ -460,11 +460,6 @@ public sealed class WorkspaceSync(string root, WorkspaceGenerations seed) : IDis
 
         if (kinds.Count > 0)
             EditPulse.Observe();
-    }
-    private static SourceText Read(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return SourceText.From(stream);
     }
     private static Document? Find(Solution solution, string path) => solution
         .GetDocumentIdsWithFilePath(path)
