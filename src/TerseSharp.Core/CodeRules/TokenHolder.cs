@@ -21,7 +21,7 @@ internal static class TokenHolder
     {
         ILocalSymbol local => Held(local, TypeOf(local), TokenNearness.Token, LinkedArguments(local).Count > 0 ? TokenNearness.Linked : TokenNearness.Source),
         IParameterSymbol parameter => Held(parameter, parameter.Type, TokenNearness.Token, TokenNearness.Source) ?? Carried(parameter),
-        IFieldSymbol field => Held(field, field.Type, TokenNearness.Member, TokenNearness.MemberSource) ?? Requested(field, field.Type),
+        IFieldSymbol field when !IsNone(field) => Held(field, field.Type, TokenNearness.Member, TokenNearness.MemberSource) ?? Requested(field, field.Type),
         IPropertySymbol property => Held(property, property.Type, TokenNearness.Member, TokenNearness.MemberSource) ?? Requested(property, property.Type),
         _ => null,
     };
@@ -43,7 +43,7 @@ internal static class TokenHolder
         if (TaskTypes.IsToken(type))
             return new(symbol.Name, token, PositionOf(symbol));
 
-        return type.NullableAnnotation is not NullableAnnotation.Annotated && TaskTypes.IsSource(type)
+        return TaskTypes.IsSource(type) && TokenScope.IsKnownToBeSet(symbol, type)
             ? new(symbol.Name + ".Token", source, PositionOf(symbol))
             : null;
     }
@@ -69,4 +69,10 @@ internal static class TokenHolder
             : null;
 
     private static int PositionOf(ISymbol symbol) => symbol.Locations is [var location, ..] ? location.SourceSpan.Start : 0;
+
+    private static bool IsNone(IFieldSymbol field) => field.DeclaringSyntaxReferences is [var reference, ..]
+        && reference.GetSyntax() is VariableDeclaratorSyntax
+        {
+            Initializer.Value: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "None" } or LiteralExpressionSyntax { Token.ValueText: "default" },
+        };
 }

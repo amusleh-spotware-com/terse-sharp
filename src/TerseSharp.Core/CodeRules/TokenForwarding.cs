@@ -17,7 +17,7 @@ internal static class TokenForwarding
         if (RuleGuards.IsInQuery(call, context))
             return [];
 
-        return (Misplaced(call, context) ?? Missing(call, context) ?? Unlinked(call, context)) is { } hit ? [hit] : [];
+        return (Misplaced(call, context) ?? Missing(call, context)) is { } hit ? [hit] : [];
     }
 
     public static ImmutableArray<RuleHit> Streams(SyntaxNode node, RuleContext context)
@@ -47,12 +47,15 @@ internal static class TokenForwarding
     private static bool IsGiven(ExpressionSyntax sequence, RuleContext context) =>
         TaskTypes.IsStream(context.TypeOf(sequence)) && context.SymbolOf(sequence) is IParameterSymbol or IFieldSymbol or IPropertySymbol;
 
-    private static RuleHit? Missing(InvocationExpressionSyntax call, RuleContext context) =>
-        TokenSlot.Open(call, context) is { } slot && TokenReach.From(call, context) is { } token
-            ? new(
-                string.Create(CultureInfo.InvariantCulture, $"calls {CallSyntax.TextOf(call.Expression)} without the token {token}"),
-                string.Create(CultureInfo.InvariantCulture, $"add the argument {slot.Name}: {token}"))
-            : null;
+    private static RuleHit? Missing(InvocationExpressionSyntax call, RuleContext context)
+    {
+        if (TokenSlot.Open(call, context) is not { } slot || TokenReach.Nearest(call, context) is not { } token || IsPause(call, token))
+            return null;
+
+        return new(
+            string.Create(CultureInfo.InvariantCulture, $"calls {CallSyntax.TextOf(call.Expression)} without the token {token.Expression}"),
+            string.Create(CultureInfo.InvariantCulture, $"add the argument {slot.Name}: {token.Expression}"));
+    }
 
     private static RuleHit? Misplaced(InvocationExpressionSyntax call, RuleContext context)
     {
@@ -75,8 +78,6 @@ internal static class TokenForwarding
         .Select(static argument => argument.Expression)
         .FirstOrDefault(expression => TaskTypes.IsToken(context.TypeOf(expression)));
 
-    private static RuleHit? Unlinked(InvocationExpressionSyntax call, RuleContext context) =>
-        TaskTypes.IsWork(context.TypeOf(call)) && TokenIn(call, context) is { } passed && TokenReach.LinkedTo(passed, call, context) is { } linked
-            ? new(string.Create(CultureInfo.InvariantCulture, $"passes {passed} although {linked} is linked to it"), "pass " + linked) { At = passed, Advisory = true }
-            : null;
+    private static bool IsPause(InvocationExpressionSyntax call, ReachableToken token) =>
+        token.Nearness >= TokenNearness.Member && CallSyntax.NameOf(call.Expression) is "Delay";
 }

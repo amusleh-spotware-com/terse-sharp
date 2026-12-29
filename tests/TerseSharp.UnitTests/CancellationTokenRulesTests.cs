@@ -14,13 +14,10 @@ public sealed class CancellationTokenRulesTests
 
     [Theory]
     [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10); }", "stop")]
-    [InlineData("readonly CancellationToken stop; async Task Run() { await Task.Delay(10); }", "stop")]
-    [InlineData("readonly CancellationTokenSource stop = new(); async Task Run() { await Task.Delay(10); }", "stop.Token")]
     [InlineData("async Task Run(CancellationTokenSource source) { var stop = source.Token; await Task.Delay(10); }", "stop")]
     [InlineData("async Task Run() { using var limit = new CancellationTokenSource(100); await Task.Delay(10); }", "limit.Token")]
     [InlineData("async Task Run(ParallelOptions options) { await Task.Delay(10); }", "options.CancellationToken")]
     [InlineData("async Task Run(Microsoft.AspNetCore.Http.HttpContext context) { await Task.Delay(10); }", "context.RequestAborted")]
-    [InlineData("Microsoft.AspNetCore.Http.HttpContext HttpContext => null!; async Task Run() { await Task.Delay(10); }", "HttpContext.RequestAborted")]
     [InlineData("Func<Task> Run(CancellationToken stop) => async () => await Task.Delay(10);", "stop")]
     [InlineData("async Task Run(CancellationToken stop) { using var both = CancellationTokenSource.CreateLinkedTokenSource(stop); await Task.Delay(10); }", "both.Token")]
     public void Findings_ForATokenThatIsNotPassedOn_NamesTheTokenInReach(string member, string token) =>
@@ -28,7 +25,6 @@ public sealed class CancellationTokenRulesTests
 
     [Theory]
     [InlineData("async Task Run(string path, CancellationToken stop) { await File.ReadAllTextAsync(path); }", "calls File.ReadAllTextAsync without the token stop", "add the argument cancellationToken: stop")]
-    [InlineData("async Task Run(CancellationToken stop) { using var both = CancellationTokenSource.CreateLinkedTokenSource(stop); await Task.Delay(10, stop); }", "passes stop although both.Token is linked to it", "pass both.Token")]
     [InlineData("async Task Run(IAsyncEnumerable<int> items, CancellationToken stop) { await foreach (var item in items) { } }", "reads items without the token stop", "await foreach over items.WithCancellation(stop)")]
     [InlineData("async Task Run(Db db, string sql, CancellationToken stop) { await db.ExecuteSqlRawAsync(sql, 1, stop); }", "passes stop as a value of parameters, not as the token", "put the values in one collection and pass stop after it")]
     public void Findings_ForATokenThatDoesNotArrive_NamesTheCorrectCall(string member, string measured, string fix) => AssertFound(Forward, Class(member), measured, fix);
@@ -78,10 +74,11 @@ public sealed class CancellationTokenRulesTests
     public void Findings_ForAMethodWhoseSignatureIsFixedOrFine_IsSilent(string type) => AssertSilent(Accept, Usings + type);
 
     [Theory]
-    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, CancellationToken.None); }", "passes CancellationToken.None while the token stop is in reach")]
-    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, default); }", "passes default while the token stop is in reach")]
-    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, default(CancellationToken)); }", "passes default(CancellationToken) while the token stop is in reach")]
-    public void Findings_ForAnExplicitNoToken_NamesTheTokenInReach(string member, string measured) => AssertFound(Explicit, Class(member), measured, "pass stop");
+    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, CancellationToken.None); }", "CancellationToken.None")]
+    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, default); }", "default")]
+    [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, default(CancellationToken)); }", "default(CancellationToken)")]
+    public void Findings_ForAnExplicitNoToken_NamesTheTokenInReach(string member, string none) =>
+        AssertFound(Explicit, Class(member), "passes " + none + " while the token stop is in reach", "pass stop, or keep " + none + " when this work must finish");
 
     [Theory]
     [InlineData("async Task Run() { await Task.Delay(10, CancellationToken.None); }")]
@@ -111,4 +108,29 @@ public sealed class CancellationTokenRulesTests
     private const string Db = " sealed class Db { public Task<int> ExecuteSqlRawAsync(string sql, params object[] parameters) => Task.FromResult(0); public Task<int> ExecuteSqlRawAsync(string sql, IEnumerable<object> parameters, CancellationToken cancellationToken = default) => Task.FromResult(0); public Task LogAsync(params object[] values) => Task.CompletedTask; }";
 
     private static string Class(string member) => Usings + "class Sample { " + member + Db + " }";
+
+    [Theory]
+    [InlineData("readonly CancellationToken stop; async Task Run(string path) { await File.ReadAllTextAsync(path); }", "stop")]
+    [InlineData("readonly CancellationTokenSource stop = new(); async Task Run(string path) { await File.ReadAllTextAsync(path); }", "stop.Token")]
+    [InlineData("Microsoft.AspNetCore.Http.HttpContext HttpContext => null!; async Task Run(string path) { await File.ReadAllTextAsync(path); }", "HttpContext.RequestAborted")]
+    public void Findings_ForATokenHeldByAMember_NamesIt(string member, string token) =>
+        AssertFound(Forward, Class(member), "calls File.ReadAllTextAsync without the token " + token, "add the argument cancellationToken: " + token);
+
+    [Theory]
+    [InlineData("async Task Run(CancellationToken stop) { using var both = CancellationTokenSource.CreateLinkedTokenSource(stop); await Task.Delay(10, stop); }")]
+    [InlineData("readonly CancellationTokenSource stop = new(); async Task Run() { await Task.Delay(10); }")]
+    [InlineData("Microsoft.AspNetCore.Http.HttpContext HttpContext => null!; async Task Run() { await Task.Delay(10); }")]
+    [InlineData("\n#nullable disable\nCancellationTokenSource stop = new();\n#nullable restore\nasync Task Run(string path) { await File.ReadAllTextAsync(path); }")]
+    [InlineData("readonly CancellationToken none = CancellationToken.None; async Task Run(string path) { await File.ReadAllTextAsync(path); }")]
+    public void Findings_ForATokenThatWouldChangeTheWork_IsSilent(string member) => AssertSilent(Forward, Class(member));
+
+    [Theory]
+    [InlineData("readonly CancellationTokenSource stop = new(); async Task Run() { await Task.Delay(10, CancellationToken.None); }")]
+    [InlineData("async Task Run() { using var limit = new CancellationTokenSource(100); await Task.Delay(10, CancellationToken.None); }")]
+    [InlineData("void Run(TaskCompletionSource work, CancellationToken stop) { work.TrySetCanceled(CancellationToken.None); }")]
+    public void Findings_ForAnExplicitNoTokenBesideAnOwnSource_IsSilent(string member) => AssertSilent(Explicit, Class(member));
+
+    [Fact]
+    public void Findings_ForABenchmark_IsSilent() =>
+        AssertSilent(Accept, Usings + "class BenchmarkAttribute : Attribute { } class Sample { [Benchmark] public async Task Run() { await Task.Delay(10); } }");
 }

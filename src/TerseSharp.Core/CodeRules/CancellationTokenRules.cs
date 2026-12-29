@@ -26,8 +26,8 @@ internal static class CancellationTokenRules
         if (context.Model is null)
             return [CallSyntax.Candidate];
 
-        return context.SymbolOf(call) is IMethodSymbol method && !TokenSlot.StartsWork(method) && TokenReach.From(call, context) is { } token
-            ? [new(string.Create(CultureInfo.InvariantCulture, $"passes {RuleGuards.Shown(none)} while the token {token} is in reach"), "pass " + token) { At = none }]
+        return context.SymbolOf(call) is IMethodSymbol method && TokenSlot.IsCancellable(method) && GivenToken(call, context) is { } token
+            ? [new(string.Create(CultureInfo.InvariantCulture, $"passes {RuleGuards.Shown(none)} while the token {token} is in reach"), string.Create(CultureInfo.InvariantCulture, $"pass {token}, or keep {RuleGuards.Shown(none)} when this work must finish")) { At = none }]
             : [];
     }
 
@@ -36,4 +36,7 @@ internal static class CancellationTokenRules
 
     private static bool MayBeNone(ExpressionSyntax argument) =>
         argument is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "None" } or DefaultExpressionSyntax || argument.IsKind(SyntaxKind.DefaultLiteralExpression);
+
+    private static string? GivenToken(InvocationExpressionSyntax call, RuleContext context) =>
+        TokenReach.Nearest(call, context) is { Nearness: not (TokenNearness.Source or TokenNearness.MemberSource) } token ? token.Expression : null;
 }

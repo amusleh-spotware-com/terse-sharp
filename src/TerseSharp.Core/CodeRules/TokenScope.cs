@@ -42,4 +42,11 @@ internal static class TokenScope
         LocalFunctionStatementSyntax local => local.Modifiers.Any(SyntaxKind.StaticKeyword),
         _ => false,
     });
+
+    public static bool IsKnownToBeSet(ISymbol symbol, ITypeSymbol type) => type.NullableAnnotation switch
+    {
+        NullableAnnotation.NotAnnotated => true,
+        NullableAnnotation.Annotated => false,
+        _ => symbol is IParameterSymbol or IFieldSymbol { IsReadOnly: true },
+    };
 }

@@ -47,7 +47,7 @@ internal static class TaskLifetimeShapes
 
         var shown = RuleGuards.Shown(call);
 
-        return [new(string.Create(CultureInfo.InvariantCulture, $"returns the task of {shown} and disposes {used} before it ends"), AsyncScope.AwaitFix(node, shown))];
+        return [new(string.Create(CultureInfo.InvariantCulture, $"returns the task of {shown} and disposes {used} before it ends"), AsyncScope.AwaitFix(node, shown, context))];
     }
 
     private static bool IsRunning(InvocationExpressionSyntax call, RuleContext context) =>

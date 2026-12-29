@@ -26,4 +26,17 @@ internal static class MethodTwins
 
     private static bool Declares(IMethodSymbol declared, IMethodSymbol method) =>
         IsSame(declared, method) || IsSame(declared.OverriddenMethod, method);
+
+    public static string ArgumentsFor(IMethodSymbol counterpart, InvocationExpressionSyntax call, RuleContext context)
+    {
+        var given = RuleGuards.Shown(call.ArgumentList);
+        var needsToken = counterpart.Parameters.Skip(call.ArgumentList.Arguments.Count).Any(static extra => !extra.IsOptional && TaskTypes.IsToken(extra.Type));
+
+        if (!needsToken || !given.EndsWith(')'))
+            return given;
+
+        var token = TokenReach.From(call, context) ?? "CancellationToken.None";
+
+        return string.Concat(given.AsSpan(0, given.Length - 1), call.ArgumentList.Arguments.Count is 0 ? "" : ", ", token, ")");
+    }
 }

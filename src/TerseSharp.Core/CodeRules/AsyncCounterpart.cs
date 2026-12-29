@@ -15,24 +15,25 @@ internal static class AsyncCounterpart
         if (context.Model is null)
             return CallSyntax.Candidate;
 
-        return HasCounterpart(call, context)
+        return CounterpartOf(call, context) is { } counterpart
             ? new(
                 string.Create(CultureInfo.InvariantCulture, $"calls {CallSyntax.TextOf(call)} synchronously in an async method"),
-                string.Create(CultureInfo.InvariantCulture, $"await {CallSyntax.TextOf(call.Expression)}Async{RuleGuards.Shown(call.ArgumentList)}"))
+                string.Create(CultureInfo.InvariantCulture, $"await {CallSyntax.TextOf(call.Expression)}Async{MethodTwins.ArgumentsFor(counterpart, call, context)}"))
             : null;
     }
 
-    private static bool HasCounterpart(InvocationExpressionSyntax call, RuleContext context)
+    private static IMethodSymbol? CounterpartOf(InvocationExpressionSyntax call, RuleContext context)
     {
         if (context.SymbolOf(call) is not IMethodSymbol { Arity: 0 } called || IsExempt(called, call, context))
-            return false;
+            return null;
 
         var method = called.ReducedFrom ?? called;
-
-        return MethodTwins.Hierarchy(method.ContainingType)
+        var counterpart = MethodTwins.Hierarchy(method.ContainingType)
             .SelectMany(type => type.GetMembers(method.Name + "Async"))
             .OfType<IMethodSymbol>()
-            .FirstOrDefault(candidate => IsCounterpart(candidate, method)) is { } counterpart && IsUsable(counterpart, call, context);
+            .FirstOrDefault(candidate => IsCounterpart(candidate, method));
+
+        return counterpart is not null && IsUsable(counterpart, call, context) ? counterpart : null;
     }
 
     private static bool IsUsable(IMethodSymbol counterpart, InvocationExpressionSyntax call, RuleContext context) =>

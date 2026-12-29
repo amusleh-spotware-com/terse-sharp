@@ -84,4 +84,8 @@ public sealed class AsyncShapeRuleTests
 
     private static string Class(string member) =>
         "using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; class Sample { " + member + " }";
+
+    [Fact]
+    public void Findings_ForACheckThatHandsItsTaskBack_IsSilent() =>
+        AssertSilent("void Run(Task work) { Checked(work); } static T Checked<T>(T value) => value;");
 }

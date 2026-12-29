@@ -26,7 +26,7 @@ internal static class TokenSlot
     public static bool StartsWork(IMethodSymbol method) =>
         TaskTypes.IsInTasks(method.ContainingType) && method.Name is "Run" or "StartNew" or "ContinueWith";
 
-    private static bool IsCancellable(IMethodSymbol method) =>
+    public static bool IsCancellable(IMethodSymbol method) =>
         (TaskTypes.IsWork(method.ReturnType) || TaskTypes.IsStream(method.ReturnType)) && !StartsWork(method);
 
     private static IParameterSymbol? LeftOut(IInvocationOperation operation) => operation.Arguments

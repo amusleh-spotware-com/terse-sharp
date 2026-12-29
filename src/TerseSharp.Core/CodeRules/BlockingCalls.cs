@@ -8,8 +8,8 @@ internal static class BlockingCalls
     public static bool Blocks(ExpressionSyntax task, RuleContext context) =>
         TaskTypes.IsWork(context.TypeOf(task)) && !SettledTask.IsDone(task, context);
 
-    public static RuleHit Hit(ExpressionSyntax blocking, ExpressionSyntax task) =>
-        Blocked(blocking, AsyncScope.AwaitFix(blocking, RuleGuards.Shown(task)));
+    public static RuleHit Hit(ExpressionSyntax blocking, ExpressionSyntax task, RuleContext context) =>
+        Blocked(blocking, AsyncScope.AwaitFix(blocking, CallSyntax.TextOf(task), context));
 
     public static RuleHit? Wait(InvocationExpressionSyntax call, RuleContext context)
     {
@@ -22,9 +22,9 @@ internal static class BlockingCalls
         if (SettledTask.IsDone(task, context))
             return null;
 
-        return IsLimited(call, context)
-            ? Blocked(call, AsyncScope.AwaitFix(call, RuleGuards.Shown(task) + ".WaitAsync with the same limit"))
-            : Hit(call, task);
+        return call.ArgumentList.Arguments.Count is 0
+            ? Hit(call, task, context)
+            : Blocked(call, AsyncScope.AwaitFix(call, CallSyntax.TextOf(task) + LimitForm(context), context));
     }
 
     public static RuleHit? WaitMany(InvocationExpressionSyntax call, string awaitable, RuleContext context)
@@ -32,9 +32,12 @@ internal static class BlockingCalls
         if (context.Model is null)
             return CallSyntax.Candidate;
 
-        return context.SymbolOf(call) is IMethodSymbol { ContainingType: var owner } && TaskTypes.IsTask(owner)
-            ? Blocked(call, AsyncScope.AwaitFix(call, "Task." + awaitable + " with the same tasks"))
-            : null;
+        if (context.SymbolOf(call) is not IMethodSymbol { ContainingType: var owner } || !TaskTypes.IsTask(owner))
+            return null;
+
+        var tasks = HasLimit(call, context) ? " with the same tasks and limit" : " with the same tasks";
+
+        return Blocked(call, AsyncScope.AwaitFix(call, "Task." + awaitable + tasks, context));
     }
 
     public static RuleHit? GetResult(InvocationExpressionSyntax call, RuleContext context)
@@ -47,7 +50,7 @@ internal static class BlockingCalls
 
         var task = CallSyntax.Unwrapped(awaiter.Expression);
 
-        return AsyncScope.NameOf(AsyncScope.FunctionOf(call)) is not "GetResult" && Blocks(task, context) ? Hit(call, task) : null;
+        return AsyncScope.NameOf(AsyncScope.FunctionOf(call)) is not "GetResult" && Blocks(task, context) ? Hit(call, task, context) : null;
     }
 
     public static RuleHit? Sleep(InvocationExpressionSyntax call, RuleContext context)
@@ -70,6 +73,9 @@ internal static class BlockingCalls
 
     private static RuleHit Blocked(ExpressionSyntax blocking, string fix) => new("blocks on " + CallSyntax.TextOf(blocking), fix);
 
-    private static bool IsLimited(InvocationExpressionSyntax call, RuleContext context) =>
-        call.ArgumentList.Arguments.Count > 0 && context.Resolves("System.Threading.Tasks.Task", "WaitAsync");
+    private static string LimitForm(RuleContext context) =>
+        context.Resolves("System.Threading.Tasks.Task", "WaitAsync") ? ".WaitAsync with the same limit" : " with the same limit";
+
+    private static bool HasLimit(InvocationExpressionSyntax call, RuleContext context) =>
+        call.ArgumentList.Arguments is [_, .., { Expression: var last }] && !TaskTypes.IsWork(context.TypeOf(last));
 }

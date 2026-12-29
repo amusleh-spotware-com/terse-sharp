@@ -92,4 +92,19 @@ public sealed class BlockingWaitRuleTests
 
     private static string Class(string member) =>
         "using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; class Sample { " + member + " }";
+
+    [Fact]
+    public void Findings_ForAWaitOnAnotherTask_StillNamesTheSecondOne() => Assert.Equal(
+        ["blocks on Task.WaitAll(a)", "blocks on b.Result"],
+        Probe.Measured(Class("int Run(Task a, Task<int> b) { Task.WaitAll(a); return b.Result; }")));
+
+    [Theory]
+    [InlineData("public void Dispose() => Stop().Wait(); Task Stop() => Task.CompletedTask;", "blocks on Stop().Wait()", "implement IAsyncDisposable and await Stop() in DisposeAsync")]
+    [InlineData("public override string ToString() => Load().Result; Task<string> Load() => Task.FromResult(string.Empty);", "blocks on Load().Result", "await Load() in an async caller, ToString cannot become async")]
+    [InlineData("sealed class Job : IComparable<int> { public int CompareTo(int other) => Load(other).Result; static Task<int> Load(int id) => Task.FromResult(id); }", "blocks on Load(other).Result", "await Load(other) in an async caller, CompareTo cannot become async")]
+    [InlineData("void Run(Task a, Task b) { Task.WaitAll([a, b], 1000); }", "blocks on Task.WaitAll([a, b], 1000)", "make Run async and await Task.WhenAll with the same tasks and limit")]
+    [InlineData("void Run(Job? job) => job?.Stop().GetAwaiter().GetResult(); sealed class Job { public Task Stop() => Task.CompletedTask; }", "blocks on job.Stop().GetAwaiter().GetResult()", "make Run async and await job.Stop()")]
+    [InlineData("async Task Run(CancellationToken stop) { Load(1); await Task.Yield(); } void Load(int id) { } Task LoadAsync(int id, CancellationToken stop) => Task.CompletedTask;", "calls Load(1) synchronously in an async method", "await LoadAsync(1, stop)")]
+    [InlineData("int Run(bool left, Task<int> a, Task<int> b) { Task.WaitAll(a, b); return (left ? a : b).Result; }", "blocks on Task.WaitAll(a, b)", "make Run async and await Task.WhenAll with the same tasks")]
+    public void Findings_ForAMemberThatCannotSimplyBecomeAsync_NamesAFixThatCompiles(string member, string measured, string fix) => AssertFound(member, measured, fix);
 }

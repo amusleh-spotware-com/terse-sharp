@@ -21,7 +21,7 @@ internal static class BlockingWaitRule
         if (context.Model is null)
             return [CallSyntax.Candidate];
 
-        return IsRead(access, context) && BlockingCalls.Blocks(task, context) ? [BlockingCalls.Hit(access, task)] : [];
+        return IsRead(access, context) && BlockingCalls.Blocks(task, context) ? [BlockingCalls.Hit(access, task, context)] : [];
     }
 
     private static bool IsRead(ExpressionSyntax access, RuleContext context) =>

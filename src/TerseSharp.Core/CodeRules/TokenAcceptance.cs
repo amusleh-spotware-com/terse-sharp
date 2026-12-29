@@ -33,7 +33,7 @@ internal static class TokenAcceptance
         method.ExplicitInterfaceSpecifier is not null || method.ReturnType is PredefinedTypeSyntax || IsCalledByOthers(method);
 
     private static bool IsCalledByOthers(MethodDeclarationSyntax method) =>
-        method.Identifier.ValueText is "Main" || PolicyService.IsTest(method) || HasFixedParameters(method.ParameterList.Parameters);
+        method.Identifier.ValueText is "Main" || IsRunByAttribute(method) || HasFixedParameters(method.ParameterList.Parameters);
 
     private static bool HasFixedParameters(SeparatedSyntaxList<ParameterSyntax> parameters) =>
         parameters.Any(static parameter => parameter.Modifiers.Any(SyntaxKind.ParamsKeyword))
@@ -55,4 +55,8 @@ internal static class TokenAcceptance
         for (var current = type; current is not null; current = current.ContainingType)
             yield return current;
     }
+
+    private static bool IsRunByAttribute(MethodDeclarationSyntax method) => PolicyService.IsTest(method) || method.AttributeLists
+        .SelectMany(static list => list.Attributes)
+        .Any(static attribute => attribute.Name.ToString() is "Benchmark" or "GlobalSetup" or "GlobalCleanup" or "IterationSetup" or "IterationCleanup");
 }

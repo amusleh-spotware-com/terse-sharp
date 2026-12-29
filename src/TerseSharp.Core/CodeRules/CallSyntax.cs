@@ -25,11 +25,10 @@ internal static class CallSyntax
 
     public static string TextOf(ExpressionSyntax expression)
     {
-        var callee = expression is InvocationExpressionSyntax call ? call.Expression : expression;
+        var shown = RuleGuards.Shown(expression);
+        var leading = expression.DescendantNodesAndSelf().OfType<MemberBindingExpressionSyntax>().FirstOrDefault(binding => binding.SpanStart == expression.SpanStart);
 
-        return callee is MemberBindingExpressionSyntax && ReceiverOf(callee) is { } receiver
-            ? RuleGuards.Shown(receiver) + RuleGuards.Shown(expression)
-            : RuleGuards.Shown(expression);
+        return leading is not null && ReceiverOf(leading) is { } receiver ? RuleGuards.Shown(receiver) + shown : shown;
     }
 
     public static ExpressionSyntax Unwrapped(ExpressionSyntax awaited) =>

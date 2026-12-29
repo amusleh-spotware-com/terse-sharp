@@ -26,16 +26,20 @@ internal static class AsyncScope
         _ => null,
     };
 
-    public static string AwaitFix(SyntaxNode node, string awaited)
+    public static string AwaitFix(SyntaxNode node, string awaited, RuleContext context)
     {
         var function = FunctionOf(node);
 
         if (function is GlobalStatementSyntax || IsAsync(function))
             return "await " + awaited;
 
-        return NameOf(function) is { } name
-            ? string.Create(CultureInfo.InvariantCulture, $"make {name} async and await {awaited}")
-            : "move the call to an async method and await " + awaited;
+        return NameOf(function) switch
+        {
+            null => "move the call to an async method and await " + awaited,
+            "Dispose" => string.Create(CultureInfo.InvariantCulture, $"implement IAsyncDisposable and await {awaited} in DisposeAsync"),
+            var name when HasFixedSignature(function, context) => string.Create(CultureInfo.InvariantCulture, $"await {awaited} in an async caller, {name} cannot become async"),
+            var name => string.Create(CultureInfo.InvariantCulture, $"make {name} async and await {awaited}"),
+        };
     }
 
     public static bool IsFunction(SyntaxNode node) =>
@@ -43,4 +47,15 @@ internal static class AsyncScope
 
     private static bool ForbidsAwait(SyntaxNode node) =>
         node is LockStatementSyntax or CatchFilterClauseSyntax or QueryBodySyntax or UnsafeStatementSyntax;
+
+    private static bool HasFixedSignature(SyntaxNode? function, RuleContext context) =>
+        function is MethodDeclarationSyntax method && !method.ReturnType.ToString().Contains(nameof(Task), StringComparison.Ordinal) && IsForced(method, context);
+
+    private static bool IsForced(MethodDeclarationSyntax method, RuleContext context) =>
+        method.Modifiers.Any(SyntaxKind.OverrideKeyword) || (context.DeclaredBy(method) is IMethodSymbol declared && ImplementsForeign(declared));
+
+    private static bool ImplementsForeign(IMethodSymbol method) => method.ContainingType.AllInterfaces
+        .Where(static contract => contract.DeclaringSyntaxReferences.IsEmpty)
+        .SelectMany(contract => contract.GetMembers(method.Name))
+        .Any(member => MethodTwins.IsSame(method.ContainingType.FindImplementationForInterfaceMember(member), method));
 }

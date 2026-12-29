@@ -64,4 +64,7 @@ internal static class TaskOrigin
 
     private static bool IsCallTo(ExpressionSyntax expression, string name) =>
         expression is InvocationExpressionSyntax call && CallSyntax.NameOf(call.Expression) == name;
+
+    public static bool Mentions(InvocationExpressionSyntax call, ImmutableArray<ExpressionSyntax> origins) =>
+        call.DescendantNodes().Any(part => origins.Any(origin => Microsoft.CodeAnalysis.CSharp.SyntaxFactory.AreEquivalent(origin, part)));
 }
