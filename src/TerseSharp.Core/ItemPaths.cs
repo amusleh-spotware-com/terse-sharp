@@ -27,7 +27,7 @@ internal readonly record struct ItemPaths(string HoldingFile, string ProjectDire
         return full.AsSpan().ContainsAny(Wildcards) ? Matching(full.Replace('\\', '/')) : Existing(full);
     }
 
-    private string Expanded(string written) => written
+    public string Expanded(string written) => written
         .Replace("$(MSBuildThisFileDirectory)", HoldingDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
         .Replace("$(MSBuildProjectDirectory)", ProjectDirectory, StringComparison.OrdinalIgnoreCase)
         .Replace("$(ProjectDir)", ProjectDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

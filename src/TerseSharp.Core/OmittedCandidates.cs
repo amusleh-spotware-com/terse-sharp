@@ -37,24 +37,13 @@ internal static class OmittedCandidates
 
             sources.AddRange(linked.Sources);
 
-            if (Array.Exists(linked.Open, written => !IsLoaded(project, written)))
+            if (linked.Open is not [])
                 open.Add(project);
         }
 
         var evaluated = await ConfigurationBuilds.LinkedAsync(open, axes, cancellationToken).ConfigureAwait(false);
 
         return new([.. sources, .. evaluated ?? []], evaluated is null);
-    }
-
-    private static bool IsLoaded(Project project, string written)
-    {
-        var file = written[(written.AsSpan().LastIndexOfAny('/', '\\', ')') + 1)..];
-        var directory = Path.GetDirectoryName(project.FilePath) ?? string.Empty;
-
-        return project.Documents
-            .Select(static document => document.FilePath)
-            .OfType<string>()
-            .Any(path => string.Equals(Path.GetFileName(path), file, PathBoundary.Comparison) && !PathBoundary.Contains(directory, path));
     }
 
     private static HashSet<string> Beneath(OmittedScope scope, string[] projects)

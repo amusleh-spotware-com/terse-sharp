@@ -56,6 +56,41 @@ public sealed class LinkedSourcesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<Flavor>Dev</Flavor>", true)]
+    [InlineData("<Flavor Condition=\"'$(Flavor)' == ''\">Dev</Flavor>", true)]
+    [InlineData("<Folder>Dev</Folder><Flavor>$(Folder)</Flavor>", true)]
+    [InlineData("<Flavor>Dev</Flavor><Flavor Condition=\"'$(Configuration)' == 'Release'\">Live</Flavor>", false)]
+    [InlineData("<Flavor Condition=\"'$(Configuration)' == 'Release'\">Dev</Flavor>", false)]
+    [InlineData("<Flavor>$(Configuration)</Flavor>", false)]
+    [InlineData("<Flavor>$(Flavor)Dev</Flavor>", false)]
+    public async Task OfAsync_ForAPathThatNeedsAProperty_ReadsOnlyAValueNoConditionCanChange(string properties, bool isRead)
+    {
+        await WrittenAsync("Directory.Build.props", $"""<Project><PropertyGroup>{properties}</PropertyGroup></Project>""");
+        await WrittenAsync("Demo/Demo.csproj", """<Project><ItemGroup><Compile Include="../$(Flavor)/Impl.cs" /></ItemGroup></Project>""");
+        await WrittenAsync("Dev/Impl.cs", string.Empty);
+        await WrittenAsync("Live/Impl.cs", string.Empty);
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(isRead ? [Path.Combine(root, "Dev", "Impl.cs")] : [], linked.Sources);
+        Assert.Equal(isRead ? 0 : 1, linked.Open.Length);
+    }
+
+    [Fact]
+    public async Task OfAsync_ForASharedImportThatNeedsAProperty_ReadsItWithoutLeavingAnythingOpen()
+    {
+        await WrittenAsync("Directory.Build.props", """<Project><PropertyGroup><RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot></PropertyGroup><Import Project="$(RepoRoot)eng/Common.props" /></Project>""");
+        await WrittenAsync("eng/Common.props", """<Project><ItemGroup><Compile Include="$(RepoRoot)Shared/Only.cs" /></ItemGroup></Project>""");
+        await WrittenAsync("Demo/Demo.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+        await WrittenAsync("Shared/Only.cs", string.Empty);
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Equal([Path.Combine(root, "Shared", "Only.cs")], linked.Sources);
+        Assert.Empty(linked.Open);
+    }
+
+    [Theory]
     [InlineData("$(SharedDir)Items.projitems", true)]
     [InlineData("$([MSBuild]::GetPathOfFileAbove('Common.props'))", true)]
     [InlineData("$(MSBuildToolsPath)\\Microsoft.CSharp.targets", false)]

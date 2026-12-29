@@ -45,7 +45,7 @@ public static partial class ToolGuard
 
     private static string[] Parts(string token) => (token, token.AsSpan().IndexOfAny('=', ':'), token.IndexOf('=')) switch
     {
-        (['-', ..], >= 0 and var at, _) => [Value(token[(at + 1)..])],
+        (['-', ..], >= 0 and var at, _) => [.. token[(at + 1)..].Split(';').Select(Value)],
         (_, _, >= 0 and var equal) => [token, token[(equal + 1)..]],
         _ => [token],
     };

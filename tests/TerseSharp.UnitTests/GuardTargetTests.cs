@@ -114,6 +114,7 @@ public sealed class GuardTargetTests : IDisposable
     [InlineData("cd PLAIN && dotnet build \"SERVED\"/TerseSharp.slnx -c Release")]
     [InlineData("cd PLAIN && dotnet build SERVED/Terse\\Sharp.slnx")]
     [InlineData("cd PLAIN && dotnet build -p:SolutionDir=SERVED/")]
+    [InlineData("cd PLAIN && dotnet build \"-p:A=B;C=SERVED/x\"")]
     [InlineData("cd PLAIN && msbuild /p:Configuration=Release SERVED/TerseSharp.slnx")]
     [InlineData("dotnet test --diagnostic-output-directory PLAIN")]
     public void Guard_ForACommandThatMayStillRunInTheTree_DeniesItAndRewritesNothing(string template)
