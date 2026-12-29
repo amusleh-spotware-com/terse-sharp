@@ -88,13 +88,19 @@ internal static class OpenPatternShapes
 
     private static ExpressionSyntax? OutsidePattern(SyntaxNode node, IMethodSymbol target, RuleContext context) =>
         CallArguments.Find(node, target, "pattern") is { } pattern
-            ? BuiltText.Parts(pattern, context).Select(static part => part.Value).FirstOrDefault(value => value is not null && TextOrigins.IsOutside(value, context))
+            ? BuiltText.Parts(pattern, context).Select(static part => part.Value).FirstOrDefault(value => value is not null && IsHandedIn(value, context) && TextOrigins.IsOutside(value, context))
             : null;
+
+    private static bool IsHandedIn(ExpressionSyntax value, RuleContext context) =>
+        context.SymbolOf(OperandSyntax.Stripped(value)) is IParameterSymbol parameter && TextWalks.Find(parameter, context) is null;
 
     private static string FixFor(SyntaxNode node, IMethodSymbol target, RuleContext context)
     {
-        var timed = CallArguments.Find(node, target, "options") is null ? "add RegexOptions.None and TimeSpan.FromSeconds(1) as the last arguments" : "add TimeSpan.FromSeconds(1) as the last argument";
+        var added = CallArguments.Find(node, target, "options") is null ? "add RegexOptions.None and TimeSpan.FromSeconds(1) as the last arguments" : "add TimeSpan.FromSeconds(1) as the last argument";
+        var timed = added + " and catch RegexMatchTimeoutException";
 
-        return context.Resolves("System.Text.RegularExpressions.RegexOptions", nameof(RegexOptions.NonBacktracking)) ? timed + ", or use RegexOptions.NonBacktracking" : timed;
+        return context.Resolves("System.Text.RegularExpressions.RegexOptions", nameof(RegexOptions.NonBacktracking))
+            ? timed + ", or use RegexOptions.NonBacktracking if the pattern has no lookaround or backreference"
+            : timed;
     }
 }

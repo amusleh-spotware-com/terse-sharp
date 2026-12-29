@@ -185,8 +185,9 @@ public sealed class SecurityBasicsSecretTests
     [Theory]
     [InlineData("""public NamedPipeServerStream Run() => new NamedPipeServerStream("orders");""", "any account on the machine can open this pipe", "use the constructor that takes options and pass PipeOptions.CurrentUserOnly")]
     [InlineData("""public NamedPipeServerStream Run() => new NamedPipeServerStream("orders", PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);""", "any account on the machine can open this pipe", "pass PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly")]
-    [InlineData("public bool Run(string text, string pattern) => Regex.IsMatch(text, pattern);", "runs a pattern from pattern with no time limit", "add RegexOptions.None and TimeSpan.FromSeconds(1) as the last arguments, or use RegexOptions.NonBacktracking")]
-    [InlineData("""public Regex Run(string prefix) => new Regex("^" + prefix, RegexOptions.IgnoreCase);""", "runs a pattern from prefix with no time limit", "add TimeSpan.FromSeconds(1) as the last argument, or use RegexOptions.NonBacktracking")]
+    [InlineData("public bool Run(string text, string pattern) => Regex.IsMatch(text, pattern);", "runs a pattern from pattern with no time limit", "add RegexOptions.None and TimeSpan.FromSeconds(1) as the last arguments and catch RegexMatchTimeoutException, or use RegexOptions.NonBacktracking if the pattern has no lookaround or backreference")]
+    [InlineData("public bool Run(string text, string wanted) => Has(text, wanted); private static bool Has(string text, string pattern) => Regex.IsMatch(text, pattern);", "runs a pattern from pattern with no time limit", "add RegexOptions.None and TimeSpan.FromSeconds(1) as the last arguments and catch RegexMatchTimeoutException, or use RegexOptions.NonBacktracking if the pattern has no lookaround or backreference")]
+    [InlineData("""public Regex Run(string prefix) => new Regex("^" + prefix, RegexOptions.IgnoreCase);""", "runs a pattern from prefix with no time limit", "add TimeSpan.FromSeconds(1) as the last argument and catch RegexMatchTimeoutException, or use RegexOptions.NonBacktracking if the pattern has no lookaround or backreference")]
     public void Findings_ForAPipeOrPatternLeftOpen_NamesTheLimit(string member, string measured, string fix) => AssertFound(member, measured, fix);
 
     [Theory]
@@ -196,5 +197,8 @@ public sealed class SecurityBasicsSecretTests
     [InlineData("""public Regex Run(string prefix) => new Regex("^" + Regex.Escape(prefix));""")]
     [InlineData("public Regex Run(string pattern) => new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));")]
     [InlineData("public Regex Run(string pattern) => new Regex(pattern, RegexOptions.NonBacktracking);")]
+    [InlineData("public sealed class Rules { public string[] Patterns { get; set; } = []; } private readonly Rules _rules = new(); public bool Run(string text) { foreach (var pattern in _rules.Patterns) { if (Regex.IsMatch(text, pattern)) return true; } return false; }")]
+    [InlineData("public sealed class Rules { public string[] Patterns { get; set; } = []; } private readonly Rules _rules = new(); public Regex[] Run() => _rules.Patterns.Select(pattern => new Regex(pattern)).ToArray();")]
+    [InlineData("""public int Run(string text) => Regex.Match(text, "^[a-z]+") is { Success: true } found ? Count(text, found.Value) : 0; private static int Count(string text, string name) => Regex.Count(text, "@" + name);""")]
     public void Findings_ForAPipeOrPatternWithALimit_StaysSilent(string member) => AssertSilent(member);
 }

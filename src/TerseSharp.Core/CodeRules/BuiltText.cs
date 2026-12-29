@@ -9,7 +9,7 @@ internal readonly record struct TextPart(string? Constant, ExpressionSyntax? Val
 internal sealed record JoinedText(ExpressionSyntax Value, string Before)
 {
     private static readonly string[] Fragments =
-        ["sql", "query", "statement", "clause", "where", "filter", "condition", "fragment", "xpath", "expression", "json", "arguments", "args", "options", "flags"];
+        ["sql", "query", "statement", "clause", "where", "filter", "condition", "fragment", "xpath", "expression", "json", "arguments", "args", "arg", "options", "flags"];
 
     private static readonly FrozenSet<string> Clauses = FrozenSet.Create(
         StringComparer.OrdinalIgnoreCase,

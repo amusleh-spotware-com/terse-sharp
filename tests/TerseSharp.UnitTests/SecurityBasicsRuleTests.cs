@@ -97,6 +97,7 @@ public sealed class SecurityBasicsRuleTests
     [InlineData("""public void Run(DatabaseFacade database, string name) { database.ExecuteSqlRaw($"DELETE FROM Users WHERE Name = '{name}'"); }""", "name", "call ExecuteSql with one interpolated string and no quotes around name, which sends it as a parameter")]
     [InlineData("""public void Run(DbCommand command, string column) { command.CommandText = $"SELECT * FROM Users ORDER BY {column}"; }""", "column", "a table or column name cannot be a parameter: choose column in a switch over the allowed names")]
     [InlineData("""public void Run(DbCommand command, string[] names) { command.CommandText = $"SELECT * FROM Users WHERE Name IN ({string.Join(", ", names.Select(name => "'" + name + "'"))})"; }""", "name", "write @name in its place, without quotes, and add the value to Parameters")]
+    [InlineData("""public void Run(DbCommand command, string name) => Find(command, name); private static void Find(DbCommand command, string wanted) { command.CommandText = "SELECT * FROM Users WHERE Name = '" + wanted + "'"; }""", "wanted", "write @wanted in its place, without quotes, and add the value to Parameters")]
     public void Findings_ForSqlTextWithAValueInIt_NamesTheValue(string member, string value, string fix) =>
         AssertFound(member, "joins " + value + " into SQL text", fix);
 
@@ -115,6 +116,8 @@ public sealed class SecurityBasicsRuleTests
     [InlineData("""public void Run(DbCommand command, Request options) { command.CommandText = $"SELECT * FROM [{options.Id}].Users"; }""")]
     [InlineData("""public void Run(DatabaseFacade database, string name) { database.ExecuteSql($"DELETE FROM Users WHERE Name = {name}"); database.ExecuteSqlRaw("DELETE FROM Users WHERE Name = {0}", name); }""")]
     [InlineData("""public void Run(Note note, string name) { note.CommandText = "for " + name; }""")]
+    [InlineData("""public void Run(DbCommand command) { Count("Users", "Name"); Count("Users", "Id"); void Count(string table, string column) { command.CommandText = $"SELECT COUNT(1) FROM info('{table}') WHERE name = '{column}'"; } }""")]
+    [InlineData("""public void Run(DbCommand command) => Find(command, "admin"); private static void Find(DbCommand command, string wanted) { command.CommandText = "SELECT * FROM Users WHERE Name = '" + wanted + "'"; }""")]
     public void Findings_ForSqlTextNobodyCanChange_StaysSilent(string member) => AssertSilent(member);
 
     [Theory]
@@ -148,6 +151,8 @@ public sealed class SecurityBasicsRuleTests
     [InlineData("""public void Run(string path) { Process.Start("explorer.exe", "/select," + path); }""")]
     [InlineData("""public ProcessStartInfo Run(string path) => new ProcessStartInfo("sh", ["-c", "ls \"$1\"", "_", path]);""")]
     [InlineData("""public ProcessStartInfo Run(string path) => new ProcessStartInfo("git") { ArgumentList = { "clone", path } };""")]
+    [InlineData("""public void Run(string inputArg) { Process.Start("ffmpeg", $"-loglevel error {inputArg} -an"); }""")]
+    [InlineData("""public void Run(string path) => Play(Quoted(path)); private static string Quoted(string path) => "\"" + path + "\""; private static void Play(string input) { Process.Start("ffmpeg", $"-i {input} -an"); }""")]
     public void Findings_ForArgumentsThatStayApart_StaysSilent(string member) => AssertSilent(member);
 
     [Theory]

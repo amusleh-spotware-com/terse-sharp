@@ -10,14 +10,13 @@ internal static class TextOrigins
     private static readonly FrozenSet<string> Keeping =
         FrozenSet.Create(StringComparer.Ordinal, "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant", "ToString");
 
-    private static readonly FrozenSet<string> Walks =
-        FrozenSet.Create(StringComparer.Ordinal, "Select", "SelectMany", "Where", "ConvertAll", "Aggregate");
+    public static bool IsOutside(ExpressionSyntax value, RuleContext context) => IsOutside(value, context, 0);
 
-    public static bool IsOutside(ExpressionSyntax value, RuleContext context) =>
-        ArrivesAsText(value, context) && !TextChecks.Covers(value);
+    public static bool IsOutside(ExpressionSyntax value, RuleContext context, int hops) =>
+        ArrivesAsText(value, context, hops) && !TextChecks.Covers(value);
 
-    private static bool ArrivesAsText(ExpressionSyntax value, RuleContext context) =>
-        IsText(context.TypeOf(value)) && Arrives(value, context);
+    private static bool ArrivesAsText(ExpressionSyntax value, RuleContext context, int hops) =>
+        IsText(context.TypeOf(value)) && Arrives(value, context, hops);
 
     private static bool IsText(ITypeSymbol? type) => type switch
     {
@@ -27,40 +26,35 @@ internal static class TextOrigins
         _ => RuleGuards.IsNamed(type, "Microsoft.Extensions.Primitives.StringValues"),
     };
 
-    private static bool Arrives(ExpressionSyntax value, RuleContext context) => OperandSyntax.Stripped(value) switch
+    private static bool Arrives(ExpressionSyntax value, RuleContext context, int hops) => OperandSyntax.Stripped(value) switch
     {
-        ElementAccessExpressionSyntax element => Arrives(element.Expression, context),
-        ConditionalAccessExpressionSyntax access => Arrives(access.WhenNotNull, context),
-        PostfixUnaryExpressionSyntax asserted => Arrives(asserted.Operand, context),
-        InvocationExpressionSyntax call => IsKept(call.Expression, context),
-        var name => IsFromCaller(context.SymbolOf(name), context),
+        ElementAccessExpressionSyntax element => Arrives(element.Expression, context, hops),
+        ConditionalAccessExpressionSyntax access => Arrives(access.WhenNotNull, context, hops),
+        PostfixUnaryExpressionSyntax asserted => Arrives(asserted.Operand, context, hops),
+        InvocationExpressionSyntax call => IsKept(call.Expression, context, hops),
+        var name => IsFromCaller(context.SymbolOf(name), context, hops),
     };
 
-    private static bool IsKept(ExpressionSyntax callee, RuleContext context) =>
-        Keeping.Contains(CallSyntax.NameOf(callee)) && CallSyntax.ReceiverOf(callee) is { } receiver && ArrivesAsText(receiver, context);
+    private static bool IsKept(ExpressionSyntax callee, RuleContext context, int hops) =>
+        Keeping.Contains(CallSyntax.NameOf(callee)) && CallSyntax.ReceiverOf(callee) is { } receiver && ArrivesAsText(receiver, context, hops);
 
-    private static bool IsFromCaller(ISymbol? symbol, RuleContext context) => symbol switch
+    private static bool IsFromCaller(ISymbol? symbol, RuleContext context, int hops) => symbol switch
     {
         IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } } => false,
-        IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } } item => IsCallerItem(item, context),
-        IParameterSymbol => true,
+        IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } } item => IsCallerItem(item, context, hops),
+        IParameterSymbol parameter => PrivateCallers.HandOutsideText(parameter, context, hops),
         IPropertySymbol { IsStatic: false, SetMethod: not null } => true,
-        ILocalSymbol local => LoopSource(local, context) is { } source && Arrives(source, context),
+        ILocalSymbol local => TextWalks.LoopSource(local, context) is { } source && Arrives(source, context, hops),
         _ => false,
     };
 
-    private static bool IsCallerItem(IParameterSymbol item, RuleContext context)
+    private static bool IsCallerItem(IParameterSymbol item, RuleContext context, int hops)
     {
-        var lambda = item.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(context.Token).FirstAncestorOrSelf<LambdaExpressionSyntax>();
-
-        if (lambda?.Parent?.Parent?.Parent is not InvocationExpressionSyntax call || !Walks.Contains(CallSyntax.NameOf(call.Expression)))
+        if (TextWalks.Find(item, context) is not { } walk)
             return true;
 
-        return CallSyntax.ReceiverOf(call.Expression) is { } source && Arrives(source, context);
+        return CallSyntax.ReceiverOf(walk.Expression) is { } source && Arrives(source, context, hops);
     }
-
-    private static ExpressionSyntax? LoopSource(ILocalSymbol local, RuleContext context) =>
-        (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(context.Token) as ForEachStatementSyntax)?.Expression;
 }
 
 internal static class TextChecks
