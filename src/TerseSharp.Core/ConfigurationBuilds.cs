@@ -8,6 +8,8 @@ internal static class ConfigurationBuilds
     private const string Debug = "Debug";
     private const string Release = "Release";
 
+    internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
+
     public static string[] Defines(Project project) => [.. project.ParseOptions?.PreprocessorSymbolNames ?? []];
 
     public static ProjectBuild[] Both(Project project, LoadAxes axes)
@@ -26,12 +28,24 @@ internal static class ConfigurationBuilds
         return [new(path, loaded), new(path, other)];
     }
 
-    public static async Task<string[]> LinkedAsync(Project project, LoadAxes axes, CancellationToken cancellationToken)
+    public static async Task<string[]?> LinkedAsync(List<Project> projects, LoadAxes axes, CancellationToken cancellationToken)
     {
-        var builds = Both(project, axes);
-        var evaluated = await Task.Run(() => DefinedConstants.Evaluate(builds, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (projects is [])
+            return [];
 
-        return [.. (evaluated ?? []).SelectMany(static build => build.Files).Where(File.Exists)];
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        ProjectBuild[] builds = [.. projects.SelectMany(project => Both(project, axes))];
+
+        budget.CancelAfter(Budget);
+
+        try
+        {
+            return (await Task.Run(() => DefinedConstants.Evaluate(builds, budget.Token), budget.Token).ConfigureAwait(false))?.SelectMany(static build => build.Files).Where(File.Exists).ToArray();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     internal static string Opposite(string? loaded, string[] defines) => loaded switch

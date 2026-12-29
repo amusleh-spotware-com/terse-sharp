@@ -6,30 +6,35 @@ namespace TerseSharp.Core;
 
 internal readonly record struct OmittedScope(LoadedWorkspace Workspace, Solution Edited, InactiveReach Reach);
 
+internal readonly record struct OmittedLines(NamedLine[] Lines, bool Unchecked);
+
 internal static class OmittedFiles
 {
+    private const string Unread = "NOTE files that a project links through a property were not checked: MSBuild took over 5 s or did not evaluate; ask again to go on";
+
     private const string Where = "in a file no loaded project compiles";
     private const string Remedy = "if its project leaves the file out by a condition, load_workspace configuration= or targetFramework= loads the build that compiles it";
 
     public static async Task<string?> LookupNoteAsync(OmittedScope scope, CancellationToken cancellationToken) =>
-        await FindAsync(scope, cancellationToken).ConfigureAwait(false) is { Length: > 0 } lines
-            ? "HEURISTIC " + NamedLines.Described(lines, Where) + " - not searched; " + Remedy
-            : null;
+        Noted(await FindAsync(scope, cancellationToken).ConfigureAwait(false), "HEURISTIC ", " - not searched; " + Remedy);
 
     public static async Task<string?> EditNoteAsync(OmittedScope scope, CancellationToken cancellationToken) =>
-        await FindAsync(scope, cancellationToken).ConfigureAwait(false) is { Length: > 0 } lines
-            ? "WARNING " + NamedLines.Described(lines, Where) + " - this edit does not change them, so a build that compiles them can fail; edit them by hand, or " + Remedy
-            : null;
+        Noted(await FindAsync(scope, cancellationToken).ConfigureAwait(false), "WARNING ", " - this edit does not change them, so a build that compiles them can fail; edit them by hand, or " + Remedy);
 
-    private static async Task<NamedLine[]> FindAsync(OmittedScope scope, CancellationToken cancellationToken)
+    private static string? Noted(OmittedLines found, string tag, string advice) => NamedLines.Joined(
+        found.Lines is [] ? null : tag + NamedLines.Described(found.Lines, Where) + advice,
+        found.Unchecked ? Unread : null);
+
+    private static async Task<OmittedLines> FindAsync(OmittedScope scope, CancellationToken cancellationToken)
     {
         if (scope.Reach.IsEmpty || scope.Reach.Confined)
-            return [];
+            return new([], false);
 
+        var candidates = await OmittedCandidates.OfAsync(scope, cancellationToken).ConfigureAwait(false);
         ConcurrentBag<NamedLine> found = [];
 
         await Parallel.ForEachAsync(
-            await OmittedCandidates.OfAsync(scope, cancellationToken).ConfigureAwait(false),
+            candidates.Paths,
             ParallelWork.Options(cancellationToken),
             async (path, token) =>
             {
@@ -37,14 +42,15 @@ internal static class OmittedFiles
                     found.Add(new(PositionFormat.Relative(scope.Workspace.Root, path), name.Line, name.Name));
             }).ConfigureAwait(false);
 
-        return
-        [
-            .. found
-                .OrderBy(static line => NamelessUses.IsNameless(line.Name))
-                .DistinctBy(static line => (line.Path, line.Line))
-                .OrderBy(static line => line.Path, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(static line => line.Line),
-        ];
+        return new(
+            [
+                .. found
+                    .OrderBy(static line => NamelessUses.IsNameless(line.Name))
+                    .DistinctBy(static line => (line.Path, line.Line))
+                    .OrderBy(static line => line.Path, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(static line => line.Line),
+            ],
+            candidates.Unchecked);
     }
 
     private static async Task<InactiveName[]> NamesAsync(string path, InactiveReach reach, CancellationToken cancellationToken)

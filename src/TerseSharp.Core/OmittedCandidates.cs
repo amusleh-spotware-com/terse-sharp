@@ -2,9 +2,11 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
+internal readonly record struct OmittedPaths(string[] Paths, bool Unchecked);
+
 internal static class OmittedCandidates
 {
-    public static async Task<string[]> OfAsync(OmittedScope scope, CancellationToken cancellationToken)
+    public static async Task<OmittedPaths> OfAsync(OmittedScope scope, CancellationToken cancellationToken)
     {
         Project[] projects =
         [
@@ -15,21 +17,44 @@ internal static class OmittedCandidates
         ];
         var found = Beneath(scope, [.. projects.Select(static project => project.FilePath).OfType<string>()]);
 
-        foreach (var project in projects)
-            found.UnionWith((await LinkedAsync(scope, project, cancellationToken).ConfigureAwait(false)).Where(path => IsOmitted(scope, path)));
+        var linked = await LinkedAsync(projects, scope.Workspace.Load.Axes, cancellationToken).ConfigureAwait(false);
+
+        found.UnionWith(linked.Paths.Where(path => IsOmitted(scope, path)));
 
         var generators = Generators(scope.Workspace.Solution);
 
-        return [.. found.Where(path => !IsEmitted(path, generators))];
+        return linked with { Paths = [.. found.Where(path => !IsEmitted(path, generators))] };
     }
 
-    private static async Task<string[]> LinkedAsync(OmittedScope scope, Project project, CancellationToken cancellationToken)
+    private static async Task<OmittedPaths> LinkedAsync(Project[] projects, LoadAxes axes, CancellationToken cancellationToken)
     {
-        var linked = await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        List<string> sources = [];
+        List<Project> open = [];
 
-        return linked.IsOpen
-            ? [.. linked.Sources, .. await ConfigurationBuilds.LinkedAsync(project, scope.Workspace.Load.Axes, cancellationToken).ConfigureAwait(false)]
-            : linked.Sources;
+        foreach (var project in projects)
+        {
+            var linked = await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false);
+
+            sources.AddRange(linked.Sources);
+
+            if (Array.Exists(linked.Open, written => !IsLoaded(project, written)))
+                open.Add(project);
+        }
+
+        var evaluated = await ConfigurationBuilds.LinkedAsync(open, axes, cancellationToken).ConfigureAwait(false);
+
+        return new([.. sources, .. evaluated ?? []], evaluated is null);
+    }
+
+    private static bool IsLoaded(Project project, string written)
+    {
+        var file = written[(written.AsSpan().LastIndexOfAny('/', '\\', ')') + 1)..];
+        var directory = Path.GetDirectoryName(project.FilePath) ?? string.Empty;
+
+        return project.Documents
+            .Select(static document => document.FilePath)
+            .OfType<string>()
+            .Any(path => string.Equals(Path.GetFileName(path), file, PathBoundary.Comparison) && !PathBoundary.Contains(directory, path));
     }
 
     private static HashSet<string> Beneath(OmittedScope scope, string[] projects)

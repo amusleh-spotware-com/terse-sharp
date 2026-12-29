@@ -18,7 +18,7 @@ public static partial class ToolGuard
 
     private static GuardAim? Proven(string[] command, GuardSite site, GuardAim outside)
     {
-        foreach (var part in command.Skip(1).SelectMany(Parts))
+        foreach (var part in command.Skip(1).SelectMany(Parts).SelectMany(Readings))
         {
             if (part is ['@', ..] || Expanded(part).AsSpan().ContainsAny(Undecidable))
                 return null;
@@ -43,15 +43,27 @@ public static partial class ToolGuard
         return new GuardAim(IsBinary(path) ? Path.GetDirectoryName(path) ?? path : path, site.Origin);
     }
 
-    private static IEnumerable<string> Parts(string token)
+    private static string[] Parts(string token) => (token, token.AsSpan().IndexOfAny('=', ':'), token.IndexOf('=')) switch
     {
-        yield return token;
+        (['-', ..], >= 0 and var at, _) => [Value(token[(at + 1)..])],
+        (_, _, >= 0 and var equal) => [token, token[(equal + 1)..]],
+        _ => [token],
+    };
 
-        if (token.IndexOf('=') is >= 0 and var equal)
-            yield return token[(equal + 1)..];
+    private static string Value(string assigned) =>
+        assigned.IndexOf('=') is > 0 and var equal && !assigned.AsSpan(0, equal).ContainsAny(Slashes) ? assigned[(equal + 1)..] : assigned;
 
-        if (token is ['-', ..] && token.IndexOf(':') is >= 0 and var colon)
-            yield return token[(colon + 1)..];
+    private static IEnumerable<string> Readings(string part)
+    {
+        yield return part.Trim('"', '\'');
+
+        var unquoted = part.Replace("\"", string.Empty, StringComparison.Ordinal).Replace("'", string.Empty, StringComparison.Ordinal);
+
+        if (unquoted.Length < part.Length)
+            yield return unquoted;
+
+        if (unquoted.Contains('\\'))
+            yield return unquoted.Replace("\\", string.Empty, StringComparison.Ordinal);
     }
 
     private static bool IsBinary(string token) =>

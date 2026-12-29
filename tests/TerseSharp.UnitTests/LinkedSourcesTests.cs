@@ -38,7 +38,7 @@ public sealed class LinkedSourcesTests : IDisposable
         Assert.Equal(
             ["Items/Item.cs", "Shared/Only.cs", "Wild/Deep/Found.cs"],
             linked.Sources.Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal));
-        Assert.True(linked.IsOpen);
+        Assert.Equal([@"$(Unknown)\Only.cs"], linked.Open);
     }
 
     [Fact]
@@ -52,7 +52,21 @@ public sealed class LinkedSourcesTests : IDisposable
         var linked = await LinkedSources.OfAsync(Path.Combine(root, "Inner", "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
 
         Assert.Equal([Path.Combine(root, "Shared", "Only.cs")], linked.Sources);
-        Assert.False(linked.IsOpen);
+        Assert.Empty(linked.Open);
+    }
+
+    [Theory]
+    [InlineData("$(SharedDir)Items.projitems", true)]
+    [InlineData("$([MSBuild]::GetPathOfFileAbove('Common.props'))", true)]
+    [InlineData("$(MSBuildToolsPath)\\Microsoft.CSharp.targets", false)]
+    [InlineData("$(MSBuildThisFileDirectory)Missing.props", false)]
+    public async Task OfAsync_ForAnImportThatNeedsAProperty_LeavesItOpenUnlessItIsShipped(string import, bool isOpen)
+    {
+        await WrittenAsync("Demo/Demo.csproj", $"""<Project><Import Project="{import}" /></Project>""");
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(isOpen ? [import] : [], linked.Open);
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);

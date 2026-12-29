@@ -4,6 +4,18 @@ namespace TerseSharp.UnitTests;
 
 public sealed class OtherConfigurationTests
 {
+    [Fact]
+    public async Task LinkedAsync_WhenAProjectDoesNotEvaluate_AnswersNoListInsteadOfAnEmptyOne()
+    {
+        MsBuildBootstrap.Ensure();
+
+        using var workspace = new Microsoft.CodeAnalysis.AdhocWorkspace();
+        var project = workspace.CurrentSolution.AddProject("One", "One", Microsoft.CodeAnalysis.LanguageNames.CSharp);
+        var missing = project.Solution.WithProjectFilePath(project.Id, Path.GetFullPath("NoSuchProject.csproj")).GetProject(project.Id)!;
+
+        Assert.Null(await ConfigurationBuilds.LinkedAsync([missing], default, TestContext.Current.CancellationToken));
+    }
+
     [Theory]
     [InlineData(null, "DEBUG", "Release")]
     [InlineData(null, "RELEASE", "Debug")]

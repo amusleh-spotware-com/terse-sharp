@@ -4,13 +4,14 @@ using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct LinkedFiles(string[] Sources, bool IsOpen);
+internal readonly record struct LinkedFiles(string[] Sources, string[] Open);
 
 internal static class LinkedSources
 {
     private const int MaxRemembered = 1024;
     private const int BufferSize = 4096;
     private static readonly string[] SharedNames = ["Directory.Build.props", "Directory.Build.targets"];
+    private static readonly string[] ShippedFolders = ["$(MSBuildExtensionsPath", "$(MSBuildToolsPath", "$(MSBuildBinPath", "$(VSToolsPath", "$(NuGetPackageRoot", "$(NuGetRoot"];
     private static readonly ConcurrentDictionary<string, Remembered> Known = new(PathBoundary.Comparer);
 
     public static async Task<LinkedFiles> OfAsync(string project, CancellationToken cancellationToken)
@@ -28,7 +29,7 @@ internal static class LinkedSources
             files = [.. linked.SelectMany(static held => held.Imports)];
         }
 
-        return new([.. items.SelectMany(static held => held.Sources)], items.Exists(static held => held.IsOpen));
+        return new([.. items.SelectMany(static held => held.Sources)], [.. items.SelectMany(static held => held.Open)]);
     }
 
     private static string? Nearest(string directory, string name)
@@ -46,12 +47,18 @@ internal static class LinkedSources
     {
         var written = await WrittenAsync(paths.HoldingFile, cancellationToken).ConfigureAwait(false);
 
-        return new([.. written.Sources.SelectMany(paths.Sources)], [.. written.Imports.SelectMany(import => Imported(paths, import))], Array.Exists(written.Sources, paths.IsOpen));
+        return new([.. written.Sources.SelectMany(paths.Sources)], [.. written.Imports.SelectMany(import => Imported(paths, import))], [.. written.Sources.Concat(written.Imports.Where(IsOwn)).Where(paths.IsOpen)]);
     }
+
+    private static bool IsOwn(string import) =>
+        !IsSharedAbove(import) && !Array.Exists(ShippedFolders, folder => import.Contains(folder, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsSharedAbove(string import) =>
+        import.Contains("OfFileAbove", StringComparison.OrdinalIgnoreCase) && Array.Exists(SharedNames, name => import.Contains(name, StringComparison.OrdinalIgnoreCase));
 
     private static IEnumerable<string> Imported(ItemPaths paths, string written)
     {
-        if (!written.Contains("OfFileAbove", StringComparison.OrdinalIgnoreCase))
+        if (!IsSharedAbove(written))
             return paths.Imports(written);
 
         var above = Path.GetDirectoryName(Path.GetDirectoryName(paths.HoldingFile)) ?? string.Empty;
@@ -106,7 +113,7 @@ internal static class LinkedSources
 
     private readonly record struct WrittenItems(string[] Sources, string[] Imports);
 
-    private readonly record struct LinkedItems(string[] Sources, string[] Imports, bool IsOpen);
+    private readonly record struct LinkedItems(string[] Sources, string[] Imports, string[] Open);
 
     private readonly record struct Remembered(DateTime Stamp, WrittenItems Items);
 }

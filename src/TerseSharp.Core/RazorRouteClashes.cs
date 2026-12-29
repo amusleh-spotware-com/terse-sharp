@@ -49,13 +49,20 @@ internal static class RazorRouteClashes
     private static HashSet<string> FilesOf(Project project) =>
     [
         with(StringComparer.FromComparison(PathBoundary.Comparison)),
-        .. project.Solution.GetProjectDependencyGraph()
-            .GetProjectsThatThisProjectTransitivelyDependsOn(project.Id)
-            .Select(project.Solution.GetProject)
-            .OfType<Project>()
-            .Where(reached => HoldsRazor(project) || !IsRunnable(reached))
-            .Append(project)
-            .Select(static reached => reached.FilePath)
-            .OfType<string>(),
+        .. (HoldsRazor(project) ? Everything(project) : Libraries(project)).Append(project).Select(static reached => reached.FilePath).OfType<string>(),
     ];
+
+    private static IEnumerable<Project> Everything(Project project) => project.Solution
+        .GetProjectDependencyGraph()
+        .GetProjectsThatThisProjectTransitivelyDependsOn(project.Id)
+        .Select(project.Solution.GetProject)
+        .OfType<Project>();
+
+    private static IEnumerable<Project> Libraries(Project host)
+    {
+        Project[] reached = [.. Everything(host)];
+        Project[] applications = [.. reached.Where(IsRunnable)];
+
+        return reached.Except([.. applications, .. applications.SelectMany(Everything)]);
+    }
 }

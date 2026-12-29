@@ -8,8 +8,6 @@ internal static class RedirectedSites
     private const int Shown = 5;
     private const string Unevaluated = "a project did not evaluate or a file did not open";
 
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
-
     public static async Task<string?> EditNoteAsync(LoadAxes axes, SolutionChange change, string tool, CancellationToken cancellationToken)
     {
         if (tool is not ("rename_symbol" or "change_signature") || await EditedSites.OfAsync(change, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } sites)
@@ -17,7 +15,7 @@ internal static class RedirectedSites
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        budget.CancelAfter(Budget);
+        budget.CancelAfter(ConfigurationBuilds.Budget);
 
         try
         {

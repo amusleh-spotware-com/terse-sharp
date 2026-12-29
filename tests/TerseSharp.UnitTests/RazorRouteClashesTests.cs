@@ -15,6 +15,7 @@ public sealed class RazorRouteClashesTests
     [InlineData("Shared", "Admin", true)]
     [InlineData("Widgets", "Shared", true)]
     [InlineData("Orders", "Bills", true)]
+    [InlineData("Widgets", "AdminPages", false)]
     [InlineData("Shop", "Admin", false)]
     [InlineData("Widgets", "Admin", false)]
     public void Judge_ForOneRouteInTwoProjects_ReportsItOnlyWhereOneApplicationHoldsBoth(string first, string second, bool clash)
@@ -59,7 +60,8 @@ public sealed class RazorRouteClashesTests
         var shared = Add(ref solution, "Shared", []);
         var widgets = Add(ref solution, "Widgets", []);
         var shop = Add(ref solution, "Shop", [shared, widgets]);
-        var admin = Add(ref solution, "Admin", [shared]);
+        var pages = Add(ref solution, "AdminPages", []);
+        var admin = Add(ref solution, "Admin", [shared, pages]);
 
         var orders = Add(ref solution, "Orders", []);
         var bills = Add(ref solution, "Bills", []);
@@ -67,7 +69,7 @@ public sealed class RazorRouteClashesTests
         [
             shop,
             admin,
-            Add(ref solution, "Orchestrator", [shop, admin], "Settings.json"),
+            Add(ref solution, "Orchestrator", [shop, admin, widgets, pages], "Settings.json"),
             Add(ref solution, "Host", [orders, bills], "Settings.json"),
         ];
 

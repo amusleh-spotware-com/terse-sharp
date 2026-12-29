@@ -28,6 +28,8 @@ public sealed class GuardTargetTests : IDisposable
     [InlineData("dotnet build PLAIN")]
     [InlineData("dotnet build --no-restore PLAIN/X.csproj")]
     [InlineData("dotnet test --project PLAIN/X.csproj --filter Foo")]
+    [InlineData("dotnet build PLAIN/X.csproj -c Release -o PLAIN/out -p:OutputPath=PLAIN/bin -p:Version=1.2.3")]
+    [InlineData("dotnet build --project=\"PLAIN/X.csproj\" PLAIN/X.csproj -p:Title=\"a b\"")]
     [InlineData("cd PLAIN && dotnet test -p:Version=1 --logger trx --results-directory out/results")]
     [InlineData("cd PLAIN && dotnet build")]
     [InlineData("(cd PLAIN && dotnet build)")]
@@ -105,6 +107,14 @@ public sealed class GuardTargetTests : IDisposable
     [InlineData("cd PLAIN && dotnet test SERVED/tests/a.dll")]
     [InlineData("cd PLAIN && dotnet build X.csproj SERVED")]
     [InlineData("cd PLAIN && dotnet build @args.rsp")]
+    [InlineData("cd PLAIN && dotnet test --project=\"SERVED/tests/TerseSharp.UnitTests/TerseSharp.UnitTests.csproj\"")]
+    [InlineData("cd PLAIN && dotnet test --solution='SERVED/TerseSharp.slnx' --no-build")]
+    [InlineData("cd PLAIN && dotnet watch --project=\"SERVED/src/TerseSharp.Core\" test")]
+    [InlineData("cd PLAIN && dotnet test --test-modules='SERVED/tests/a.dll'")]
+    [InlineData("cd PLAIN && dotnet build \"SERVED\"/TerseSharp.slnx -c Release")]
+    [InlineData("cd PLAIN && dotnet build SERVED/Terse\\Sharp.slnx")]
+    [InlineData("cd PLAIN && dotnet build -p:SolutionDir=SERVED/")]
+    [InlineData("cd PLAIN && msbuild /p:Configuration=Release SERVED/TerseSharp.slnx")]
     [InlineData("dotnet test --diagnostic-output-directory PLAIN")]
     public void Guard_ForACommandThatMayStillRunInTheTree_DeniesItAndRewritesNothing(string template)
     {
