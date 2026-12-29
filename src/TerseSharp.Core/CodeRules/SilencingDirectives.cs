@@ -14,7 +14,7 @@ internal static class SilencingDirectives
             .Select(Pragma),
     ];
 
-    public static ImmutableArray<RuleHit> NullableOff(SyntaxNode node, RuleContext context) => IsOffAlready(context)
+    public static ImmutableArray<RuleHit> NullableOff(SyntaxNode node, RuleContext context) => IsOffAlready(context) || FileOrigin.IsMigration(node, context)
         ? []
         :
         [
@@ -25,10 +25,12 @@ internal static class SilencingDirectives
                     "delete the line and fix the warnings it hides") { At = directive }),
         ];
 
-    private static IEnumerable<TDirective> Active<TDirective>(SyntaxNode node) where TDirective : DirectiveTriviaSyntax => node
-        .DescendantNodes(static child => child.ContainsDirectives, descendIntoTrivia: true)
-        .OfType<TDirective>()
-        .Where(static directive => directive.IsActive);
+    private static IEnumerable<TDirective> Active<TDirective>(SyntaxNode node) where TDirective : DirectiveTriviaSyntax => FileOrigin.IsGenerated(node)
+        ? []
+        : node
+            .DescendantNodes(static child => child.ContainsDirectives, descendIntoTrivia: true)
+            .OfType<TDirective>()
+            .Where(static directive => directive.IsActive);
 
     private static bool Disables(SyntaxToken setting) => setting.IsKind(SyntaxKind.DisableKeyword) && !setting.IsMissing;
 
@@ -46,11 +48,14 @@ internal static class SilencingDirectives
     private static string Remedy(ImmutableArray<string> codes, string listed) => codes switch
     {
         [] => "delete the line and fix what the build then reports",
+        _ when codes.All(IsObsolete) => "call what the [Obsolete] message names, or mark the calling member [Obsolete] too, and delete the line",
         _ when codes.Any(IsCompiler) => "fix " + listed + " and delete the line",
         _ => "fix " + listed + " and delete the line, or put [SuppressMessage] with a Justification on the one member",
     };
 
-    private static bool IsCompiler(string code) => code is "nullable" || code.StartsWith("CS", StringComparison.OrdinalIgnoreCase);
+    private static bool IsObsolete(string code) => code is "CS0612" or "CS0618" || code.StartsWith("SYSLIB0", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCompiler(string code) => code is "nullable" || IsObsolete(code) || code.StartsWith("CS", StringComparison.OrdinalIgnoreCase);
 
     private static string Named(ExpressionSyntax code) => code.IsKind(SyntaxKind.NumericLiteralExpression)
         ? "CS" + code.ToString().PadLeft(4, '0')

@@ -15,7 +15,7 @@ internal static class BoolReturnShape
         if (Otherwise(test) != !met || Earlier(test) == met || !IsBool(test.Condition, context))
             return [];
 
-        var value = met ? RuleGuards.Shown(test.Condition) : Negated(test.Condition);
+        var value = met ? OperandSyntax.OneLine(test.Condition) : Negated(test.Condition);
 
         return [new("returns true and false instead of " + value, "return " + value)];
     }
@@ -45,8 +45,8 @@ internal static class BoolReturnShape
 
     private static string Negated(ExpressionSyntax condition) => condition switch
     {
-        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } negation => RuleGuards.Shown(OperandSyntax.Stripped(negation.Operand)),
-        IdentifierNameSyntax or InvocationExpressionSyntax or MemberAccessExpressionSyntax => "!" + RuleGuards.Shown(condition),
-        _ => "!(" + RuleGuards.Shown(condition) + ")",
+        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } negation => OperandSyntax.OneLine(OperandSyntax.Stripped(negation.Operand)),
+        IdentifierNameSyntax or InvocationExpressionSyntax or MemberAccessExpressionSyntax => "!" + OperandSyntax.OneLine(condition),
+        _ => "!(" + OperandSyntax.OneLine(condition) + ")",
     };
 }

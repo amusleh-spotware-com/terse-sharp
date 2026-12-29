@@ -14,7 +14,7 @@ internal static class NestedConditionalShape
         if (context.ConstantOf(outer).HasValue || RuleGuards.IsInQuery(outer, context))
             return [];
 
-        var shown = RuleGuards.Shown(inner);
+        var shown = OperandSyntax.OneLine(inner);
 
         return [new("nests " + shown + " in another conditional", Switched(outer, context) ?? "move " + shown + " into a method with a name")];
     }
