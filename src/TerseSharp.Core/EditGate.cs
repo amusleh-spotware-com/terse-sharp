@@ -33,7 +33,7 @@ public static class EditGate
             : await AnalyseAsync(change.Before, change.After, change.Changed, workspace.Root, discard, options, cancellationToken).ConfigureAwait(false);
         var analysed = Stopwatch.GetTimestamp();
 
-        var policy = await PolicyGate.EvaluateAsync(workspace, change.After, change.Changed, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
+        var policy = await PolicyGate.EvaluateAsync(workspace, change.After, change.Changed, options, cancellationToken).ConfigureAwait(false);
         var policed = Stopwatch.GetTimestamp();
 
         if (options.DryRun)

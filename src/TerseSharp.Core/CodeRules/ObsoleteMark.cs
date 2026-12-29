@@ -31,7 +31,7 @@ internal static class ObsoleteMark
 
         return message?.Contains(CompilerMarker, StringComparison.Ordinal) is true
             ? null
-            : new RuleHit("uses " + BanVerdict.Shown(symbol) + ", which is marked [Obsolete]" + DiagnosticOf(mark), message ?? "use the replacement its documentation names") { Shape = symbol.GetDocumentationCommentId() };
+            : new RuleHit("uses " + BanVerdict.Shown(symbol) + ", which is marked [Obsolete]" + DiagnosticOf(mark), message ?? "use the replacement its documentation names") { Shape = symbol.ContainingType?.Name + "." + symbol.Name };
     }
 
     private static string DiagnosticOf(AttributeData mark) =>

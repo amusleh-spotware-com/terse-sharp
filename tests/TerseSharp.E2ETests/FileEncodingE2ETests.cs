@@ -81,6 +81,29 @@ public sealed class FileEncodingE2ETests
     }
 
     [Fact]
+    public async Task ResxSet_OfTwoFilesWhereTheSecondCannotStoreItsText_NamesEachOutcomeAndLeavesTheRefusedFileAlone()
+    {
+        await using var solution = await StartAsync("src/Fixture.Trading/Cafe.resx", Encoding.Latin1.GetBytes(Document("Cafe.resx", "<value>one</value>")));
+        var first = Path.Combine(solution.ProjectDirectory, "Strings.resx");
+        var second = Path.Combine(solution.ProjectDirectory, "Cafe.resx");
+        var before = await BytesAsync(second);
+
+        var answer = await solution.CallAsync("resx_set", new()
+        {
+            ["files"] = new object[]
+            {
+                new Dictionary<string, object>(StringComparer.Ordinal) { ["path"] = "src/Fixture.Trading/Strings.resx", ["entries"] = "Fresh_Key=Fresh" },
+                new Dictionary<string, object>(StringComparer.Ordinal) { ["path"] = "src/Fixture.Trading/Cafe.resx", ["entries"] = "Name=\u2192" },
+            },
+        });
+
+        Assert.Contains("Strings.resx  changedLines=", answer, StringComparison.Ordinal);
+        Assert.Contains("REFUSED files[1] src/Fixture.Trading/Cafe.resx: InvalidArgument", answer, StringComparison.Ordinal);
+        Assert.Contains("Fresh_Key", await File.ReadAllTextAsync(first, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(before, await BytesAsync(second));
+    }
+
+    [Fact]
     public async Task RenameSymbol_WithMarkupThatIsNotUtf8_RewritesBothHalvesOrNeither()
     {
         const string Code = "namespace Fixture.Trading;\n\npublic sealed partial class CafeView\n{\n    private void Press(object sender, System.EventArgs arguments) { }\n}\n";

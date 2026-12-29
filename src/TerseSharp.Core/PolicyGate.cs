@@ -10,7 +10,7 @@ public static class PolicyGate
             LoadedWorkspace workspace,
             Solution after,
             IReadOnlyList<DocumentId> changed,
-            bool overridden,
+            EditOptions edit,
             CancellationToken cancellationToken)
     {
         var loaded = await PolicyCache.ForAsync(workspace.Root, cancellationToken).ConfigureAwait(false);
@@ -20,12 +20,12 @@ public static class PolicyGate
         if (!options.Active)
             return PolicyVerdict.Clean with { Notice = notice };
 
-        var before = new PolicyTarget(workspace.Solution, changed, workspace.Root);
+        var before = new PolicyTarget(workspace.Solution, changed, workspace.Root) { IsRelocation = PolicyRelocation.IsMadeBy(edit.Tool) };
         var target = before with { Solution = after };
         var ruled = await IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
         var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, PolicyAnalyzers.Budget, cancellationToken).ConfigureAwait(false);
 
-        return Verdict([.. ruled.Findings, .. analyzed.Findings], options, overridden) with
+        return Verdict([.. ruled.Findings, .. analyzed.Findings], options, edit.AllowPolicy) with
         {
             Notice = notice,
             Notes = [.. ruled.Notes, .. analyzed.Notes],
@@ -104,7 +104,7 @@ public static class PolicyGate
 
         return current with
         {
-            Findings = await PolicyMoves.SettledAsync(before, after, baseline.Findings, Introduced(baseline.Findings, current.Findings), cancellationToken).ConfigureAwait(false),
+            Findings = after.Introduced(baseline.Findings, current.Findings),
             Notes = [.. baseline.Notes.Union(current.Notes, StringComparer.Ordinal)],
         };
     }

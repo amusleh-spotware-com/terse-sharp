@@ -184,6 +184,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, solution, added, cancellationToken).ConfigureAwait(false);
+            await Sync.StampUnseenAsync(entry.Documents, cancellationToken).ConfigureAwait(false);
 
             return Landed(before, solution, rebased, entry, changed);
         }

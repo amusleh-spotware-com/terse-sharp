@@ -55,6 +55,11 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
 
 internal readonly record struct PolicyTarget(Solution Solution, IReadOnlyList<DocumentId> Changed, string Root)
 {
+    public bool IsRelocation { get; init; }
+
+    public PolicyFinding[] Introduced(IReadOnlyList<PolicyFinding> held, IReadOnlyList<PolicyFinding> current) =>
+        IsRelocation ? [.. PolicyRelocation.Charged(held, current)] : PolicyGate.Introduced(held, current);
+
     public IEnumerable<Document> Documents()
     {
         foreach (var id in Changed)

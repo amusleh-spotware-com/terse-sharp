@@ -523,6 +523,9 @@ public static class ResxEditService
         if (malformed is not null)
             return Result.Fail<string>(malformed);
 
+        if (await EncodingGate.RefusalAsync(writes.Select(static write => new EncodedWrite(write.Path, write.Relative, write.After)), CancellationToken.None).ConfigureAwait(false) is { } unencodable)
+            return Result.Fail<string>(unencodable);
+
         if (dryRun)
             return Result.Ok(Render(tool, writes, notes, dryRun, verbose));
 

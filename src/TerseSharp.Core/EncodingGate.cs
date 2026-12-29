@@ -19,6 +19,19 @@ internal static class EncodingGate
         return null;
     }
 
+    public static async Task<TerseError?> RefusalAsync(IEnumerable<EncodedWrite> writes, CancellationToken cancellationToken)
+    {
+        foreach (var write in writes)
+        {
+            var encoding = await EncodedFile.EncodingAsync(write.Path, cancellationToken).ConfigureAwait(false);
+
+            if (!FileEncoding.IsUnicode(encoding) && !FileEncoding.Holds(encoding, write.Text))
+                return Refusal(write.Relative, encoding);
+        }
+
+        return null;
+    }
+
     public static TerseError Refusal(string path, Encoding encoding) => Errors.Invalid(
         string.Create(CultureInfo.InvariantCulture, $"'{path}' is saved as {encoding.WebName} and the new text holds a character that encoding cannot store, so nothing was written"),
         string.Create(CultureInfo.InvariantCulture, $"use only characters {encoding.WebName} has - a C# escape such as \\u2192 always works in a string - or save the file as UTF-8 first, then repeat the call"));

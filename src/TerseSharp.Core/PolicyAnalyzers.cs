@@ -29,7 +29,7 @@ internal static class PolicyAnalyzers
         {
             var (held, current) = await PairAsync(before, after, run).ConfigureAwait(false);
 
-            return new(await PolicyMoves.SettledAsync(before, after, held, PolicyGate.Introduced(held, current), deadline.Token).ConfigureAwait(false), [.. PolicyAnalyzerNotes.Undeclared(after, options), .. run.Faults.Told(after)], []);
+            return new(after.Introduced(held, current), [.. PolicyAnalyzerNotes.Undeclared(after, options), .. run.Faults.Told(after)], []);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -57,7 +57,7 @@ internal static class PolicyAnalyzers
             .RunAsync(wanted.Enabled(compilation), project, [.. analyzers, .. ProjectDiagnostics.Suppressing(project, wanted.Actions.Keys)], cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. found.Where(diagnostic => wanted.Judges(diagnostic, compilation.Options, cancellationToken))];
+        return [.. found.Where(diagnostic => wanted.Judges(diagnostic, DeclaredSeverities.Of(project, compilation), cancellationToken))];
     }
 
     private static async Task<(List<PolicyFinding> Held, List<PolicyFinding> Current)> PairAsync(PolicyTarget before, PolicyTarget after, AnalyzerRun run)
@@ -94,8 +94,9 @@ internal static class PolicyAnalyzers
         var syntax = await driver.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, run.Token).ConfigureAwait(false);
         var semantic = await driver.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(model.SyntaxTree), filterSpan: null, run.Token).ConfigureAwait(false);
         var context = new RuleContext(PolicyOptions.Off, model) { Token = run.Token };
+        var declared = DeclaredSeverities.Of(document.Project, model.Compilation);
 
-        return syntax.Concat(semantic).Where(diagnostic => run.Wanted.Judges(diagnostic, model.Compilation.Options, run.Token) && !IsQueryFalseAlarm(diagnostic, context));
+        return syntax.Concat(semantic).Where(diagnostic => run.Wanted.Judges(diagnostic, declared, run.Token) && !IsQueryFalseAlarm(diagnostic, context));
     }
 
     private static bool IsQueryFalseAlarm(Diagnostic diagnostic, RuleContext context) =>

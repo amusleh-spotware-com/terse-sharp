@@ -13,10 +13,30 @@ public sealed partial class WorkspaceSync
         var saved = absorbing.ContainsKey(full) || HasMoved(full);
 
         if (saved)
-            Notice(full);
+            pending[full] = 0;
 
         return saved;
     }
+
+    internal async Task StampUnseenAsync(IReadOnlyList<LoadedWorkspace.DocumentRevision> documents, CancellationToken cancellationToken)
+    {
+        foreach (var document in documents)
+        {
+            var full = Path.GetFullPath(document.FilePath);
+            var stamp = FileStamp.Of(full);
+
+            if (stamp == FileStamp.Missing || stamps.ContainsKey(full))
+                continue;
+
+            if (await IsHeldAsync(full, document, cancellationToken).ConfigureAwait(false))
+                stamps.TryAdd(full, stamp);
+            else
+                pending[full] = 0;
+        }
+    }
+
+    private static async Task<bool> IsHeldAsync(string path, LoadedWorkspace.DocumentRevision document, CancellationToken cancellationToken) =>
+        string.Equals(await EncodedFile.TextAsync(path, cancellationToken).ConfigureAwait(false), document.Text.ToString(), StringComparison.Ordinal);
 
     private bool HasMoved(string path) =>
         stamps.TryGetValue(path, out var known) ? known != FileStamp.Of(path) : pending.ContainsKey(path);

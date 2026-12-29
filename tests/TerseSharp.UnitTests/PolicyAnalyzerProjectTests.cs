@@ -57,10 +57,21 @@ public sealed class PolicyAnalyzerProjectTests
 
     private static DiagnosticDescriptor Described(bool isOnByDefault) => new(Id, "title", "message", "category", DiagnosticSeverity.Info, isOnByDefault);
 
-    private static Solution WithEditorConfig(Solution solution, Project project) => solution.AddAnalyzerConfigDocument(
+    private static Solution WithEditorConfig(Solution solution, Project project) =>
+        Configured(solution, project, "dotnet_diagnostic." + Id + ".severity = none");
+
+    [Theory]
+    [InlineData("dotnet_analyzer_diagnostic.severity = none", 0)]
+    [InlineData("dotnet_analyzer_diagnostic.category-category.severity = none", 0)]
+    [InlineData("dotnet_analyzer_diagnostic.severity = none\ndotnet_diagnostic.CA2012.severity = warning", 1)]
+    [InlineData("dotnet_analyzer_diagnostic.category-Other.severity = none", 1)]
+    public async Task IntroducedAsync_ForAGroupIdABulkSettingTurnsOff_JudgesItOnlyWhereItsOwnEntrySaysSo(string settings, int expected) =>
+        Assert.Equal(expected, (await ScanAsync(ByGroup, [new MethodAnalyzer(Described(isOnByDefault: true))], (solution, project) => Configured(solution, project, settings))).Findings.Count);
+
+    private static Solution Configured(Solution solution, Project project, string settings) => solution.AddAnalyzerConfigDocument(
         DocumentId.CreateNewId(project.Id),
         ".editorconfig",
-        SourceText.From("root = true\n[*.cs]\ndotnet_diagnostic." + Id + ".severity = none\n"),
+        SourceText.From("root = true\n[*.cs]\n" + settings + "\n"),
         filePath: Path.Combine(Path.GetDirectoryName(project.FilePath)!, ".editorconfig"));
 
     private static Solution WithNoWarn(Solution solution, Project project) => solution.WithProjectCompilationOptions(

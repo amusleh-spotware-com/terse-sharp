@@ -40,6 +40,15 @@ public sealed class CancellationTokenRulesTests
         fix);
 
     [Theory]
+    [InlineData("shell.RunAsync(\"a\", \"b\")", "calls shell.RunAsync without the token stop")]
+    [InlineData("shell.SendAsync(1, stop)", "passes stop as a value of values, not as the token")]
+    public void Findings_ForAnOverloadThatTakesTheTokenFirst_PutItBeforeTheValues(string call, string measured) => AssertFound(
+        Forward,
+        Class("sealed class Shell { public Task RunAsync(params string[] args) => Task.CompletedTask; public Task RunAsync(CancellationToken token, params string[] args) => Task.CompletedTask; public Task SendAsync(params object[] values) => Task.CompletedTask; public Task SendAsync(CancellationToken token, params object[] values) => Task.CompletedTask; } async Task Run(Shell shell, CancellationToken stop) { await " + call + "; }"),
+        measured,
+        "pass stop before the values");
+
+    [Theory]
     [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, stop); }")]
     [InlineData("async Task Run() { await Task.Delay(10); }")]
     [InlineData("async Task Run(CancellationToken stop) { await Task.Yield(); }")]

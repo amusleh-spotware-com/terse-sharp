@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
 
@@ -83,6 +85,59 @@ public sealed class ConcurrentSaveTests
         Assert.True(await EditedAsync(loaded, Service(loaded), "// first\n"));
         Assert.Equal("reverted the last change", await loaded.Workspace.UndoAsync(Token));
         Assert.True(await EditedAsync(loaded, Service(loaded), "// second\n"));
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_InASolutionTooLargeToStamp_StillKeepsASaveNoWatcherReported()
+    {
+        using var files = TemporarySolution.Create();
+        using var registry = new WorkspaceRegistry(watch: false);
+        await FillAsync(files);
+        await registry.LoadAsync(files.SolutionPath, Token);
+        using var lease = registry.Resolve(null, null).Value!;
+        var id = lease.Workspace.Solution.GetDocumentIdsWithFilePath(files.OrderServicePath)[0];
+        var text = await lease.Workspace.Solution.GetDocument(id)!.GetTextAsync(Token);
+        var edited = lease.Workspace.Solution.WithDocumentText(id, SourceText.From(text + "// edit\n", new UTF8Encoding(false)));
+
+        await File.AppendAllTextAsync(files.OrderServicePath, Saved, Token);
+
+        Assert.False(await lease.Workspace.TryApplyAsync(edited, [id], Token));
+        Assert.EndsWith(Saved, await File.ReadAllTextAsync(files.OrderServicePath, Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_ForAFileUnderAnExcludedFolder_LandsOnTheSecondTryOnTopOfTheSave()
+    {
+        using var files = TemporarySolution.Create();
+        using var registry = new WorkspaceRegistry(watch: false);
+        var path = Path.Combine(files.ProjectDirectory, "artifacts", "Tool.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "namespace Fixture.Trading;\n\npublic sealed class Tool;\n", Token);
+        await registry.LoadAsync(files.SolutionPath, Token);
+        using var lease = registry.Resolve(null, null).Value!;
+        var id = lease.Workspace.Solution.GetDocumentIdsWithFilePath(path)[0];
+
+        Assert.True(await AppendedAsync(lease.Workspace, id, "// first\n"));
+        await File.AppendAllTextAsync(path, Saved, Token);
+        Assert.False(await AppendedAsync(lease.Workspace, id, "// second\n"));
+        await lease.Workspace.Sync.SyncAsync(lease.Workspace, null, Token);
+        Assert.True(await AppendedAsync(lease.Workspace, id, "// second\n"));
+        Assert.EndsWith("// first\n" + Saved + "// second\n", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal);
+    }
+
+    private static async Task FillAsync(TemporarySolution files)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(files.ProjectDirectory, "Many")).FullName;
+
+        for (var index = 0; index <= 2_000; index++)
+            await File.WriteAllTextAsync(Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"Many{index}.cs")), string.Create(CultureInfo.InvariantCulture, $"namespace Fixture.Many;\n\npublic sealed class Many{index};\n"), Token);
+    }
+
+    private static async Task<bool> AppendedAsync(LoadedWorkspace workspace, DocumentId id, string appended)
+    {
+        var text = await workspace.Solution.GetDocument(id)!.GetTextAsync(Token);
+
+        return await workspace.TryApplyAsync(workspace.Solution.WithDocumentText(id, SourceText.From(text + appended, new UTF8Encoding(false))), [id], Token);
     }
 
     private static DocumentId Service(TemporaryWorkspace loaded) => loaded.Document("OrderService.cs").Id;

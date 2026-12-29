@@ -24,20 +24,13 @@ public static class XamlRename
         return new XamlRenameResult(files.Length, exact.Length, skipped);
     }
 
-    public static async Task<TerseError?> RefusalAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken)
-    {
-        var files = XamlUsageService.Find(workspace, symbol, newName).Where(static usage => usage.Confidence is Exact).Select(static usage => usage.File);
-
-        foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var encoding = await EncodedFile.EncodingAsync(Path.Combine(workspace.Root, file), cancellationToken).ConfigureAwait(false);
-
-            if (!FileEncoding.IsUnicode(encoding) && !FileEncoding.Holds(encoding, newName))
-                return EncodingGate.Refusal(file, encoding);
-        }
-
-        return null;
-    }
+    public static Task<TerseError?> RefusalAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken) => EncodingGate.RefusalAsync(
+        XamlUsageService.Find(workspace, symbol, newName)
+            .Where(static usage => usage.Confidence is Exact)
+            .Select(static usage => usage.File)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(file => new EncodedWrite(Path.Combine(workspace.Root, file), file, newName)),
+        cancellationToken);
 
     private static async Task Rewrite(string full, IEnumerable<XamlUsage> usages)
     {

@@ -31,7 +31,17 @@ public static class RazorRename
 
         var rewrites = await RewritesAsync(workspace, type, newName, moves, cancellationToken).ConfigureAwait(false);
 
-        return Result.Ok(options.DryRun
+        return await LandedAsync(workspace, moves, rewrites, options.DryRun, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<Result<string>> LandedAsync(LoadedWorkspace workspace, Move[] moves, IReadOnlyList<Rewrite> rewrites, bool dryRun, CancellationToken cancellationToken)
+    {
+        var writes = rewrites.Select(rewrite => new EncodedWrite(rewrite.Path, PositionFormat.Relative(workspace.Root, rewrite.Path), rewrite.After));
+
+        if (await EncodingGate.RefusalAsync(writes, cancellationToken).ConfigureAwait(false) is { } unencodable)
+            return Result.Fail<string>(unencodable);
+
+        return Result.Ok(dryRun
             ? Render(workspace, "dryRun", moves, rewrites)
             : await Apply(workspace, moves, rewrites).ConfigureAwait(false));
     }

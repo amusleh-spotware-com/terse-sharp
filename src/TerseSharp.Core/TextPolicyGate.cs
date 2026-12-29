@@ -65,9 +65,8 @@ public static class TextPolicyGate
 
     private static IReadOnlyList<PolicyFinding> Introduced(PolicySource source, string display, PolicyOptions options, CancellationToken cancellationToken)
     {
-        var held = Inspected(source.Before, display, options, cancellationToken);
-        var introduced = PolicyGate.Introduced(held, Inspected(source.After, display, options, cancellationToken));
+        var introduced = PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken));
 
-        return TestScope.Judged(source.Owner, PolicyMoves.Settled(source, display, held, introduced, cancellationToken));
+        return TestScope.Judged(source.Owner, introduced);
     }
 }
