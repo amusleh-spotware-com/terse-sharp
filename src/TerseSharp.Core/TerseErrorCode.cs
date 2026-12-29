@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace TerseSharp.Core;
 
 public enum TerseErrorCode
@@ -33,6 +35,8 @@ public enum TerseErrorCode
 
 public sealed record TerseError(TerseErrorCode Code, string Message, string Remedy)
 {
+    public ImmutableArray<PolicyFinding> Violations { get; init; } = [];
+
     public string Render() =>
         string.Create(CultureInfo.InvariantCulture, $"ERROR {Code}: {Message}\nremedy: {Remedy}");
 }

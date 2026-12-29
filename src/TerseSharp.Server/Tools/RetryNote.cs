@@ -62,6 +62,8 @@ internal static class RetryNote
     public const string RolledBack = "the previewed edit is held and would be rolled back as issued - land the declarations the errors name first, then replay the token alone, which is compile-gated again; replace_symbol also takes it with append set, the members the errors name as its symbolIds and their new text as its declarations, and lands everything in ONE edit";
     public const string Unwritten = "the previewed content is held and would be rolled back as issued - replay the token beside the usings= the remedy names, or alone once the declarations the errors name exist; content= beside a one-file token replaces what it holds";
 
+    public const string Sealed = "the token holds the same edit with sealed added to every class named above, so retryWith alone lands it sealed";
+
     public static string Previewed(string tool) => tool is Writer ? Unwritten : RolledBack;
 
     public const string Unplaced = "the token holds the declarations WITHOUT the placement this refusal names, so retryWith alone appends them at the end of each type - pass before=, after= or position= beside it to place them instead";

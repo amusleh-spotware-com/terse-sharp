@@ -318,7 +318,10 @@ public static class Errors
                 $"the edit introduced {verdict.Rejected.Length} policy violation(s) and was rolled back:\n{Violations(verdict)}"),
             verdict.Refused
                 ? "fix the code above - this project's .terse.json sets policy.allowOverride=false, so allowPolicy=true is refused here"
-                : "fix the code above, or pass allowPolicy=true to apply it anyway; the response then names every rule it bypassed");
+                : "fix the code above, or pass allowPolicy=true to apply it anyway; the response then names every rule it bypassed")
+    {
+        Violations = verdict.Rejected,
+    };
 
     private static string Violations(PolicyVerdict verdict) =>
         string.Join('\n', PolicyReport.Explained(verdict.Rejected));

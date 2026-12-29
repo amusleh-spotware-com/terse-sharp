@@ -474,8 +474,13 @@ public sealed class EditTools(ToolContext context)
 
     private static string Rejected(TerseError error, Carry carry, string root) =>
         carry.Tool is { Length: > 0 } tool && Holdable(carry, error) && Worth(carry)
-            ? error.Render() + "\n" + Note(tool, error, carry) + "\nretryWith=" + Remember(tool, Unplaced(carry, error), root)
+            ? Replayable(tool, error, carry, root)
             : error.Render();
+
+    private static string Replayable(string tool, TerseError error, Carry carry, string root) =>
+        SealedReplay.From(error, carry.Payloads) is { } closed
+            ? error.Render() + "\n" + RetryNote.Sealed + "\nretryWith=" + Remember(tool, carry with { Payloads = closed }, root)
+            : error.Render() + "\n" + Note(tool, error, carry) + "\nretryWith=" + Remember(tool, Unplaced(carry, error), root);
 
     private static bool Holdable(Carry carry, TerseError error) => carry switch
     {
