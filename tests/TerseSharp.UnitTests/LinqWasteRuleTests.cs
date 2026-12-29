@@ -1,0 +1,90 @@
+using TerseSharp.Core;
+
+namespace TerseSharp.UnitTests;
+
+public sealed class LinqWasteRuleTests
+{
+    private static readonly CodeRuleProbe Probe = new(PolicyRule.LinqWaste);
+
+    [Theory]
+    [InlineData("int Run(IEnumerable<int> items) => ", "items.ToList().Count", "copies items only to use Count of the copy", "items.Count()")]
+    [InlineData("int Run(List<int> items) => ", "items.ToArray().Length", "copies items only to use Length of the copy", "items.Count")]
+    [InlineData("int Run(string[] items) => ", "items.ToList().Count()", "copies items only to use Count of the copy", "items.Length")]
+    [InlineData("bool Run(IEnumerable<int> items) => ", "items.Where(x => x > 1).ToList().Any()", "copies items.Where(x => x > 1) only to use Any of the copy", "items.Where(x => x > 1).Any()")]
+    [InlineData("int Run(IEnumerable<int> items) => ", "items.ToList().First(x => x > 1)", "copies items only to use First of the copy", "items.First(x => x > 1)")]
+    [InlineData("int[] Run(IEnumerable<int> items) => ", "items.ToList().ToArray()", "copies items only to use ToArray of the copy", "items.ToArray()")]
+    [InlineData("IEnumerable<int> Run(int[] items) => ", "items.OrderBy(x => -x).ThenBy(x => x % 2).Where(x => x > 1)", "sorts items that Where then drops", "items.Where(x => x > 1).OrderBy(x => -x).ThenBy(x => x % 2)")]
+    [InlineData("IEnumerable<int> Run(int[] items) => ", "items.OrderBy(x => x)", "OrderBy is given the item itself as the key", "items.Order()")]
+    [InlineData("IEnumerable<string> Run(string[] items) => ", "items.OrderByDescending(x => x, StringComparer.Ordinal)", "OrderByDescending is given the item itself as the key", "items.OrderDescending(StringComparer.Ordinal)")]
+    [InlineData("IEnumerable<string> Run(string[] items) => ", "items.GroupBy(x => x.Length).Select(g => g.First())", "builds every group only to take its first item", "items.DistinctBy(x => x.Length)")]
+    [InlineData("Dictionary<int, int> Run(string[] items) => ", "items.GroupBy(x => x.Length).ToDictionary(g => g.Key, g => g.Count())", "builds every group only to take its count", "items.CountBy(x => x.Length).ToDictionary()")]
+    [InlineData("Dictionary<int, string> Run(IReadOnlyDictionary<int, string> items) => ", "items.ToDictionary(p => p.Key, p => p.Value)", "takes apart pairs that ToDictionary() copies whole", "items.ToDictionary()")]
+    public void Findings_ForAPassTooMany_NamesTheOnePassFormThatCompiles(string head, string code, string measured, string fix)
+    {
+        var source = Class(head + code + ";");
+        var finding = Assert.Single(Probe.Findings(source));
+
+        Assert.Empty(Probe.Errors(source));
+        Assert.Equal((measured, fix), (finding.Measured, finding.Fix));
+        Assert.Empty(Probe.Errors(Class(head + fix + ";")));
+    }
+
+    [Theory]
+    [InlineData("int Run(List<int> items) => items.ToList().Where(x => x > 1).Count();", "copies items only to use Where of the copy", "items.Where(x => x > 1)")]
+    [InlineData("void Run(List<int> items) => items.ToList().ForEach(x => Console.Write(x));", "copies items only to use ForEach of the copy", "foreach (var x in items)")]
+    [InlineData("int Run(List<int> items) { var sum = 0; foreach (var item in items.ToList()) sum += item; return sum; }", "copies items only to loop over the copy", "foreach (var item in items)")]
+    [InlineData("List<int> Run(int[] items) { var kept = new List<int>(); foreach (int item in items.Where(x => x > 1).ToArray()) kept.Add(item); return kept; }", "copies items.Where(x => x > 1) only to loop over the copy", "foreach (int item in items.Where(x => x > 1))")]
+    [InlineData("IEnumerable<string> Run(string[] items) => items.GroupBy(x => x.Length).Select(g => g.Key + \":\" + g.Count());", "builds every group only to take its count", "items.CountBy(x => x.Length), whose pairs hold the key and the count as Key and Value")]
+    [InlineData("void Run(string path) { foreach (var line in File.ReadAllLines(path)) Console.Write(line); }", "loads everything File.ReadAllLines(path) returns before the loop starts", "File.ReadLines(path)")]
+    [InlineData("void Run(string path) { foreach (var file in Directory.GetFiles(path, \"*.cs\")) Console.Write(File.ReadAllText(file).Length); }", "loads everything Directory.GetFiles(path, \"*.cs\") returns before the loop starts", "Directory.EnumerateFiles(path, \"*.cs\")")]
+    [InlineData("async Task Run(IEnumerable<Task<int>> work) { var tasks = new List<Task<int>>(work); while (tasks.Count > 0) { var done = await Task.WhenAny(tasks); tasks.Remove(done); Console.Write(await done); } }", "asks Task.WhenAny about every remaining task again on each round", "await foreach (var done in Task.WhenEach(tasks))")]
+    public void Findings_ForALoopOrAChain_NamesTheDirectForm(string member, string measured, string fix)
+    {
+        var finding = Assert.Single(Probe.Findings(Class(member)));
+
+        Assert.Empty(Probe.Errors(Class(member)));
+        Assert.Equal((measured, fix), (finding.Measured, finding.Fix));
+    }
+
+    [Theory]
+    [InlineData("void Run(List<int> items) { foreach (var item in items.ToList()) items.Remove(item); }")]
+    [InlineData("void Drop(int item) { } void Run(List<int> items) { foreach (var item in items.ToList()) Drop(item); }")]
+    [InlineData("void Run(List<int> items, List<int> same) { foreach (var item in items.ToList()) same.Remove(item); }")]
+    [InlineData("void Run(List<int> items, Action<int> act) { foreach (var item in items.ToList()) act(item); }")]
+    [InlineData("void Run(List<Sample> items) { foreach (var item in items.ToList()) item.Parent = null; } Sample? Parent { get; set; }")]
+    [InlineData("readonly List<int> items = []; void Run() { foreach (var item in items.ToList()) Console.Write(item); }")]
+    [InlineData("void Run(ConcurrentQueue<int> items) { foreach (var item in items.ToList()) Console.Write(item); }")]
+    [InlineData("async Task Run(int[] ids) { foreach (var task in ids.Select(id => Task.Delay(id)).ToList()) await task; }")]
+    [InlineData("void Run(int[] ids) { foreach (var task in ids.Select(id => Task.Delay(id)).ToList()) task.Wait(); }")]
+    [InlineData("void Drop(int item) { } void Run(List<int> items) => items.ToList().ForEach(Drop);")]
+    [InlineData("IEnumerable<int> Run(List<int> items) => items.ToList().Where(x => x > 1);")]
+    [InlineData("int Load(int id) => id; bool Run(int[] ids) => ids.Select(Load).ToList().Any();")]
+    [InlineData("int Run(IQueryable<int> items) => items.ToList().Count;")]
+    [InlineData("bool Run(IQueryable<int> items) => items.AsEnumerable().ToList().Any();")]
+    [InlineData("List<int> Run(IEnumerable<int> items) => items.ToList();")]
+    [InlineData("IEnumerable<int> Run(IQueryable<int> items) => items.OrderBy(x => x).Where(x => x > 1);")]
+    [InlineData("IEnumerable<int> Run(int[] items) => items.OrderBy(x => -x).Where((x, i) => i > 1);")]
+    [InlineData("IEnumerable<int> Run(int[] items) { var seen = new HashSet<int>(); return items.OrderBy(x => -x).Where(x => seen.Add(x % 2)); }")]
+    [InlineData("IEnumerable<int> Run(int[] items) => items.Where(x => x > 1).OrderBy(x => -x);")]
+    [InlineData("int Run(int[] items) => items.OrderBy(x => -x).First();")]
+    [InlineData("IEnumerable<int> Run(Sample[] items) => items.GroupBy(x => x.Name).Select(g => g.Count()); string? Name { get; set; }")]
+    [InlineData("IEnumerable<int> Run(string[] items) => items.GroupBy(x => x.Length).Select(g => g.Count(x => x.Length > 1));")]
+    [InlineData("IEnumerable<string> Run(string[] items) => items.GroupBy(x => x.Length).Select(g => g.First() + g.Count());")]
+    [InlineData("Dictionary<int, string> Run(IReadOnlyDictionary<int, string> items) => items.ToDictionary(p => p.Key + 1, p => p.Value);")]
+    [InlineData("Dictionary<int, int> Run(Pair[] items) => items.ToDictionary(p => p.Key, p => p.Value); record Pair(int Key, int Value);")]
+    [InlineData("void Run(string path) { foreach (var line in File.ReadAllLines(path)) File.AppendAllText(path, line); }")]
+    [InlineData("void Run(string path) { foreach (var file in Directory.GetFiles(path)) File.Delete(file); }")]
+    [InlineData("void Keep(string file) { } void Run(string path) { foreach (var file in Directory.GetFiles(path)) Keep(file); }")]
+    [InlineData("void Run(string path) { foreach (var file in Directory.GetFiles(path)) { using var writer = new StreamWriter(file + \".bak\"); } }")]
+    [InlineData("async Task Run(Queue<Task> more) { var tasks = new List<Task>(more); while (tasks.Count > 0) { var done = await Task.WhenAny(tasks); tasks.Remove(done); tasks.Add(more.Dequeue()); } }")]
+    [InlineData("async Task Run(List<Task> tasks) { while (tasks.Count > 0) { var done = await Task.WhenAny(tasks); tasks.Remove(done); } }")]
+    [InlineData("async Task<int> Run(IEnumerable<Task> work) { var tasks = new List<Task>(work); while (tasks.Count > 0) { var done = await Task.WhenAny(tasks); tasks.Remove(done); if (done.IsFaulted) break; } return tasks.Count; }")]
+    public void Findings_ForASnapshotOrAQuery_IsSilent(string member)
+    {
+        Assert.Empty(Probe.Errors(Class(member)));
+        Assert.Empty(Probe.Measured(Class(member)));
+    }
+
+    private static string Class(string members) =>
+        "using System; using System.Collections.Concurrent; using System.Collections.Generic; using System.IO; using System.Linq; using System.Threading.Tasks; public class Sample { " + members + " }";
+}

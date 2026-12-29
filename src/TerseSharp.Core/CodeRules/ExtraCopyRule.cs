@@ -4,5 +4,13 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class ExtraCopyRule
 {
-    public static ImmutableArray<CodeRule> Rules => [];
+    public static ImmutableArray<CodeRule> Rules { get; } =
+    [
+        LoopConcatenation.Rule,
+        AppendShapes.Rule,
+        .. EncodedTextShapes.Rules,
+        StreamCopyShapes.Rule,
+        HexTextShape.Rule,
+        Base64TextShape.Rule,
+    ];
 }
