@@ -125,6 +125,23 @@ public sealed class ConcurrentSaveTests
         Assert.EndsWith("// first\n" + Saved + "// second\n", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TryApplyAsync_ForAFileDeletedOutsideThatNothingReported_NeverBringsItBack()
+    {
+        using var files = TemporarySolution.Create();
+        using var registry = new WorkspaceRegistry(watch: false);
+        await FillAsync(files);
+        await registry.LoadAsync(files.SolutionPath, Token);
+        using var lease = registry.Resolve(null, null).Value!;
+        var id = lease.Workspace.Solution.GetDocumentIdsWithFilePath(files.OrderServicePath)[0];
+        var text = await lease.Workspace.Solution.GetDocument(id)!.GetTextAsync(Token);
+
+        File.Delete(files.OrderServicePath);
+
+        Assert.False(await lease.Workspace.TryApplyAsync(lease.Workspace.Solution.WithDocumentText(id, SourceText.From(text + "// edit\n", new UTF8Encoding(false))), [id], Token));
+        Assert.False(File.Exists(files.OrderServicePath));
+    }
+
     private static async Task FillAsync(TemporarySolution files)
     {
         var folder = Directory.CreateDirectory(Path.Combine(files.ProjectDirectory, "Many")).FullName;

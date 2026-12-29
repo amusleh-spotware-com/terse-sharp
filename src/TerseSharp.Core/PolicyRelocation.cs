@@ -10,24 +10,24 @@ internal static class PolicyRelocation
     {
         var added = Added(held, current);
 
-        return PolicyGate.Introduced(held, current).Where(finding => finding.Health is null && (PolicyBaseline.JudgesAName(finding.Rule)
-            ? !held.Any(old => IsSameName(old, finding))
-            : PolicyGate.Take(added, finding.Id)));
+        return PolicyGate.Introduced(held, current).Where(finding => finding.Health is null && PolicyGate.Take(added, SubjectOf(finding)));
     }
 
-    private static Dictionary<string, int> Added(IReadOnlyList<PolicyFinding> held, IReadOnlyList<PolicyFinding> current)
+    private static Dictionary<Subject, int> Added(IReadOnlyList<PolicyFinding> held, IReadOnlyList<PolicyFinding> current)
     {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var counts = new Dictionary<Subject, int>();
 
         foreach (var finding in current)
-            CollectionsMarshal.GetValueRefOrAddDefault(counts, finding.Id, out _)++;
+            CollectionsMarshal.GetValueRefOrAddDefault(counts, SubjectOf(finding), out _)++;
 
         foreach (var finding in held)
-            PolicyGate.Take(counts, finding.Id);
+            PolicyGate.Take(counts, SubjectOf(finding));
 
         return counts;
     }
 
-    private static bool IsSameName(PolicyFinding held, PolicyFinding finding) =>
-        string.Equals(held.Id, finding.Id, StringComparison.Ordinal) && string.Equals(held.Measured, finding.Measured, StringComparison.Ordinal);
+    private static Subject SubjectOf(PolicyFinding finding) =>
+        new(finding.Id, finding.Action, PolicyBaseline.JudgesAName(finding.Rule) ? finding.Measured : string.Empty);
+
+    private readonly record struct Subject(string Id, PolicyAction Action, string Name);
 }

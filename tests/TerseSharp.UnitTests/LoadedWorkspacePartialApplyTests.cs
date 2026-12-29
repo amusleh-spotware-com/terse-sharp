@@ -27,12 +27,14 @@ public sealed class LoadedWorkspacePartialApplyTests
             .WithDocumentText(first.Id, SourceText.From(await Rewritten(first)))
             .WithDocumentText(last.Id, SourceText.From(await Rewritten(last)));
 
-        Unwritable(last.FilePath!);
+        File.SetAttributes(last.FilePath!, FileAttributes.ReadOnly);
 
         var applied = await workspace.TryApplyAsync(
             updated,
             [first.Id, last.Id],
             TestContext.Current.CancellationToken);
+
+        File.SetAttributes(last.FilePath!, FileAttributes.Normal);
 
         var onDisk = await File.ReadAllTextAsync(first.FilePath!, TestContext.Current.CancellationToken);
 
@@ -47,10 +49,4 @@ public sealed class LoadedWorkspacePartialApplyTests
     }
     private static async Task<string> Rewritten(Document document) =>
         "// rewritten\n" + await document.GetTextAsync(TestContext.Current.CancellationToken);
-
-    private static void Unwritable(string path)
-    {
-        File.Delete(path);
-        Directory.CreateDirectory(path);
-    }
 }

@@ -119,6 +119,14 @@ public sealed class PolicyRelocationTests
             PolicyRelocation.Charged([Short("ab"), Short("ef")], [Short("cd"), Short("ef")]).Select(static finding => finding.Measured));
 
     [Fact]
+    public void Charged_ForARenameToABadNameAnotherMemberAlreadyHas_NamesTheSecondOne() =>
+        Assert.Single(PolicyRelocation.Charged([Short("cd")], [Short("cd"), Short("cd") with { Declaration = "Other.cd" }]));
+
+    [Fact]
+    public void Charged_WhereAWarnedUseBecomesARejectedOne_NamesTheRejectedOne() =>
+        Assert.Equal(PolicyAction.Reject, Assert.Single(PolicyRelocation.Charged([Banned(PolicyAction.Warn, "N:Legacy")], [Banned(PolicyAction.Reject, "N:Blocked")])).Action);
+
+    [Fact]
     public void Introduced_ForAnotherShapeOfOneRuleInTheSameMember_ChargesIt()
     {
         var probe = new CodeRuleProbe(PolicyRule.ExceptionShape);
@@ -149,6 +157,9 @@ public sealed class PolicyRelocationTests
 
     private static PolicyFinding Short(string name) =>
         new(PolicyRule.MethodNameLength, PolicyAction.Reject, "Probe.cs", 1, 1, "Probe." + name, "method name '" + name + "' is 2 characters", "");
+
+    private static PolicyFinding Banned(PolicyAction action, string shape) =>
+        new(PolicyRule.BannedApis, action, "Caller.cs", 1, 1, "Caller.Run", "uses " + shape, "") { Shape = shape };
 
     private static EditOptions Options(string tool) => new(tool, DryRun: false, AllowErrors: false);
 

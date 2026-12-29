@@ -25,10 +25,10 @@ public sealed partial class WorkspaceSync
             var full = Path.GetFullPath(document.FilePath);
             var stamp = FileStamp.Of(full);
 
-            if (stamp == FileStamp.Missing || stamps.ContainsKey(full))
+            if (stamps.ContainsKey(full))
                 continue;
 
-            if (await IsHeldAsync(full, document, cancellationToken).ConfigureAwait(false))
+            if (stamp != FileStamp.Missing && await IsHeldAsync(full, document, cancellationToken).ConfigureAwait(false))
                 stamps.TryAdd(full, stamp);
             else
                 pending[full] = 0;
