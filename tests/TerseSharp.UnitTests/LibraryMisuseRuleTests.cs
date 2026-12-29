@@ -35,6 +35,7 @@ public sealed class LibraryMisuseRuleTests
     [InlineData("void Run() { Policy.Handle<Exception>().Retry(2).Execute(() => Console.Clear()); }")]
     [InlineData("int Run(Policy policy) => policy.Execute(() => 4);")]
     [InlineData("Task Run(AsyncPolicy policy) => policy.ExecuteAsync(async () => await Task.Yield());")]
+    [InlineData("Task Run(Polly.Utils.Pipeline.Component component) => component.Execute(() => Task.CompletedTask);")]
     [InlineData("sealed class Command { public Task Execute(Func<Task> work) => work(); } Task Run(Command command) => command.Execute(() => Task.CompletedTask);")]
     public void Findings_ForAPolicyThatWorks_AreNone(string member) => AssertSilent(Member(member));
 

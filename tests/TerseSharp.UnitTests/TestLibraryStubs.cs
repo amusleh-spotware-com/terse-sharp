@@ -130,6 +130,7 @@ internal static class TestLibraryStubs
                 public static ResiliencePipelineBuilder AddCircuitBreaker(this ResiliencePipelineBuilder builder) => builder;
             }
         }
+        namespace Polly.Utils.Pipeline { public sealed class Component { public Task Execute(Func<Task> work) => work(); } }
         namespace Orleans
         {
             public interface IGrain { }

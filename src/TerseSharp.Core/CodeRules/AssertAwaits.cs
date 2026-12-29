@@ -20,7 +20,7 @@ internal static class AssertAwaits
         return
         [
             new(
-                "nothing awaits " + OperandSyntax.OneLine(call.Expression) + ", so the test passes whatever it finds",
+                "nothing awaits " + OperandSyntax.OneLine(call.Expression) + ", so what it finds is lost",
                 AsyncScope.AwaitFix(node, OperandSyntax.OneLine(call), context)),
         ];
     }

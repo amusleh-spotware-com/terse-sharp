@@ -25,7 +25,9 @@ public static class MarkupGate
         string[] linted = [.. resources.Where(file => index.FamilyOf(file) is not { Kind: ResxKind.WinForms })];
         string[] markup = [.. files.Where(XamlDocument.IsXaml)];
         var found = await WithDroppedKeysAsync([.. Markup(workspace, markup, touched)], workspace.Root, touched, cancellationToken).ConfigureAwait(false);
+        var faults = await XamlFaults.RefusedAsync(workspace, markup, cancellationToken).ConfigureAwait(false);
 
+        found.AddRange(faults.Select(entry => new Judged(entry.Fault.Render(PositionFormat.Relative(workspace.Root, entry.File)), touched?.Covers(entry.File, entry.Fault.Line) is not false)));
         found.AddRange(Unreadable(workspace.Root, index, [.. linted.Union(linted.Select(index.FamilyOf).OfType<ResxFamily>().Select(family => family.Neutral.Path), PathBoundary.Comparer)]));
         found.AddRange(await ResourcesAsync(workspace, linted, touched, cancellationToken).ConfigureAwait(false));
 

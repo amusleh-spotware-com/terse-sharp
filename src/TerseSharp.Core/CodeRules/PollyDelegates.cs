@@ -17,10 +17,13 @@ internal static class PollyDelegates
         if (context.Model is null)
             return ExceptionSyntax.Candidate;
 
-        return context.SymbolOf(call) is IMethodSymbol method && LibraryNames.IsIn(method, "Polly") && ReturnsWork(method.ReturnType)
+        return context.SymbolOf(call) is IMethodSymbol method && IsPolicy(method.ContainingType) && ReturnsWork(method.ReturnType)
             ? [new(OperandSyntax.OneLine(access) + " is over when the task is created, so a failure inside the task is neither handled nor retried", Repair(access, method))]
             : [];
     }
+
+    private static bool IsPolicy(INamedTypeSymbol type) =>
+        type.Name is "Policy" or "ISyncPolicy" or "ResiliencePipeline" && AspNetTypes.IsDeclaredIn(type, "Polly");
 
     private static bool ReturnsWork(ITypeSymbol type) =>
         TaskTypes.IsWork(type) || (type is INamedTypeSymbol { Name: "PolicyResult", TypeArguments: [var result] } && TaskTypes.IsWork(result));

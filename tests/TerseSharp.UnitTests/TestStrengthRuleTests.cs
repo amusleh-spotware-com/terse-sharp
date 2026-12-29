@@ -13,26 +13,27 @@ public sealed class TestStrengthRuleTests
     private static readonly CodeRuleProbe Probe = new(PolicyRule.TestStrength) { Others = TestLibraryStubs.Tests };
 
     [Theory]
-    [InlineData("[Fact] public async Task Runs() { Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask); await Task.Yield(); }", "nothing awaits Assert.ThrowsAsync<InvalidOperationException>, so the test passes whatever it finds", "await Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask)")]
-    [InlineData("[Fact] public void Runs() { Func<Task> act = () => Task.CompletedTask; act.Should().ThrowAsync<InvalidOperationException>().WithMessage(\"late\"); }", "nothing awaits act.Should().ThrowAsync<InvalidOperationException>().WithMessage, so the test passes whatever it finds", "make Runs async and await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(\"late\")")]
-    [InlineData("[Fact] public void Runs() { _ = Record.ExceptionAsync(() => Task.CompletedTask); }", "nothing awaits Record.ExceptionAsync, so the test passes whatever it finds", "make Runs async and await Record.ExceptionAsync(() => Task.CompletedTask)")]
+    [InlineData("[Fact] public async Task Runs() { Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask); await Task.Yield(); }", "nothing awaits Assert.ThrowsAsync<InvalidOperationException>, so what it finds is lost", "await Assert.ThrowsAsync<InvalidOperationException>(() => Task.CompletedTask)")]
+    [InlineData("[Fact] public void Runs() { Func<Task> act = () => Task.CompletedTask; act.Should().ThrowAsync<InvalidOperationException>().WithMessage(\"late\"); }", "nothing awaits act.Should().ThrowAsync<InvalidOperationException>().WithMessage, so what it finds is lost", "make Runs async and await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(\"late\")")]
+    [InlineData("[Fact] public void Runs() { Func<Task> act = () => Task.CompletedTask; act.Should().ThrowAsync<InvalidOperationException>(); Assert.Equal(1, 2); }", "nothing awaits act.Should().ThrowAsync<InvalidOperationException>, so what it finds is lost", "make Runs async and await act.Should().ThrowAsync<InvalidOperationException>()")]
+    [InlineData("[Fact] public void Runs() { _ = Record.ExceptionAsync(() => Task.CompletedTask); }", "nothing awaits Record.ExceptionAsync, so what it finds is lost", "make Runs async and await Record.ExceptionAsync(() => Task.CompletedTask)")]
     [InlineData("[Fact] public void Runs() { var total = 4; total.Should(); }", "total.Should() checks nothing by itself", "total.Should().Be(expected)")]
     [InlineData("[Fact] public void Runs() { Record.Exception(() => Console.WriteLine()); }", "the exception Record.Exception returns is dropped, so the test passes whatever is thrown", "Assert.Null(Record.Exception(() => Console.WriteLine()))")]
     [InlineData("[Fact] public async Task Runs() { await Record.ExceptionAsync(() => Task.CompletedTask); }", "the exception Record.ExceptionAsync returns is dropped, so the test passes whatever is thrown", "Assert.Null(await Record.ExceptionAsync(() => Task.CompletedTask))")]
     public void Findings_ForAnAssertionNobodyReads_SayHow(string member, string measured, string fix) => AssertFinding(Xunit(member), measured, fix);
 
     [Theory]
-    [InlineData("[Fact] public void Runs() { try { Assert.Equal(1, 2); } catch (Exception) { } }", "a catch swallows the failure of Assert.Equal, so the test passes anyway", DeleteTheTry)]
-    [InlineData("[Fact] public void Runs() { try { Assert.Equal(1, 2); } catch { Console.WriteLine(\"late\"); } }", "a catch swallows the failure of Assert.Equal, so the test passes anyway", DeleteTheTry)]
-    [InlineData("[Fact] public void Runs() { var total = 4; try { total.Should().Be(5); } catch (Exception error) { Console.WriteLine(error.Message); } }", "a catch swallows the failure of total.Should().Be, so the test passes anyway", DeleteTheTry)]
-    [InlineData("[Fact] public void Runs() { try { Console.Clear(); Assert.Fail(\"late\"); } catch (Exception) { } }", "a catch swallows the failure of Assert.Fail, so the test passes anyway", "assert the exception with the Throws method of the framework instead of the try")]
+    [InlineData("[Fact] public void Runs() { try { Assert.Equal(1, 2); } catch (Exception) { } }", "a catch swallows the failure of Assert.Equal, so it cannot fail the test", DeleteTheTry)]
+    [InlineData("[Fact] public void Runs() { try { Assert.Equal(1, 2); } catch { Console.WriteLine(\"late\"); } }", "a catch swallows the failure of Assert.Equal, so it cannot fail the test", DeleteTheTry)]
+    [InlineData("[Fact] public void Runs() { var total = 4; try { total.Should().Be(5); } catch (Exception error) { Console.WriteLine(error.Message); } }", "a catch swallows the failure of total.Should().Be, so it cannot fail the test", DeleteTheTry)]
+    [InlineData("[Fact] public void Runs() { try { Console.Clear(); Assert.Fail(\"late\"); } catch (Exception) { } }", "a catch swallows the failure of Assert.Fail, so it cannot fail the test", "assert the exception with the Throws method of the framework instead of the try")]
     [InlineData("[Fact] public void Runs() { Assert.True(true); }", "Assert.True(true) can never fail", ComputeFirst)]
     [InlineData("[Fact] public void Runs() { Assert.Equal(1, 1); }", "Assert.Equal(1, 1) compares 1 with itself", CompareOther)]
     [InlineData("[Fact] public void Runs() { var total = Math.Abs(-4); Assert.Equal(total, total); }", "Assert.Equal(total, total) compares total with itself", CompareOther)]
     public void Findings_ForAnAssertionThatCannotFail_NameIt(string member, string measured, string fix) => AssertFinding(Xunit(member), measured, fix);
 
     [Theory]
-    [InlineData("[TestMethod] public void Runs() { _ = Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Task.CompletedTask); }", "nothing awaits Assert.ThrowsExactlyAsync<InvalidOperationException>, so the test passes whatever it finds", "make Runs async and await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Task.CompletedTask)")]
+    [InlineData("[TestMethod] public void Runs() { _ = Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Task.CompletedTask); }", "nothing awaits Assert.ThrowsExactlyAsync<InvalidOperationException>, so what it finds is lost", "make Runs async and await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Task.CompletedTask)")]
     [InlineData("[TestMethod] public void Runs() { Assert.IsTrue(true); }", "Assert.IsTrue(true) can never fail", ComputeFirst)]
     public void Findings_ForMSTest_AreTheSame(string member, string measured, string fix) => AssertFinding(MSTest(member), measured, fix);
 

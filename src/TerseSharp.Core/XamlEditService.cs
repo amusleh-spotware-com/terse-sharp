@@ -163,7 +163,7 @@ public static class XamlEditService
         if (!located.IsOk)
             return Result.Fail<string>(located.Error!);
 
-        var written = await Write(tool, full, PositionFormat.Relative(workspace.Root, full), located.Value, change, dryRun, verbose).ConfigureAwait(false);
+        var written = await Write(workspace, tool, full, located.Value, change, dryRun, verbose).ConfigureAwait(false);
 
         if (written.IsOk && !dryRun)
         {
@@ -173,10 +173,18 @@ public static class XamlEditService
 
         return written;
     }
+
+    private static TerseError Refusal(PolicyVerdict verdict) => Errors.PolicyViolation(verdict) with
+    {
+        Remedy = verdict.AllowOverride
+            ? "fix the markup above, or make this edit with edit_text allowPolicy=true"
+            : "fix the markup above - this project's .terse.json sets policy.allowOverride=false",
+    };
+
     private static async Task<Result<string>> Write(
+        LoadedWorkspace workspace,
         string tool,
         string full,
-        string relative,
         int line,
         Func<string, TagSpan, Result<string>> change,
         bool dryRun,
@@ -198,10 +206,15 @@ public static class XamlEditService
         if (WellFormed(after) is { } malformed)
             return Result.Fail<string>(malformed);
 
+        var policy = await TextPolicyGate.EvaluateAsync(workspace, [new PolicySource(full, before, after)], overridden: false, CancellationToken.None).ConfigureAwait(false);
+
+        if (!dryRun && policy.Blocks)
+            return Result.Fail<string>(Refusal(policy));
+
         if (!dryRun)
             await AtomicWrite.TextAsync(full, after).ConfigureAwait(false);
 
-        return Result.Ok(Describe(tool, relative, before, after, dryRun, verbose));
+        return Result.Ok(policy.Prefixed(dryRun, Describe(tool, PositionFormat.Relative(workspace.Root, full), before, after, dryRun, verbose)));
     }
 
     private static TerseError? WellFormed(string text)

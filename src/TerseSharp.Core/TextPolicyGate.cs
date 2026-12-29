@@ -13,10 +13,12 @@ public static class TextPolicyGate
     {
         var verdict = PolicyVerdict.Clean with { Overridden = overridden };
 
-        foreach (var source in sources)
+        foreach (var source in sources.Where(static source => !string.Equals(source.Before, source.After, StringComparison.Ordinal)))
         {
-            if (SourceFile.IsCSharp(source.Path) && !string.Equals(source.Before, source.After, StringComparison.Ordinal))
+            if (SourceFile.IsCSharp(source.Path))
                 verdict = verdict.Joined(await VerdictAsync(workspace?.Root, source with { Owner = TestScope.OwnerOf(workspace?.Solution, source.Path) }, overridden, cancellationToken).ConfigureAwait(false));
+            else if (XamlDocument.IsXaml(source.Path))
+                verdict = verdict.Joined(await XamlPolicyGate.VerdictAsync(workspace, source, overridden, cancellationToken).ConfigureAwait(false));
         }
 
         return verdict;
@@ -44,7 +46,7 @@ public static class TextPolicyGate
         };
     }
 
-    private static (string Directory, string Display) Located(string? root, string path) =>
+    internal static (string Directory, string Display) Located(string? root, string path) =>
         root is { } workspaceRoot && PathBoundary.Contains(workspaceRoot, path)
             ? (workspaceRoot, PositionFormat.Relative(workspaceRoot, path))
             : (Path.GetDirectoryName(Path.GetFullPath(path)) ?? path, path);

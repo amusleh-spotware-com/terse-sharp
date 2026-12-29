@@ -15,7 +15,7 @@ internal static class AssertSwallows
             return [];
 
         return FirstCheck(guard, context) is { } check
-            ? [new("a catch swallows the failure of " + OperandSyntax.OneLine(check.Expression) + ", so the test passes anyway", Repair(check)) { At = check }]
+            ? [new("a catch swallows the failure of " + OperandSyntax.OneLine(check.Expression) + ", so it cannot fail the test", Repair(check)) { At = check }]
             : [];
     }
 

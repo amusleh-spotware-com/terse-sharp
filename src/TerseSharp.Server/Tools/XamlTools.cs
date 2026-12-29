@@ -77,17 +77,17 @@ public sealed partial class XamlTools(ToolContext context)
 
         if (paths is not { Length: > 0 })
         {
-            return context.WithWorkspace(
+            return context.WithWorkspaceAsync(
                 workspace,
                 path,
-                loaded => NavigationTools.Unwrap(XamlService.Validate(loaded, path ?? string.Empty)),
+                async loaded => NavigationTools.Unwrap(await XamlService.ValidateAsync(loaded, path ?? string.Empty, cancellationToken).ConfigureAwait(false)),
                 cancellationToken: cancellationToken);
         }
 
         var combined = PluralPaths.Combine(path, paths, "paths");
 
         return combined.IsOk
-            ? context.WithWorkspace(workspace, combined.Value[0], loaded => ValidatedMany(loaded, combined.Value), cancellationToken: cancellationToken)
+            ? context.WithWorkspaceAsync(workspace, combined.Value[0], loaded => ValidatedManyAsync(loaded, combined.Value, cancellationToken), cancellationToken: cancellationToken)
             : Task.FromResult(combined.Error!.Render());
     }
 
@@ -158,14 +158,14 @@ public sealed partial class XamlTools(ToolContext context)
         context.WithWorkspace(workspace, null, loaded =>
             NavigationTools.Unwrap(TerseSharp.Core.XamlLocalization.Render(loaded, NavigationTools.Cap(maxResults, 200))));
 
-    private static string ValidatedMany(LoadedWorkspace loaded, ImmutableArray<string> paths)
+    private static async Task<string> ValidatedManyAsync(LoadedWorkspace loaded, ImmutableArray<string> paths, CancellationToken cancellationToken)
     {
         var response = new ResponseBuilder("xaml_validate", string.Empty);
         var answered = 0;
 
         foreach (var path in paths)
         {
-            var answer = NavigationTools.Unwrap(XamlService.Validate(loaded, path));
+            var answer = NavigationTools.Unwrap(await XamlService.ValidateAsync(loaded, path, cancellationToken).ConfigureAwait(false));
 
             answered += answer.StartsWith("ERROR", StringComparison.Ordinal) ? 0 : 1;
             response.Line(NavigationTools.Outlined(path, answer));

@@ -141,18 +141,35 @@ public static class XamlService
         return Result.Ok(response.ToString());
     }
 
-    public static Result<string> Validate(LoadedWorkspace workspace, string path)
+    public static async Task<Result<string>> ValidateAsync(LoadedWorkspace workspace, string path, CancellationToken cancellationToken)
     {
-        var located = Located(workspace, path);
+        var opened = Open(workspace, path);
 
-        if (!located.IsOk)
-            return Result.Fail<string>(located.Error!);
+        if (!opened.IsOk)
+            return Result.Fail<string>(opened.Error!);
 
+        var (document, relative) = opened.Value;
         var graph = workspace.Indexes.Xaml();
+        var record = graph.Record(document.Path) is { Failure: null } indexed ? indexed : XamlResourceGraph.Scan(document.Path, workspace.Root, workspace.Indexes.Documents);
+        var faults = await XamlFaults.ReadAsync(new XamlHome(workspace, new(graph)), document, relative, cancellationToken).ConfigureAwait(false);
 
-        return graph.Record(located.Value!) is { Failure: null } indexed
-            ? Result.Ok(Rendered(indexed, graph))
-            : Reread(workspace, located.Value!, graph);
+        return Result.Ok(Rendered(record, graph, faults));
+    }
+
+    private static async Task<List<string>> CollectAllAsync(LoadedWorkspace workspace, XamlResourceGraph graph, CancellationToken cancellationToken)
+    {
+        var home = new XamlHome(workspace, new(graph));
+        var issues = new List<string>();
+
+        foreach (var file in graph.Files)
+        {
+            issues.AddRange(Collect(file, graph));
+
+            if (graph.Document(file) is { } document)
+                issues.AddRange((await XamlFaults.ReadAsync(home, document, file.Relative, cancellationToken).ConfigureAwait(false)).Select(fault => fault.Render(file.Relative)));
+        }
+
+        return issues;
     }
 
     public static async Task<Result<string>> ValidateAllAsync(
@@ -166,7 +183,7 @@ public static class XamlService
             ? await XamlDeadCode.UnusedAsync(workspace.Root, graph, cancellationToken).ConfigureAwait(false)
             : [];
 
-        var issues = graph.Files.SelectMany(file => Collect(file, graph)).Concat(unused).ToArray();
+        string[] issues = [.. await CollectAllAsync(workspace, graph, cancellationToken).ConfigureAwait(false), .. unused];
         var response = new ResponseBuilder("xaml_validate", "solution");
 
         response.Summary(ResultCap.Shown(issues.Length, maxResults), issues.Length, "issues", "maxResults= or scope=file with path=");
@@ -178,9 +195,9 @@ public static class XamlService
         return Result.Ok(response.ToString());
     }
 
-    private static string Rendered(XamlFileRecord file, XamlResourceGraph graph)
+    private static string Rendered(XamlFileRecord file, XamlResourceGraph graph, IReadOnlyList<XamlFault> faults)
     {
-        var issues = Issues(file, graph).ToArray();
+        string[] issues = [.. Issues(file, graph).Select(static issue => issue.Text), .. faults.Select(fault => fault.Render(file.Relative))];
         var response = new ResponseBuilder("xaml_validate", file.Relative);
 
         response.Summary(issues.Length, issues.Length, "issues");
@@ -188,7 +205,7 @@ public static class XamlService
         Unread(response, graph);
 
         foreach (var issue in issues)
-            response.Line(issue.Text);
+            response.Line(issue);
 
         return response.ToString();
     }
@@ -426,15 +443,6 @@ public static class XamlService
 
         return opened.IsOk
             ? Result.Ok(render(opened.Value.Document, opened.Value.Relative))
-            : Result.Fail<string>(opened.Error!);
-    }
-
-    private static Result<string> Reread(LoadedWorkspace workspace, string fullPath, XamlResourceGraph graph)
-    {
-        var opened = workspace.Indexes.Markup(fullPath);
-
-        return opened.IsOk
-            ? Result.Ok(Rendered(XamlResourceGraph.Scan(fullPath, workspace.Root, workspace.Indexes.Documents), graph))
             : Result.Fail<string>(opened.Error!);
     }
 
