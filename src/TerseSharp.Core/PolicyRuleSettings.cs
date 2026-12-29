@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.Core;
 
@@ -18,7 +19,10 @@ internal static class PolicyRuleSettings
             : [];
 
     public static bool Reads(JsonObject declared, PolicyRuleInfo? info, string name) =>
-        info is not null && info.Settings.Contains(name, StringComparer.Ordinal) && !Values(declared[name]).IsDefault;
+        info is not null && info.Settings.Contains(name, StringComparer.Ordinal) && AreReadable(info.Rule, name, Values(declared[name]));
+
+    private static bool AreReadable(PolicyRule rule, string name, ImmutableArray<string> values) =>
+        !values.IsDefault && ConventionSettings.AreReadable(rule, name, values);
 
     public static string Key(PolicyRuleInfo info, string name) => info.Key + "." + name;
 

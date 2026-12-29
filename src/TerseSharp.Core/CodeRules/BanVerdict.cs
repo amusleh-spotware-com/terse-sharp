@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.CodeRules;
@@ -16,17 +17,37 @@ internal static class BanVerdict
         var index = BanIndex.For(context);
         var type = TypeNamedBy(node, symbol);
 
-        if (index.Find(symbol) is { } direct)
+        if (Written(node, symbol, index, context) is { } written)
+            return [Hit("sets ", Shown(symbol), written, context)];
+
+        if (index.Find(symbol, context.Path) is { } direct)
             return Listed(node, symbol, direct, context);
 
-        return (index.Find(type ?? symbol) ?? Around(index, type ?? symbol, node)) is { } found
+        return (index.Find(type ?? symbol, context.Path) ?? Around(index, type ?? symbol, node, context.Path)) is { } found
             ? Listed(node, type ?? symbol, found, context)
             : ObsoleteMark.Judge(node, symbol, type, context);
     }
 
-    public static PolicyAction Capped(PolicyAction asked, RuleContext context)
+    private static BannedApi? Written(SyntaxNode node, ISymbol symbol, BanIndex index, RuleContext context) =>
+        index.HasSetters && symbol is IPropertySymbol { SetMethod: { } setter } && IsWritten(node) && !IsOwn(node, symbol, context) ? index.Find(setter, context.Path) : null;
+
+    private static bool IsWritten(SyntaxNode target) => target.Parent switch
     {
-        var limit = context.Options.Limit(PolicyRule.BannedApis).Action;
+        MemberAccessExpressionSyntax access when access.Name == target => IsWritten(access),
+        MemberBindingExpressionSyntax binding => IsWritten(binding),
+        ParenthesizedExpressionSyntax inner => IsWritten(inner),
+        AssignmentExpressionSyntax assignment => assignment.Left == target,
+        PostfixUnaryExpressionSyntax step => step.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression,
+        PrefixUnaryExpressionSyntax step => step.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression,
+        ArgumentSyntax { Parent: TupleExpressionSyntax tuple } => IsWritten(tuple),
+        _ => false,
+    };
+
+    public static PolicyAction Capped(PolicyAction asked, RuleContext context) => Capped(asked, PolicyRule.BannedApis, context.Options);
+
+    public static PolicyAction Capped(PolicyAction asked, PolicyRule rule, PolicyOptions options)
+    {
+        var limit = options.Limit(rule).Action;
 
         return asked < limit ? asked : limit;
     }
@@ -43,10 +64,11 @@ internal static class BanVerdict
         if (IsOwn(node, symbol, context) || (banned.Origin is CultureTraps && RuleGuards.IsInQuery(node, context)))
             return [];
 
-        var shown = Shown(symbol);
-
-        return [new("uses " + shown + ", which " + banned.Origin + " forbids", banned.Message ?? "write it without " + shown) { Action = Capped(banned.Action, context), Shape = banned.Id + " " + shown }];
+        return [Hit("uses ", Shown(symbol), banned, context)];
     }
+
+    private static RuleHit Hit(string verb, string shown, BannedApi banned, RuleContext context) =>
+        new(verb + shown + ", which " + banned.Origin + " forbids", banned.Message ?? "write it without " + shown) { Action = Capped(banned.Action, context), Shape = banned.Id + " " + shown };
 
     private static INamedTypeSymbol? TypeNamedBy(SyntaxNode node, ISymbol symbol) => (node, symbol) switch
     {
@@ -56,7 +78,7 @@ internal static class BanVerdict
         _ => null,
     };
 
-    private static BannedApi? Around(BanIndex index, ISymbol symbol, SyntaxNode node)
+    private static BannedApi? Around(BanIndex index, ISymbol symbol, SyntaxNode node, string path)
     {
         if (!index.HasNamespaces || symbol is not (INamedTypeSymbol or IMethodSymbol { ReducedFrom: not null }))
             return null;
@@ -65,7 +87,7 @@ internal static class BanVerdict
         {
             var name = space.ToDisplayString();
 
-            if (index.Find("N:" + name) is { } found)
+            if (index.Find("N:" + name, path) is { } found)
                 return IsInside(node, name) ? null : found;
         }
 

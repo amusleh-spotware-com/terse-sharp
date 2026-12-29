@@ -1,12 +1,15 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core.CodeRules;
 
 internal sealed record RuleHit(string Measured, string Fix)
 {
     public SyntaxNode? At { get; init; }
+
+    public TextSpan? Span { get; init; }
 
     public PolicyAction? Action { get; init; }
 

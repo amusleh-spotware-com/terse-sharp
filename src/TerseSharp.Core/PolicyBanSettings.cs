@@ -11,7 +11,7 @@ internal static class PolicyBanSettings
 {
     private const string Section = "bans";
 
-    private static readonly FrozenSet<string> Keys = new[] { "apis", "file", "presets", "constructs" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> Keys = new[] { "apis", "file", "presets", "constructs", "text", "paths" }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> Constructs = new[]
     {
@@ -71,6 +71,8 @@ internal static class PolicyBanSettings
             File = FileOf(bans, ignored),
             Own = own,
             Files = held.Files,
+            Texts = PolicyBanList.Merged(held.Texts.Concat(PolicyBanEntries.Texts(bans, ignored))),
+            Paths = PolicyBanList.Merged(held.Paths.Concat(PolicyBanEntries.Paths(bans, ignored))),
         };
     }
 
@@ -108,9 +110,15 @@ internal static class PolicyBanSettings
 
     private static PolicyOptions Raised(PolicyOptions options, JsonObject policy, PolicyBanList added)
     {
-        var apis = Rules(policy, PolicyRule.BannedApis) ? options : Raised(options, PolicyRule.BannedApis, added.ApiAction);
+        KeyValuePair<PolicyRule, PolicyAction>[] asked =
+        [
+            new(PolicyRule.BannedApis, added.ApiAction),
+            new(PolicyRule.BannedConstructs, added.ConstructAction),
+            new(PolicyRule.BannedText, added.TextAction),
+            new(PolicyRule.ProtectedPaths, added.PathAction),
+        ];
 
-        return Rules(policy, PolicyRule.BannedConstructs) ? apis : Raised(apis, PolicyRule.BannedConstructs, added.ConstructAction);
+        return asked.Where(entry => !Rules(policy, entry.Key)).Aggregate(options, static (current, entry) => Raised(current, entry.Key, entry.Value));
     }
 
     private static bool Rules(JsonObject policy, PolicyRule rule) =>

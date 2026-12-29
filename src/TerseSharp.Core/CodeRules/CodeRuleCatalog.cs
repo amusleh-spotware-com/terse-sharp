@@ -50,5 +50,7 @@ internal static class CodeRuleCatalog
         .. WebSecurityRule.Rules,
         .. ResourceLimitsRule.Rules,
         .. UiCodeRule.Rules,
+        .. BannedTextRule.Rules,
+        .. ConventionRules.Rules,
     ];
 }

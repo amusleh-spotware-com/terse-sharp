@@ -10,6 +10,8 @@ internal static class BanIds
 
     private const int KindLength = 2;
 
+    private const string Setter = "set_";
+
     public static bool IsId(string id) =>
         id is ['T' or 'M' or 'P' or 'F' or 'E' or 'N', ':', _, ..] && !id.AsSpan().ContainsAny(' ', '\t');
 
@@ -19,9 +21,13 @@ internal static class BanIds
         var owned = path.EndsWith("." + Constructor, StringComparison.Ordinal) ? path[..^(Constructor.Length + 1)] : path;
         var name = owned[(owned.LastIndexOf('.') + 1)..];
         var arity = name.IndexOf('`');
+        var plain = arity < 0 ? name : name[..arity];
 
-        return (arity < 0 ? name : name[..arity]).ToString();
+        return (IsSetter(id) ? plain[Setter.Length..] : plain).ToString();
     }
+
+    public static bool IsSetter(string id) =>
+        id.StartsWith("M:", StringComparison.Ordinal) && Head(id) is var head && head[(head.LastIndexOf('.') + 1)..].StartsWith(Setter, StringComparison.Ordinal);
 
     public static string AllOverloads(string id)
     {

@@ -75,6 +75,9 @@ public static class SolutionFile
         var before = await EncodedFile.TextAsync(solutionPath, CancellationToken.None).ConfigureAwait(false);
         var after = document.ToString() + Environment.NewLine;
 
+        if (await WriteRefusal.ForWritesAsync(Path.GetDirectoryName(Path.GetFullPath(solutionPath)) ?? solutionPath, [new PolicySource(solutionPath, before, after)], CancellationToken.None).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
+
         if (!dryRun)
             await AtomicWrite.TextAsync(solutionPath, after).ConfigureAwait(false);
 

@@ -147,7 +147,7 @@ off in `.terse.json`:
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-### 72 policy rules, your standards
+### 80 policy rules, your standards
 
 Tell the agent once how your team writes C#. Every edit is judged before it lands, and each finding carries the
 replacement to write:
@@ -164,7 +164,7 @@ WARNING policy  TERSE124  src/Orders.cs:5  Orders.Load  blocks on client.GetStri
 | `async` | Blocked threads, lost tasks, cancellation tokens that are not passed on | 5 |
 | `exceptions` | Swallowed failures, lost causes, `try` around a `Parse` | 3 |
 | `lifetime` | Leaked handlers, timers and disposables, locks that do not lock | 4 |
-| `values` | Dropped results, swapped arguments, findings silenced instead of fixed | 4 |
+| `values` | Dropped results, swapped arguments, findings silenced instead of fixed, saved numbers that move | 5 |
 | `dates` | Wrong calendar math, mixed time zones, formats that say something else | 3 |
 | `patternMatching` | `if` ladders and nested conditionals that are one `switch` expression | 1 |
 | `performance` | Needless copies, LINQ that works twice, objects rebuilt on every call | 4 |
@@ -174,7 +174,8 @@ WARNING policy  TERSE124  src/Orders.cs:5  Orders.Load  blocks on client.GetStri
 | `frameworks` | Mistakes in ASP.NET Core, EF Core, Blazor, WPF, WinForms, Avalonia, MAUI, Unity, XAML, native AOT and tests | 10 |
 | `generators` | Source generators that run again on every edit | 1 |
 | `functional` *(off)* | Mutable data, side effects in your core, exceptions used as results | 3 |
-| `bans` *(off)* | The APIs, constructs and events you list | 3 |
+| `bans` *(off)* | The APIs, constructs, events, text and files you list | 5 |
+| `conventions` *(off)* | Your own house rules: calls that come in pairs, member order, what a kind of type must carry | 5 |
 
 Set it up in `.terse.json`:
 
@@ -192,19 +193,55 @@ Set it up in `.terse.json`:
 | `groups` | Sets a whole topic: `reject`, `warn` or `off`. |
 | `rules` | Sets one rule and its limit. It beats the rule's group. |
 | `analyzers` | Judges the edit with any analyzer id your projects reference, even one the build hides. |
-| `bans` | Names the APIs and constructs your team does not use. It reads a `BannedSymbols.txt` too. |
+| `bans` | Names the APIs, constructs and text (a regular expression, in any file) your team does not use, and the files nobody edits by hand. `paths` and `except` limit an entry to a part of the tree. It reads a `BannedSymbols.txt` too. |
 | `overrides` | Changes rules for part of the tree. The most specific path wins. |
 
 - **Only what the edit introduces counts.** Old findings never block a clean change, and a rename is judged for the new name alone.
 - **It never asks for code you cannot compile.** A newer syntax or API is offered only where every target framework has it.
 - **It warns until you say otherwise.** Without a `policy` section, only the two comment rules run.
-- **It holds on every C# and XAML write**, `force=true` and `allowErrors=true` included. `allowPolicy=true` lets one edit
-  through and names each rule it skipped; `"allowOverride": false` closes that door.
+- **It holds on every C# and XAML write**, `force=true` and `allowErrors=true` included; banned text and protected files hold
+  on every other file too. `allowPolicy=true` lets one edit through and names each rule it skipped; `"allowOverride": false`
+  closes that door.
 - **It cascades like `.editorconfig`**, from your home file down to the repository root, and a linked git worktree inherits it.
   Below the root use `overrides`; a `.terse.json` there is not read. `terse install` writes the home file.
 
 <details>
-<summary>All 72 rules</summary>
+<summary>House rules: what your CLAUDE.md asks for, checked on every edit</summary>
+
+```json
+{ "policy": {
+    "bans": {
+      "apis":  { "T:System.IO.File": { "message": "use the injected file service", "action": "reject", "paths": ["src/"], "except": ["src/Files/"] },
+                 "M:System.Globalization.CultureInfo.set_CurrentCulture(*)": "let the test framework set the culture" },
+      "text":  { "^\\s*#if\\b.*\\bMACOS\\b": { "message": "put the difference behind an interface", "paths": ["src/Shared/"] } },
+      "paths": { "**/*.g.cs": { "message": "run the generator", "action": "reject" }, "Directory.Packages.props": "warn" } },
+    "rules": {
+      "pairedCalls":    { "pairs": ["AddListener -> RemoveListener", "+= -> -="] },
+      "baseCalls":      { "methods": ["OnDispose"] },
+      "typeContracts":  { "require": ["class *ViewModel => INotifyPropertyChanged", "enum => [ProtoContract] in src/Wire/"] },
+      "memberOrder":    { "order": ["constants | staticFields", "fields", "[SetUp]", "Create*", "methods", "tests"], "paths": ["tests/"] },
+      "memberSpacing":  { "compact": ["Mock"], "paths": ["tests/"] } } } }
+```
+
+| Entry | What an edit may not do |
+|---|---|
+| `bans.apis` with `paths`, `except` | Use the API in that part of the tree. The id of a property setter (`set_...`) bans the write and leaves the read legal. |
+| `bans.text` | Add text that matches a regular expression, in any file. `^` and `$` match at each line. |
+| `bans.paths` | Change, move or delete a file nobody edits by hand. The closest entry decides, so `"off"` opens one file under a wider glob. |
+| `stableNumbers` | Change a number that saved data knows: `[ProtoMember]`, `[Key]`, `[Id]`, `[MemoryPackOrder]`, `[DataMember(Order = ...)]`, or the value of a public enum member. It is on by default; `"attributes"` adds your own. |
+| `pairedCalls` | Open a pair without closing it in the same file, on the same receiver and argument. |
+| `baseCalls` | Override one of these methods and never call its base. |
+| `typeContracts` | Add a type without what its kind must have. Write `kind Name* : Base => [Attribute]` or `=> Interface`, with `in folder/` at the end if it holds there alone. The kinds are `type`, `class`, `struct`, `interface`, `enum` and `enumMember`; the name and the base are optional. |
+| `memberOrder` | Put a member out of order. A slot is a kind (`constants`, `staticFields`, `fields`, `constructors`, `properties`, `events`, `methods`, `nestedTypes`, `tests`), an `[Attribute]` or a method name such as `Create*`; <code>&#124;</code> puts several in one slot. |
+| `memberSpacing` | Leave out the blank line between two members. Fields of the types in `compact` may stand together. |
+
+A convention is off until you name it, and warns until you add `"action": "reject"`. Each one takes `paths` and `except`, so
+it can hold for one folder. An entry that cannot be read is named on the next edit, never dropped in silence.
+
+</details>
+
+<details>
+<summary>All 80 rules</summary>
 
 | Topic | Rule | Catches | Default |
 |---|---|---|---|
@@ -248,6 +285,7 @@ Set it up in `.terse.json`:
 |  | `TERSE137` `suspiciousCode` | Shapes taken from real bug fixes: useless null tests, swapped arguments | on |
 |  | `TERSE138` `suppressions` | `#pragma warning disable` and `[SuppressMessage]` without a reason | on |
 |  | `TERSE139` `nullForgiving` | The null-forgiving `!` | off |
+|  | `TERSE174` `stableNumbers` | A `[ProtoMember]`, `[Key]` or `[Id]` number or a public enum value that saved data knows, changed or used again | on |
 | `dates` | `TERSE140` `calendarMath` | Years and months counted in days | on |
 |  | `TERSE141` `dateEqualityAndZones` | Local time mixed with UTC | on |
 |  | `TERSE142` `dateText` | Date formats with the wrong letters, or no culture | on |
@@ -280,6 +318,13 @@ Set it up in `.terse.json`:
 | `bans` | `TERSE163` `bannedApis` | The APIs and presets you list | off |
 |  | `TERSE164` `bannedConstructs` | The constructs you switch on, such as `region` or `dynamic` | off |
 |  | `TERSE165` `events` | New `event` members | off |
+|  | `TERSE172` `bannedText` | Text that matches your patterns, in C# and in every other file | off |
+|  | `TERSE173` `protectedPaths` | A change to a file you protect | off |
+| `conventions` | `TERSE175` `pairedCalls` | An opening call with no closing call in the file | off |
+|  | `TERSE176` `baseCalls` | An override that never calls its base method | off |
+|  | `TERSE177` `typeContracts` | A type without the attribute or interface its kind must have | off |
+|  | `TERSE178` `memberOrder` | A member outside its place in the type | off |
+|  | `TERSE179` `memberSpacing` | Two members with no blank line between them | off |
 
 A number is the limit. *Always* means also without a `policy` section.
 

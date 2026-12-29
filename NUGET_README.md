@@ -105,7 +105,7 @@ unhealthy file worse, is reported as `TERSE114`, naming each smell and the metho
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-### 72 policy rules, your standards
+### 80 policy rules, your standards
 
 Tell the agent once how your team writes C#. Every edit is judged before it lands, and each finding carries the
 replacement to write:
@@ -122,7 +122,7 @@ WARNING policy  TERSE124  src/Orders.cs:5  Orders.Load  blocks on client.GetStri
 | `async` | Blocked threads, lost tasks, cancellation tokens that are not passed on | 5 |
 | `exceptions` | Swallowed failures, lost causes, `try` around a `Parse` | 3 |
 | `lifetime` | Leaked handlers, timers and disposables, locks that do not lock | 4 |
-| `values` | Dropped results, swapped arguments, findings silenced instead of fixed | 4 |
+| `values` | Dropped results, swapped arguments, findings silenced instead of fixed, saved numbers that move | 5 |
 | `dates` | Wrong calendar math, mixed time zones, formats that say something else | 3 |
 | `patternMatching` | `if` ladders and nested conditionals that are one `switch` expression | 1 |
 | `performance` | Needless copies, LINQ that works twice, objects rebuilt on every call | 4 |
@@ -132,7 +132,8 @@ WARNING policy  TERSE124  src/Orders.cs:5  Orders.Load  blocks on client.GetStri
 | `frameworks` | Mistakes in ASP.NET Core, EF Core, Blazor, WPF, WinForms, Avalonia, MAUI, Unity, XAML, native AOT and tests | 10 |
 | `generators` | Source generators that run again on every edit | 1 |
 | `functional` *(off)* | Mutable data, side effects in your core, exceptions used as results | 3 |
-| `bans` *(off)* | The APIs, constructs and events you list | 3 |
+| `bans` *(off)* | The APIs, constructs, events, text and files you list | 5 |
+| `conventions` *(off)* | Your own house rules: calls that come in pairs, member order, what a kind of type must carry | 5 |
 
 Set it up in `.terse.json`:
 
@@ -150,18 +151,39 @@ Set it up in `.terse.json`:
 | `groups` | Sets a whole topic: `reject`, `warn` or `off`. |
 | `rules` | Sets one rule and its limit. It beats the rule's group. |
 | `analyzers` | Judges the edit with any analyzer id your projects reference, even one the build hides. |
-| `bans` | Names the APIs and constructs your team does not use. It reads a `BannedSymbols.txt` too. |
+| `bans` | Names the APIs, constructs and text (a regular expression, in any file) your team does not use, and the files nobody edits by hand. `paths` and `except` limit an entry to a part of the tree. It reads a `BannedSymbols.txt` too. |
 | `overrides` | Changes rules for part of the tree. The most specific path wins. |
 
 - **Only what the edit introduces counts.** Old findings never block a clean change, and a rename is judged for the new name alone.
 - **It never asks for code you cannot compile.** A newer syntax or API is offered only where every target framework has it.
 - **It warns until you say otherwise.** Without a `policy` section, only the two comment rules run.
-- **It holds on every C# and XAML write**, `force=true` and `allowErrors=true` included. `allowPolicy=true` lets one edit
-  through and names each rule it skipped; `"allowOverride": false` closes that door.
+- **It holds on every C# and XAML write**, `force=true` and `allowErrors=true` included; banned text and protected files hold
+  on every other file too. `allowPolicy=true` lets one edit through and names each rule it skipped; `"allowOverride": false`
+  closes that door.
 - **It cascades like `.editorconfig`**, from your home file down to the repository root, and a linked git worktree inherits it.
   Below the root use `overrides`; a `.terse.json` there is not read. `terse install` writes the home file.
 
-[All 72 rules, one line each](https://github.com/amusleh-spotware-com/terse-sharp#72-policy-rules-your-standards)
+**House rules: what your `CLAUDE.md` asks for, checked on every edit.** Off until you name them; each entry takes `paths` and
+`except`:
+
+```json
+{ "policy": {
+    "bans": {
+      "apis":  { "T:System.IO.File": { "message": "use the injected file service", "action": "reject", "paths": ["src/"], "except": ["src/Files/"] } },
+      "text":  { "^\\s*#if\\b.*\\bMACOS\\b": { "message": "put the difference behind an interface", "paths": ["src/Shared/"] } },
+      "paths": { "**/*.g.cs": { "message": "run the generator", "action": "reject" } } },
+    "rules": {
+      "pairedCalls":   { "pairs": ["AddListener -> RemoveListener", "+= -> -="] },
+      "baseCalls":     { "methods": ["OnDispose"] },
+      "typeContracts": { "require": ["class *ViewModel => INotifyPropertyChanged", "enum => [ProtoContract] in src/Wire/"] },
+      "memberOrder":   { "order": ["constants", "fields", "[SetUp]", "methods", "tests"], "paths": ["tests/"] },
+      "memberSpacing": { "paths": ["tests/"] } } } }
+```
+
+`stableNumbers` is on by default: it names a `[ProtoMember]`, `[Key]` or `[Id]` number, or a public enum value, that an edit
+changes although saved data knows it.
+
+[All 80 rules, one line each](https://github.com/amusleh-spotware-com/terse-sharp#80-policy-rules-your-standards)
 
 **One call for the whole quality gate.** `gate` runs `analyze` → `format` → `cleanup` → `analyze` on
 the files you changed and answers one line. `cleanup verify=true fix=ci` checks both CI format commands

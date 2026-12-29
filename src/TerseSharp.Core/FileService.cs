@@ -685,6 +685,9 @@ public static partial class FileService
 
         var full = resolved.Value!;
 
+        if (await WriteRefusal.ForFilesAsync(workspace.Root, Directory.Exists(full) ? Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories) : [full], cancellationToken).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
+
         if (!File.Exists(full) && Directory.Exists(full))
             return RemovedDirectory(workspace, path, full, dryRun, recursive, force);
 

@@ -137,7 +137,7 @@ public sealed class BannedApisRuleTests
         var root = tree.GetRoot(TestContext.Current.CancellationToken);
         var context = new RuleContext(options, compilation.GetSemanticModel(tree)) { Compilations = [compilation] };
 
-        Assert.True(CodeRuleScan.NeedsModel(root, options));
+        Assert.True(CodeRuleScan.NeedsModel(root, options, "Sample.cs"));
         Assert.DoesNotContain(CodeRuleScan.Findings(root, context, null), static finding => finding.Rule is PolicyRule.BannedApis);
         Assert.Equal(
             [

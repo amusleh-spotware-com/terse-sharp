@@ -83,6 +83,14 @@ public enum PolicyRule
     ResourceLimits,
     UiCode,
     XamlRules,
+    BannedText,
+    ProtectedPaths,
+    StableNumbers,
+    PairedCalls,
+    BaseCalls,
+    TypeContracts,
+    MemberOrder,
+    MemberSpacing,
     Analyzer,
 }
 

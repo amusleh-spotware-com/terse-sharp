@@ -23,6 +23,7 @@ public sealed record PolicyVerdict(
         new([.. Rejected, .. other.Rejected], [.. Warned, .. other.Warned], AllowOverride && other.AllowOverride, Overridden, Notice ?? other.Notice)
         {
             Relaxed = [.. Relaxed, .. other.Relaxed],
+            Notes = [.. Notes, .. other.Notes],
         };
 
     public IEnumerable<string> Lines(bool dryRun)

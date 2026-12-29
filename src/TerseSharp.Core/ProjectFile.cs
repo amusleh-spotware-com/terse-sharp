@@ -5,6 +5,8 @@ namespace TerseSharp.Core;
 
 public static class ProjectFile
 {
+    private const string PackageAdd = "package_add";
+
     public static async Task<Result<string>> Create(ProjectTarget project, string kind, string? targetFramework, bool dryRun, bool verbose)
     {
         var full = Path.GetFullPath(project.Path);
@@ -17,6 +19,9 @@ public static class ProjectFile
 
         if (properties.HasElements)
             document.Add(properties);
+
+        if (await WriteRefusal.ForWritesAsync(project.Root, [new PolicySource(full, string.Empty, document.ToString())], CancellationToken.None).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
 
         if (!dryRun)
         {
@@ -54,7 +59,7 @@ public static class ProjectFile
         }
 
         return central is null
-            ? AddItem(new ProjectTarget(projectPath, root), "PackageReference", package, dryRun, verbose, "package_add", version)
+            ? AddItem(new ProjectTarget(projectPath, root), "PackageReference", package, dryRun, verbose, PackageAdd, version)
             : AddCentralPackage(new ProjectTarget(projectPath, root), central, package, version, dryRun, verbose);
     }
 
@@ -163,10 +168,16 @@ public static class ProjectFile
 
         var after = Serialized(central.Document, central.Text);
 
+        if (await WriteRefusal.ForWritesAsync(project.Root, [new PolicySource(centralPath, central.Text, after)], CancellationToken.None).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
+
+        if (await AddItem(project, "PackageReference", package, dryRun: true, verbose, PackageAdd).ConfigureAwait(false) is { Error.Code: TerseErrorCode.PolicyViolation } refused)
+            return refused;
+
         if (!dryRun)
             await AtomicWrite.TextAsync(centralPath, after).ConfigureAwait(false);
 
-        var added = await AddItem(project, "PackageReference", package, dryRun, verbose, "package_add").ConfigureAwait(false);
+        var added = await AddItem(project, "PackageReference", package, dryRun, verbose, PackageAdd).ConfigureAwait(false);
 
         return added.IsOk
             ? Result.Ok(added.Value + "\n" + Central(project.Path, centralPath, central.Text, after, dryRun, verbose))
@@ -341,6 +352,9 @@ public static class ProjectFile
         string argument)
     {
         var after = Serialized(document, before);
+
+        if (await WriteRefusal.ForWritesAsync(project.Root, [new PolicySource(project.Path, before, after)], CancellationToken.None).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
 
         if (!dryRun)
             await AtomicWrite.TextAsync(Path.GetFullPath(project.Path), after).ConfigureAwait(false);

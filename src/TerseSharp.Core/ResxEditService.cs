@@ -526,6 +526,9 @@ public static class ResxEditService
         if (await EncodingGate.RefusalAsync(writes.Select(static write => new EncodedWrite(write.Path, write.Relative, write.After)), CancellationToken.None).ConfigureAwait(false) is { } unencodable)
             return Result.Fail<string>(unencodable);
 
+        if (await WriteRefusal.ForWritesAsync(index.Root, writes.Select(static write => new PolicySource(write.Path, write.Before, write.After)), CancellationToken.None).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
+
         if (dryRun)
             return Result.Ok(Render(tool, writes, notes, dryRun, verbose));
 

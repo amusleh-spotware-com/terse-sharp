@@ -12,7 +12,7 @@ internal static class DeadBanIds
     {
         var index = BanIndex.For(context);
 
-        if (node is not CompilationUnitSyntax || index.Verified || index.Listed.IsEmpty)
+        if (node is not CompilationUnitSyntax || !index.IsDue(context.Path))
             return [];
 
         if (context.Model is null)
@@ -28,9 +28,7 @@ internal static class DeadBanIds
         if (context.Compilations.IsDefaultOrEmpty)
             return;
 
-        index.Verified = true;
-
-        foreach (var entry in index.Listed)
+        foreach (var entry in index.Claimed(context.Path))
         {
             if (Reason(entry.Id, context) is { } reason && OfferMemo.First(MemoKey, context.Project?.Solution.FilePath + "|" + entry.Id))
                 context.Notes.TryAdd(entry.Origin + ": " + entry.Id + " " + reason, 0);

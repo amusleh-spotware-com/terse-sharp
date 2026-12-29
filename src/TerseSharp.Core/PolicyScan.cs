@@ -24,7 +24,7 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
     {
         var scoped = PolicyScope.For(shared.Options, shared.Path);
         var judged = shared with { Options = scoped.Options };
-        var context = PolicyService.NeedsModel(root, shared.Path, shared.Options) || CodeRuleScan.NeedsModel(root, scoped.Options)
+        var context = PolicyService.NeedsModel(root, shared.Path, shared.Options) || CodeRuleScan.NeedsModel(root, scoped.Options, shared.Path)
             ? judged with
             {
                 Model = await document.GetSemanticModelAsync(shared.Token).ConfigureAwait(false),

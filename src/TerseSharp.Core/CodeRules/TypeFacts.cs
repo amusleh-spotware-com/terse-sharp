@@ -57,5 +57,7 @@ internal static class TypeFacts
         && declared.Modifiers.Any(SyntaxKind.PartialKeyword));
 
     public static bool IsListed(INamedTypeSymbol type, ImmutableArray<string> globs) =>
-        globs.Any(glob => Globs.GetOrAdd(glob, FileGlob.Compile) is var pattern && (pattern.Matches(type.Name) || pattern.Matches(RuleGuards.FullName(type))));
+        globs.Any(glob => IsLike(glob, type.Name) || IsLike(glob, RuleGuards.FullName(type)));
+
+    public static bool IsLike(string glob, string name) => Globs.GetOrAdd(glob, FileGlob.Compile).Matches(name);
 }

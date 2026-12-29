@@ -25,7 +25,7 @@ public static class PolicyGate
         var ruled = await IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
         var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, PolicyAnalyzers.Budget, cancellationToken).ConfigureAwait(false);
 
-        return Verdict([.. ruled.Findings, .. analyzed.Findings], options, edit.AllowPolicy) with
+        return Verdict([.. ruled.Findings, .. analyzed.Findings, .. await ChangeFindingsAsync(before, target, options, cancellationToken).ConfigureAwait(false)], options, edit.AllowPolicy) with
         {
             Notice = notice,
             Notes = [.. ruled.Notes, .. analyzed.Notes],
@@ -35,6 +35,9 @@ public static class PolicyGate
                 : [],
         };
     }
+
+    private static async Task<PolicyFinding[]> ChangeFindingsAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken) =>
+        [.. await StableNumbers.FindingsAsync(before, after, options, cancellationToken).ConfigureAwait(false), .. await ProtectedPaths.FindingsAsync(before, after, options, cancellationToken).ConfigureAwait(false)];
 
     internal static async Task<PolicyScan> ScanAsync(
         LoadedWorkspace workspace,
@@ -73,8 +76,23 @@ public static class PolicyGate
                 unmatched.Add((finding, key));
         }
 
-        return unmatched.Where(entry => !Take(named, entry.Key)).Select(entry => entry.Finding);
+        return Grown([.. unmatched.Where(entry => !Take(named, entry.Key)).Select(entry => entry.Finding)], before, after);
     }
+
+    private static IEnumerable<PolicyFinding> Grown(PolicyFinding[] introduced, IReadOnlyList<PolicyFinding> before, IReadOnlyList<PolicyFinding> after)
+    {
+        if (!Array.Exists(introduced, IsRelative))
+            return introduced;
+
+        var grown = Tally([.. after.Where(IsRelative)], static finding => finding.Path);
+
+        foreach (var finding in before.Where(IsRelative))
+            Take(grown, finding.Path);
+
+        return introduced.Where(finding => !IsRelative(finding) || Take(grown, finding.Path));
+    }
+
+    private static bool IsRelative(PolicyFinding finding) => finding.Rule is PolicyRule.MemberOrder;
 
     private static Dictionary<TKey, int> Tally<TKey>(IReadOnlyList<PolicyFinding> findings, Func<PolicyFinding, TKey> key)
         where TKey : notnull

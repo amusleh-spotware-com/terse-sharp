@@ -53,7 +53,7 @@ public sealed class PolicySettingsTests
 
         Assert.All(PolicyRules.All, info =>
         {
-            var asked = info.OptIn || info.Group is PolicyGroup.Bans or PolicyGroup.Functional;
+            var asked = info.OptIn || info.Group is PolicyGroup.Bans or PolicyGroup.Functional or PolicyGroup.Conventions;
 
             Assert.Equal(asked ? PolicyAction.Off : PolicyAction.Warn, warned.Limit(info.Rule).Action);
             Assert.Equal(asked ? PolicyAction.Off : PolicyAction.Reject, rejected.Limit(info.Rule).Action);

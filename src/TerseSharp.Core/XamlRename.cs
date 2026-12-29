@@ -24,23 +24,30 @@ public static class XamlRename
         return new XamlRenameResult(files.Length, exact.Length, skipped);
     }
 
-    public static Task<TerseError?> RefusalAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken) => EncodingGate.RefusalAsync(
-        XamlUsageService.Find(workspace, symbol, newName)
-            .Where(static usage => usage.Confidence is Exact)
-            .Select(static usage => usage.File)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(file => new EncodedWrite(Path.Combine(workspace.Root, file), file, newName)),
-        cancellationToken);
-
-    private static async Task Rewrite(string full, IEnumerable<XamlUsage> usages)
+    internal static async Task<IReadOnlyList<PolicySource>> RewritesAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken)
     {
-        var text = await EncodedFile.TextAsync(full, CancellationToken.None).ConfigureAwait(false);
+        List<PolicySource> rewrites = [];
 
-        foreach (var usage in usages.Where(usage => !Same(usage.Text, usage.Replacement)))
-            text = text.Replace('"' + usage.Text + '"', '"' + usage.Replacement + '"', StringComparison.Ordinal);
+        foreach (var usages in XamlUsageService.Find(workspace, symbol, newName).Where(static usage => usage.Confidence is Exact).GroupBy(static usage => usage.File, StringComparer.OrdinalIgnoreCase))
+        {
+            var full = Path.Combine(workspace.Root, usages.Key);
+            var text = await EncodedFile.TextAsync(full, cancellationToken).ConfigureAwait(false);
 
-        await AtomicWrite.TextAsync(full, text).ConfigureAwait(false);
+            rewrites.Add(new(full, text, Rewritten(text, usages)));
+        }
+
+        return rewrites;
     }
+
+    internal static Task<TerseError?> UnencodableAsync(LoadedWorkspace workspace, IReadOnlyList<PolicySource> rewrites, string newName, CancellationToken cancellationToken) =>
+        EncodingGate.RefusalAsync(rewrites.Select(rewrite => new EncodedWrite(rewrite.Path, PositionFormat.Relative(workspace.Root, rewrite.Path), newName)), cancellationToken);
+
+    private static async Task Rewrite(string full, IEnumerable<XamlUsage> usages) =>
+        await AtomicWrite.TextAsync(full, Rewritten(await EncodedFile.TextAsync(full, CancellationToken.None).ConfigureAwait(false), usages)).ConfigureAwait(false);
+
+    private static string Rewritten(string text, IEnumerable<XamlUsage> usages) => usages
+        .Where(static usage => !Same(usage.Text, usage.Replacement))
+        .Aggregate(text, static (current, usage) => current.Replace('"' + usage.Text + '"', '"' + usage.Replacement + '"', StringComparison.Ordinal));
 
     private static bool Same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }

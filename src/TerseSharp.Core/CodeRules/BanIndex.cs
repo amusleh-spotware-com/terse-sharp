@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
@@ -31,24 +32,25 @@ internal sealed class BanIndex
         ["string"] = "T:System.String",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private readonly FrozenDictionary<string, BannedApi> entries;
+    private readonly FrozenDictionary<string, ImmutableArray<BannedApi>> layers;
 
     private readonly FrozenSet<string> active;
 
     private readonly FrozenSet<string> names;
 
-    private volatile bool verified;
+    private readonly ConcurrentDictionary<string, byte> verified = new(StringComparer.Ordinal);
 
     private BanIndex(PolicyBanList bans)
     {
-        entries = PolicyBanList.Merged(Preset(bans).Concat(bans.Apis)).ToFrozenDictionary(static entry => entry.Id, StringComparer.Ordinal);
-        active = entries.Values.Where(static entry => entry.Action is not PolicyAction.Off).Select(static entry => entry.Id).ToFrozenSet(StringComparer.Ordinal);
+        layers = PolicyBanList.Merged(Preset(bans).Concat(bans.Apis)).GroupBy(static entry => entry.Id, StringComparer.Ordinal).ToFrozenDictionary(static group => group.Key, static group => group.ToImmutableArray(), StringComparer.Ordinal);
+        active = layers.Values.SelectMany(static held => held).Where(static entry => entry.Action is not PolicyAction.Off).Select(static entry => entry.Id).ToFrozenSet(StringComparer.Ordinal);
         names = active.SelectMany(NamesOf).ToFrozenSet(StringComparer.Ordinal);
         Listed = [.. bans.Apis.Where(static entry => entry.Action is not PolicyAction.Off)];
         Obsolete = bans.Presets.GetValueOrDefault(PolicyBanPresets.Obsolete);
         HasNamespaces = active.Any(static id => id.StartsWith("N:", StringComparison.Ordinal));
         HasConstructors = active.Any(static id => id.Contains(BanIds.Constructor, StringComparison.Ordinal));
         HasIndexers = active.Any(static id => id.StartsWith("P:", StringComparison.Ordinal) && id.EndsWith(')'));
+        HasSetters = active.Any(BanIds.IsSetter);
     }
 
     public ImmutableArray<BannedApi> Listed { get; }
@@ -63,11 +65,13 @@ internal sealed class BanIndex
 
     private bool MarksObsolete => Obsolete is not PolicyAction.Off;
 
-    public bool Verified
-    {
-        get => verified;
-        set => verified = value;
-    }
+    public bool HasSetters { get; }
+
+    public bool IsDue(string path) => Listed.Any(entry => IsDue(entry, path));
+
+    public BannedApi[] Claimed(string path) => [.. Listed.Where(entry => IsDue(entry, path) && verified.TryAdd(entry.Id, 0))];
+
+    private bool IsDue(BannedApi entry, string path) => !verified.ContainsKey(entry.Id) && entry.Scope.Covers(path);
 
     public static BanIndex For(RuleContext context) => Built.GetValue(context.Options.Bans, static bans => new BanIndex(bans));
 
@@ -82,13 +86,14 @@ internal sealed class BanIndex
         _ => false,
     };
 
-    public BannedApi? Find(string id) => entries.GetValueOrDefault(id);
+    public BannedApi? Find(string id, string path) =>
+        layers.TryGetValue(id, out var held) ? held.LastOrDefault(entry => entry.Scope.Covers(path)) : null;
 
-    public BannedApi? Find(ISymbol symbol)
+    public BannedApi? Find(ISymbol symbol, string path)
     {
         var definition = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;
 
-        return definition.GetDocumentationCommentId() is { } id ? Find(id) ?? Find(BanIds.AllOverloads(id)) : null;
+        return definition.GetDocumentationCommentId() is { } id ? Find(id, path) ?? Find(BanIds.AllOverloads(id), path) : null;
     }
 
     private static IEnumerable<BannedApi> Preset(PolicyBanList bans) => bans.Presets

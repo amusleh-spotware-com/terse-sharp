@@ -10,9 +10,9 @@ internal static class CodeRuleScan
 {
     private static readonly ConditionalWeakTable<PolicyOptions, FrozenDictionary<SyntaxKind, ImmutableArray<CodeRule>>> Enforced = [];
 
-    public static bool NeedsModel(SyntaxNode root, PolicyOptions options)
+    public static bool NeedsModel(SyntaxNode root, PolicyOptions options, string path)
     {
-        var candidates = new RuleContext(options, null);
+        var candidates = new RuleContext(options, null) { Path = path };
 
         return Matches(root, candidates, static rule => !rule.Syntactic).Any();
     }
@@ -66,7 +66,7 @@ internal static class CodeRuleScan
             return null;
 
         var node = found.Hit.At ?? found.Node;
-        var position = node.GetLocation().GetLineSpan().StartLinePosition;
+        var position = node.SyntaxTree.GetLineSpan(found.Hit.Span ?? node.Span).StartLinePosition;
 
         return new(rule, found.Hit.Advisory ? PolicyAction.Warn : action, context.Path, position.Line + 1, position.Character + 1, DeclarationName.Of(node), found.Hit.Measured, "", "")
         {

@@ -31,20 +31,32 @@ public static class RazorRename
 
         var rewrites = await RewritesAsync(workspace, type, newName, moves, cancellationToken).ConfigureAwait(false);
 
-        return await LandedAsync(workspace, moves, rewrites, options.DryRun, cancellationToken).ConfigureAwait(false);
+        return await LandedAsync(workspace, moves, rewrites, options, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<Result<string>> LandedAsync(LoadedWorkspace workspace, Move[] moves, IReadOnlyList<Rewrite> rewrites, bool dryRun, CancellationToken cancellationToken)
+    private static async Task<Result<string>> LandedAsync(LoadedWorkspace workspace, Move[] moves, IReadOnlyList<Rewrite> rewrites, EditOptions options, CancellationToken cancellationToken)
     {
         var writes = rewrites.Select(rewrite => new EncodedWrite(rewrite.Path, PositionFormat.Relative(workspace.Root, rewrite.Path), rewrite.After));
 
         if (await EncodingGate.RefusalAsync(writes, cancellationToken).ConfigureAwait(false) is { } unencodable)
             return Result.Fail<string>(unencodable);
 
-        return Result.Ok(dryRun
+        var verdict = await JudgedAsync(workspace.Root, moves, rewrites, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
+
+        if (!options.DryRun && verdict.Blocks)
+            return Result.Fail<string>(Errors.PolicyViolation(verdict));
+
+        return Result.Ok(verdict.Prefixed(options.DryRun, options.DryRun
             ? Render(workspace, "dryRun", moves, rewrites)
-            : await Apply(workspace, moves, rewrites).ConfigureAwait(false));
+            : await Apply(workspace, moves, rewrites).ConfigureAwait(false)));
     }
+
+    private static Task<PolicyVerdict> JudgedAsync(string root, Move[] moves, IReadOnlyList<Rewrite> rewrites, bool overridden, CancellationToken cancellationToken) => WriteRefusal.JudgedAsync(
+        root,
+        moves.Select(static move => move.From).Concat(moves.Select(static move => move.To)),
+        rewrites.Select(static rewrite => new PolicySource(rewrite.Path, rewrite.Before, rewrite.After)),
+        overridden,
+        cancellationToken);
 
     private static bool Occupied(Move move) =>
         File.Exists(move.To) && !PathBoundary.SameFile(move.From, move.To);

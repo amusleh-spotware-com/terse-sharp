@@ -37,7 +37,7 @@ internal sealed record CodeRuleProbe(PolicyRule Rule)
         var compilation = Compilation(tree, parse);
         var root = tree.GetRoot(TestContext.Current.CancellationToken);
 
-        if (!CodeRuleScan.NeedsModel(root, options))
+        if (!CodeRuleScan.NeedsModel(root, options, Path))
             return CodeRuleScan.Findings(root, new RuleContext(options, null) { Path = Path }, null);
 
         return Reported(root, new RuleContext(options, compilation.GetSemanticModel(tree)) { Path = Path, Project = Project, Compilations = [compilation] });

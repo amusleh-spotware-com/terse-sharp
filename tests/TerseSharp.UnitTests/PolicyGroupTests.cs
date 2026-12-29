@@ -11,16 +11,16 @@ public sealed class PolicyGroupTests
         Assert.Equal(PolicyRules.All.Select(static info => info.Id), PolicyRules.All.Select(static info => "TERSE" + (100 + (int)info.Rule).ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Equal(PolicyRules.All.Count, PolicyRules.All.Select(static info => info.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(22, PolicyRules.All.Count(static info => info.Group is PolicyGroup.Structure));
-        Assert.Equal(15, PolicyGroups.All.Count);
+        Assert.Equal(16, PolicyGroups.All.Count);
     }
 
     [Fact]
-    public void Parse_WithAnEmptyPolicy_WarnsOnEveryTopicExceptBansFunctionalAndTheOptInRules()
+    public void Parse_WithAnEmptyPolicy_WarnsOnEveryTopicExceptTheQuietGroupsAndTheOptInRules()
     {
         var options = PolicySettings.Parse("""{"policy":{}}""");
 
         Assert.All(PolicyRules.All.Where(static info => info.Group is not PolicyGroup.Structure), info =>
-            Assert.Equal(info.OptIn || info.Group is PolicyGroup.Bans or PolicyGroup.Functional ? PolicyAction.Off : PolicyAction.Warn, options.Limit(info.Rule).Action));
+            Assert.Equal(info.OptIn || info.Group is PolicyGroup.Bans or PolicyGroup.Functional or PolicyGroup.Conventions ? PolicyAction.Off : PolicyAction.Warn, options.Limit(info.Rule).Action));
     }
 
     [Fact]

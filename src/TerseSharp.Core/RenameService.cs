@@ -24,8 +24,15 @@ public static class RenameService
         if (renamed.Changed is [])
             return Result.Ok(Unchanged(symbol, newName));
 
-        if (await XamlRename.RefusalAsync(workspace, symbol, newName, cancellationToken).ConfigureAwait(false) is { } unencodable)
+        var markup = await XamlRename.RewritesAsync(workspace, symbol, newName, cancellationToken).ConfigureAwait(false);
+
+        if (await XamlRename.UnencodableAsync(workspace, markup, newName, cancellationToken).ConfigureAwait(false) is { } unencodable)
             return Result.Fail<string>(unencodable);
+
+        var verdict = await WriteRefusal.JudgedAsync(workspace.Root, [], markup, options.AllowPolicy, cancellationToken).ConfigureAwait(false);
+
+        if (!options.DryRun && verdict.Blocks)
+            return Result.Fail<string>(Errors.PolicyViolation(verdict));
 
         var applied = await EditGate.ApplyAsync(workspace, renamed.Solution, renamed.Changed, options, cancellationToken).ConfigureAwait(false);
 
@@ -34,7 +41,7 @@ public static class RenameService
 
         var withXaml = await WithXaml(workspace, symbol, newName, options, applied.Value!).ConfigureAwait(false);
 
-        return Result.Ok(await WithTextAsync(renamed.Solution, renamed.Changed, symbol.Name, workspace.Root, withXaml, cancellationToken).ConfigureAwait(false));
+        return Result.Ok(verdict.Prefixed(options.DryRun, await WithTextAsync(renamed.Solution, renamed.Changed, symbol.Name, workspace.Root, withXaml, cancellationToken).ConfigureAwait(false)));
     }
 
     private static async Task<LinkedEdit> RenamedAsync(LoadedWorkspace workspace, ISymbol symbol, string newName, CancellationToken cancellationToken)

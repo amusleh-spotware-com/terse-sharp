@@ -21,6 +21,9 @@ public static class RazorEditGate
                 "fix the markup you are inserting, or edit the file with edit_text deliberately"));
         }
 
+        if (await WriteRefusal.ForWritesAsync(context.Workspace.Root, [new PolicySource(context.FullPath, context.Document.Text, updatedText)], cancellationToken).ConfigureAwait(false) is { } guarded)
+            return Result.Fail<string>(guarded);
+
         var report = options.AllowErrors
             ? null
             : await AnalyseAsync(context, updatedText, cancellationToken).ConfigureAwait(false);

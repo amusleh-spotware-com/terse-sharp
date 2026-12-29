@@ -841,13 +841,11 @@ while one project re-advertises it with an explicit `true`.
 
 A project can make this server **judge every C# edit by its standards**, through a `policy` section in
 `.terse.json`, cascading as the `tools` half does. Without one only `TERSE112 comments` and `TERSE113 xmlDocs`
-run, at `warn`; `{"policy":{"enabled":false}}` turns them off - NOT `{"rules":{"comments":false}}`, because
-declaring a section turns the rest ON, at `warn`, so **nothing rejects until you ask**: a
-`warn` edit lands with `WARNING policy  ...` lines and `reject` answers
-`ERROR PolicyViolation`. **The `fix:` line is the form to write**; it prints once per rule and session.
+run, at `warn`; `{"policy":{"enabled":false}}` turns them off - NOT `{"rules":{"comments":false}}`: a section
+turns the rest ON, at `warn`. **Nothing rejects until you ask**: `warn` lands with `WARNING policy  ...` and
+`reject` answers `ERROR PolicyViolation`. **The `fix:` line is the form to write**; it prints once per rule and session.
 
-**Only what the edit INTRODUCES counts**, per rule, path and member (`TERSE114` excepted), so never
-"fix" unrelated members to get an edit through.
+**Only what the edit INTRODUCES counts** (`TERSE114` excepted): never "fix" unrelated members to get an edit through.
 
 **Structure**, `TERSE100`-`TERSE121`: cognitive complexity (a percentage of a threshold: `150`% of `10`), method
 statements, methods per type, constructor dependencies, parameters, name length, suffixes, naming per declaration kind
@@ -855,7 +853,7 @@ statements, methods per type, constructor dependencies, parameters, name length,
 comments, XML docs, **code health (`TERSE114`)**: a file scored 1-10, flagged when new or lowered below `limit` (9);
 repeated literals, fields and locals over 15, `delegateReturn`, `constantLambda`, `lambdaLocal`, `localFunctions`.
 
-**Topics**, `TERSE122`-`TERSE171`: 50 rules in 15 groups. `"groups":{"async":"reject"}` sets a topic and its SDK analyzer
+**Topics**, `TERSE122`-`TERSE179`: 58 rules in 16 groups. `"groups":{"async":"reject"}` sets a topic and its SDK analyzer
 ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
 
 | Group | Asks for |
@@ -864,7 +862,7 @@ ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
 | `async` | no blocking wait, no lost task, the token in reach passed on |
 | `exceptions` | the cause kept, `TryX` instead of `try` around `Parse` |
 | `lifetime` | handlers, timers, disposables and locks released where they end |
-| `values` | results used, no silenced finding, no swapped operand |
+| `values` | results used, no silenced finding, saved numbers (`[ProtoMember]`, enums) kept |
 | `dates` | `AddYears`, one kind of time, a named format and culture |
 | `patternMatching` | one `switch` expression or pattern per choice |
 | `performance` | spans to look, one pass, objects built once |
@@ -873,13 +871,15 @@ ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
 | `types` | `sealed`, `closed`, no catch-all over a closed type |
 | `frameworks` | ASP.NET Core, EF Core, Blazor, Unity, WPF, tests - only where referenced |
 | `generators` | cacheable source-generator values |
-| `functional`, `bans` | off: immutable data, a pure core; your own forbidden APIs, constructs, events |
+| `functional`, `bans` | off: immutable data, a pure core; your own forbidden APIs, constructs, events, text, files |
+| `conventions` | off: paired calls, type contracts, layout |
 
 Opt-in by their own entry: `acceptToken`, `explicitNoToken`, `catchAll`, `nullForgiving`, `inheritance`.
-**`"analyzers":{"CA1822":"reject"}`** judges the edit with any referenced analyzer, even one the build hides.
+**`"analyzers":{"CA1822":"reject"}`** adds any referenced analyzer, even a hidden one.
 **`"bans"`** takes `apis` (documentation id: message, or `{message, action}`), `file` (a `BannedSymbols.txt`), `presets`
 (`syncOverAsync`, `ambientClock`, `obsolete`, ...) and `constructs` (`region`, `dynamic`, `publicSetter`, ...), both as
-`[name]` or `{name: action}`. A `NOTE policy` line names what was not judged.
+`[name]` or `{name: action}`; `text` (regex, any file) and `paths` (files to leave alone). An entry's `paths`/`except` limit it.
+A `NOTE policy` line names what was not judged.
 
 **`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate takes it; the
 edit lands with `WARNING policy overridden` naming every rule bypassed. `"allowOverride": false` refuses it.
@@ -892,8 +892,7 @@ with `sealed` added when only that was missing.
   "naming": { "interface": "^I[A-Z][A-Za-z0-9]*$" } } }
 ```
 
-A top-level `"action"` sets every rule except `functional`, `bans` and the opt-in ones. An unknown key, a bad regex or
-an unrecognised action is **named back on the next edit** as a `WARNING`.
+A top-level `"action"` sets every rule except `functional`, `bans`, `conventions` and the opt-in ones. An unreadable entry is **named back on the next edit** as a `WARNING`.
 
 **`overrides`** scope rules by root-relative glob (nested `.terse.json` is NOT read):
 `"overrides":[{"paths":["UnitTests/"],"rules":{"codeHealth":false}}]`; most specific wins, only its named

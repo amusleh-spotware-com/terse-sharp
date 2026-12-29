@@ -1,3 +1,5 @@
+using TerseSharp.Core.CodeRules;
+
 namespace TerseSharp.Core;
 
 internal static class PolicyTopics
@@ -54,10 +56,21 @@ internal static class PolicyTopics
         Topic(PolicyRule.ResourceLimits, "resourceLimits", PolicyGroup.Security, "keep a limit on what a caller can make the server read"),
         Topic(PolicyRule.UiCode, "uiCode", PolicyGroup.Frameworks, "follow the thread and property rules of the UI framework"),
         Topic(PolicyRule.XamlRules, "xamlRules", PolicyGroup.Frameworks, "write the markup the framework can load and show"),
+        Topic(PolicyRule.BannedText, "bannedText", PolicyGroup.Bans, "write what the project asks for instead"),
+        Topic(PolicyRule.ProtectedPaths, "protectedPaths", PolicyGroup.Bans, "leave the file alone, or change what it is made from"),
+        Topic(PolicyRule.StableNumbers, "stableNumbers", PolicyGroup.Values, "keep every number that is already in use and give the new member the next free one") with { Settings = [StableNumbers.Attributes] },
+        Convention(PolicyRule.PairedCalls, "pairedCalls", PairedCallsRule.Pairs, "write the closing call beside the opening one"),
+        Convention(PolicyRule.BaseCalls, "baseCalls", BaseCallsRule.Methods, "call the base method from the override"),
+        Convention(PolicyRule.TypeContracts, "typeContracts", TypeContractsRule.Require, "give the type what the project asks of its kind"),
+        Convention(PolicyRule.MemberOrder, "memberOrder", MemberOrderRule.Order, "move the member to its place in the type"),
+        Convention(PolicyRule.MemberSpacing, "memberSpacing", MemberSpacingRule.Compact, "put one blank line between the two members"),
     ];
 
     private static PolicyRuleInfo Topic(PolicyRule rule, string key, PolicyGroup group, string remedy) =>
         new(rule, IdOf(rule), key, 0, PolicyGroups.DefaultOf(group), remedy) { Group = group };
+
+    private static PolicyRuleInfo Convention(PolicyRule rule, string key, string setting, string remedy) =>
+        Topic(rule, key, PolicyGroup.Conventions, remedy) with { Settings = [setting, ConventionScope.Paths, ConventionScope.Except] };
 
     private static PolicyRuleInfo Optional(PolicyRule rule, string key, PolicyGroup group, string remedy) =>
         new(rule, IdOf(rule), key, 0, PolicyAction.Off, remedy) { Group = group, OptIn = true };
