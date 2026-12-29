@@ -4,5 +4,7 @@ public readonly record struct WorkspaceLease(LoadedWorkspace Workspace) : IDispo
 {
     public void Dispose() => Workspace.Release();
 
-    public string? Note { get; init; }
+    public WorkspaceNote? Note { get; init; }
 }
+
+public readonly record struct WorkspaceNote(string Name, string Solution, string Text);

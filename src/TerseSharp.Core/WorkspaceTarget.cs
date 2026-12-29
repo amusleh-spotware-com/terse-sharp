@@ -141,5 +141,5 @@ public readonly record struct WorkspaceTarget(
             WorkspaceFiles.Matches(Path.GetExtension(path.AsSpan()), ProjectExtensions)
             && Path.GetFileNameWithoutExtension(path.AsSpan()).Equals(project, StringComparison.OrdinalIgnoreCase);
 
-    public string? Note { get; init; }
+    public WorkspaceNote? Note { get; init; }
 }

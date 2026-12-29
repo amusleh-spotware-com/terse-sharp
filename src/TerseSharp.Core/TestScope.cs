@@ -20,7 +20,7 @@ public static class TestScope
     private static bool IsQuietInTests(PolicyFinding finding) =>
         finding is { Rule: PolicyRule.DuplicatedLiterals, Override: null };
 
-    private static bool IsTest(Project project) => project.MetadataReferences
+    internal static bool IsTest(Project project) => project.MetadataReferences
         .Select(reference => reference.Display)
         .OfType<string>()
         .Select(Path.GetFileNameWithoutExtension)

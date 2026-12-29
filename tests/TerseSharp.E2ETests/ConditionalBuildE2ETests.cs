@@ -5,6 +5,7 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
 {
     internal const string Fixture = "ConditionalSolution";
     private const string Uncompiled = "under an #if this load does not compile";
+    private const string LeftOut = "in a file no loaded project compiles";
 
     [Theory]
     [InlineData("IWorker", "T:Conditional.App.Worker")]
@@ -281,6 +282,82 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
         Assert.Contains("configuration=Release", reloaded, StringComparison.Ordinal);
         Assert.Contains("Calls.cs  changedLines=2", renamed, StringComparison.Ordinal);
         Assert.DoesNotContain("Check", await server.SourceAsync("Conditional.App", "Calls.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_OfACallAConstantOfTheOtherConfigurationRedirects_LeavesItAndRewritesTheOneThatConstantCompiles()
+    {
+        await server.LoadedAsync();
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Mail.Send", ["newName"] = "Post" });
+        var source = await server.SourceAsync("Conditional.App", "Postman.cs");
+        var released = await server.CallAsync("build", new() { ["configuration"] = "Release" });
+
+        Assert.Contains("Postman.cs  changedLines=2", renamed, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Send " + Uncompiled, renamed, StringComparison.Ordinal);
+        Assert.Contains("Postman.cs:13", renamed, StringComparison.Ordinal);
+        Assert.Contains("Aliased() => Sender.Send(2);", source, StringComparison.Ordinal);
+        Assert.Contains("Live() => Mail.Post(3);", source, StringComparison.Ordinal);
+        Assert.StartsWith("build ok", released, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangeSignature_OfACallAConstantOfTheOtherConfigurationRedirects_LeavesThatCallAlone()
+    {
+        await server.LoadedAsync();
+
+        var changed = await server.CallAsync("change_signature", new() { ["symbol"] = "Mail.Send", ["parameters"] = "int count, bool force", ["arguments"] = "force: false" });
+        var source = await server.SourceAsync("Conditional.App", "Postman.cs");
+        var released = await server.CallAsync("build", new() { ["configuration"] = "Release" });
+
+        Assert.Contains("WARNING 1 line(s) name Send " + Uncompiled, changed, StringComparison.Ordinal);
+        Assert.Contains("Aliased() => Sender.Send(2);", source, StringComparison.Ordinal);
+        Assert.Contains("Live() => Mail.Send(3, false);", source, StringComparison.Ordinal);
+        Assert.StartsWith("build ok", released, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_WhenACallOfTheOtherConfigurationWouldReachAnotherMember_LeavesItAndWarns()
+    {
+        await server.LoadedAsync();
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Layer.Old", ["newName"] = "Fresh" });
+        var source = await server.SourceAsync("Conditional.App", "Layers.cs");
+
+        Assert.Contains("Layers.cs  changedLines=2", renamed, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Old " + Uncompiled, renamed, StringComparison.Ordinal);
+        Assert.Contains("Layers.cs:19", renamed, StringComparison.Ordinal);
+        Assert.Contains("Lower() => new Layer().Fresh();", source, StringComparison.Ordinal);
+        Assert.Contains("Higher() => new Upper().Old();", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LookupsAndEdits_OfAMemberAFileThisBuildLeavesOutNames_NameItsLine()
+    {
+        await server.LoadedAsync();
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = "Crate.Open" });
+        var search = await server.CallAsync("search_symbols", new() { ["query"] = "Opened" });
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Crate.Open", ["newName"] = "Unseal", ["dryRun"] = true });
+        var body = await server.CallAsync("replace_symbol_body", new() { ["symbolId"] = "Crate.Open", ["body"] = "=> value + 1" });
+        var site = Path.Combine("src", "Conditional.App", "Crate.Release.cs") + ":5 - ";
+
+        Assert.StartsWith("0 usages in 0 files", usages, StringComparison.Ordinal);
+        Assert.Contains("HEURISTIC 1 line(s) name Open " + LeftOut + ": " + site + "not searched", usages, StringComparison.Ordinal);
+        Assert.Contains("HEURISTIC 1 line(s) name Opened " + LeftOut + ": " + site + "not searched", search, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Open " + LeftOut + ": " + site + "this edit does not change them", renamed, StringComparison.Ordinal);
+        Assert.DoesNotContain(LeftOut, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindUsages_InTheBuildThatCompilesTheFileAnotherLeavesOut_CountsItsCallAndAddsNoNote()
+    {
+        await server.LoadedAsync(configuration: "Release");
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = "Crate.Open" });
+
+        Assert.StartsWith("1 usages in 1 files", usages, StringComparison.Ordinal);
+        Assert.DoesNotContain(LeftOut, usages, StringComparison.Ordinal);
     }
 
     [Theory]

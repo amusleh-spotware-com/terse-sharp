@@ -110,6 +110,17 @@ public sealed partial class RetryNoteTests
     }
 
     [Fact]
+    public void Previewed_ForWriteText_NamesOnlyParametersWriteTextDeclaresAndNeverAnotherTool()
+    {
+        var note = RetryNote.Previewed("write_text");
+
+        Assert.Equal(["usings", "content"], Named(note));
+        Assert.All(Named(note), named => Assert.Contains(named, Advertised()["write_text"]));
+        Assert.DoesNotContain("replace_symbol", note, StringComparison.Ordinal);
+        Assert.Equal(RetryNote.RolledBack, RetryNote.Previewed("edit_text"));
+    }
+
+    [Fact]
     public void TheRolledBackPreviewAndUnplacedNotes_NameOnlyParametersTheirToolsDeclare()
     {
         var declared = Advertised();

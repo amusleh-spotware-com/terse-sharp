@@ -6,24 +6,42 @@ namespace TerseSharp.Core;
 
 public static class DiffSymbolService
 {
-    public static async Task<string> MapAsync(
-    LoadedWorkspace workspace,
-    string unifiedDiff,
-    int maxResults,
-    CancellationToken cancellationToken)
+    public static async Task<Result<string>> MapAsync(
+        LoadedWorkspace workspace,
+        string unifiedDiff,
+        DiffMapping mapping,
+        CancellationToken cancellationToken)
     {
+        if (OutlineService.Rejected(mapping.Ids) is { } refusal)
+            return refusal;
+
         var hunks = DiffParser.Hunks(unifiedDiff);
-        var records = new List<string>(Math.Min(Math.Max(hunks.Count, 1), 512));
+        var records = new List<DiffRecord>(Math.Min(Math.Max(hunks.Count, 1), 512));
         var seen = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var group in hunks.GroupBy(hunk => hunk.Path, StringComparer.Ordinal))
             await AppendFileAsync(workspace, group.Key, group, records, seen, cancellationToken).ConfigureAwait(false);
+
+        var shown = records.GetRange(0, ResultCap.Shown(records.Count, mapping.MaxResults));
+        var lines = await DiffRecord.RenderedAsync(workspace, shown, mapping.Ids, cancellationToken).ConfigureAwait(false);
+
+        return Result.Ok(Rendered(lines, records.Count, hunks.Count));
+    }
+
+    private static string Rendered(string[] lines, int total, int hunks)
+    {
         var response = new ResponseBuilder("diff_symbols", string.Empty);
-        response.Summary(ResultCap.Shown(records.Count, maxResults), records.Count, "declarations", "path= or maxResults=");
-        if (hunks.Count is 0)
+
+        response.Summary(lines.Length, total, "declarations", "path= or maxResults=");
+
+        if (hunks is 0)
             response.Note("the diff carried no hunks; nothing changed in the compared range");
-        Steer(response, records, maxResults);
-        foreach (var record in records.Capped(maxResults))
-            response.Line(record);
+
+        Steer(response, lines);
+
+        foreach (var line in lines)
+            response.Line(line);
+
         return response.ToString();
     }
 
@@ -31,7 +49,7 @@ public static class DiffSymbolService
         LoadedWorkspace workspace,
         string path,
         IEnumerable<DiffHunk> hunks,
-        List<string> records,
+        List<DiffRecord> records,
         HashSet<string> seen,
         CancellationToken cancellationToken)
     {
@@ -53,13 +71,13 @@ public static class DiffSymbolService
             Place(folded, records, seen, Declared(root, model, text, path, hunk, cancellationToken), hunk);
 
         foreach (var entry in folded)
-            Add(records, seen, string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}  EXACT {entry.Id}"));
+            records.Add(new DiffRecord(string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}"), entry.Symbol));
     }
 
-    private static void Add(List<string> records, HashSet<string> seen, string record)
+    private static void Add(List<DiffRecord> records, HashSet<string> seen, string record)
     {
         if (seen.Add(record))
-            records.Add(record);
+            records.Add(new DiffRecord(record, null));
     }
 
     private static Mapped Declared(
@@ -70,7 +88,7 @@ public static class DiffSymbolService
         DiffHunk hunk,
         CancellationToken cancellationToken)
     {
-        if (root is null || model is null || Span(text, hunk) is not { } span)
+        if (root is null || model is null || HunkSpan.Covering(text, hunk) is not { } span)
             return new Mapped(null, Raw(path, hunk, "the hunk covers no line of the current file"));
 
         var innermost = root.FindNode(span, getInnermostNodeForTie: true);
@@ -86,23 +104,7 @@ public static class DiffSymbolService
 
         return symbol is null
             ? new Mapped(null, Raw(path, hunk, "the declaration has no symbol"))
-            : new Mapped(SymbolId.From(symbol).Value, null);
-    }
-
-    private static TextSpan? Span(SourceText text, DiffHunk hunk)
-    {
-        if (text.Lines.Count is 0)
-            return null;
-
-        var start = Math.Clamp(hunk.Start, 1, text.Lines.Count);
-
-        if (hunk.Count is 0)
-            return new TextSpan(text.Lines[start - 1].Start, 0);
-
-        var first = text.Lines[start - 1];
-        var last = text.Lines[Math.Clamp(hunk.End, start, text.Lines.Count) - 1];
-
-        return TextSpan.FromBounds(first.Start, last.End);
+            : new Mapped(symbol, null);
     }
 
     private static string Raw(string path, DiffHunk hunk, string reason) => string.Create(
@@ -111,10 +113,9 @@ public static class DiffSymbolService
 
     private const int MaxSteeredPaths = 3;
 
-    private static void Steer(ResponseBuilder response, IReadOnlyList<string> records, int maxResults)
+    private static void Steer(ResponseBuilder response, string[] lines)
     {
-        var unmapped = records
-            .Capped(maxResults)
+        var unmapped = lines
             .Where(record => record.Contains("  HEURISTIC ", StringComparison.Ordinal))
             .Select(Addressed)
             .Distinct(StringComparer.Ordinal)
@@ -127,26 +128,27 @@ public static class DiffSymbolService
         response.Note("for the hunk text these could not map, call " + string.Join(" then ", unmapped.Select(path => "diff_text path=" + path)));
     }
 
-    private static void Place(List<Folded> folded, List<string> records, HashSet<string> seen, Mapped mapped, DiffHunk hunk)
+    private static void Place(List<Folded> folded, List<DiffRecord> records, HashSet<string> seen, Mapped mapped, DiffHunk hunk)
     {
-        if (mapped.Raw is { Length: > 0 } raw)
+        if (mapped.Symbol is not { } symbol)
         {
-            Add(records, seen, raw);
+            Add(records, seen, mapped.Raw ?? string.Empty);
 
             return;
         }
 
+        var id = SymbolId.From(symbol).Value;
         var range = string.Create(CultureInfo.InvariantCulture, $"{hunk.Start}-{hunk.End}");
 
-        if (folded.Find(entry => string.Equals(entry.Id, mapped.Id, StringComparison.Ordinal)).Ranges is { } ranges)
+        if (folded.Find(entry => string.Equals(entry.Id, id, StringComparison.Ordinal)).Ranges is { } ranges)
             ranges.Add(range);
         else
-            folded.Add(new Folded(mapped.Id!, [range]));
+            folded.Add(new Folded(id, symbol, [range]));
     }
 
-    private readonly record struct Mapped(string? Id, string? Raw);
+    private readonly record struct Mapped(ISymbol? Symbol, string? Raw);
 
-    private readonly record struct Folded(string Id, List<string> Ranges);
+    private readonly record struct Folded(string Id, ISymbol Symbol, List<string> Ranges);
 
     private static string Unmapped(string path, IEnumerable<DiffHunk> hunks)
     {

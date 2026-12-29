@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace TerseSharp.Core;
 
 public enum PolicyAction
@@ -30,12 +32,64 @@ public enum PolicyRule
     DelegateReturn,
     ConstantLambda,
     LambdaLocal,
-    LocalFunctions
+    LocalFunctions,
+    StringEquality,
+    CultureDefault,
+    BlockingWait,
+    AsyncShape,
+    CancellationToken,
+    AcceptToken,
+    ExplicitNoToken,
+    ExceptionShape,
+    CatchAll,
+    ExceptionFlow,
+    LifetimeAndLocks,
+    KeptAlive,
+    Undisposed,
+    EventLambda,
+    IgnoredOrWrongValue,
+    SuspiciousCode,
+    Suppressions,
+    NullForgiving,
+    CalendarMath,
+    DateEqualityAndZones,
+    DateText,
+    BranchShape,
+    CopyToLook,
+    ExtraCopy,
+    LinqWaste,
+    PerCallFactory,
+    ModernApi,
+    SecurityBasics,
+    Inheritance,
+    SealedByDefault,
+    ClosedByDefault,
+    ImmutableData,
+    FunctionalCore,
+    ErrorsAsResults,
+    FrameworkMisuse,
+    Blazor,
+    AspNetCore,
+    EfCore,
+    Unity,
+    AotSafety,
+    SourceGenerator,
+    BannedApis,
+    BannedConstructs,
+    Events,
+    Analyzer,
 }
 
 public sealed record PolicyLimit(PolicyAction Action, int Value);
 
-public sealed record PolicyRuleInfo(PolicyRule Rule, string Id, string Key, int Default, PolicyAction Action, string Remedy);
+public sealed record PolicyRuleInfo(PolicyRule Rule, string Id, string Key, int Default, PolicyAction Action, string Remedy)
+{
+    public PolicyGroup Group { get; init; }
+
+    public bool OptIn { get; init; }
+
+    public ImmutableArray<string> Settings { get; init; } = [];
+}
 
 public static class PolicyRules
 {
@@ -84,14 +138,18 @@ public static class PolicyRules
             new(PolicyRule.LambdaLocal, "TERSE120", "lambdaLocal", 0, PolicyAction.Warn,
                 "make it a private method and subscribe or pass that by name; a handler carrying per-call state is a method of a small named type"),
             new(PolicyRule.LocalFunctions, "TERSE121", "localFunctions", 0, PolicyAction.Warn,
-                "make it a private method; what it captures becomes a parameter, a field or a small named type")
+                "make it a private method; what it captures becomes a parameter, a field or a small named type"),
+            .. PolicyTopics.All,
         ];
 
     public const int CognitiveThreshold = 10;
 
     public static IReadOnlyList<string> MeaninglessSuffixes { get; } = ["Manager", "Processor", "Helper"];
 
-    public static PolicyRuleInfo Of(PolicyRule rule) => All[(int)rule];
+    public static PolicyRuleInfo Of(PolicyRule rule) => (int)rule < All.Count ? All[(int)rule] : FromAnalyzer;
+
+    private static PolicyRuleInfo FromAnalyzer { get; } =
+        new(PolicyRule.Analyzer, "ANALYZER", "analyzers", 0, PolicyAction.Off, "follow the analyzer's message");
 
     public static PolicyRuleInfo? ByKey(string key) =>
         All.FirstOrDefault(info => string.Equals(info.Key, key, StringComparison.OrdinalIgnoreCase));

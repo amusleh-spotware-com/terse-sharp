@@ -2,6 +2,8 @@ namespace TerseSharp.Core;
 
 public readonly record struct WorkspaceEviction(DateTimeOffset EvictedUtc, string EvictedBy, int Capacity)
 {
+    internal WorkspaceIdentity? Identity { get; init; }
+
     public string Describe(DateTimeOffset nowUtc) =>
         string.Create(
             CultureInfo.InvariantCulture,

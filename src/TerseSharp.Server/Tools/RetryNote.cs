@@ -3,7 +3,9 @@ namespace TerseSharp.Server.Tools;
 
 internal static class RetryNote
 {
-    public static readonly string[] Tools = ["replace_symbol", "replace_symbol_body", "add_member", "write_text", "edit_text"];
+    private const string Writer = "write_text";
+
+    public static readonly string[] Tools = ["replace_symbol", "replace_symbol_body", "add_member", Writer, "edit_text"];
 
     public static string Unpreviewed(int later, bool held) => string.Create(
         CultureInfo.InvariantCulture,
@@ -21,7 +23,7 @@ internal static class RetryNote
     {
         "replace_symbol" => ReplaceSymbol(code, payloads),
         "add_member" => AddMember(code, payloads),
-        "write_text" => WriteText(code, payloads),
+        Writer => WriteText(code, payloads),
         "edit_text" => "the rejected edits and their usings= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the snippets",
         "replace_symbol_body" => code is TerseErrorCode.CompileRegression
             ? "the rejected body and its usings= are held, so the retry names the token instead of re-sending them"
@@ -58,5 +60,9 @@ internal static class RetryNote
     };
 
     public const string RolledBack = "the previewed edit is held and would be rolled back as issued - land the declarations the errors name first, then replay the token alone, which is compile-gated again; replace_symbol also takes it with append set, the members the errors name as its symbolIds and their new text as its declarations, and lands everything in ONE edit";
+    public const string Unwritten = "the previewed content is held and would be rolled back as issued - replay the token beside the usings= the remedy names, or alone once the declarations the errors name exist; content= beside a one-file token replaces what it holds";
+
+    public static string Previewed(string tool) => tool is Writer ? Unwritten : RolledBack;
+
     public const string Unplaced = "the token holds the declarations WITHOUT the placement this refusal names, so retryWith alone appends them at the end of each type - pass before=, after= or position= beside it to place them instead";
 }

@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace TerseSharp.Core;
 
@@ -8,12 +7,14 @@ internal readonly record struct OtherBuild(Solution Solution, string[] Paths)
     private const string Debug = "DEBUG";
     private const string Release = "RELEASE";
 
-    public static async Task<OtherBuild?> CompilingAsync(Solution loaded, InactiveSite[] sites, CancellationToken cancellationToken)
+    public static async Task<OtherBuild?> CompilingAsync(Solution loaded, LoadAxes axes, InactiveSite[] sites, CancellationToken cancellationToken)
     {
-        var other = sites is [] ? loaded : Swapped(loaded);
+        if (sites is [] || await OtherConfiguration.OfAsync(loaded, axes, sites, cancellationToken).ConfigureAwait(false) is not { } other)
+            return null;
+
         HashSet<string> paths = [with(PathBoundary.Comparer)];
 
-        foreach (var site in ReferenceEquals(other, loaded) ? [] : sites)
+        foreach (var site in sites)
         {
             if (other.GetDocument(site.Document)?.FilePath is { } path && !paths.Contains(path) && await CompilesAsync(other, path, site, cancellationToken).ConfigureAwait(false))
                 paths.Add(path);
@@ -31,19 +32,6 @@ internal readonly record struct OtherBuild(Solution Solution, string[] Paths)
         }
 
         return false;
-    }
-
-    private static Solution Swapped(Solution loaded)
-    {
-        var other = loaded;
-
-        foreach (var project in loaded.Projects)
-        {
-            if (project.ParseOptions is CSharpParseOptions options && Symbols([.. options.PreprocessorSymbolNames]) is { } symbols)
-                other = other.WithProjectParseOptions(project.Id, options.WithPreprocessorSymbols(symbols));
-        }
-
-        return other;
     }
 
     internal static string[]? Symbols(string[] symbols) => (symbols.Contains(Debug), symbols.Contains(Release)) switch

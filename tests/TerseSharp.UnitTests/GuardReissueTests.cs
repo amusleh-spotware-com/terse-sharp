@@ -69,6 +69,12 @@ public sealed class GuardReissueTests
     [InlineData("{ git status; npm run a; } 2>>err.log", "git status", "")]
     [InlineData("{ git status; npm run a; } >&2", "git status", "")]
     [InlineData("{ git status; npm run a; } > /dev/null", "git status", "")]
+    [InlineData("{ git status; npm run a; } &> /dev/null", "git status", "")]
+    [InlineData("for f in a b; do git status; npm run $f; done; npm run b", "git status", "")]
+    [InlineData("if true; then git status; npm run a; fi; npm run b", "git status", "")]
+    [InlineData("while npm run a; do git status; done", "git status", "")]
+    [InlineData("npm test; for f in a b; do npm run $f && git status; done", "git status", ", and keep each && and || condition on it")]
+    [InlineData("if git status; then npm run a; fi", "git status", ", and keep the if, while or until condition on it")]
     [InlineData("git status; npm run a \\\n  --flag", "git status", "")]
     public void Routing_ForAScriptTooLongOrTooEntangledToList_NamesOnlyWhatToLeaveOut(string command, string replaced, string condition)
     {
@@ -84,6 +90,9 @@ public sealed class GuardReissueTests
     [InlineData("{ git diff --cached; npm run a; } | git apply", Diff)]
     [InlineData("{ git diff --cached; npm run a; } >> x.txt 2>&1", Diff)]
     [InlineData("{ git diff --cached; npm run a; } 1> x.txt", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } &> x.txt", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } &>> x.txt", Diff)]
+    [InlineData("{ git diff --cached; npm run a; } &> $TERSE_GUARD_NO_SUCH_LOG", Diff)]
     [InlineData("for f in a b; do git diff --cached; done | sort -o x.txt", Diff)]
     [InlineData("{ git status; npm run a; } | tee notes.txt", "changed_files")]
     public void Routing_ForABlockThatPassesAReplacedReadOn_NamesTheWholeBlockAndNeverSaysToRunItWithoutTheRead(string command, string call)
@@ -109,6 +118,8 @@ public sealed class GuardReissueTests
     [InlineData("{ cat README.md; npm run b; }", "read_text path=\"README.md\"" + Listed + "npm run b")]
     [InlineData("cd src && { cat notes.md; }", "read_text path=\"src/notes.md\"")]
     [InlineData("(cd web; git status)", "changed_files")]
+    [InlineData("for f in a b; do echo $f; git status; done", "changed_files")]
+    [InlineData("npm run b; while read f; do git status; done", "changed_files" + Listed + "npm run b")]
     public void Routing_ForAGroupAroundAReplacedRead_NeverListsABracketAsACommand(string command, string routing) =>
         Assert.Equal(routing, Bash(command).Routing);
 

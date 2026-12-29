@@ -255,7 +255,13 @@ public static partial class PolicyService
         }
         catch (RegexMatchTimeoutException)
         {
-            return null;
+            return new Measure(
+                string.Create(CultureInfo.InvariantCulture, $"{NamingDefaults.Name(kind)} name '{name}' was not judged - the pattern {pattern.Expression} passed its {pattern.Matcher.MatchTimeout.TotalSeconds:0} s limit"),
+                "",
+                "")
+            {
+                Unjudged = true,
+            };
         }
 
         return new Measure(
@@ -283,7 +289,10 @@ public static partial class PolicyService
         _ => null,
     };
 
-    private readonly record struct Measure(string Measured, string Allowed, string Relation = "exceeds", HealthReading? Health = null);
+    private readonly record struct Measure(string Measured, string Allowed, string Relation = "exceeds", HealthReading? Health = null)
+    {
+        public bool Unjudged { get; init; }
+    }
 
     private readonly record struct HealthReading(double Score, string? Exit, ImmutableArray<string> Smells);
 
@@ -300,18 +309,21 @@ public static partial class PolicyService
 
             Found.Add(new PolicyFinding(
                 rule,
-                Options.Limit(rule).Action,
+                found.Unjudged ? PolicyAction.Warn : Options.Limit(rule).Action,
                 Path,
                 position.Line + 1,
                 position.Character + 1,
-                Declaration(node),
+                DeclarationName.Of(node),
                 found.Measured,
                 found.Allowed,
                 found.Relation,
                 found.Health?.Score,
                 found.Health?.Exit,
                 Match?.Label(rule),
-                found.Health?.Smells ?? default));
+                found.Health?.Smells ?? default)
+            {
+                Fix = found.Unjudged ? "write the naming pattern without nested repetition, so it answers in time" : null,
+            });
         }
 
         private static string Declaration(SyntaxNode node) => node.AncestorsAndSelf()

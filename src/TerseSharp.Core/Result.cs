@@ -321,7 +321,7 @@ public static class Errors
                 : "fix the code above, or pass allowPolicy=true to apply it anyway; the response then names every rule it bypassed");
 
     private static string Violations(PolicyVerdict verdict) =>
-        string.Join("\n", verdict.Rejected.Select(finding => finding.Explain()));
+        string.Join('\n', PolicyReport.Explained(verdict.Rejected));
 
     internal static bool HoldsUsings(string? tool) =>
         tool is null or "replace_symbol" or "replace_symbol_body" or "add_member";

@@ -1028,10 +1028,8 @@ public static partial class ToolGuard
 
         var (text, placed) = Placing(judged, command, origin);
         var replaced = Array.ConvertAll(verdicts, static verdict => verdict.Denied);
-        var units = Units(new Batch(judged, verdicts, replaced, text, placed));
-        var parts = Grouped(Remaining(judged, placed, replaced), placed, text).ConvertAll(entry => text[entry.Span].Trim());
 
-        return refused with { Routing = Reissue(verdicts, units, parts, Joining(command, replaced)) };
+        return refused with { Routing = Rerouted(new Batch(judged, verdicts, replaced, text, placed), command) };
     }
 
     private static JsonObject Denying(GuardVerdict verdict)
@@ -1606,6 +1604,8 @@ public static partial class ToolGuard
 
     private static void MaskRedirections(char[] masked)
     {
+        MaskBothStreams(masked);
+
         for (var index = 0; index + 2 < masked.Length; index++)
             MaskDuplication(masked, index);
 
@@ -1669,7 +1669,7 @@ public static partial class ToolGuard
     private static bool Denies(string segment, string? cwd, bool fed, bool adrift = false) =>
         IsTextRead(segment)
         && !(fed && ReadsStdin(segment))
-        && (Covered(segment) || ReachesTree(segment, cwd, fed, adrift));
+        && (NamesServedSource(segment, cwd) || ReachesTree(segment, cwd, fed, adrift));
 
     private static int Written(ReadOnlySpan<char> token)
     {
@@ -2621,25 +2621,6 @@ public static partial class ToolGuard
         "git", "cat", "head", "tail", "grep", "rg", "ls", "dir", "tree", "wc", "nl", "type", "findstr",
         "get-content", "gc", "select-string", "sls", "get-childitem", "gci",
     ];
-
-    private static GuardVerdict? Trailing(string command, string? cwd)
-    {
-        if (!AndedOrPiped(command))
-            return null;
-
-        var judged = Judging(Pipelines(command).FindAll(static pipeline => !pipeline.Text.AsSpan().IsWhiteSpace()), command, cwd);
-        var first = judged.FindIndex(entry => entry.Verdict.Denied);
-
-        if (first <= 0)
-            return null;
-
-        var kept = judged.GetRange(0, first);
-        var dropped = judged.GetRange(first, judged.Count - first);
-
-        return Settled(kept, dropped)
-            ? dropped[0].Verdict with { Reason = Suffixed(dropped, judged.Count), Routing = Routes(dropped), Rewrite = Rejoined(kept.ConvertAll(entry => entry.Pipeline)) }
-            : null;
-    }
 
     private static bool Settled(List<Judgement> kept, List<Judgement> dropped) =>
         dropped.TrueForAll(Strippable) && Working(kept) && !Unsplittable(kept, dropped);

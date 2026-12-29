@@ -162,6 +162,31 @@ public sealed class TokenBudgetE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task DiffSymbols_OverEveryMemberOfTheWidestType_CostsAtMostThreeQuartersOfTheDocumentationIds()
+    {
+        const string Book = "src/Fixture.Trading/OrderBook.cs";
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, Book);
+        var original = await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken);
+        var written = File.GetLastWriteTimeUtc(full);
+
+        try
+        {
+            await File.WriteAllTextAsync(full, original.Replace("    public ", "    public  ", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+            var names = await server.CallAsync("diff_symbols", new() { ["path"] = Book });
+            var ids = await server.CallAsync("diff_symbols", new() { ["path"] = Book, ["ids"] = "full" });
+
+            Assert.StartsWith("8 declarations", names, StringComparison.Ordinal);
+            Assert.True(Tokens(names) <= 200, Report("diff_symbols", names));
+            Assert.True(Tokens(names) * 4 <= Tokens(ids) * 3, Report("diff_symbols", names, ids));
+        }
+        finally
+        {
+            await FixtureFile.RestoreAsync(full, original, written);
+        }
+    }
+
+    [Fact]
     public async Task ResxFiles_StaysUnderItsBudget()
     {
         var text = await server.CallAsync("resx_files", []);

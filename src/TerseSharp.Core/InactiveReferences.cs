@@ -10,7 +10,7 @@ internal static class InactiveReferences
         var reach = InactiveReach.Of(workspace.Solution, symbol, half);
         var sites = await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false);
 
-        return InactiveSite.LookupNote(sites);
+        return NamedLines.Joined(InactiveSite.LookupNote(sites), await OmittedFiles.LookupNoteAsync(new(workspace, workspace.Solution, reach), cancellationToken).ConfigureAwait(false));
     }
 
     public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
@@ -28,11 +28,15 @@ internal static class InactiveReferences
         var reach = InactiveReach.Of(change, altered);
         var sites = await FindAsync(workspace, change.After, reach, cancellationToken).ConfigureAwait(false);
 
-        return InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));
+        var warning = InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));
+
+        return NamedLines.Joined(warning, await OmittedFiles.EditNoteAsync(new(workspace, change.After, reach), cancellationToken).ConfigureAwait(false));
     }
 
     public static async Task<string?> SearchNoteAsync(LoadedWorkspace workspace, InactiveReach reach, CancellationToken cancellationToken) =>
-        InactiveSite.LookupNote(await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false));
+        NamedLines.Joined(
+            InactiveSite.LookupNote(await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false)),
+            await OmittedFiles.LookupNoteAsync(new(workspace, workspace.Solution, reach), cancellationToken).ConfigureAwait(false));
 
     private static async Task<SyntaxNode[]> RootsAsync(Solution solution, IReadOnlyList<DocumentId> documents, CancellationToken cancellationToken)
     {

@@ -379,15 +379,20 @@ public static partial class DotnetRunner
     internal static IEnumerable<string> Tail(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(MaxTailLines);
 
-    private static Task<ProcessRun> RunAsync(
+    private static async Task<ProcessRun> RunAsync(
             string[] arguments,
             string workingDirectory,
             TimeSpan timeout,
             CancellationToken cancellationToken,
-            IReadOnlyList<KeyValuePair<string, string>>? environment = null) =>
-            ChildProcess.RunAsync("dotnet", arguments, workingDirectory, timeout, cancellationToken, environment);
+            IReadOnlyList<KeyValuePair<string, string>>? environment = null)
+    {
+        var root = LinkedRoot.From(workingDirectory);
+        var run = await ChildProcess.RunAsync("dotnet", root.Followed(arguments), root.Real, timeout, cancellationToken, environment).ConfigureAwait(false);
 
-    [GeneratedRegex(@"^.*?: (error|warning) [A-Za-z]+\d+:.*$", RegexOptions.Multiline)]
+        return root.Restored(run);
+    }
+
+    [GeneratedRegex(DiagnosticShapes.Line, RegexOptions.Multiline)]
     private static partial Regex DiagnosticLine();
 
     [GeneratedRegex(@"MSB3021|MSB3027|being used by another process", RegexOptions.IgnoreCase)]

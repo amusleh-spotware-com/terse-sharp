@@ -48,9 +48,16 @@ public sealed class PolicySettingsTests
     [Fact]
     public void Parse_WithActionWarn_TurnsEveryRuleIntoAWarning()
     {
-        var options = PolicySettings.Parse("""{"policy":{"action":"warn"}}""");
+        var warned = PolicySettings.Parse("""{"policy":{"action":"warn"}}""");
+        var rejected = PolicySettings.Parse("""{"policy":{"action":"reject"}}""");
 
-        Assert.All(PolicyRules.All, info => Assert.Equal(PolicyAction.Warn, options.Limit(info.Rule).Action));
+        Assert.All(PolicyRules.All, info =>
+        {
+            var asked = info.OptIn || info.Group is PolicyGroup.Bans or PolicyGroup.Functional;
+
+            Assert.Equal(asked ? PolicyAction.Off : PolicyAction.Warn, warned.Limit(info.Rule).Action);
+            Assert.Equal(asked ? PolicyAction.Off : PolicyAction.Reject, rejected.Limit(info.Rule).Action);
+        });
     }
 
     [Fact]

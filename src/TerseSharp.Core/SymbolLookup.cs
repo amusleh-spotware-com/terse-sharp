@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace TerseSharp.Core;
 
-public static class SymbolLookup
+public static partial class SymbolLookup
 {
     private const int NameCap = 100;
 

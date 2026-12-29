@@ -1222,7 +1222,7 @@ public sealed class ToolGuardTests
     [InlineData("git commit -m x || git status")]
     [InlineData("(git status; git commit -m x)")]
     [InlineData("grep -q TODO README.md && rm README.md")]
-    [InlineData("git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit log --oneline -3")]
+    [InlineData("npm test & > x.txt; git log --oneline -3")]
     public void Guard_ForABatchWhoseShapeCannotBeRewrittenSoundly_DeniesItWhole(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -1825,6 +1825,8 @@ public sealed class ToolGuardTests
     [InlineData("grep foo src > hits.txt; gh auth status", "gh auth status")]
     [InlineData("echo a 2> err.txt; git status", "echo a 2> err.txt")]
     [InlineData("npm test >> all.log; git log --oneline -2", "npm test >> all.log")]
+    [InlineData("npm test &> all.log; git log --oneline -2", "npm test &> all.log")]
+    [InlineData("npm test &>> all.log; git log --oneline -2", "npm test &>> all.log")]
     public void Guard_ForABatchWithAPlainRedirect_StripsTheReplacedPipelinesAndRunsTheRest(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2406,11 +2408,11 @@ public sealed class ToolGuardTests
     {
         const string Commit = "git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three && four | five\nEOF";
 
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add src/A.cs && " + Commit + "\ngit log --oneline -3" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add src/A.cs && " + Commit + "\ngit log --oneline -3\nnpm test" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
-        Assert.EndsWith("as it stands: git add src/A.cs  |  " + Commit, verdict.Routing, StringComparison.Ordinal);
+        Assert.EndsWith("as it stands: git add src/A.cs  |  " + Commit + "  |  npm test", verdict.Routing, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -2608,19 +2610,22 @@ public sealed class ToolGuardTests
         }
     }
 
-    [Fact]
-    public void Inspect_ForAHeredocWriteToAVariableAssignedOutsideTheTree_AllowsIt()
+    [Theory]
+    [InlineData("ws.sh")]
+    [InlineData("Foo.cs")]
+    [InlineData("Foo.csproj")]
+    public void Inspect_ForAHeredocWriteToAVariableAssignedOutsideTheTree_AllowsIt(string name)
     {
         var root = Path.GetDirectoryName(typeof(ToolGuardTests).Assembly.Location)!;
         var scratch = Path.Combine(Path.GetTempPath(), "terse-guard-scratch");
-        var command = "S=" + scratch + "; cat > \"$S/ws.sh\" <<'EOF'\necho hi\nEOF";
+        var command = "S=" + scratch + "; cat > \"$S/" + name + "\" <<'EOF'\necho hi\nEOF";
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, root);
 
         Assert.False(verdict.Denied, verdict.Reason);
     }
 
     [Theory]
-    [InlineData("S=SCRATCH; cat > \"$S/Foo.cs\" <<'EOF'\nclass A {}\nEOF")]
+    [InlineData("S=SCRATCH; cat src/App/Foo.cs > \"$S/Foo.cs\"")]
     [InlineData("S=src; cat > \"$S/ws.sh\" <<'EOF'\necho hi\nEOF")]
     [InlineData("cat > \"$S/ws.sh\" <<'EOF'\necho hi\nEOF\nS=SCRATCH")]
     public void Inspect_ForAHeredocWriteThatStillLandsInsideTheTreeOrNamesSource_StillDeniesIt(string template)
@@ -2713,6 +2718,45 @@ public sealed class ToolGuardTests
         Assert.Contains("RAN without its trailing read", verdict.Reason, StringComparison.Ordinal);
         Assert.Contains("only if the command succeeded", verdict.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("NO part of the command ran", verdict.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit show --stat HEAD | tail -4; git status", "git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
+    [InlineData("git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit log --oneline -3", "git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
+    [InlineData("git add x && git commit -m y; git status --short", "git add x && git commit -m y")]
+    [InlineData("git add x && git commit -m y\n\ngit log -1 && git status\n", "git add x && git commit -m y")]
+    [InlineData("npm test &&> x.txt; git log --oneline -3", "npm test &&> x.txt")]
+    public void Guard_ForReadsAfterAWholeAndChain_RunsTheChainUnchangedAndSaysTheReadsDidNotDependOnIt(string command, string rewrite)
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
+
+        Assert.True(verdict.Denied, command);
+        Assert.Equal(rewrite, verdict.Rewrite);
+        Assert.Contains("RAN without the reads after it", verdict.Reason, StringComparison.Ordinal);
+        Assert.Contains("whether it succeeded or not", verdict.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("only if the command succeeded", verdict.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("NO part of the command ran", verdict.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("git add x &&\ngit commit -m y\ngit log -1")]
+    [InlineData("git add x && git commit -m y &&\ngit log -1")]
+    [InlineData("git add x && git commit -m y; git status; npm test")]
+    [InlineData("npm run a; git add x && git commit -m y; git status")]
+    [InlineData("git add x && git commit -m y; git diff --cached | tee out.txt")]
+    [InlineData("git add x && git commit -m y; cat README.md > copy.md")]
+    [InlineData("git add x && git status; git log -1")]
+    [InlineData("git add x && git commit -F - <<'EOF'; git log -1\nm\nEOF")]
+    [InlineData("git add x && git commit -m y; dotnet build")]
+    [InlineData("git add x && sleep 5; git log -1")]
+    [InlineData("git add x && git commit -m y & git log -1")]
+    public void Guard_ForAnAndChainFollowedByMoreThanPlainReadsOrLeftOpenAtALineEnd_StillDeniesItWhole(string command)
+    {
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
+
+        Assert.True(verdict.Denied, command);
+        Assert.Null(verdict.Rewrite);
+        Assert.Contains("NO part of the command ran", verdict.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2983,7 +3027,7 @@ public sealed class ToolGuardTests
     [Fact]
     public void Guard_ForADeniedCompoundCarryingAHeredoc_ListsItsBodyWithTheSegmentThatOpenedIt()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF\ncat src/App/OrderService.cs" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF\ncat src/App/OrderService.cs\nnpm test" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Contains("python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF", verdict.Routing, StringComparison.Ordinal);

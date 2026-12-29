@@ -24,8 +24,8 @@ public sealed class OtherBuildTests
         var extra = released.Project.AddDocument("Extra.cs", "#if EXTRA\nclass Extra;\n#endif", filePath: Path.GetFullPath("Extra.cs"));
         InactiveSite[] sites = [new(released.Id, "Released.cs", 2, "Released", string.Empty), new(extra.Id, "Extra.cs", 2, "Extra", string.Empty)];
 
-        var both = await OtherBuild.CompilingAsync(extra.Project.Solution, sites, TestContext.Current.CancellationToken);
-        var neither = await OtherBuild.CompilingAsync(extra.Project.Solution, sites[1..], TestContext.Current.CancellationToken);
+        var both = await OtherBuild.CompilingAsync(extra.Project.Solution, default, sites, TestContext.Current.CancellationToken);
+        var neither = await OtherBuild.CompilingAsync(extra.Project.Solution, default, sites[1..], TestContext.Current.CancellationToken);
 
         Assert.Equal([Path.GetFullPath("Released.cs")], both!.Value.Paths);
         Assert.Null(neither);

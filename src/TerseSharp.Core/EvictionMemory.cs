@@ -8,14 +8,20 @@ internal sealed class EvictionMemory
 
     private readonly Lock gate = new();
 
-    public void Remember(string evicted, string by, int limit, DateTimeOffset atUtc)
+    public WorkspaceIdentity[] Identities()
+    {
+        lock (gate)
+            return [.. evictions.Values.Select(static eviction => eviction.Identity).OfType<WorkspaceIdentity>()];
+    }
+
+    public void Remember(string evicted, string by, int limit, DateTimeOffset atUtc, WorkspaceIdentity? identity = null)
     {
         lock (gate)
         {
             if (evictions.Count >= Capacity && !evictions.ContainsKey(evicted))
                 evictions.Remove(evictions.MinBy(entry => entry.Value.EvictedUtc).Key);
 
-            evictions[evicted] = new WorkspaceEviction(atUtc, by, limit);
+            evictions[evicted] = new WorkspaceEviction(atUtc, by, limit) { Identity = identity };
         }
     }
 

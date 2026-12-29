@@ -23,7 +23,7 @@ public static class PolicySettings
             $"terse: {options.Path} policy could not be read - {failure}; {(options.Effective.Active && options.Configured ? "the rules already in force still apply" : "policy is off")}"),
         { Ignored: [_, ..] ignored } => string.Create(
             CultureInfo.InvariantCulture,
-            $"terse: policy ignored {string.Join(", ", ignored)} - policy keys are {string.Join(", ", PolicyKeys.Order())}, rules are {PolicyRules.Keys()}, naming kinds are {NamingDefaults.Keys()}"),
+            $"terse: policy ignored {string.Join(", ", ignored)} - policy keys are {string.Join(", ", PolicyKeys.Order())}, groups are {PolicyGroups.Keys()}, rules are {PolicyRules.Keys()}, naming kinds are {NamingDefaults.Keys()}"),
         _ => null,
     };
 
@@ -61,8 +61,13 @@ public static class PolicySettings
         return ignored;
     }
 
-    private static PolicyOptions Sections(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored) =>
-        WithNaming(WithSuffixes(WithRules(options, policy, ignored), policy, ignored), policy, ignored);
+    private static PolicyOptions Sections(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
+    {
+        var grouped = PolicyGroupSettings.Grouped(options, policy, ignored);
+        var ruled = WithNaming(WithSuffixes(WithRules(grouped, policy, ignored), policy, ignored), policy, ignored);
+
+        return PolicyBanSettings.With(PolicyGroupSettings.Analyzed(ruled, policy, ignored), policy, ignored);
+    }
 
     private static PolicyOptions Uniform(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
     {
@@ -76,7 +81,7 @@ public static class PolicySettings
             return options;
         }
 
-        return options with { Rules = options.Rules.ToFrozenDictionary(entry => entry.Key, entry => entry.Value with { Action = action }) };
+        return PolicyGroupSettings.Uniform(options, action);
     }
 
     private static PolicyOptions WithRules(PolicyOptions options, JsonObject policy, ImmutableArray<string>.Builder ignored)
@@ -91,43 +96,39 @@ public static class PolicySettings
             return options;
         }
 
-        var rules = options.Rules.ToDictionary();
-
-        foreach (var entry in entries)
-            Route(entry, rules, options, ignored);
-
-        return options with { Rules = rules.ToFrozenDictionary() };
+        return entries.Aggregate(options, (current, entry) => Ruled(current, entry, ignored));
     }
 
-    private static void Route(
-        KeyValuePair<string, JsonNode?> entry,
-        Dictionary<PolicyRule, PolicyLimit> rules,
-        PolicyOptions options,
-        ImmutableArray<string>.Builder ignored)
+    private static PolicyOptions Ruled(PolicyOptions options, KeyValuePair<string, JsonNode?> entry, ImmutableArray<string>.Builder ignored)
     {
-        ignored.AddRange(Unrecognised(entry.Value).Select(part => entry.Key + "." + part));
+        var info = PolicyRules.ByKey(entry.Key);
 
-        if (PolicyRules.ByKey(entry.Key) is { } info && Limit(entry.Value, options.Limit(info.Rule), info) is { } limit)
-            rules[info.Rule] = limit;
-        else
-            ignored.Add(entry.Key);
+        ignored.AddRange(Unrecognised(entry.Value, info).Select(part => entry.Key + "." + part));
+
+        if (info is not null && Delta(entry.Value, info) is { } delta)
+            return delta.Applied(options);
+
+        ignored.Add(entry.Key);
+
+        return options;
     }
 
-    private static PolicyLimit? Limit(JsonNode? node, PolicyLimit current, PolicyRuleInfo info) =>
-        Delta(node, info)?.Applied(current);
-
-    internal static IEnumerable<string> Unrecognised(JsonNode? node) => node is JsonObject declared
-        ? declared.Select(pair => pair.Key).Where(key => key switch { ActionKey => false, LimitKey => Number(declared, key) is null, _ => true })
-        : [];
-
-    internal static PolicyRuleDelta? Delta(JsonNode? node, PolicyRuleInfo info) => node?.GetValueKind() switch
+    private static PolicyRuleDelta? Declared(JsonNode? node, PolicyRuleInfo info) => node?.GetValueKind() switch
     {
         JsonValueKind.False => new PolicyRuleDelta(info.Rule, PolicyAction.Off, null),
         JsonValueKind.True => new PolicyRuleDelta(info.Rule, null, null),
         JsonValueKind.Number when node.AsValue().TryGetValue<int>(out var value) && value >= 0 => new PolicyRuleDelta(info.Rule, null, value),
+        JsonValueKind.String when ParseAction(node.GetValue<string>()) is { } action => new PolicyRuleDelta(info.Rule, action, null),
         JsonValueKind.Object => Detailed(node.AsObject(), info),
         _ => null,
     };
+
+    internal static IEnumerable<string> Unrecognised(JsonNode? node, PolicyRuleInfo? info) => node is JsonObject declared
+        ? declared.Select(pair => pair.Key).Where(key => key switch { ActionKey => false, LimitKey => Number(declared, key) is null, _ => !PolicyRuleSettings.Reads(declared, info, key) })
+        : [];
+
+    internal static PolicyRuleDelta? Delta(JsonNode? node, PolicyRuleInfo info) =>
+        Declared(node, info) is { } delta ? delta with { Settings = PolicyRuleSettings.Read(node, info) } : null;
 
     private static PolicyRuleDelta? Detailed(JsonObject declared, PolicyRuleInfo info)
     {
@@ -196,7 +197,7 @@ public static class PolicySettings
         patterns[kind] = pattern;
     }
 
-    private static PolicyAction? ParseAction(string value) => value.ToLowerInvariant() switch
+    internal static PolicyAction? ParseAction(string value) => value.ToLowerInvariant() switch
     {
         "reject" => PolicyAction.Reject,
         "warn" => PolicyAction.Warn,

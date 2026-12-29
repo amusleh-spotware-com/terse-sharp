@@ -55,7 +55,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
     }
 
     [McpServerTool(Name = "diff_symbols", ReadOnly = true)]
-    [Description("Replaces Bash git diff. Maps every changed hunk onto the declaration that contains it and answers with symbol ids you can feed straight to get_symbol_source - EXACT when a hunk sits inside one declaration, HEURISTIC with the raw line range when it does not. Use this to decide what to review, then read only the bodies you need. paths=[...] maps up to 10 pathspecs. Replaces one call per path. Unlike changed_files and diff_text it takes no root=: mapping a hunk to a declaration needs the Roslyn compilation, which only a loaded workspace has.")]
+    [Description("Replaces Bash git diff. Maps every changed hunk onto the declaration that contains it and answers with symbol ids you can feed straight to get_symbol_source - EXACT when a hunk sits inside one declaration, HEURISTIC with the raw line range when it does not. Use this to decide what to review, then read only the bodies you need. paths=[...] maps up to 10 pathspecs. Replaces one call per path. No root=: only a loaded workspace maps a hunk to a declaration.")]
     public Task<string> DiffSymbols(
         [Description("Commit, branch or range to compare against. Empty compares the working tree against HEAD, so a staged change still maps - pass staged=true for the index alone against HEAD.")] string? baseRef = null,
         [Description("Map the INDEX instead of the working tree - git diff --cached. Default false.")] bool staged = false,
@@ -64,6 +64,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Not supported here: mapping a hunk to a declaration needs the directory loaded. Pass it to changed_files or diff_text.")] string? root = null,
         [Description("Up to 10 pathspecs, OR-ed; path is taken first.")] string?[]? paths = null,
+        [Description("short (default) names a declaration as Type.Member where that resolves; full emits documentation ids.")] string ids = "short",
         CancellationToken cancellationToken = default)
     {
         if (root is { Length: > 0 })
@@ -85,7 +86,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         return context.WithWorkspaceAsync(
             workspace,
             path ?? (scoped.IsDefaultOrEmpty ? null : scoped[0]),
-            loaded => SymbolsAsync(loaded, baseRef, scoped, NavigationTools.Cap(maxResults, 200), staged, cancellationToken),
+            loaded => SymbolsAsync(loaded, baseRef, scoped, new DiffMapping(NavigationTools.Cap(maxResults, 200), ids), staged, cancellationToken),
             cancellationToken: cancellationToken);
     }
 
@@ -230,7 +231,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         LoadedWorkspace workspace,
         string? baseRef,
         IReadOnlyList<string> paths,
-        int maxResults,
+        DiffMapping mapping,
         bool staged,
         CancellationToken cancellationToken)
     {
@@ -242,7 +243,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             cancellationToken).ConfigureAwait(false);
 
         return diff.IsOk
-            ? await DiffSymbolService.MapAsync(workspace, diff.Value!, maxResults, cancellationToken).ConfigureAwait(false)
+            ? NavigationTools.Unwrap(await DiffSymbolService.MapAsync(workspace, diff.Value!, mapping, cancellationToken).ConfigureAwait(false))
             : diff.Error!.Render();
     }
 

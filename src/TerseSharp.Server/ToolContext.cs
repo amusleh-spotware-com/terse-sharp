@@ -741,7 +741,8 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         }).ConfigureAwait(false);
     }
 
-    private static string Noted(string answer, string? note) => note is null ? answer : TrailingToken.Appended(answer, note);
+    private static string Noted(string answer, WorkspaceNote? note) =>
+        note is { } told && OfferMemo.Changed(told.Name, told.Solution) ? TrailingToken.Appended(answer, told.Text) : answer;
 }
 
 public readonly record struct PhaseLatency(string Document, double RealizeMs, double OutlineMs, double GateMs, double DiffMs);

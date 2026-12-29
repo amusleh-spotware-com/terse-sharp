@@ -54,7 +54,10 @@ public static class FileEnding
 
     private static bool Terminated(string text) => text is [.., '\n'];
 
-    private static async Task<bool?> InsertFinalNewlineAsync(string full, CancellationToken cancellationToken)
+    private static async Task<bool?> InsertFinalNewlineAsync(string full, CancellationToken cancellationToken) =>
+        bool.TryParse(await OptionAsync(full, InsertFinalNewline, cancellationToken).ConfigureAwait(false), out var insert) ? insert : null;
+
+    internal static async Task<string?> OptionAsync(string full, string name, CancellationToken cancellationToken)
     {
         var configs = new List<AnalyzerConfig>(4);
 
@@ -74,9 +77,8 @@ public static class FileEnding
         }
 
         return configs.Count > 0
-            && AnalyzerConfigSet.Create(configs).GetOptionsForSourcePath(full).AnalyzerOptions.TryGetValue(InsertFinalNewline, out var value)
-            && bool.TryParse(value, out var insert)
-                ? insert
+            && AnalyzerConfigSet.Create(configs).GetOptionsForSourcePath(full).AnalyzerOptions.TryGetValue(name, out var value)
+                ? value
                 : null;
     }
 

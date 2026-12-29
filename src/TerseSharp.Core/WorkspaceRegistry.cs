@@ -1,6 +1,6 @@
 namespace TerseSharp.Core;
 
-public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) : IDisposable
+public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) : IDisposable
 {
     private readonly Dictionary<string, LoadedWorkspace> workspaces = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, DateTimeOffset> carriedEpochs = [with(StringComparer.OrdinalIgnoreCase)];
@@ -232,27 +232,24 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
 
             var evicted = new List<LoadedWorkspace>();
 
-            while (workspaces.Count > maxWorkspaces)
+            while (workspaces.Count > maxWorkspaces && Outgoing(full) is { } key && workspaces.Remove(key, out var oldest))
             {
-                var oldest = workspaces.MinBy(entry => entry.Value.LastUsedUtc);
-
-                workspaces.Remove(oldest.Key);
-                evicted.Add(oldest.Value);
-                evictions.Remember(oldest.Key, full, maxWorkspaces, DateTimeOffset.UtcNow);
+                evicted.Add(oldest);
+                evictions.Remember(key, full, maxWorkspaces, DateTimeOffset.UtcNow, WorkspaceIdentity.From(oldest) with { Evicted = true });
             }
 
             return [.. evicted];
         }
     }
 
-    private static Result<WorkspaceLease> ByHint(LoadedWorkspace[] loaded, string hint, bool semantic)
+    private Result<WorkspaceLease> ByHint(LoadedWorkspace[] loaded, string hint, bool semantic)
     {
         var best = Best(loaded, hint);
 
         return best switch
         {
             [var only] => Ok(only, semantic),
-            [] => Result.Fail<WorkspaceLease>(Errors.WorkspaceNotFound(hint, Names(loaded), Suggested(loaded, hint))),
+            [] => Result.Fail<WorkspaceLease>(Missing(loaded, hint)),
             _ when OneCheckout([.. best.Select(workspace => workspace.Git)]) && AtWorktreeRoot(best, hint) is { } rooted => Rooted(rooted, best.Length, semantic),
             _ => Result.Fail<WorkspaceLease>(Errors.AmbiguousWorkspace(Names(best))),
         };
@@ -283,7 +280,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     internal static int Tier(string solutionPath, string root, string worktreeName, string hint) =>
         Ranked(WorkspaceHint.Matched(solutionPath, root, worktreeName, hint), worktreeName, hint);
 
-    private static int Ranked(int tier, string worktreeName, string hint) =>
+    internal static int Ranked(int tier, string worktreeName, string hint) =>
         tier is int.MaxValue ? tier : (2 * tier) + (WorkspaceHint.Same(worktreeName, hint) ? 0 : 1);
 
     private static Result<WorkspaceLease> Ok(LoadedWorkspace workspace, bool semantic)
@@ -623,7 +620,7 @@ public sealed class WorkspaceRegistry(int maxWorkspaces = 4, bool watch = true) 
     {
         workspace.Touch(semantic);
 
-        return Result.Ok(workspace.Lease() with { Note = WorktreeNote(workspace, tied) });
+        return Result.Ok(workspace.Lease() with { Note = new WorkspaceNote(workspace.Git.WorktreeName, workspace.SolutionPath, WorktreeNote(workspace, tied)) });
     }
 
     internal static string WorktreeNote(LoadedWorkspace workspace, int tied) => string.Create(

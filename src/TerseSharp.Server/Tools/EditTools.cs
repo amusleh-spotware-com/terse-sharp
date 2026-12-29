@@ -228,14 +228,14 @@ public sealed class EditTools(ToolContext context)
 
         return rejection is not null
             ? Task.FromResult(rejection)
-            : context.WithWorkspaceAsync(
+            : UnresolvedWorkspace.HeldAsync(context.WithWorkspaceAsync(
                 workspace,
                 path,
                 async loaded => Elsewhere(heldRoot, loaded.Root) ?? Carried(
                     await SymbolEditService.AddToFileAsync(loaded, path, declaration, options, cancellationToken).ConfigureAwait(false),
                     carry,
                     loaded.Root),
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken), carry, heldRoot);
     }
 
     [McpServerTool(Name = "delete_symbol", Destructive = true)]
@@ -302,7 +302,7 @@ public sealed class EditTools(ToolContext context)
 
         return rejection is not null
             ? Task.FromResult(rejection)
-            : context.WithSymbolAsync(
+            : UnresolvedWorkspace.HeldAsync(context.WithSymbolAsync(
                 workspace,
                 symbolId,
                 async (loaded, resolved) => Carried(await action(loaded, resolved).ConfigureAwait(false), carry, loaded.Root),
@@ -310,7 +310,7 @@ public sealed class EditTools(ToolContext context)
                 path: path,
                 guard: loaded => Elsewhere(heldRoot, loaded.Root),
                 typesOnly: typesOnly,
-                unresolved: (loaded, error) => Task.FromResult(Rejected(error, carry, loaded.Root)));
+                unresolved: (loaded, error) => Task.FromResult(Rejected(error, carry, loaded.Root))), carry, heldRoot);
     }
 
     private Task<string> DeletedMany(
@@ -367,11 +367,11 @@ public sealed class EditTools(ToolContext context)
 
         return rejection is not null
             ? Task.FromResult(rejection)
-            : context.WithWorkspaceAsync(
+            : UnresolvedWorkspace.HeldAsync(context.WithWorkspaceAsync(
                 workspace,
                 options.Path,
                 async loaded => Elsewhere(heldRoot, loaded.Root) ?? await ReplacedAsync(loaded, carry, options, anchored, cancellationToken).ConfigureAwait(false),
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken), carry, heldRoot);
     }
 
     private const string RetryHelp = "Token from a rejection or a landing dryRun, e.g. r3, printed alone on its LAST line. It holds the rejected declaration with its add= and usings=, so the retry names the token instead of re-sending them; anything passed again - symbolId, the corrected text, usings= - OUTRANKS the held value; allowErrors=true may ride beside it.";
@@ -397,7 +397,7 @@ public sealed class EditTools(ToolContext context)
     private static string Previewed(string preview, Carry carry, string root) => carry switch
     {
         { Preview: true, Tool: { Length: > 0 } tool } when Worth(carry) && FileTools.Lands(preview) => preview + "\nretryWith=" + Remember(tool, carry, root) + " applies this preview",
-        { Tool: { } held } when RolledBack(preview, carry) => preview + "\n" + RetryNote.RolledBack + "\nretryWith=" + Remember(held, carry, root),
+        { Tool: { } held } when RolledBack(preview, carry) => preview + "\n" + RetryNote.Previewed(held) + "\nretryWith=" + Remember(held, carry, root),
         _ => preview,
     };
 
@@ -487,7 +487,7 @@ public sealed class EditTools(ToolContext context)
     private static string[] Corrected(string[]? supplied, IReadOnlyList<string> held) =>
         supplied is { Length: > 0 } ? supplied : [.. held];
 
-    private static bool Worth(Carry carry) =>
+    internal static bool Worth(Carry carry) =>
         carry.Edits is { Length: > 0 } || (carry.Payloads is { } payloads && Array.Exists(payloads, text => text is { Length: > 0 }));
 
     private const string PolicyHelp = "Apply an edit the project's .terse.json code policy would reject; the response then names every rule it bypassed. Default false.";
@@ -674,12 +674,12 @@ public sealed class EditTools(ToolContext context)
 
         return rejection is not null
             ? Task.FromResult(rejection)
-            : context.WithWorkspaceAsync(
+            : UnresolvedWorkspace.HeldAsync(context.WithWorkspaceAsync(
                 workspace,
                 null,
                 async loaded => Elsewhere(heldRoot, loaded.Root) ?? await HeldAsync(loaded, await SymbolEditService.AddMembersAsync(
                     loaded, typeSymbolIds, declarations, options, cancellationToken).ConfigureAwait(false), carry, cancellationToken).ConfigureAwait(false),
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken), carry, heldRoot);
     }
 
     private static string? Malformed(string[]? usings, string[]? declarations, string[]? typeSymbolIds, string declaration, string? path) =>
@@ -852,7 +852,7 @@ public sealed class EditTools(ToolContext context)
     }
 
     private static bool RolledBack(string preview, Carry carry) =>
-        carry is { Preview: true, Tool: "replace_symbol" or "replace_symbol_body" or "add_member" or "edit_text", Targets: [{ Length: > 0 }, ..] }
+        carry is { Preview: true, Tool: { Length: > 0 }, Targets: [{ Length: > 0 }, ..] }
         && Worth(carry)
         && RollbackLine.Compiled(preview);
 

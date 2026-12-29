@@ -8,10 +8,30 @@ namespace TerseSharp.Core;
 
 public sealed record PolicyRuleDelta(PolicyRule Rule, PolicyAction? Action, int? Value)
 {
+    public ImmutableArray<KeyValuePair<string, ImmutableArray<string>>> Settings { get; init; } = [];
+
     public PolicyLimit Applied(PolicyLimit current) => new(Action ?? Enabled(current.Action), Value ?? current.Value);
 
-    private PolicyAction Enabled(PolicyAction action) =>
-        action is PolicyAction.Off ? PolicyRules.Of(Rule).Action : action;
+    public PolicyOptions Applied(PolicyOptions options)
+    {
+        var rules = options.Rules.ToDictionary();
+
+        rules[Rule] = Applied(options.Limit(Rule));
+
+        return options with
+        {
+            Rules = rules.ToFrozenDictionary(),
+            Pinned = options.Pinned.Add(Rule),
+            Settings = PolicyRuleSettings.Merged(options.Settings, Settings),
+        };
+    }
+
+    private PolicyAction Enabled(PolicyAction action) => (action, PolicyRules.Of(Rule)) switch
+    {
+        (PolicyAction.Off, { Group: not PolicyGroup.Structure, Action: PolicyAction.Off }) => PolicyAction.Warn,
+        (PolicyAction.Off, var info) => info.Action,
+        _ => action,
+    };
 }
 
 public readonly record struct PolicyMatch(PolicyOverride Override, string Glob, int Specificity)
@@ -99,15 +119,8 @@ public sealed record PolicyOverride(ImmutableArray<string> Paths, ImmutableArray
 
     public bool Names(PolicyRule rule) => Rules.Any(delta => delta.Rule == rule);
 
-    public PolicyOptions Applied(PolicyOptions options)
-    {
-        var rules = options.Rules.ToDictionary();
-
-        foreach (var delta in Rules)
-            rules[delta.Rule] = delta.Applied(options.Limit(delta.Rule));
-
-        return options with { Rules = rules.ToFrozenDictionary(), Overrides = [] };
-    }
+    public PolicyOptions Applied(PolicyOptions options) =>
+        Rules.Aggregate(options, static (current, delta) => delta.Applied(current)) with { Overrides = [] };
 
     public static bool IsUsablePath(string path) => Trimmed(path).Length > 0;
 

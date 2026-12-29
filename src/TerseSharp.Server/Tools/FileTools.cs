@@ -133,7 +133,7 @@ bool verbose) =>
         NavigationTools.Unwrap(await read.ConfigureAwait(false));
 
     [McpServerTool(Name = "write_text")]
-    [Description("Create or overwrite a file atomically, delete one with delete=true, or restore one from a git ref (ref=HEAD). files=[{path,content,force}, ...] writes up to 25 files under ONE compile gate. A .cs file is compile-gated like replace_symbol - rolled back on a new error unless allowErrors=true - except a CS0246/CS0234 a NEW file cannot resolve, which lands as UNRESOLVED; a rollback, a force refusal or a landing dryRun ends with a retryWith token holding the content. A new .cs file no project globs needs force=true and stays ungated. force=true also writes outside every workspace root, never into another loaded one. delete=true removes a file or an EMPTY directory, recursive=true the tree. stage=true writes the git index instead.")]
+    [Description("Create or overwrite a file atomically, delete one with delete=true, or restore one from a git ref (ref=HEAD). files=[{path,content,force}, ...] writes up to 25 files under ONE compile gate. A .cs file is compile-gated like replace_symbol - rolled back on a new error unless allowErrors=true - except a CS0246/CS0234 a NEW file cannot resolve, which lands as UNRESOLVED; a rollback, previewed or not, a force refusal or a landing dryRun ends with a retryWith token holding the content. A new .cs file no project globs needs force=true and stays ungated. force=true also writes outside every workspace root, never into another loaded one. delete=true removes a file or an EMPTY directory, recursive=true the tree. stage=true writes the git index instead.")]
     public Task<string> WriteText(
         [Description("Path, absolute or workspace-relative.")] string? path = null,
         [Description("Full new content. Omit only with delete=true, ref= or retryWith=; an empty write needs allowEmpty=true.")] string? content = null,
@@ -149,7 +149,7 @@ bool verbose) =>
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Apply a write the .terse.json code policy would reject; the response names every rule it bypassed. Default false.")] bool allowPolicy = false,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token a rejected write, or a dryRun that would land, printed on its LAST line, e.g. r3. It holds every file's content, so the retry re-sends nothing. A path or content you pass outranks a one-file token's held one.")] string? retryWith = null,
+        [Description("Token a rejected write or a dryRun printed on its LAST line, e.g. r3. It holds every file's content, so the retry re-sends nothing. A path or content you pass outranks a one-file token's held one.")] string? retryWith = null,
         [Description("Namespaces added to each replayed .cs file, in a batch where used. Only with retryWith=.")] string[]? usings = null,
         [Description("Replace a file even when this write keeps under a quarter of its content lines; force=true does not lift that refusal.")] bool overwrite = false,
         [Description("Write content= to the git INDEX only, as git add would stage it, working tree untouched; with ref= reset that path's index entry to the ref. Default false.")] bool stage = false,
@@ -172,13 +172,15 @@ bool verbose) =>
 
         var unforced = UnforcedWrite(force || dryRun || delete, path, files);
 
-        return Noted(
-            files is { Length: > 0 } batch
-                ? WrittenMany(workspace, path, content, delete, allowEmpty, batch, options, null, null, cancellationToken)
-                : WrittenOne(workspace, path, content, delete, recursive, @ref, allowEmpty, usings, options, cancellationToken),
-            unforced,
-            "write_text",
-            verbose);
+        return UnresolvedWorkspace.HeldAsync(
+            Noted(
+                files is { Length: > 0 } batch
+                    ? WrittenMany(workspace, path, content, delete, allowEmpty, batch, options, null, null, cancellationToken)
+                    : WrittenOne(workspace, path, content, delete, recursive, @ref, allowEmpty, usings, options, cancellationToken),
+                unforced,
+                "write_text",
+                verbose),
+            delete || ifUnchangedSince is { Length: > 0 } ? default : UnresolvedWorkspace.Writing(files, new FileService.FileWrite(path ?? string.Empty, content ?? string.Empty, force), overwrite, usings));
     }
 
     private Task<string> Written(
@@ -272,22 +274,25 @@ bool verbose) =>
 
         var target = anchor.Value!;
 
-        var targets = Targets(path ?? target, edits, toPath);
+        var sent = new FileService.EditRequest(oldText ?? string.Empty, newText ?? string.Empty, section, dryRun, force, verbose, occurrence, place, toPath, row, context, replaceAll, allowErrors, usings, allowPolicy);
 
-        return Noted(Guarded(
+        return UnresolvedWorkspace.HeldAsync(Noted(Guarded(
             workspace,
             target,
-            loaded => Raced(loaded, targets, ifUnchangedSince) ?? EditedAsync(
+            loaded => Raced(loaded, Targets(path ?? target, edits, toPath), ifUnchangedSince) ?? EditedAsync(
                 loaded,
                 path ?? target,
-                new FileService.EditRequest(oldText ?? string.Empty, newText ?? string.Empty, section, dryRun, force, verbose, occurrence, place, toPath, row, context, replaceAll, allowErrors, usings, allowPolicy),
+                sent,
                 newText,
                 edits,
                 rows,
                 cancellationToken),
             TouchesCSharp(target, edits),
-            cancellationToken), UnforcedEdit(force || dryRun, target, edits), "edit_text", verbose);
+            cancellationToken), UnforcedEdit(force || dryRun, target, edits), "edit_text", verbose), Unresolved(path ?? target, sent, edits, ifUnchangedSince));
     }
+
+    private static EditTools.Carry Unresolved(string target, FileService.EditRequest sent, FileService.TextEdit[]? edits, string? stamp) =>
+        string.Concat(sent.ToPath, stamp, edits is { Length: > 0 } ? sent.OldText + sent.NewText + sent.Section : null) is { Length: > 0 } ? default : EditCarry(target, sent, edits);
 
     private const int MaxEditContext = 10;
 
@@ -1451,7 +1456,7 @@ context.RejectWrite() is { } rejection
     private static string Previewed(bool dryRun, Result<string> result, EditTools.Carry carry, string root) =>
         dryRun && Landing(result) is { } preview && carry.Payloads is { Length: > 0 } payloads
             ? preview + "\nretryWith=" + RejectedEdits.Remember(root, "write_text", carry.Targets ?? [], payloads, forced: carry.Forced, overwrite: carry.Overwrite) + " applies this preview"
-            : EditTools.Carried(result, carry, root);
+            : EditTools.Carried(result, carry with { Preview = dryRun }, root);
 
     private static string? Landing(Result<string> result) => result is { IsOk: true, Value: { } preview } && Lands(preview) ? preview : null;
 

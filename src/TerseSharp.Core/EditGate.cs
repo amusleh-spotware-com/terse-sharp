@@ -91,7 +91,7 @@ public static class EditGate
         if (report is not null)
             Announce(response, report, options.Verbose || options.DryRun, options.Tool, options.DryRun);
 
-        Policy(response, policy, options.DryRun);
+        Policy(response, policy, options);
 
         if (!options.DryRun && report is { NewErrors.Length: 0 } && GateCoverage.Once() is { } coverage)
             response.Note(coverage);
@@ -650,10 +650,13 @@ public static class EditGate
         _ => policy.Blocks ? Errors.PolicyViolation(policy) : null,
     };
 
-    private static void Policy(ResponseBuilder response, PolicyVerdict policy, bool dryRun)
+    private static void Policy(ResponseBuilder response, PolicyVerdict policy, EditOptions options)
     {
-        foreach (var line in policy.Lines(dryRun))
+        foreach (var line in policy.Lines(options.DryRun))
             response.Line(line);
+
+        foreach (var skipped in options.Verbose ? policy.Skipped : [])
+            response.Note("policy skipped " + skipped);
     }
 
     private static string[]? Collided(string[] errors, ImmutableArray<string> usings)

@@ -12,7 +12,7 @@ internal static class ConfigurationEdits
     {
         var sites = await InactiveReferences.SitesAsync(edit.Workspace, edit.Before, edit.Symbol, cancellationToken).ConfigureAwait(false);
 
-        if (await OtherBuild.CompilingAsync(edit.Before, sites, cancellationToken).ConfigureAwait(false) is not { } other
+        if (await OtherBuild.CompilingAsync(edit.Before, edit.Workspace.Load.Axes, sites, cancellationToken).ConfigureAwait(false) is not { } other
             || await RewrittenAsync(edit, other.Solution, cancellationToken).ConfigureAwait(false) is not { } rewritten)
         {
             return loaded;
@@ -20,7 +20,7 @@ internal static class ConfigurationEdits
 
         var joined = await JoinedAsync(new Join(edit.Before, loaded, other, rewritten), cancellationToken).ConfigureAwait(false);
 
-        return !ReferenceEquals(joined.Solution, loaded.Solution) && await ProvenAsync(other, joined, cancellationToken).ConfigureAwait(false) ? joined : loaded;
+        return !ReferenceEquals(joined.Solution, loaded.Solution) && await ProvenAsync(other, joined, edit.Symbol.Name, cancellationToken).ConfigureAwait(false) ? joined : loaded;
     }
 
     private static async Task<Solution?> RewrittenAsync(ConfigurationEdit edit, Solution other, CancellationToken cancellationToken) =>
@@ -75,7 +75,7 @@ internal static class ConfigurationEdits
     private static bool Inactive(SyntaxNode root, TextSpan span) =>
         root.FindTrivia(span.Start) is var trivia && trivia.IsKind(SyntaxKind.DisabledTextTrivia) && trivia.Span.Contains(span);
 
-    private static async Task<bool> ProvenAsync(OtherBuild other, LinkedEdit joined, CancellationToken cancellationToken)
+    private static async Task<bool> ProvenAsync(OtherBuild other, LinkedEdit joined, string name, CancellationToken cancellationToken)
     {
         var edited = other.Solution;
 
@@ -88,7 +88,7 @@ internal static class ConfigurationEdits
                 return false;
         }
 
-        return true;
+        return await ReachedMembers.KeptAsync(new(other.Solution, edited, name), joined.Changed, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<int> ErrorsAsync(Solution solution, ProjectId id, CancellationToken cancellationToken) =>

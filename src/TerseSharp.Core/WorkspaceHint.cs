@@ -7,11 +7,14 @@ internal static class WorkspaceHint
     private const int Folder = 4;
     private const int Checkout = 5;
 
-    public static int Matched(LoadedWorkspace workspace, string hint)
-    {
-        var tier = Matched(workspace.SolutionPath, workspace.Root, workspace.Git.WorktreeName, hint);
+    public static int Matched(LoadedWorkspace workspace, string hint) =>
+        Matched(workspace.SolutionPath, workspace.Root, workspace.Git, hint);
 
-        return tier is int.MaxValue && workspace.Git.Root is { } checkout && SameFolder(checkout, hint) ? Checkout : tier;
+    public static int Matched(string solutionPath, string root, GitContext git, string hint)
+    {
+        var tier = Matched(solutionPath, root, git.WorktreeName, hint);
+
+        return tier is int.MaxValue && git.Root is { } checkout && SameFolder(checkout, hint) ? Checkout : tier;
     }
 
     public static int Matched(string solutionPath, string root, string worktreeName, string hint) =>

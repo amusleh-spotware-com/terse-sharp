@@ -56,6 +56,9 @@ internal static class ProjectDiagnostics
             : await RunAsync(compilation, project, analyzers, cancellationToken).ConfigureAwait(false);
     }
 
+    internal static IEnumerable<DiagnosticDescriptor> Descriptors(Project project) =>
+        Analyzers(project).SelectMany(static analyzer => Supported(analyzer));
+
     private static ImmutableArray<DiagnosticDescriptor> Supported(DiagnosticAnalyzer analyzer)
     {
         try

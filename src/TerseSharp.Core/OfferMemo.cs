@@ -12,5 +12,31 @@ public static class OfferMemo
 
     public static bool First(string tool, string offer) => !remembers || Shown.TryAdd((tool, offer), 0);
 
-    public static void Forget() => Shown.Clear();
+    private static readonly Dictionary<string, string> Latest = [with(StringComparer.OrdinalIgnoreCase)];
+
+    private static readonly Lock Telling = new();
+
+    public static bool Changed(string topic, string value)
+    {
+        if (!remembers)
+            return true;
+
+        lock (Telling)
+        {
+            if (Latest.TryGetValue(topic, out var last) && last.Equals(value, StringComparison.Ordinal))
+                return false;
+
+            Latest[topic] = value;
+
+            return true;
+        }
+    }
+
+    public static void Forget()
+    {
+        Shown.Clear();
+
+        lock (Telling)
+            Latest.Clear();
+    }
 }

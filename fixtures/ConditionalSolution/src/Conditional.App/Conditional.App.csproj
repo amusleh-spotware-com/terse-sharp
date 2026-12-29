@@ -2,6 +2,12 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DefineConstants>$(DefineConstants);LIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Compile Remove="Crate.Release.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Conditional.Core/Conditional.Core.csproj" />
   </ItemGroup>

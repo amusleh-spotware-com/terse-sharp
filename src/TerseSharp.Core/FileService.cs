@@ -1520,10 +1520,12 @@ public static partial class FileService
     {
         var exists = File.Exists(full);
         var before = exists ? await File.ReadAllTextAsync(full, cancellationToken).ConfigureAwait(false) : string.Empty;
-        var ending = exists ? LineEndings.Dominant(before) : workspace.LineEnding;
-        var (after, note) = await FileEnding.KeptAsync(full, exists, before, LineEndings.Adopt(content, ending), cancellationToken).ConfigureAwait(false);
+        var ending = exists
+            ? new ChosenEnding(LineEndings.Dominant(before), Own: true)
+            : await NewFileEnding.ChooseAsync(full, content, workspace.Contains(full) ? workspace.LineEnding : null, cancellationToken).ConfigureAwait(false);
+        var (after, note) = await FileEnding.KeptAsync(full, exists, before, LineEndings.Adopt(content, ending.Text), cancellationToken).ConfigureAwait(false);
 
-        return (before, after, exists ? note : LineEndings.Converted(content, ending));
+        return (before, after, ending.Own ? note : LineEndings.Converted(content, ending.Text));
     }
 
     private static async Task<Result<string>> InsideAsync(

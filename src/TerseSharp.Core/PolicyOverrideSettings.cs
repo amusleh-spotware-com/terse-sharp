@@ -8,7 +8,7 @@ namespace TerseSharp.Core;
 internal static class PolicyKeys
 {
     private static readonly string[] Ordered =
-        ["enabled", "action", "allowOverride", "cognitiveThreshold", "rules", "meaninglessSuffixes", "naming", "overrides"];
+        ["enabled", "action", "allowOverride", "cognitiveThreshold", "groups", "rules", "analyzers", "bans", "meaninglessSuffixes", "naming", "overrides"];
 
     private static readonly FrozenSet<string> Known = Ordered.ToFrozenSet(StringComparer.Ordinal);
 
@@ -83,13 +83,14 @@ internal static class PolicyOverrideSettings
         foreach (var entry in entries)
         {
             var key = label + ".rules." + entry.Key;
+            var info = PolicyRules.ByKey(entry.Key);
 
-            if (PolicyRules.ByKey(entry.Key) is { } info && PolicySettings.Delta(entry.Value, info) is { } delta)
+            if (info is not null && PolicySettings.Delta(entry.Value, info) is { } delta)
                 deltas.Add(delta);
             else
                 ignored.Add(key);
 
-            ignored.AddRange(PolicySettings.Unrecognised(entry.Value).Select(part => key + "." + part));
+            ignored.AddRange(PolicySettings.Unrecognised(entry.Value, info).Select(part => key + "." + part));
         }
 
         return deltas.ToImmutable();

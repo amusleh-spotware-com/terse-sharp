@@ -10,29 +10,35 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
 
     public static InactiveReach Of(Solution solution, ISymbol symbol, string? half)
     {
-        var documents = symbol is { DeclaredAccessibility: Accessibility.Private, ContainingType: { } owner } && !IsPartial(owner)
-            ? Declaring(solution, owner)
+        var confined = symbol is { DeclaredAccessibility: Accessibility.Private, ContainingType: { } owner } && !IsPartial(owner);
+        var documents = confined
+            ? Declaring(solution, symbol.ContainingType)
             : Searched(solution, symbol).SelectMany(static project => project.Documents);
         var kept = half is { Length: > 0 }
             ? documents.Where(document => string.Equals(TestScope.Of(document.Project), half, StringComparison.Ordinal))
             : documents;
 
-        return new(NamesOf(symbol), kept);
+        return new(NamesOf(symbol), kept) { Confined = confined };
     }
 
     public static InactiveReach Of(SolutionChange change, DeclaredShape[] altered)
     {
-        var documents = Array.TrueForAll(altered, static name => name.Confined)
+        var confined = Array.TrueForAll(altered, static name => name.Confined);
+        var documents = confined
             ? change.Changed.Select(change.After.GetDocument).OfType<Document>()
             : change.Changed.Select(static id => id.ProjectId)
                 .Concat(EditGate.Dependents(change.After, change.Changed))
                 .Distinct()
                 .SelectMany(id => change.After.GetProject(id)?.Documents ?? []);
 
-        return new([.. altered.SelectMany(static name => Spellings(name.Name)).Distinct(StringComparer.Ordinal)], documents);
+        return new([.. altered.SelectMany(static name => Spellings(name.Name)).Distinct(StringComparer.Ordinal)], documents) { Confined = confined };
     }
 
     public bool Partial { get; init; }
+
+    public bool Confined { get; init; }
+
+    public string? Under { get; init; }
 
     public bool Holds(InactiveName name) => Partial
         ? Array.Exists(Names, part => name.Name.Contains(part, StringComparison.OrdinalIgnoreCase))

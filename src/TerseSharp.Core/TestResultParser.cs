@@ -81,12 +81,15 @@ public static partial class TestResultParser
 
         foreach (Match match in FrameLine().Matches(stack))
         {
-            if (Relative(match.Groups["file"].Value, workspaceRoot) is { } file)
+            if (Located(match.Groups["file"].Value, workspaceRoot) is { } file)
                 return string.Create(CultureInfo.InvariantCulture, $"{file}:{match.Groups["line"].Value}");
         }
 
         return null;
     }
+
+    private static string? Located(string file, string workspaceRoot) =>
+        Relative(file, workspaceRoot) ?? Relative(file, PathBoundary.RealDirectory(workspaceRoot));
 
     private static string? Relative(string file, string workspaceRoot)
     {

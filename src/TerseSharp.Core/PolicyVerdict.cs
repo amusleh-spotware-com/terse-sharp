@@ -30,18 +30,25 @@ public sealed record PolicyVerdict(
         if (Notice is { } notice)
             yield return "WARNING " + notice;
 
-        foreach (var finding in Warned)
-            yield return string.Create(CultureInfo.InvariantCulture, $"WARNING policy  {finding.Render()}");
+        foreach (var line in PolicyReport.Lines("WARNING policy", Warned))
+            yield return line;
 
         foreach (var finding in Relaxed)
             yield return Relaxation(finding);
 
-        foreach (var finding in Bypassed ? Rejected : [])
-            yield return string.Create(CultureInfo.InvariantCulture, $"WARNING policy overridden  {finding.Render()}");
+        foreach (var line in PolicyReport.Lines("WARNING policy overridden", Bypassed ? Rejected : [], fixes: false))
+            yield return line;
 
-        foreach (var finding in dryRun && Blocks ? Rejected : [])
-            yield return string.Create(CultureInfo.InvariantCulture, $"WARNING would be rolled back by policy  {finding.Explain()}");
+        foreach (var explained in PolicyReport.Explained(dryRun && Blocks ? Rejected : []))
+            yield return "WARNING would be rolled back by policy  " + explained;
+
+        foreach (var note in Notes)
+            yield return "NOTE policy  " + note;
     }
+
+    public ImmutableArray<string> Notes { get; init; } = [];
+
+    public ImmutableArray<string> Skipped { get; init; } = [];
 
     private static string Relaxation(PolicyFinding finding) => string.Create(
         CultureInfo.InvariantCulture,

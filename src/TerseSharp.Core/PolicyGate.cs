@@ -20,18 +20,19 @@ public static class PolicyGate
         if (!options.Active)
             return PolicyVerdict.Clean with { Notice = notice };
 
-        var introduced = await IntroducedAsync(workspace, after, changed, options, cancellationToken).ConfigureAwait(false);
+        var before = new PolicyTarget(workspace.Solution, changed, workspace.Root);
+        var target = before with { Solution = after };
+        var ruled = await IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
+        var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
 
-        return new PolicyVerdict(
-            [.. introduced.Where(finding => finding.Action is PolicyAction.Reject)],
-            [.. introduced.Where(finding => finding.Action is PolicyAction.Warn)],
-            options.AllowOverride,
-            overridden,
-            notice)
+        return Verdict([.. ruled.Findings, .. analyzed.Findings], options, overridden) with
         {
-            Relaxed = !Overridden(after, changed, workspace.Root, options)
-                ? []
-                : PolicyScope.Relaxed(await IntroducedAsync(workspace, after, changed, options.Unscoped, cancellationToken).ConfigureAwait(false), introduced, options),
+            Notice = notice,
+            Notes = [.. ruled.Notes, .. analyzed.Notes],
+            Skipped = ruled.Skipped,
+            Relaxed = Overridden(target, options)
+                ? PolicyScope.Relaxed((await IntroducedAsync(before, target, options.Unscoped, cancellationToken).ConfigureAwait(false)).Findings, ruled.Findings, options)
+                : [],
         };
     }
 
@@ -43,44 +44,18 @@ public static class PolicyGate
         var options = (await PolicyCache.ForAsync(workspace.Root, cancellationToken).ConfigureAwait(false)).Effective;
 
         return options.Active
-            ? await FindingsAsync(workspace.Solution, documents, workspace.Root, options, cancellationToken).ConfigureAwait(false)
+            ? (await PolicyScan.OfAsync(new(workspace.Solution, documents, workspace.Root), options, cancellationToken).ConfigureAwait(false)).Findings
             : [];
     }
 
-    private static async Task<IReadOnlyList<PolicyFinding>> FindingsAsync(
-        Solution solution,
-        IReadOnlyList<DocumentId> changed,
-        string root,
-        PolicyOptions options,
-        CancellationToken cancellationToken)
-    {
-        var found = ImmutableArray.CreateBuilder<PolicyFinding>();
-
-        foreach (var id in changed)
-        {
-            if (solution.GetDocument(id) is not { } document || !Inspectable(document, root))
-                continue;
-
-            if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } syntax)
-                continue;
-
-            var path = PositionFormat.Relative(root, document.FilePath);
-            var model = PolicyService.NeedsModel(syntax, path, options)
-                ? await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false)
-                : null;
-
-            found.AddRange(TestScope.Judged(document.Project, PolicyService.Inspect(syntax, path, options, model)));
-        }
-
-        return found.ToImmutable();
-    }
-
-    private static bool Inspectable(Document document, string root) =>
-        string.Equals(document.Project.Language, LanguageNames.CSharp, StringComparison.Ordinal)
-            && !GeneratedCode.IsGenerated(root, document.FilePath);
-
     public static PolicyFinding[] Introduced(IReadOnlyList<PolicyFinding> before, IReadOnlyList<PolicyFinding> after) =>
         [.. Matched([.. before.Where(HealthDecline.IsUnscored)], [.. after.Where(HealthDecline.IsUnscored)]), .. HealthDecline.Charged(before, after)];
+
+    internal static PolicyVerdict Verdict(IReadOnlyList<PolicyFinding> introduced, PolicyOptions options, bool overridden) => new(
+        [.. introduced.Where(static finding => finding.Action is PolicyAction.Reject)],
+        [.. introduced.Where(static finding => finding.Action is PolicyAction.Warn)],
+        options.AllowOverride,
+        overridden);
 
     private static IEnumerable<PolicyFinding> Matched(IReadOnlyList<PolicyFinding> before, IReadOnlyList<PolicyFinding> after)
     {
@@ -122,20 +97,15 @@ public static class PolicyGate
         return true;
     }
 
-    private static async Task<PolicyFinding[]> IntroducedAsync(
-            LoadedWorkspace workspace,
-            Solution after,
-            IReadOnlyList<DocumentId> changed,
-            PolicyOptions options,
-            CancellationToken cancellationToken)
+    private static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)
     {
-        var baseline = await FindingsAsync(workspace.Solution, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
-        var current = await FindingsAsync(after, changed, workspace.Root, options, cancellationToken).ConfigureAwait(false);
+        var baseline = await PolicyScan.OfAsync(before, options, cancellationToken).ConfigureAwait(false);
+        var current = await PolicyScan.OfAsync(after, options, cancellationToken).ConfigureAwait(false);
 
-        return Introduced(baseline, current);
+        return current with { Findings = Introduced(baseline.Findings, current.Findings) };
     }
 
-    private static bool Overridden(Solution solution, IReadOnlyList<DocumentId> changed, string root, PolicyOptions options) =>
+    private static bool Overridden(PolicyTarget target, PolicyOptions options) =>
         !options.Overrides.IsEmpty
-            && changed.Any(id => solution.GetDocument(id)?.FilePath is { } path && PolicyScope.Matched(options, PositionFormat.Relative(root, path)) is not null);
+            && target.Changed.Any(id => target.Solution.GetDocument(id)?.FilePath is { } path && PolicyScope.Matched(options, PositionFormat.Relative(target.Root, path)) is not null);
 }

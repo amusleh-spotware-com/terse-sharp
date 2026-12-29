@@ -110,7 +110,7 @@ public static partial class ToolGuard
     private static string Orphaned(List<Unit> units) =>
         string.Concat(units.FindAll(static unit => unit.Fate.Length > 0).ConvertAll(static unit => "  |  " + Named(unit) + unit.Fate));
 
-    private static string Omitting(List<Unit> units, bool gated) =>
+    private static string Omitting(List<Unit> units, Joint joint) =>
         "  |  re-issue the command in Bash without " + string.Join(" and ", units.ConvertAll(Named).Distinct(StringComparer.Ordinal))
-        + ", everything else unchanged" + (gated ? ", and keep each && and || condition on it" : string.Empty);
+        + ", everything else unchanged" + Conditions(joint);
 }

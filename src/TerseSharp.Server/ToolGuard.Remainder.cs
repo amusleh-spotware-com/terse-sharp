@@ -47,7 +47,7 @@ public static partial class ToolGuard
         return true;
     }
 
-    private readonly record struct Joint(bool Anded, bool Gated);
+    private readonly record struct Joint(bool Anded, bool Gated, bool Entangled = false, bool Asked = false);
 
     private static Joint Joining(string command, bool[] replaced)
     {
@@ -64,8 +64,9 @@ public static partial class ToolGuard
 
         return joint.Anded switch
         {
+            _ when joint.Entangled => made + Omitting(units, joint),
             _ when parts.TrueForAll(Shifts) => made,
-            _ when rest.Count > MaxListed || parts.Exists(Torn) => made + Omitting(units, joint.Gated),
+            _ when rest.Count > MaxListed || parts.Exists(Torn) => made + Omitting(units, joint),
             true => made + "  then re-issue the allowed remainder in Bash" + (joint.Gated ? ", only if the replaced part before it held" : string.Empty) + ": " + string.Join(" && ", rest),
             _ => made + "  |  not replaced, " + (joint.Gated ? "keep each && and || condition on the replaced part and " : string.Empty) + "re-issue each in Bash as it stands: " + string.Join("  |  ", rest),
         };

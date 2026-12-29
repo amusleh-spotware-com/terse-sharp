@@ -4,8 +4,6 @@ namespace TerseSharp.Core;
 
 internal readonly record struct InactiveSite(DocumentId Document, string Path, int Line, string Name, string Builds)
 {
-    private const int Shown = 5;
-    private const int NamesShown = 3;
     private const string Remedy = "load_workspace configuration= or targetFramework= loads the build that compiles them";
 
     public static string? LookupNote(InactiveSite[] sites) => sites is []
@@ -18,11 +16,8 @@ internal readonly record struct InactiveSite(DocumentId Document, string Path, i
 
     private static string Described(InactiveSite[] sites)
     {
-        var names = string.Join(" or ", sites.Select(static site => site.Name).Distinct(StringComparer.Ordinal).Take(NamesShown));
-        var shown = string.Join(", ", sites.Take(Shown).Select(static site => string.Create(CultureInfo.InvariantCulture, $"{site.Path}:{site.Line}")));
-        var more = sites.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $", +{sites.Length - Shown} more") : string.Empty;
         var loaded = sites[0].Builds is { Length: > 0 } builds ? " (loaded: " + builds + ")" : string.Empty;
 
-        return string.Create(CultureInfo.InvariantCulture, $"{sites.Length} line(s) name {names} under an #if this load does not compile{loaded}: {shown}{more}");
+        return NamedLines.Described(Array.ConvertAll(sites, static site => new NamedLine(site.Path, site.Line, site.Name)), "under an #if this load does not compile" + loaded);
     }
 }

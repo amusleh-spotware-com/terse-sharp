@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis.CSharp;
+using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.Core;
 
@@ -48,8 +49,17 @@ public static class TextPolicyGate
             ? (workspaceRoot, PositionFormat.Relative(workspaceRoot, path))
             : (Path.GetDirectoryName(Path.GetFullPath(path)) ?? path, path);
 
-    private static IReadOnlyList<PolicyFinding> Inspected(string text, string display, PolicyOptions options, CancellationToken cancellationToken) =>
-        PolicyService.Inspect(CSharpSyntaxTree.ParseText(text, cancellationToken: cancellationToken).GetRoot(cancellationToken), display, options);
+    private static IReadOnlyList<PolicyFinding> Inspected(string text, string display, PolicyOptions options, CancellationToken cancellationToken)
+    {
+        var root = CSharpSyntaxTree.ParseText(text, cancellationToken: cancellationToken).GetRoot(cancellationToken);
+        var scoped = PolicyScope.For(options, display);
+
+        return
+        [
+            .. PolicyService.Inspect(root, display, options),
+            .. CodeRuleScan.Findings(root, new RuleContext(scoped.Options, null) { Path = display, Token = cancellationToken }, scoped.Match),
+        ];
+    }
 
     private static IReadOnlyList<PolicyFinding> Introduced(PolicySource source, string display, PolicyOptions options, CancellationToken cancellationToken) =>
         TestScope.Judged(source.Owner, PolicyGate.Introduced(Inspected(source.Before, display, options, cancellationToken), Inspected(source.After, display, options, cancellationToken)));

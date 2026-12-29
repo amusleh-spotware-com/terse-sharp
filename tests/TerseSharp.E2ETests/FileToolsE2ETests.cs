@@ -2695,18 +2695,36 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
-    public async Task WriteText_ADryRunThatWouldBeRolledBack_HoldsNoToken()
+    public async Task WriteText_ADryRunThatWouldBeRolledBack_HoldsItSoTheReplayWithTheNamedImportLands()
     {
-        var preview = await server.CallAsync("write_text", new()
-        {
-            ["path"] = "src/Fixture.Trading/PreviewRollbackProbe.cs",
-            ["content"] = "namespace Fixture.Trading;\n\npublic sealed class PreviewRollbackProbe\n{\n    public int Value => MissingHelperNobodyDeclares();\n}\n",
-            ["force"] = true,
-            ["dryRun"] = true,
-        });
+        const string Probe = "src/Fixture.Trading/PreviewRollbackProbe.cs";
+        var full = Path.Combine(TerseServerFixture.FixtureRoot, Probe);
 
-        Assert.Contains("would be rolled back", preview, StringComparison.Ordinal);
-        Assert.DoesNotContain("retryWith=", preview, StringComparison.Ordinal);
+        try
+        {
+            var preview = await server.CallAsync("write_text", new()
+            {
+                ["path"] = Probe,
+                ["content"] = "namespace Fixture.Trading;\n\npublic sealed class PreviewRollbackProbe\n{\n    public int Value => Encoding.UTF8.GetByteCount(\"one\");\n}\n",
+                ["force"] = true,
+                ["dryRun"] = true,
+            });
+            var last = preview.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
+
+            Assert.Contains("force=true and the retryWith token below", preview, StringComparison.Ordinal);
+            Assert.Contains("would be rolled back as issued", preview, StringComparison.Ordinal);
+            Assert.Matches(@"^retryWith=r\d+$", last);
+            Assert.False(File.Exists(full));
+
+            var applied = await server.CallAsync("write_text", new() { ["retryWith"] = last["retryWith=".Length..], ["usings"] = new[] { "System.Text" } });
+
+            Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+            Assert.StartsWith("using System.Text;", await File.ReadAllTextAsync(full, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true, ["force"] = true });
+        }
     }
 
     [Fact]

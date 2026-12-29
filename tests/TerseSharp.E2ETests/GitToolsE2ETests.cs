@@ -1135,7 +1135,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
 
             var text = await server.CallAsync("diff_symbols", new() { ["path"] = Probe });
 
-            Assert.Contains("  EXACT F:Fixture.Trading.OrderBook.bySymbol", text, StringComparison.Ordinal);
+            Assert.Contains("  EXACT OrderBook.bySymbol", text, StringComparison.Ordinal);
             Assert.DoesNotContain("the declaration has no symbol", text, StringComparison.Ordinal);
         }
         finally

@@ -133,6 +133,25 @@ public sealed class WriteTextNewFileE2ETests(TerseServerFixture server)
         Assert.Equal(2, replayed.Split("+" + Import).Length - 1);
     }
 
+    [Fact]
+    public async Task WriteText_ABatchDryRunThatWouldBeRolledBack_HoldsEveryFileSoTheReplayPreviewsAsLanding()
+    {
+        var preview = await server.CallAsync("write_text", new()
+        {
+            ["files"] = new[] { Entry(First, Type("NewPreviewProbe", "public int Value => Encoding.UTF8.GetByteCount(\"one\");")), Entry(Second, Type("NewPreviewProbeTwo", "public int Value => 2;")) },
+            ["dryRun"] = true,
+        });
+
+        Assert.Contains("would be rolled back as issued", preview, StringComparison.Ordinal);
+        Assert.Matches(@"^retryWith=r\d+$", preview.Split('\n')[^1].TrimEnd('\r'));
+
+        var replayed = await server.CallAsync("write_text", new() { ["retryWith"] = Token(preview), ["usings"] = new[] { "System.Text" }, ["dryRun"] = true });
+
+        Assert.StartsWith("2 files changed", replayed, StringComparison.Ordinal);
+        Assert.Contains("errors=0 (+0)", replayed, StringComparison.Ordinal);
+        Assert.EndsWith(" applies this preview", replayed.TrimEnd(), StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, object?> Entry(string path, string content) => new() { ["path"] = path, ["content"] = content };
 
     private static string Type(string name, string member) =>

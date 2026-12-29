@@ -38,14 +38,17 @@ public static class PolicyDocument
 
     private static JsonObject? Complete(JsonObject root)
     {
-        if (Section(root, "policy") is not { } policy || Section(policy, "rules") is not { } rules)
+        if (Section(root, "policy") is not { } policy || Section(policy, "rules") is not { } rules || Section(policy, "groups") is not { } groups)
             return null;
 
         policy["cognitiveThreshold"] ??= JsonValue.Create(PolicyRules.CognitiveThreshold);
         policy["allowOverride"] ??= JsonValue.Create(true);
 
-        foreach (var info in PolicyRules.All)
+        foreach (var info in PolicyRules.All.Where(static info => info.Group is PolicyGroup.Structure))
             rules[info.Key] ??= Rule(info);
+
+        foreach (var info in PolicyGroups.All)
+            groups[info.Key] ??= JsonValue.Create(Word(info.Default));
 
         return root;
     }

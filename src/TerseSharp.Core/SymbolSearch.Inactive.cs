@@ -22,7 +22,7 @@ public static partial class SymbolSearch
             ? documents.Where(document => document.FilePath.AsSpan().StartsWith(under, PathBoundary.Comparison))
             : documents;
 
-        return new(SimpleName(request.Query) is { Length: > 0 } name ? [name] : [], kept) { Partial = true };
+        return new(SimpleName(request.Query) is { Length: > 0 } name ? [name] : [], kept) { Partial = true, Under = request.Under };
     }
 
     internal static string SimpleName(ReadOnlySpan<char> query)

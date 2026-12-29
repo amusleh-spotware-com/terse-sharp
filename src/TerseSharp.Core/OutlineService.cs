@@ -73,7 +73,7 @@ public static class OutlineService
             : Result.Ok(Render("get_type_outline", symbol.Name, [declaration], model, new OutlineFormat(signatures, ids, null, parameterNames, contains, Batchable: false, All: all)));
     }
 
-    private static Result<string>? Rejected(string ids) =>
+    internal static Result<string>? Rejected(string ids) =>
         ids is "short" or "full"
             ? null
             : Result.Fail<string>(Errors.Invalid(
@@ -210,12 +210,18 @@ public static class OutlineService
         ? string.Create(CultureInfo.InvariantCulture, $"{SymbolFormat.Accessibility(symbol)} {SymbolFormat.Describe(symbol, format.ParameterNames)} ")
         : string.Create(CultureInfo.InvariantCulture, $"{SymbolFormat.Accessibility(symbol)} ");
 
-    private static string Reference(ISymbol symbol, string ids, IReadOnlySet<string> overloaded)
+    private static string Reference(ISymbol symbol, string ids, IReadOnlySet<string> overloaded) =>
+        Reference(symbol, ids, overloaded.Contains(symbol.Name));
+
+    internal static string Reference(ISymbol symbol, string ids) =>
+        Reference(symbol, ids, symbol.ContainingType is { } type && type.GetMembers(symbol.Name).Length > 1);
+
+    private static string Reference(ISymbol symbol, string ids, bool overloaded)
     {
         if (string.Equals(ids, "full", StringComparison.OrdinalIgnoreCase) || !SymbolReference.RoundTrips(symbol))
             return SymbolId.From(symbol).Value;
 
-        return SymbolReference.Abbreviated(symbol, overloaded.Contains(symbol.Name));
+        return SymbolReference.Abbreviated(symbol, overloaded);
     }
 
     private static HashSet<string> Overloaded(MemberDeclarationSyntax declaration, SemanticModel model)

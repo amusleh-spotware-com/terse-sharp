@@ -87,7 +87,7 @@ this table once.
 | **Files** | reading a whole `.md` whose content is one long table | `read_text(path, columns: "Finding,Tool")` |
 | **Files** | only the row ids of a table with a PROSE first column | `read_text(path, columns: "Finding", cellChars: 60)` |
 | **Files** | `Bash: git checkout -- <path>` after a bad write | `write_text(path, ref: "HEAD")` |
-| **Files** | scratch probes outside every workspace root | `write_text(files: [...], force: true)` |
+| **Files** | scratch probes outside every workspace root | `write_text(files: [...], force: true)` — line endings land as sent |
 | **Files** | `Bash: rm file` · `Bash: rmdir` | `write_text(path, delete: true)` — an EMPTY directory is removed too |
 | **Files** | `Bash: rm -r folder` | `write_text(path, delete: true, recursive: true)` — refused when the tree holds a file this workspace compiles, unless `force: true`; the workspace root and any `.git` are refused outright |
 | **Edit text** | `Edit` a `.md` section | `edit_text(path, section: "## Commands", newText: …)` — or `"## A > ### B"` |
@@ -105,7 +105,7 @@ this table once.
 | **Edit text** | `Edit`/`Write` a non-`.cs` file | `edit_text` · `write_text` |
 | **Edit text** | re-reading a file because an anchor copied from `get_symbol_source` did not match | `edit_text` handles it — dedented or blank-stripped anchors match |
 | **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content)` — `force` only outside every project |
-| **Edit text** | re-sending text after a rollback, a landing `dryRun` or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText: "<corrected>")` — the payload is held |
+| **Edit text** | re-sending text after a rollback, a `dryRun` (landing or rolled back) or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText: "<corrected>")` — the payload is held |
 | **Edit text** | rewriting a whole `.cs` file | `write_text(path, content)` — compile-gated, no `force` once a project compiles it; replacing an unrelated file needs `overwrite: true` |
 | **Edit code** | `Edit` a `.cs` file | `replace_symbol_body` · `replace_symbol` · `add_member` · `delete_symbol` |
 | **Edit code** | a new body that calls a private helper you have not written yet | `replace_symbol(symbolId, declaration, add: [...])` |
@@ -135,7 +135,7 @@ this table once.
 | **Git** | `Bash: git diff --cached` for its hunk text or its declarations | `diff_symbols(staged: true)` · `diff_text(staged: true)` |
 | **Git** | `Bash: git diff --cached --name-only` / `git status --untracked-files=no` | `changed_files(staged: true)` · `changed_files(untracked: false)` |
 | **Git** | `Bash: git status` / `git diff --stat` / `--numstat` / `--name-only` / `--name-status` | `changed_files` — the counts family routes here, not to `diff_symbols`; an unchanged repeat replays as `UNCHANGED` |
-| **Git** | `Bash: git diff` to decide what to review | `diff_symbols` (`paths=`) — hunks become ids for `get_symbol_source` |
+| **Git** | `Bash: git diff` to decide what to review | `diff_symbols` (`paths=`) — hunks become names `get_symbol_source` takes; `ids=full` for documentation ids |
 | **Git** | `Bash: git diff` for the hunk text itself | `diff_text(path: …)` — a clipped answer is `INCOMPLETE` and names the `skipLines=` that continues it |
 | **Build and test** | `Bash: dotnet build` / `msbuild` | `build` (`projects=`) — an unchanged repeat answers `build UNCHANGED` |
 | **Build and test** | `Bash: dotnet build -c Release` | `build(configuration: "Release")` |
@@ -206,7 +206,7 @@ one tool the same lever is `paths=`, `symbolIds=`, `queries=`, `edits=`, `files=
 too and are covered by the same gate — including later in a compound command
 (`cd src && dotnet test`).
 
-**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
+**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A shell write whose only path is a `.cs` or `.csproj` outside every .NET tree (`cat > /tmp/probe/Probe.cs <<'EOF'`) is allowed; a folder that already holds a project counts as a tree. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
 
 **This is enforced, not advisory, when `terse install --guard` is in place.** The `PreToolUse` hook
 denies the call, names the tool that replaces it, and tells you not to run it in `Bash` or `PowerShell` again, in
@@ -229,10 +229,10 @@ check, so never shell out for them - and **`cleanup verify=true fix=ci` is both 
 
 **One replaced command no longer kills a batch.** The guard strips those commands, rewrites the
 rest and lets them RUN, naming what it removed (on stderr too) — call the tools for those, do NOT re-run the batch. It
-rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped past stdout filters (`tee`, `xargs`) is **denied
+rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `&>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped past stdout filters (`tee`, `xargs`) is **denied
 whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call
-**and** the unreplaced ones; past 5, or when one cannot run alone, only what to leave out.
-Except an `&&` chain whose replaced links are only a trailing read, piped into stdin filters or not: it runs without them — make those calls only if it succeeded. A remainder of bare `echo`/`printf` framing is denied whole too.
+**and** the unreplaced ones; past 5, when one cannot run alone, or beside a read inside a loop or `if`, only what to leave out.
+Except an `&&` chain whose replaced parts are only reads at its end, piped into stdin filters or not: it runs without them. Joined by `&&`, make those calls only if it succeeded; after a `;` or a new line, make them either way. A remainder of bare `echo`/`printf` framing is denied whole too.
 
 **A `maxResults=` you pass is taken as your bound.** `search_text`, `search_regex`, `find_files`,
 `changed_files` and `history` still say the cap bit - `2/38 matches truncated` - but never advise
@@ -287,7 +287,7 @@ A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_
 ## Behaviour the table cannot carry
 
 **Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
-workspace gone from `list_workspaces` was evicted - the evicting load names it; `load_workspace` it again. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
+solution holding the server's own directory goes last. A call naming an evicted one loads it again and says so. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
 loaded 148-project tree costs roughly 3 GB.
 **The advertised surface is derived from what the solution holds** — no `.xaml`/`.axaml` hides the 13
 `xaml_*` tools, no `.razor`/`.cshtml` the 10 `razor_*`, no `.resx`/`.resw` the 8 `resx_*`: 55 tools instead of 86 on a plain C# solution. Loading a
@@ -306,16 +306,16 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 what it needs, then warms the rest in the background. While the startup load runs, the
 text, file and git tools already answer. A plain load compiles every target framework, as Debug;
 `load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
-A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`).
+A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`, or `in a file no loaded project compiles` for a file its project leaves out).
 `rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` (not for operators, indexers) - fix by hand. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
-Unloading ends with a compacting collection (about a second; skipped by the locked-output retry, and - `the workspace was NOT unloaded` - when every named holder is another live process). A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
+Unloading ends with a compacting collection (skipped by the locked-output retry, and - `the workspace was NOT unloaded` - when every named holder is another live process). A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.
 `load_workspace`'s last line reports freshness —
 `watch=active gen=c12/p1/x3/r0/rz2/f4 pending=0 lastSyncMs=8 gaps=0`: the
 watcher state, the per-kind generation counters (Code / Project / Xaml / Resx / Razor / Files), how many paths are
 waiting to be examined, and how many watcher events were lost. The line after it reports the workspace index's hit and miss counts.
-A standing offer - `containers=true names …`, `N members - narrow with contains=`,
+A standing offer - `containers=true names …`, a shared worktree name's note, `N members - narrow with contains=`,
 a complete listing's ` - narrow with …` - prints on a tool's first answer only; `truncated` steers print
 every time, and `TERSE_OFFERS=always` keeps every offer.
 
@@ -378,7 +378,7 @@ nothing for a project it did not recompile, so a second `build` on an unchanged 
 `warnings=0` however many the first found; ask `analyze` for the solution-wide truth.
 
 `run_tests`, `rerun_failed` and `list_tests` report a build that failed under them the same way:
-`no test results were produced` followed by the **errors** (any `: error <ID>:`), not raw MSBuild output; a run where only some projects built leads with `FAILED <project> did not build`. Those three
+`no test results were produced` followed by the **errors** (any `: error <ID>:`, and an MSBuild `error :` line that has no id), not raw MSBuild output; a run where only some projects built leads with `FAILED <project> did not build`. Those three
 have no "list the warnings when there is no error" fallback — a failure carrying only warnings
 answers with the bounded `FAILED with no error-severity diagnostic; last output lines:` tail, which
 is where a crashed test host says why. It is appended whenever no **error** was found, in either
@@ -430,7 +430,7 @@ clean verdict is never a gate that ran over nothing; a scope matching no documen
 naming it instead of a verdict, and a `.resx`/`.xaml` path or glob is run through its validator: `clean  validated=N (resx_validate 23, xaml_validate 1)`, or `FAILED` plus findings. It condenses to that single line
 only when every step was genuinely quiet, so a `VERIFY_FAILED`, an `UNFIXED`, a rolled-back step or a
 file the run rewrote is always shown. Under `dryRun=true` a tree that **would** change answers
-`FAILED`, which is what a pre-push check is for. Under `baseRef=` it writes only files the tree changed. **Its default is `baseRef=HEAD`** on a git tree, `path=`/`paths=` included, ending `preExisting=N`; `baseRef=""` or `solution=true` gates whole files. `paths=[...]` gates several scopes as ONE verdict. `dryRun=true` makes both write steps verify instead of write, so
+`FAILED`, which is what a pre-push check is for. Under `baseRef=` it writes only files the tree changed. **Its default is `baseRef=HEAD`** on a git tree, `path=`/`paths=` included, ending `preExisting=N` (a type's method, field, dependency or repeated-text count that is no higher than at the ref is counted there, even when its header line changed); `baseRef=""` or `solution=true` gates whole files. `paths=[...]` gates several scopes as ONE verdict. `dryRun=true` makes both write steps verify instead of write, so
 nothing is modified; `verbose=true` adds each step's own report. It never replaces reading `build`
 before `run_tests`: those two stay separate on purpose, because a test result read before its build is
 the previous binary's.
@@ -488,9 +488,6 @@ so two new interdependent `.cs` files land in either order.
 **A batched symbol read counts what it ANSWERED, not what it was asked for.** `get_symbol`,
 `get_symbol_source` and `get_type_outline` answer `1/2 symbols` when one id did not resolve - a
 partial batch, not a truncation - and the `NOT_RESOLVED` line names which one.
-
-**A question with a defensible default is answered by taking the default, not by asking.** Take the default and record it as an
-ASSUMPTION.
 
 **A missing path is answered, not just refused.** `get_file_outline` and `read_text` on a path named
 after a type the workspace declares elsewhere name the file that declares it, and `add_member path=`
@@ -590,7 +587,7 @@ changes ends, when scoped by `path=`/`baseRef=`, with the exact `next: diff_symb
 
 **Git is the other deliberate shell-out beside `build`/`run_tests`**, and the answer to the
 end-of-task review, which is defined over the diff. Start
-with `changed_files`, then `diff_symbols` to turn the hunks into declaration ids, then
+with `changed_files`, then `diff_symbols` to turn the hunks into declaration names, then
 `get_symbol_source` on the two or three
 bodies you actually intend to read. `diff_text` returns the raw unified diff and is the last resort —
 scope it with `path=`. **`changed_files` and `diff_text` also take `root=`** - any absolute directory, answered without
@@ -748,9 +745,9 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    that owe it** — `the new member is declared in no implementation: Fixture.Trading.NullOrderRepository`
    — then: retry with `allowErrors=true` and the token, then one `add_member` per named type, next.
    **A `CS0117`/`CS1061`/`CS0103`/`CS0246` name nothing declares yet** names the call landing both.
-   **A token belongs to the workspace it was rejected in, and to the tool that issued it**: replaying
-   it against another workspace - a sibling worktree where the same symbol id resolves - is refused
-   naming both roots, instead of landing the held declaration in the wrong tree, and replaying it with
+   **A token belongs to the workspace it was rejected in, and to the tool that issued it**: sent with no `workspace=` or an ambiguous one, it lands there; replaying
+   it against another workspace is refused
+   naming both roots, and replaying it with
    the wrong edit tool is refused naming the tool that can apply what it holds, so learning that costs
    no second call. Every diagnostic a rollback lists names its file
    **workspace-relative**, like every other record.
@@ -777,7 +774,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    restarts. One mapped from **outside** the root — the NuGet package cache, an SDK component — is
    not counted: no build writes there, so it cannot raise `MSB3027`.
 7. **Several worktrees or repos open?** Pass `workspace:`. An ambiguous request returns
-   `AmbiguousWorkspace` listing the candidates rather than guessing — never assume it picked right.
+   `AmbiguousWorkspace` listing the candidates rather than guessing; an edit it refuses is held behind a token.
    A write outside every root and a pathless `history`/`changed_files`/`diff_text` use the workspace
    holding the server's directory, and name it; a `.csproj` load also takes its referenced projects' paths.
 8. **A tool never answers something it cannot prove.** `UNRESOLVED_CONTEXT`, `HEURISTIC`,
@@ -797,12 +794,8 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
 11. **Ask a repeat XAML or resx question freely — the second call is free.** `xaml_resolve`,
     `xaml_validate`, `xaml_styles`, `xaml_localization`, `xaml_find`, every `resx_*` tool,
     `find_registrations` and `list_endpoints` share **one index per workspace** that refreshes itself
-    when a file changes. The first call builds it; every call after that reads no file at all until
-    something on disk moves, and then only the changed files are re-parsed. So do **not** batch
-    questions "to save a scan", do not cache answers yourself, and never fall back to globbing or
-    grepping the tree because you think re-asking is expensive — `find_files` on `**/*.xaml` answers
-    "which files exist", which is almost never the question; `xaml_resolve`, `xaml_styles` and
-    `xaml_find` answer "where is this key / style / name", from the same index, for less.
+    when a file changes, and then only the changed files are re-parsed. So do **not** batch
+    questions "to save a scan", and never glob or grep the tree because re-asking looks expensive.
     The exception, so you can plan around it: `xaml_find` and `xaml_validate includeUnused=true` need
     the parsed document of every file, because they answer about arbitrary attribute content — beyond
     128 cached documents they re-parse. Those two are worth asking once and keeping; the rest are free
@@ -939,13 +932,6 @@ regenerate it before referencing the key from C#, or the build will not see it.
 
 Covers **WPF, Avalonia (`.axaml`), WinUI and MAUI**; the dialect is detected from the root markup
 namespace and reported on every outline and validation.
-
-`xaml_resolve`, `xaml_validate`, `xaml_styles`, `xaml_localization` and `xaml_find` all answer from
-**one** resource index per workspace. `xaml_resolve`, `xaml_validate`, `xaml_styles` and
-`xaml_localization` answer from its per-file records, so the second and every later question about the
-same solution costs no file read at all — resolve five keys as five calls rather than trying to batch
-them, and never glob the tree instead. `xaml_find` needs the parsed documents, so on a solution with
-more than 128 XAML files it re-parses beyond the cache; ask it once and keep the answer.
 
 `xaml_validate` reports duplicate `x:Key`/`x:Name` and resources that resolve to **no** declaration
 anywhere under the workspace root — a key defined in `App.xaml` or a merged dictionary is not an

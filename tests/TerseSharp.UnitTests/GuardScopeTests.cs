@@ -132,6 +132,39 @@ public sealed class GuardScopeTests : IDisposable
         Assert.Contains(" force=true", verdict.Routing, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("cat > OUT/Probe.csproj <<'EOF'\n<Project Sdk=\"Microsoft.NET.Sdk\" />\nEOF\ncat > OUT/Program.cs <<'EOF'\nSystem.Console.WriteLine(1);\nEOF")]
+    [InlineData("mkdir -p OUT/probe && cat > OUT/probe/Probe.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cd OUT && cat > Probe.cs <<'EOF'\nclass A;\nEOF")]
+    public void Guard_ForAShellWriteOfDotNetSourceOutsideEveryDotNetTree_AllowsIt(string template)
+    {
+        var verdict = Bash(template);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData("cat src/A.cs > OUT/B.cs")]
+    [InlineData("cat > OUT/B.cs < src/A.cs")]
+    [InlineData("cat *.cs > OUT/all.cs")]
+    [InlineData("cat > ROOT/src/terse-not-there-yet/A.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cat > $TERSE_GUARD_NO_SUCH_VARIABLE/A.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cd $TERSE_GUARD_NO_SUCH_VARIABLE; cat > A.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cat > OUT/A.cs <<EOF\n$(cat src/B.cs)\nEOF")]
+    public void Guard_ForAShellWriteThatReadsSourceOrMayLandInADotNetTree_StillDeniesIt(string template) =>
+        Assert.True(Bash(template).Denied, template);
+
+    [Fact]
+    public async Task Guard_ForAShellWriteBesideAScratchProject_DeniesItAndNamesWriteText()
+    {
+        await File.WriteAllTextAsync(Path.Combine(plain.FullName, "Probe.csproj"), "<Project />", TestContext.Current.CancellationToken);
+
+        var verdict = Bash("cat > OUT/Program.cs <<'EOF'\nclass A;\nEOF");
+
+        Assert.True(verdict.Denied);
+        Assert.StartsWith("write_text path=\"" + Outside + "/Program.cs\" force=true", verdict.Routing, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Guard_ForAWriteBesideAScratchProject_DeniesItAndNamesTheWriteThatWorksThere()
     {
