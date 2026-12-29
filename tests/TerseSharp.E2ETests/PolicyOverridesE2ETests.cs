@@ -140,7 +140,7 @@ public sealed class PolicyOverridesE2ETests : IAsyncLifetime
             var applied = await WriteAsync(TestProbe, "namespace Fixture.Trading.Tests;\n\npublic sealed class OverrideProbeTests\n{\n    public int Double(int amount) => amount * 2;\n}\n", dryRun: false);
 
             Assert.Contains("WARNING terse: policy ignored ", applied, StringComparison.Ordinal);
-            Assert.Contains(".terse.json: unknownSwitch - policy keys are", applied, StringComparison.Ordinal);
+            Assert.Contains(".terse.json: unknownSwitch - workspace_status lists every known key", applied, StringComparison.Ordinal);
             Assert.DoesNotContain(".terse.json: overrides", applied, StringComparison.Ordinal);
         }
         finally

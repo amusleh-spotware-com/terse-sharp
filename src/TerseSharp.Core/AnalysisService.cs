@@ -74,7 +74,10 @@ public static class AnalysisService
 
         return Result.Ok(new GateFindings(
             Grouped(DiagnosticFold.Findings(workspace.Root, found, DiagnosticFormat.Head, declaration), extra),
-            all.Length - found.Length + every.Length - extra.Length));
+            all.Length - found.Length + every.Length - extra.Length)
+        {
+            Notes = [.. collected.Value.Notes, .. collected.Value.Unjudged],
+        });
     }
 
     private static async Task<Result<Collected>> CollectedAsync(
@@ -119,7 +122,7 @@ public static class AnalysisService
         var policy = await PolicyAsync(workspace, options, Scanned(finished, documents), cancellationToken).ConfigureAwait(false);
         var partial = new Partial(targets.Length, Unfinished(workspace, targets, documents, unfinished), !Finished, timeout);
 
-        return Result.Ok(new Collected(harvest, [.. Findings, .. policy.Findings.Select(finding => finding.Diagnostic())], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial, policy.Findings) { Notes = policy.Notes });
+        return Result.Ok(new Collected(harvest, [.. Findings, .. policy.Findings.Select(finding => finding.Diagnostic())], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial, policy.Findings) { Notes = policy.Notes, Unjudged = PolicyAnalyzerGaps.OnAGate(targets, options) });
     }
 
     private readonly record struct Collected(
@@ -131,6 +134,8 @@ public static class AnalysisService
             IReadOnlyList<PolicyFinding> Policy)
     {
         public IReadOnlyList<string> Notes { get; init; } = [];
+
+        public IEnumerable<string> Unjudged { get; init; } = [];
 
         public ConcurrentBag<Diagnostic> Found => Harvest.Found;
 

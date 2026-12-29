@@ -24,7 +24,8 @@ from `tests/CLAUDE.md` holds for `tests/` only.
    reported, code that follows it is not. It answers the policy without the compile gate, so when a rule stays silent, repeat without
    `allowErrors` to see that the sample compiles. Try the exempt folder too. Use a path a loaded project compiles: API and type rules judge no other file.
 6. **Read the notices** on those answers. `WARNING terse: policy ignored <key>` is a key or value it cannot read (or a server
-   older than the key): fix it. `NOTE policy ... resolves to nothing in <project>` is a wrong id, or a project without that
+   older than the key): fix it. It prints once until the file changes, and `workspace_status` lists every known key.
+   `NOTE policy  not judged: <ids>` names analyzer ids this project has no analyzer for. `NOTE policy ... resolves to nothing in <project>` is a wrong id, or a project without that
    library: check the id. It is checked once, on the first edit inside the entry's `paths`.
 7. **Count today's findings** with `analyze ids=TERSE163,TERSE175`. It counts C# files only, and never `bans.paths` or
    `stableNumbers`. Hundreds of findings mean the rule is too wide or the team does not follow it: add `except`, or keep `warn`,
@@ -52,6 +53,7 @@ loosen a rule to get your own edit through.
 | member order, blank lines | `memberOrder`, `memberSpacing` |
 | serializer numbers stay | `stableNumbers` (on by default) |
 | an analyzer already checks it | `analyzers`: `"CA1822": "reject"` |
+| the build treats warnings as errors | `analyzers`: the ids that failed your last builds, such as `CA1859`, `CA1861`, `CA1870`, so an edit names them first. Keep the list short: an edit gives analyzers 3 s |
 
 Not a policy: which skill or tool to use, git and review steps, "run the tests", anything that needs a second file or a run.
 

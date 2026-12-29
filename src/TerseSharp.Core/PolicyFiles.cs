@@ -15,8 +15,10 @@ public static class PolicyFiles
         return options switch
         {
             { Failure: not null } => "WARNING " + PolicySettings.Notice(options),
-            { Configured: true, Enabled: true } => "policy=" + string.Join(", ", chain.Select(path => PathBoundary.Contains(root, path) ? PositionFormat.Relative(root, path) : path)) + Advice,
+            { Configured: true, Enabled: true } => "policy=" + string.Join(", ", chain.Select(path => PathBoundary.Contains(root, path) ? PositionFormat.Relative(root, path) : path)) + Advice + Unread(options),
             _ => null,
         };
     }
+
+    private static string Unread(PolicyOptions options) => options.Ignored.IsEmpty ? string.Empty : "\nWARNING " + PolicyNotice.Catalogue(options);
 }

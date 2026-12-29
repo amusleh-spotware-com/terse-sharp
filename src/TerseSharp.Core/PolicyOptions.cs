@@ -79,6 +79,8 @@ public sealed record PolicyOptions(
 
     public bool OverridesBarred { get; init; }
 
+    public long Revision { get; init; }
+
     public PolicyOptions Unscoped => Overrides.IsEmpty ? this : this with { Overrides = [] };
 
     public static PolicyOptions Ambient { get; } = Off with

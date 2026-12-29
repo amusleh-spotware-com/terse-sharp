@@ -29,7 +29,7 @@ public sealed record PolicyVerdict(
     public IEnumerable<string> Lines(bool dryRun)
     {
         if (Notice is { } notice)
-            yield return "WARNING " + notice;
+            yield return "WARNING " + PrintedOnce.Told(notice);
 
         foreach (var line in PolicyReport.Lines("WARNING policy", Warned))
             yield return line;
@@ -44,7 +44,7 @@ public sealed record PolicyVerdict(
             yield return "WARNING would be rolled back by policy  " + explained;
 
         foreach (var note in Notes)
-            yield return "NOTE policy  " + note;
+            yield return "NOTE policy  " + PrintedOnce.Told(note);
     }
 
     public ImmutableArray<string> Notes { get; init; } = [];

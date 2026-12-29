@@ -22,7 +22,7 @@ public static class GateService
         var after = await FindingsAsync(workspace, request, cancellationToken).ConfigureAwait(false);
 
         return after.IsOk
-            ? Result.Ok(Render(request, analyzed, before.Value.Reported.Count, after.Value, formatted, cleaned))
+            ? Result.Ok(Render(request, analyzed, before.Value.Reported.Count, after.Value.Beside(before.Value), formatted, cleaned))
             : Result.Fail<string>(after.Error!);
     }
 
@@ -64,7 +64,7 @@ public static class GateService
 
         response.Line(string.Create(
             CultureInfo.InvariantCulture,
-            $"{(clean ? "clean" : "FAILED")}  analyzed={analyzed} fixed={Math.Max(before - after.Reported.Count, 0)} remaining={after.Reported.Count}{PreExisting(request, after)}{(request.DryRun ? "  dryRun" : string.Empty)}"));
+            $"{(clean ? "clean" : "FAILED")}  analyzed={analyzed} fixed={Math.Max(before - after.Reported.Count, 0)} remaining={after.Reported.Count}{PreExisting(request, after)}{(request.DryRun ? "  dryRun" : string.Empty)}{after.NoteLines()}"));
 
         if (clean && quiet && !request.Verbose)
             return response.ToString();
@@ -105,4 +105,11 @@ public static class GateService
             : DocumentScope.Select(workspace, request.Path, request.Changed).Length;
 }
 
-public readonly record struct GateFindings(IReadOnlyList<string> Reported, int PreExisting);
+public readonly record struct GateFindings(IReadOnlyList<string> Reported, int PreExisting)
+{
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
+    public GateFindings Beside(GateFindings earlier) => this with { Notes = [.. earlier.Notes.Union(Notes, StringComparer.Ordinal)] };
+
+    public string NoteLines() => string.Concat(Notes.Select(static note => "\nNOTE policy  " + note));
+}

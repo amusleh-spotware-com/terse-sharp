@@ -80,7 +80,7 @@ public sealed class PolicyOverrideTests
         var options = PolicySettings.Parse("""{"policy":{"overides":[]}}""");
 
         Assert.Contains("overides", options.Ignored);
-        Assert.Contains("policy keys are enabled, action, allowOverride", PolicySettings.Notice(options), StringComparison.Ordinal);
+        Assert.Contains("overides (nearest: overrides", PolicySettings.Notice(options), StringComparison.Ordinal);
     }
 
     [Fact]

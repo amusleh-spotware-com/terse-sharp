@@ -68,8 +68,22 @@ public sealed class PolicyAnalyzerTests
 
         var result = await AddAsync(workspace, "public int Balance() => 1;");
 
-        Assert.Contains("NOTE policy  ZZ9999 is declared by no analyzer this project references, so it was not judged", result.Value!, StringComparison.Ordinal);
-        Assert.Contains("NOTE policy  CA1812 is reported only when a whole compilation ends, so an edit cannot judge it - analyze ids=CA1812 does", result.Value, StringComparison.Ordinal);
+        Assert.Contains("NOTE policy  not judged: ZZ9999 - no analyzer Fixture.Trading references declares them", result.Value!, StringComparison.Ordinal);
+        Assert.Contains("NOTE policy  not judged on an edit: CA1812 - only a whole compilation reports them; analyze ids=CA1812 judges them", result.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("CA1859", "private static System.Collections.Generic.IReadOnlyList<int> Rows() => new System.Collections.Generic.List<int>(); public static int RowCount() => Rows().Count;")]
+    [InlineData("CA1861", "public static string Joined() => string.Join(',', new[] { \"a\", \"b\" });")]
+    [InlineData("CA1870", "public static int Vowel(string text) => text.IndexOfAny(new[] { 'a', 'b', 'c', 'd', 'e', 'f' });")]
+    public async Task ApplyAsync_ForAnIdThatOnlyFailsABuildWithWarningsAsErrors_NamesItOnTheEdit(string id, string declaration)
+    {
+        using var workspace = await OpenAsync("{\"policy\":{\"analyzers\":{\"" + id + "\":\"reject\"}}}");
+
+        var result = await AddAsync(workspace, declaration);
+
+        Assert.Equal(TerseErrorCode.PolicyViolation, result.Error?.Code);
+        Assert.Contains(id, result.Error?.Message, StringComparison.Ordinal);
     }
 
     [Theory]

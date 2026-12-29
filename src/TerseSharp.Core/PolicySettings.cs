@@ -21,9 +21,7 @@ public static class PolicySettings
         { Failure: { } failure } => string.Create(
             CultureInfo.InvariantCulture,
             $"terse: {options.Path} policy could not be read - {failure}; {(options.Effective.Active && options.Configured ? "the rules already in force still apply" : "policy is off")}"),
-        { Ignored: [_, ..] ignored } => string.Create(
-            CultureInfo.InvariantCulture,
-            $"terse: policy ignored {string.Join(", ", ignored)} - policy keys are {string.Join(", ", PolicyKeys.Order())}, groups are {PolicyGroups.Keys()}, rules are {PolicyRules.Keys()}, naming kinds are {NamingDefaults.Keys()}"),
+        { Ignored: [_, ..] } => PolicyNotice.Due(options),
         _ => null,
     };
 
@@ -245,7 +243,7 @@ public static class PolicySettings
             if (parsed.Failure is { } failure)
                 return Failed(seed, path, failure);
 
-            return ReferenceEquals(parsed, seed) ? seed : parsed with { Path = path, Ignored = Qualified(seed, parsed, path) };
+            return ReferenceEquals(parsed, seed) ? seed : parsed with { Path = path, Ignored = Qualified(seed, parsed, path), Revision = Math.Max(seed.Revision, file.LastWriteTimeUtc.Ticks) };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

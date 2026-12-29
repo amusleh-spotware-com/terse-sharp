@@ -12,6 +12,8 @@ public static class OfferMemo
 
     public static bool First(string tool, string offer) => !remembers || Shown.TryAdd((tool, offer), 0);
 
+    public static bool IsShown(string tool, string offer) => Shown.ContainsKey((tool, offer));
+
     private static readonly Dictionary<string, string> Latest = [with(StringComparer.OrdinalIgnoreCase)];
 
     private static readonly Lock Telling = new();
