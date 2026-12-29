@@ -9,7 +9,7 @@ internal static class NamedLines
 
     public static string Described(NamedLine[] lines, string where)
     {
-        NamedLine[] listed = lines.Length > Shown ? [.. lines.Where(static line => !NamelessUses.IsNameless(line.Name)).Take(Shown)] : lines;
+        var listed = lines.Length > Shown ? [.. lines.Where(static line => !NamelessUses.IsNameless(line.Name)).Take(Shown)] : lines;
 
         return string.Create(CultureInfo.InvariantCulture, $"{lines.Length} line(s) {Reached(lines)} {where}{Listed(listed, lines.Length - listed.Length)}");
     }
