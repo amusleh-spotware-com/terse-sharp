@@ -44,7 +44,7 @@ internal static class CopyUses
         {
             (nameof(Enumerable.Count) or nameof(Array.Length), null or { ArgumentList.Arguments: [] }) => text + "." + (CountedSource.SizeOf(context.TypeOf(source)) ?? "Count()"),
             (nameof(List<>.ForEach), { ArgumentList.Arguments: [{ Expression: var action }] }) => "foreach (var " + (LambdaParts.From(action)?.Parameter ?? "item") + " in " + text + ")",
-            (var name, { } call) => text + "." + name + RuleGuards.Shown(call.ArgumentList),
+            (var name, { } call) => ChainText.Called(source, name + RuleGuards.Shown(call.ArgumentList)),
             _ => text,
         };
     }

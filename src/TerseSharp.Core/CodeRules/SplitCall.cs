@@ -5,6 +5,10 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class SplitCall
 {
+    public const string Unwritten = "(the text that is split)";
+
+    public static string WrittenText(InvocationExpressionSyntax split) => ChainText.IsShort(TextOf(split)) ? TextOf(split).ToString() : Unwritten;
+
     public static bool IsCandidate(InvocationExpressionSyntax call) => call is
     {
         Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: nameof(string.Split) },

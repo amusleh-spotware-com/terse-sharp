@@ -46,21 +46,38 @@ internal static class SplitShapes
 
     private static string? PartFix(InvocationExpressionSyntax split, ExpressionSyntax index, RuleContext context) => index switch
     {
+        LiteralExpressionSyntax { Token.Value: 0 } when context.Compiles(LanguageFeature.RelationalPattern) => FirstPart(split, context),
         LiteralExpressionSyntax { Token.Value: int position } when SpanMembers.TakesRanges(context) && SpanMembers.AllowsLocal(split, context) => NumberedPart(split, position),
         PrefixUnaryExpressionSyntax when SplitCall.CutsAtCharacter(split, context) => LastPart(split),
         _ => null,
     };
 
-    private static string NumberedPart(InvocationExpressionSyntax split, int position) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"var text = {RuleGuards.Shown(SplitCall.TextOf(split))}.AsSpan(); Span<Range> parts = stackalloc Range[{position + 2}]; text.Split(parts, {SplitCall.SeparatorOf(split)}) returns how many parts there are, and text[parts[{position}]] is this one");
-
-    private static string LastPart(InvocationExpressionSyntax split)
+    private static string NumberedPart(InvocationExpressionSyntax split, int position)
     {
-        var source = SplitCall.TextOf(split);
-        var isRepeatable = RuleGuards.IsRepeatable(source);
-        var text = isRepeatable ? RuleGuards.Shown(source) : "text";
+        var span = FreeName.Near(split, "span");
+        var parts = FreeName.Near(split, "parts");
 
-        return (isRepeatable ? "" : "var text = " + RuleGuards.Shown(source) + "; ") + text + "[(" + text + ".LastIndexOf(" + SplitCall.SeparatorOf(split) + ") + 1)..]";
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"var {span} = {SplitCall.WrittenText(split)}.AsSpan(); Span<Range> {parts} = stackalloc Range[{position + 2}]; {span}.Split({parts}, {SplitCall.SeparatorOf(split)}) returns how many parts there are, and {span}[{parts}[{position}]] is this one");
     }
+
+    private static string FirstPart(InvocationExpressionSyntax split, RuleContext context)
+    {
+        var text = SubjectOf(split);
+        var cut = FreeName.Near(split, "cut");
+        var comparison = SplitCall.CutsAtCharacter(split, context) ? "" : ", StringComparison.Ordinal";
+
+        return Opening(split) + "(" + text + ".IndexOf(" + SplitCall.SeparatorOf(split) + comparison + ") is var " + cut + " and >= 0 ? " + text + "[.." + cut + "] : " + text + ")";
+    }
+
+    private static string LastPart(InvocationExpressionSyntax split) =>
+        Opening(split) + SubjectOf(split) + "[(" + SubjectOf(split) + ".LastIndexOf(" + SplitCall.SeparatorOf(split) + ") + 1)..]";
+
+    private static string Opening(InvocationExpressionSyntax split) =>
+        CanRepeat(split) ? "" : "var " + SubjectOf(split) + " = " + SplitCall.WrittenText(split) + "; ";
+
+    private static string SubjectOf(InvocationExpressionSyntax split) => CanRepeat(split) ? SplitCall.WrittenText(split) : FreeName.Near(split, "whole");
+
+    private static bool CanRepeat(InvocationExpressionSyntax split) => SplitCall.WrittenText(split) is not SplitCall.Unwritten && RuleGuards.IsRepeatable(SplitCall.TextOf(split));
 }

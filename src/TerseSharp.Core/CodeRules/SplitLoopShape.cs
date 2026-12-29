@@ -22,7 +22,9 @@ internal static class SplitLoopShape
 
         var text = RuleGuards.Shown(SplitCall.TextOf(split));
 
-        return [new("builds a string for every part of " + text + " only to read it", "var text = " + text + ".AsSpan(); foreach (var range in text.Split(" + SplitCall.SeparatorOf(split) + ")), and read text[range]")];
+        var span = FreeName.Near(split, "span");
+
+        return [new("builds a string for every part of " + text + " only to read it", "var " + span + " = " + SplitCall.WrittenText(split) + ".AsSpan(); foreach (var range in " + span + ".Split(" + SplitCall.SeparatorOf(split) + ")), and read " + span + "[range]")];
     }
 
     private static bool CanWalk(InvocationExpressionSyntax split, RuleContext context) =>

@@ -29,7 +29,14 @@ internal static class LinqCalls
     private static bool Declares(INamedTypeSymbol type, string member, int parameters) =>
         type.GetMembers(member).OfType<IMethodSymbol>().Any(method => method.Parameters.Length == parameters);
 
-    private static bool CopiesPlainItems(IMethodSymbol method) => IsLinq(method) && method.TypeArguments is [var item] && !TaskTypes.IsWork(item);
+    private static bool CopiesPlainItems(IMethodSymbol method) => ItemOf(method) is { } item && !TaskTypes.IsWork(item);
+
+    private static ITypeSymbol? ItemOf(IMethodSymbol method) => method switch
+    {
+        { TypeArguments: [var item] } when IsLinq(method) => item,
+        { ContainingType: { TypeArguments: [var item] } owner } when RuleGuards.IsNamed(owner, "System.Collections.Generic.List`1") => item,
+        _ => null,
+    };
 
     private static bool IsQueried(ExpressionSyntax source, RuleContext context) =>
         RuleGuards.IsInQuery(source, context)

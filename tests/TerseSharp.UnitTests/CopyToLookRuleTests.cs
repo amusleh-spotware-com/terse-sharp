@@ -18,6 +18,8 @@ public sealed class CopyToLookRuleTests
     [InlineData("bool Run(string s) => ", "s.Trim('x').Equals(\"a\", StringComparison.OrdinalIgnoreCase)", "builds the string s.Trim('x') only to read it", "s.AsSpan().Trim('x').Equals(\"a\", StringComparison.OrdinalIgnoreCase)")]
     [InlineData("int Run(string s) => ", "s.Split(',').Length", "builds every part of s only to count them", "(s.AsSpan().Count(',') + 1)")]
     [InlineData("int Run(string s) => ", "s.Split(\", \").Length", "builds every part of s only to count them", "(s.AsSpan().Count(\", \") + 1)")]
+    [InlineData("string Run(string s) => ", "s.Split(',')[0]", "builds every part of s to use one", "(s.IndexOf(',') is var cut and >= 0 ? s[..cut] : s)")]
+    [InlineData("string Run(string s) => ", "s.Split(\"--\")[0]", "builds every part of s to use one", "(s.IndexOf(\"--\", StringComparison.Ordinal) is var cut and >= 0 ? s[..cut] : s)")]
     [InlineData("string Run(string s) => ", "s.Split('/')[^1]", "builds every part of s to use one", "s[(s.LastIndexOf('/') + 1)..]")]
     [InlineData("bool Run(Dictionary<string, int> d, ReadOnlySpan<char> name) => ", "d.TryGetValue(name.ToString(), out _)", "builds the string name.ToString() only to look it up in d", "d.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out _)")]
     [InlineData("int Run(Dictionary<string, int> d, ReadOnlySpan<char> name) => ", "d[name.ToString()]", "builds the string name.ToString() only to look it up in d", "d.GetAlternateLookup<ReadOnlySpan<char>>()[name]")]
@@ -39,12 +41,13 @@ public sealed class CopyToLookRuleTests
         Assert.Equal(["tests c for a digit with two comparisons"], Probe.Measured(Class("bool Run(bool first, char c) => first && c >= '0' && c <= '9';")));
 
     [Theory]
-    [InlineData("string Run(string s) => s.Split(',')[1];", "var text = s.AsSpan(); Span<Range> parts = stackalloc Range[3]; text.Split(parts, ',') returns how many parts there are, and text[parts[1]] is this one")]
-    [InlineData("string Next() => \"\"; string Run() => Next().Split('/')[^1];", "var text = Next(); text[(text.LastIndexOf('/') + 1)..]")]
+    [InlineData("string Run(string s) => s.Split(',')[1];", "var span = s.AsSpan(); Span<Range> parts = stackalloc Range[3]; span.Split(parts, ',') returns how many parts there are, and span[parts[1]] is this one")]
+    [InlineData("string Run(string span) => span.Split(',')[1];", "var span2 = span.AsSpan(); Span<Range> parts = stackalloc Range[3]; span2.Split(parts, ',') returns how many parts there are, and span2[parts[1]] is this one")]
+    [InlineData("string Next() => \"\"; string Run() => Next().Split('/')[^1];", "var whole = Next(); whole[(whole.LastIndexOf('/') + 1)..]")]
     [InlineData("int Run(string s, int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; return i; }", "var found = s.AsSpan(i).IndexOfAnyExceptWhiteSpace(); i = found < 0 ? s.Length : i + found")]
     [InlineData("int Run(ReadOnlySpan<char> s, int i) { while (i < s.Length && !char.IsWhiteSpace(s[i])) { ++i; } return i; }", "var found = s[i..].IndexOfAnyWhiteSpace(); i = found < 0 ? s.Length : i + found")]
-    [InlineData("int Run(string s) { var sum = 0; foreach (var part in s.Split(',')) sum += int.Parse(part); return sum; }", "var text = s.AsSpan(); foreach (var range in text.Split(',')), and read text[range]")]
-    [InlineData("int Run(string s) { var sum = 0; foreach (var part in s.Split(',')) { if (part == \"a\" || part.Length == 2 || part[0] == 'b') sum++; } return sum; }", "var text = s.AsSpan(); foreach (var range in text.Split(',')), and read text[range]")]
+    [InlineData("int Run(string s) { var sum = 0; foreach (var part in s.Split(',')) sum += int.Parse(part); return sum; }", "var span = s.AsSpan(); foreach (var range in span.Split(',')), and read span[range]")]
+    [InlineData("int Run(string s) { var sum = 0; foreach (var part in s.Split(',')) { if (part == \"a\" || part.Length == 2 || part[0] == 'b') sum++; } return sum; }", "var span = s.AsSpan(); foreach (var range in span.Split(',')), and read span[range]")]
     public void Findings_ForAShapeThatNeedsStatements_WritesThem(string member, string fix)
     {
         Assert.Empty(Probe.Errors(Class(member)));
@@ -84,7 +87,7 @@ public sealed class CopyToLookRuleTests
     }
 
     [Theory]
-    [InlineData("async Task<string> Run(string s) { await Task.Yield(); return s.Split(',')[0]; }")]
+    [InlineData("async Task<string> Run(string s) { await Task.Yield(); return s.Split(',')[1]; }")]
     [InlineData("bool Run(Dictionary<string, int> d, ReadOnlySpan<char> name) => d.ContainsKey(name.ToString());")]
     public void Findings_BeforeCSharpThirteen_DoNotOfferASpanTheLanguageRefuses(string member)
     {

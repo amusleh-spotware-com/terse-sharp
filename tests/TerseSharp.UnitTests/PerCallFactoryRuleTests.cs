@@ -30,8 +30,8 @@ public sealed class PerCallFactoryRuleTests
     [InlineData("int Run(ConcurrentDictionary<string, int> cache, string id, int start) => cache.GetOrAdd(id, _ => start + 1);", "allocates a closure over start on every call, also when the key is there", "cache.GetOrAdd(id, static (key, start) => ..., start)")]
     [InlineData("int Run(ConcurrentDictionary<string, int> cache, string id, int a, int b) => cache.GetOrAdd(id, key => key.Length + a + b);", "allocates a closure over a, b on every call, also when the key is there", "cache.GetOrAdd(id, static (key, state) => ..., (a, b))")]
     [InlineData("int Run(ConcurrentDictionary<string, int> cache, string id) => cache.GetOrAdd(id, _ => id.Length);", "allocates a closure over id on every call, also when the key is there", "cache.GetOrAdd(id, static key => ...), which reads key instead of id")]
-    [InlineData("TimeSpan Run() { var watch = Stopwatch.StartNew(); Console.Write(1); return watch.Elapsed; }", "allocates a Stopwatch that is read once", "var watch = Stopwatch.GetTimestamp(), then Stopwatch.GetElapsedTime(watch)")]
-    [InlineData("long Run() { var watch = Stopwatch.StartNew(); Console.Write(1); watch.Stop(); return watch.ElapsedMilliseconds; }", "allocates a Stopwatch that is read once", "var watch = Stopwatch.GetTimestamp(), then (long)Stopwatch.GetElapsedTime(watch).TotalMilliseconds where it is stopped")]
+    [InlineData("TimeSpan Run() { var watch = Stopwatch.StartNew(); Console.Write(1); return watch.Elapsed; }", "allocates a Stopwatch that is read in one place", "var watch = Stopwatch.GetTimestamp(), then Stopwatch.GetElapsedTime(watch)")]
+    [InlineData("long Run() { var watch = Stopwatch.StartNew(); Console.Write(1); watch.Stop(); return watch.ElapsedMilliseconds; }", "allocates a Stopwatch that is read in one place", "var watch = Stopwatch.GetTimestamp(), then (long)Stopwatch.GetElapsedTime(watch).TotalMilliseconds where it is stopped")]
     [InlineData("List<int> Run(string[] items) { var sizes = new List<int>(); foreach (var item in items) sizes.Add(item.Length); return sizes; }", "grows sizes step by step although items.Length is known", "List<int> sizes = [with(items.Length)]")]
     [InlineData("List<int> Run(IReadOnlyList<string> items) { List<int> sizes = []; foreach (var item in items) { var size = item.Length; sizes.Add(size); } return sizes; }", "grows sizes step by step although items.Count is known", "List<int> sizes = [with(items.Count)]")]
     public void Findings_ForAnObjectTheCallDoesNotNeed_NamesTheCheaperForm(string member, string measured, string fix)
@@ -72,6 +72,9 @@ public sealed class PerCallFactoryRuleTests
     [InlineData("List<int> Run(int[] items) { var kept = new List<int>(); foreach (var item in items) { if (item > 1) kept.Add(item); } return kept; }")]
     [InlineData("List<int> Run(int[] items) { var kept = new List<int>(); foreach (var item in items) { if (item > 1) continue; kept.Add(item); } return kept; }")]
     [InlineData("List<int> Run(int[] items) { var kept = new List<int>(8); foreach (var item in items) kept.Add(item); return kept; }")]
+    [InlineData("List<int> Run() { var kept = new List<int>(); foreach (var item in new[] { 1, 2 }) kept.Add(item); return kept; }")]
+    [InlineData("List<int> Run(List<int> items) { var kept = new List<int>(); items.Add(1); foreach (var item in items) kept.Add(item); return kept; }")]
+    [InlineData("List<int> Run() { var kept = new List<int>(); var items = new[] { 1, 2 }; foreach (var item in items) kept.Add(item); return kept; }")]
     [InlineData("int[] Load() => []; List<int> Run() { var kept = new List<int>(); foreach (var item in Load()) kept.Add(item); return kept; }")]
     public void Findings_ForAnObjectBuiltOnceOrFromInput_IsSilent(string member)
     {

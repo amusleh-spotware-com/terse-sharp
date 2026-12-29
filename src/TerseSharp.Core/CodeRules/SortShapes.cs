@@ -22,9 +22,11 @@ internal static class SortShapes
             return [CallSyntax.Candidate];
 
         return LinqCalls.IsLinq(sort, context) && IsPlainFilter(filter, context)
-            ? [new("sorts items that Where then drops", Moved(sort, ".Where" + RuleGuards.Shown(filter.ArgumentList)))]
+            ? [new("sorts items that Where then drops", FilterFirst(sort, ".Where" + RuleGuards.Shown(filter.ArgumentList)))]
             : [];
     }
+
+    private static string FilterFirst(InvocationExpressionSyntax sort, string filter) => ChainText.IsShort(sort) ? Moved(sort, filter) : filter + " in front of the first sort of the chain";
 
     private static bool IsSort(ExpressionSyntax expression) => expression is InvocationExpressionSyntax sort
         && CallSyntax.NameOf(sort.Expression) is nameof(Enumerable.OrderBy) or nameof(Enumerable.OrderByDescending) or nameof(Enumerable.ThenBy) or nameof(Enumerable.ThenByDescending);
@@ -48,7 +50,7 @@ internal static class SortShapes
             return [CallSyntax.Candidate];
 
         return LinqCalls.IsLinq(sort, context) && LinqCalls.Offers(context, member, 1)
-            ? [new(access.Name.Identifier.ValueText + " is given the item itself as the key", RuleGuards.Shown(access.Expression) + "." + member + "(" + string.Join(", ", sort.ArgumentList.Arguments.Skip(1).Select(RuleGuards.Shown)) + ")")]
+            ? [new(access.Name.Identifier.ValueText + " is given the item itself as the key", ChainText.Called(access.Expression, member + "(" + string.Join(", ", sort.ArgumentList.Arguments.Skip(1).Select(RuleGuards.Shown)) + ")"))]
             : [];
     }
 

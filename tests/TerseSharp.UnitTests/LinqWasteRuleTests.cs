@@ -30,6 +30,8 @@ public sealed class LinqWasteRuleTests
     }
 
     [Theory]
+    [InlineData("IEnumerable<int> Run(int[] items) => items\n.Where(x => x > 1)\n.OrderBy(x => x);", "OrderBy is given the item itself as the key", ".Order()")]
+    [InlineData("IEnumerable<int> Run(int[] items) => items\n.OrderBy(x => -x)\n.Where(x => x > 1);", "sorts items that Where then drops", ".Where(x => x > 1) in front of the first sort of the chain")]
     [InlineData("int Run(List<int> items) => items.ToList().Where(x => x > 1).Count();", "copies items only to use Where of the copy", "items.Where(x => x > 1)")]
     [InlineData("void Run(List<int> items) => items.ToList().ForEach(x => Console.Write(x));", "copies items only to use ForEach of the copy", "foreach (var x in items)")]
     [InlineData("int Run(List<int> items) { var sum = 0; foreach (var item in items.ToList()) sum += item; return sum; }", "copies items only to loop over the copy", "foreach (var item in items)")]
@@ -48,6 +50,7 @@ public sealed class LinqWasteRuleTests
 
     [Theory]
     [InlineData("void Run(List<int> items) { foreach (var item in items.ToList()) items.Remove(item); }")]
+    [InlineData("void Run(List<int> items) { foreach (var item in items.ToArray()) items.Remove(item); }")]
     [InlineData("void Drop(int item) { } void Run(List<int> items) { foreach (var item in items.ToList()) Drop(item); }")]
     [InlineData("void Run(List<int> items, List<int> same) { foreach (var item in items.ToList()) same.Remove(item); }")]
     [InlineData("void Run(List<int> items, Action<int> act) { foreach (var item in items.ToList()) act(item); }")]

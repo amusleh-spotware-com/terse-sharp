@@ -21,7 +21,7 @@ internal static class StopwatchShape
             return [CallSyntax.Candidate];
 
         return IsStopwatch(start, context) && FixOf(variable, LocalUses.UsesOf(variable, context)) is { } fix
-            ? [new("allocates a Stopwatch that is read once", fix)]
+            ? [new("allocates a Stopwatch that is read in one place", fix)]
             : [];
     }
 

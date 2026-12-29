@@ -13,7 +13,7 @@ internal static class CollectionCalls
         && context.SymbolOf(receiver) is ILocalSymbol { DeclaringSyntaxReferences: [var declared] }
         && declared.GetSyntax(context.Token) is VariableDeclaratorSyntax { Initializer.Value: BaseObjectCreationExpressionSyntax or CollectionExpressionSyntax };
 
-    private static bool OnlyReads(IMethodSymbol method) => LinqCalls.IsLinq(method) || method.Name.StartsWith("Contains", StringComparison.Ordinal);
+    private static bool OnlyReads(IMethodSymbol method) => LinqCalls.IsLinq(method) || method.Name is nameof(Enumerable.ToArray) || method.Name.StartsWith("Contains", StringComparison.Ordinal);
 
     private static ExpressionSyntax? ReceiverOf(SimpleNameSyntax name) =>
         name.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax ? CallSyntax.ReceiverOf((ExpressionSyntax)name.Parent) : null;

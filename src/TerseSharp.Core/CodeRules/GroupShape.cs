@@ -62,7 +62,7 @@ internal static class GroupShape
 
     private static string FixOf(InvocationExpressionSyntax call, InvocationExpressionSyntax groups, string member)
     {
-        var fix = RuleGuards.Shown(CallSyntax.ReceiverOf(groups.Expression) ?? groups) + "." + member + RuleGuards.Shown(groups.ArgumentList);
+        var fix = ChainText.Called(CallSyntax.ReceiverOf(groups.Expression) ?? groups, member + RuleGuards.Shown(groups.ArgumentList));
 
         return (member, CallSyntax.NameOf(call.Expression)) switch
         {
