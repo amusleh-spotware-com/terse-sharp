@@ -126,6 +126,24 @@ public sealed class BlazorRuleTests
     public void Findings_ForMarkupNobodyElseWrites_AreEmpty(string shown) =>
         AssertSilent(Card("static readonly string Rule = \"<hr>\"; static string Sanitize(string text) => text; MarkupString Show(string text, int count, IStringLocalizer words) => " + shown + ";"));
 
+    [Theory]
+    [InlineData("var built = new StringBuilder(); built.Append(\"<b>\").Append(WebUtility.HtmlEncode(text)); built.Append($\"<i>{(WebUtility.HtmlEncode(text))}</i>\"); return new MarkupString(built.ToString());")]
+    [InlineData("var encoded = WebUtility.HtmlEncode(text); var built = new StringBuilder(encoded); return new MarkupString(built.ToString());")]
+    [InlineData("var encoded = WebUtility.HtmlEncode(text); return (MarkupString)(\"<b>\" + encoded);")]
+    [InlineData("var html = \"<b>\"; html += \"</b>\"; return (MarkupString)html;")]
+    public void Findings_ForMarkupBuiltFromEncodedPieces_AreEmpty(string body) => AssertSilent(Building(body));
+
+    [Theory]
+    [InlineData("var built = new StringBuilder(); built.Append(WebUtility.HtmlEncode(text)).Append(text); return new MarkupString(built.ToString());", "built.ToString()")]
+    [InlineData("var built = new StringBuilder(\"a\"); Fill(built); return new MarkupString(built.ToString());", "built.ToString()")]
+    [InlineData("var html = text; return (MarkupString)html;", "html")]
+    [InlineData("var html = \"\"; html = html + text; return (MarkupString)html;", "html")]
+    [InlineData("return (MarkupString)(WebUtility.HtmlEncode(text) + text);", "(WebUtility.HtmlEncode(text) + text)")]
+    public void Findings_ForMarkupWithOneRawPiece_NameTheValue(string body, string value) => AssertFound(
+        Building(body),
+        "MarkupString writes " + value + " to the page as HTML, script included",
+        "render the text itself so it is encoded, or sanitize it first");
+
     [Fact]
     public void Findings_ForAHandlerThatCapturesTheLoopCounter_NameTheCopy() => AssertFound(
         Card(Loop("for (var i = 0; i < 3; i++)", "", "i")),
@@ -184,6 +202,9 @@ public sealed class BlazorRuleTests
     }
 
     private static CodeRuleProbe Rejecting() => Probe with { Policy = """{"policy":{"rules":{"blazor":"reject"}}}""" };
+
+    private static string Building(string body) =>
+        "using System.Net; using System.Text; " + Card("static void Fill(StringBuilder built) { } MarkupString Show(string text) { " + body + " }");
 
     private static string Card(string members) => "sealed partial class Card : ComponentBase { " + members + " }";
 

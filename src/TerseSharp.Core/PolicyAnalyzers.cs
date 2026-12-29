@@ -67,7 +67,7 @@ internal static class PolicyAnalyzers
 
         var tree = model.SyntaxTree;
         var enabled = Enabled(model.Compilation, tree, wanted.Keys, cancellationToken);
-        var run = enabled.WithAnalyzers(analyzers, new CompilationWithAnalyzersOptions(document.Project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false));
+        var run = enabled.WithAnalyzers([.. analyzers, .. ProjectDiagnostics.Suppressing(document.Project, wanted.Keys)], new CompilationWithAnalyzersOptions(document.Project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false));
         var syntax = await run.GetAnalyzerSyntaxDiagnosticsAsync(tree, cancellationToken).ConfigureAwait(false);
         var semantic = await run.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(tree), filterSpan: null, cancellationToken).ConfigureAwait(false);
         var context = new RuleContext(PolicyOptions.Off, model) { Token = cancellationToken };

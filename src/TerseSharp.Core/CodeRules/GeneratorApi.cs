@@ -6,7 +6,7 @@ namespace TerseSharp.Core.CodeRules;
 internal static class GeneratorApi
 {
     public static bool IsGenerator(TypeDeclarationSyntax type, RuleContext context) =>
-        IsListed(type) && (context.Model is null || IsImplemented(context.DeclaredBy(type) as ITypeSymbol));
+        IsLikely(type) && (context.Model is null || IsImplemented(context.DeclaredBy(type) as ITypeSymbol));
 
     public static bool IsInside(SyntaxNode node, RuleContext context) =>
         node.Ancestors().OfType<TypeDeclarationSyntax>().Any(type => IsGenerator(type, context));
@@ -25,6 +25,9 @@ internal static class GeneratorApi
     public static bool HoldsCompilation(ITypeSymbol? provider) => IsCompilation(ValueOf(provider));
 
     public static bool IsCompilation(ITypeSymbol? type) => RuleGuards.IsOrDerivesFrom(type, "Microsoft.CodeAnalysis.Compilation");
+
+    private static bool IsLikely(TypeDeclarationSyntax type) =>
+        IsListed(type) || type.Identifier.ValueText.EndsWith("Generator", StringComparison.Ordinal);
 
     private static bool IsListed(TypeDeclarationSyntax type) =>
         type.BaseList?.Types.Any(static listed => listed.Type.GetLastToken().ValueText is "IIncrementalGenerator" or "ISourceGenerator") is true;

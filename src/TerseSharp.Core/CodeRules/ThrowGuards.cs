@@ -24,7 +24,7 @@ internal static class ThrowGuards
         if (NullTested(guard.Condition) is not { } tested || !IsNamed(tested, thrown))
             return [];
 
-        if (context.Model is not null && !(context.TypeOf(tested) is { IsReferenceType: true } && context.Resolves(NullFailure, "ThrowIfNull")))
+        if (context.Model is not null && !(IsPlainReference(context.TypeOf(tested)) && context.Resolves(NullFailure, "ThrowIfNull")))
             return [];
 
         return [ByHand(tested, RuleGuards.Shown(thrown.Type) + ".ThrowIfNull(" + RuleGuards.Shown(tested) + ")")];
@@ -45,6 +45,8 @@ internal static class ThrowGuards
 
         return [ByHand(tests[0].Value, string.Join("; ", tests.Select(test => RuleGuards.Shown(thrown.Type) + "." + test.Helper + "(" + test.Arguments + ")")))];
     }
+
+    private static bool IsPlainReference(ITypeSymbol? type) => type is { IsReferenceType: true } && !RuleGuards.HasOwnEquality(type);
 
     private static RuleHit ByHand(ExpressionSyntax value, string helper) => new("guards " + RuleGuards.Shown(value) + " by hand", helper);
 

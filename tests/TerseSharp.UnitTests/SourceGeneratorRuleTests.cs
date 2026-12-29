@@ -221,6 +221,20 @@ public sealed class SourceGeneratorRuleTests
     [InlineData("static void Check(string name) { try { throw new InvalidOperationException(name); } catch (InvalidOperationException) { } }")]
     public void Findings_ForAGeneratorBodyThatIsFine_AreEmpty(string member) => AssertSilent("", member);
 
+    [Theory]
+    [InlineData("static class Execute { static string Text(ClassDeclarationSyntax node) => node.NormalizeWhitespace().ToString(); }", "NormalizeWhitespace copies the whole generated tree on every run")]
+    [InlineData("static int count;", "the generator keeps count from one run to the next")]
+    public void Findings_InAnotherPartOfAGenerator_AreFound(string member, string measured)
+    {
+        var first = Source("", "").Replace("sealed class Sample", "sealed partial class SampleGenerator", StringComparison.Ordinal);
+
+        Assert.Equal(measured, Assert.Single(FoundIn(first + "\npartial class SampleGenerator { " + member + " }")).Measured);
+    }
+
+    [Fact]
+    public void Findings_ForAClassThatIsOnlyNamedGenerator_AreEmpty() =>
+        Assert.Empty(FoundIn("using System; sealed class ReportGenerator { int count; int Next() => count++; DateTime Now() => DateTime.Now; }"));
+
     [Fact]
     public void Findings_OutsideAGenerator_AreEmpty() => Assert.Empty(FoundIn(
         "using System; sealed class Sample { DateTime Now() => DateTime.Now; Guid Next() => Guid.NewGuid(); int count; int Count() => count++; void Fail() => throw new InvalidOperationException(); }"));

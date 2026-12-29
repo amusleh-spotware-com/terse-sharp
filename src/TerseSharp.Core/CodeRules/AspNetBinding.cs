@@ -20,7 +20,7 @@ internal static class AspNetBinding
             return LifetimeScope.Candidate;
 
         return AspNetTypes.IsDeclaredIn(context.SymbolOf(call), AspNetTypes.Builders) && HandlerOf(handler, context)?.Parameters.FirstOrDefault(IsUnbound) is { } input
-            ? [new("MapGet would read " + input.Name + ", a " + input.Type.Name + ", from the body, so the application fails when it builds the endpoint", "[AsParameters] " + input.Type.Name + " " + input.Name)]
+            ? [new("MapGet would read " + input.Name + ", a " + input.Type.Name + ", from the body, so the application fails when it builds the endpoint", "[AsParameters] " + input.Type.Name + " " + input.Name) { Advisory = true }]
             : [];
     }
 

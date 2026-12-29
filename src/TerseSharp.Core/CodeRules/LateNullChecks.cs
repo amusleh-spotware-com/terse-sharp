@@ -53,7 +53,7 @@ internal static class LateNullChecks
         context.Model is null || (IsLocalReference(access.Expression, context) && IsInstance(context.SymbolOf(access)));
 
     private static bool IsLocalReference(ExpressionSyntax value, RuleContext context) =>
-        context.SymbolOf(value) is ILocalSymbol or IParameterSymbol && context.TypeOf(value) is { IsReferenceType: true };
+        context.SymbolOf(value) is ILocalSymbol or IParameterSymbol && context.TypeOf(value) is { IsReferenceType: true } type && !RuleGuards.HasOwnEquality(type);
 
     private static bool IsInstance(ISymbol? member) =>
         member is { IsStatic: false, ContainingType: { IsStatic: false, ContainingType: null or { IsStatic: false } } } and not IMethodSymbol { IsExtensionMethod: true };

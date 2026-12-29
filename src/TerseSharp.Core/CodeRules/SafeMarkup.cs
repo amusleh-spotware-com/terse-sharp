@@ -6,11 +6,22 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class SafeMarkup
 {
-    public static bool IsSafe(ExpressionSyntax value, RuleContext context) =>
-        context.ConstantOf(value).HasValue || HasSafeParts(value, context) || HasSafeOrigin(value, context);
+    private const int LocalHops = 2;
 
-    private static bool HasSafeParts(ExpressionSyntax value, RuleContext context) =>
-        PartsOf(value) is [_, ..] parts && parts.All(part => context.TypeOf(part) is { IsValueType: true } || IsSafe(part, context));
+    public static bool IsSafe(ExpressionSyntax value, RuleContext context) => IsSafe(value, context, LocalHops);
+
+    public static bool IsSafePart(ExpressionSyntax part, RuleContext context, int hops) =>
+        context.TypeOf(part) is { IsValueType: true } || IsSafe(part, context, hops);
+
+    private static bool IsSafe(ExpressionSyntax value, RuleContext context, int hops)
+    {
+        if (context.ConstantOf(value).HasValue)
+            return true;
+
+        return PartsOf(value) is [_, ..] parts
+            ? parts.All(part => IsSafePart(part, context, hops))
+            : HasSafeOrigin(value, context) || (hops > 0 && MarkupSources.AreSafe(value, context, hops - 1));
+    }
 
     private static ExpressionSyntax[] PartsOf(ExpressionSyntax value) => value switch
     {

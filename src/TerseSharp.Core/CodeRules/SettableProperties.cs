@@ -27,8 +27,8 @@ internal static class SettableProperties
 
         return property.Parent switch
         {
-            ClassDeclarationSyntax owner when !DataClasses.IsReported(owner, context) && !IsChanged(property, owner, context) && MayBeInit(property, context) =>
-                [Hit(property, ", or a method that returns a changed copy") with { Advisory = true }],
+            ClassDeclarationSyntax owner when !DataClasses.IsReported(owner, context) && IsSetOnce(property, context) && MayBeInit(property, context) =>
+                [Hit(property, "")],
             RecordDeclarationSyntax owner when owner.IsKind(SyntaxKind.RecordDeclaration) && MayBeInit(property, context) =>
                 [Hit(property, ", and a copy made using with where it changes")],
             _ => [],
@@ -40,10 +40,8 @@ internal static class SettableProperties
         && property.AccessorList?.Accessors.All(static accessor => accessor.Modifiers.Count is 0) is true
         && !property.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.StaticKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.VirtualKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.PartialKeyword);
 
-    private static bool IsChanged(PropertyDeclarationSyntax property, ClassDeclarationSyntax owner, RuleContext context) =>
-        LifetimeScope.Parts(owner, context)
-            .Append(property.Ancestors().Last())
-            .Any(scope => NameWrites.ChangesMember(scope, property.Identifier.ValueText));
+    private static bool IsSetOnce(PropertyDeclarationSyntax property, RuleContext context) =>
+        context.DeclaredBy(property) is { } declared && ProjectWrites.SeesEveryUse(declared) && !ProjectWrites.Changes(declared, context);
 
     private static bool MayBeInit(PropertyDeclarationSyntax property, RuleContext context) =>
         context.DeclaredBy(property) is { } declared

@@ -84,6 +84,8 @@ public sealed class AotSafetyRuleTests
     [InlineData("#pragma warning restore IL2026\nsealed class Sample { }")]
     [InlineData("sealed class Sample { [SuppressMessage(\"Usage\", \"CA2200\")] void Run() { } }")]
     [InlineData("sealed class Sample { [UnconditionalSuppressMessage(\"AOT\", \"IL3050\", Justification = \"the type is kept\")] void Run() { } }")]
+    [InlineData("#pragma warning disable IL2026\nsealed class Sample { object? Pick() => JsonSerializer.IsReflectionEnabledByDefault ? Make() : null; object Make() => new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(); }")]
+    [InlineData("sealed class Sample { object? Pick() => RuntimeFeature.IsDynamicCodeSupported ? Make() : null; [SuppressMessage(\"AOT\", \"IL3050\", Justification = \"checked\")] object Make() => new(); }")]
     public Task Findings_ForAWarningPublishingDoesNotRepeat_AreEmpty(string source) => AssertSilentAsync(source);
 
     [Theory]

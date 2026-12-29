@@ -27,9 +27,13 @@ internal static class DataClasses
     }
 
     private static bool HoldsOnlyProperties(ClassDeclarationSyntax declared) =>
-        !declared.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.StaticKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.PartialKeyword)
+        !IsMoreThanData(declared)
         && declared.Members.All(IsPlain)
         && declared.Members.OfType<PropertyDeclarationSyntax>().Any(static property => property.AccessorList is not null);
+
+    private static bool IsMoreThanData(ClassDeclarationSyntax declared) =>
+        declared.ParameterList is not null
+        || declared.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.StaticKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.PartialKeyword);
 
     private static bool IsPlain(MemberDeclarationSyntax member) =>
         member is PropertyDeclarationSyntax property
@@ -42,7 +46,10 @@ internal static class DataClasses
     private static bool MayBeRecord(ClassDeclarationSyntax declared, RuleContext context) =>
         context.DeclaredBy(declared) is INamedTypeSymbol { BaseType.SpecialType: SpecialType.System_Object } type
         && !MutableByDesign.Covers(type, context)
-        && !type.GetMembers().OfType<IPropertySymbol>().Any(MemberContracts.NeedsSetter);
+        && !type.GetMembers().OfType<IPropertySymbol>().Any(property => MustBeSet(property, context));
+
+    private static bool MustBeSet(IPropertySymbol property, RuleContext context) =>
+        MemberContracts.NeedsSetter(property) || (property.SetMethod is { IsInitOnly: false } && ProjectWrites.SetsLater(property, context));
 
     private static RuleHit Hit(ClassDeclarationSyntax declared)
     {
@@ -52,7 +59,7 @@ internal static class DataClasses
 
         return new(
             "class " + declared.Identifier.ValueText + " only holds data" + (changes ? " that can change" : ""),
-            record + (changes ? ", with init instead of set" : "") + "; equal values then compare equal" + derived)
+            record + (changes ? ", with init instead of set, and a copy made using with where it changes" : "") + "; equal values then compare equal" + derived)
         {
             Advisory = !changes,
         };

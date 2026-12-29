@@ -12,11 +12,12 @@ public sealed class ImmutableDataRuleTests
     private static readonly CodeRuleProbe Probe = new(PolicyRule.ImmutableData);
 
     [Theory]
-    [InlineData("public sealed class Order { public decimal Total { get; set; } }", "class Order only holds data that can change", "public sealed record Order, with init instead of set; equal values then compare equal")]
+    [InlineData("public sealed class Order { public decimal Total { get; set; } }", "class Order only holds data that can change", "public sealed record Order, with init instead of set, and a copy made using with where it changes; equal values then compare equal")]
     [InlineData("sealed class Order { public decimal Total { get; init; } }", "class Order only holds data", "sealed record Order; equal values then compare equal")]
-    [InlineData("class Order<T> { public T? Value { get; set; } }", "class Order only holds data that can change", "record Order<T>, with init instead of set; equal values then compare equal, and a derived class becomes a record too")]
+    [InlineData("class Order<T> { public T? Value { get; set; } }", "class Order only holds data that can change", "record Order<T>, with init instead of set, and a copy made using with where it changes; equal values then compare equal, and a derived class becomes a record too")]
     [InlineData("record Order { public decimal Total { get; set; } }", "property Total can be set after construction", "public decimal Total { get; init; }, and a copy made using with where it changes")]
-    [InlineData("class Meter { public int Step { get; set; } public int Next(int value) => value + Step; }", "property Step can be set after construction", "public int Step { get; init; }, or a method that returns a changed copy")]
+    [InlineData("class Meter { public int Step { get; set; } public int Next(int value) => value + Step; }", "property Step can be set after construction", "public int Step { get; init; }")]
+    [InlineData("struct Range(int start) { public int Start() => start; }", "struct Range is not readonly", "readonly struct Range")]
     [InlineData("record Order { private int count = 1; public int Count => count; }", "field count of record Order is not readonly", "private readonly int count")]
     [InlineData("struct Point { public int X; public int Y; }", "struct Point can change after construction: X, Y", "readonly struct Point, with X, Y readonly or init; a change returns a new Point")]
     [InlineData("record struct Money(decimal Amount);", "record struct Money can change after construction: Amount", "readonly record struct Money")]
@@ -48,6 +49,7 @@ public sealed class ImmutableDataRuleTests
     [InlineData("string Clean(string name) { name = name.Trim(); return name; }", "assigns the parameter name", "keep the new value in its own local: var next = name.Trim()")]
     [InlineData("int Grow(int size, int by) { size *= by + 1; return size; }", "assigns the parameter size", "keep the new value in its own local: var next = size * (by + 1)")]
     [InlineData("string Named(string? name) { name ??= \"none\"; return name; }", "assigns the parameter name", "keep the new value in its own local: var next = name ?? \"none\"")]
+    [InlineData("System.Func<int> Make(System.Func<int>? make) { make ??= () => 1; return make; }", "assigns the parameter make", "keep the new value in its own local: var next = make ?? (() => 1)")]
     [InlineData("int Cap(int value) { if (value > 9) value = 9; return value; }", "assigns the parameter value", "keep the new value in its own local: var next = value > 9 ? 9 : value")]
     [InlineData("int Size(int value) { var count = 1; while (value > 9) { value /= 10; count++; } return count; }", "assigns the parameter value", "start a local before the loop and change that: var current = value")]
     [InlineData("void Fill(List<int> found) { found.Add(1); found.Add(2); }", "calls Add on the argument found", "return the new items and let the caller add them")]
@@ -62,6 +64,11 @@ public sealed class ImmutableDataRuleTests
     }
 
     [Theory]
+    [InlineData("public class Meter { public int Step { get; set; } public int Twice() => Step * 2; }")]
+    [InlineData("[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Tests\")] class Meter { public int Step { get; set; } public int Twice() => Step * 2; }")]
+    [InlineData("sealed class Pair(int left) { public int Left { get; } = left; }")]
+    [InlineData("struct Tally { private int seen; public int Add() => ++seen; }")]
+    [InlineData("sealed class Window { public int Hits { get; set; } } static class Count { static int Up(Window window) => window.Hits++; }")]
     [InlineData("sealed class OrderOptions { public int Limit { get; set; } }")]
     [InlineData("sealed class Row : System.ComponentModel.INotifyPropertyChanged { public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged; public int Size { get; set; } public void Raise() => PropertyChanged?.Invoke(this, new(nameof(Size))); }")]
     [InlineData("sealed class Row { [System.Text.Json.Serialization.JsonPropertyName(\"s\")] public int Size { get; set; } }")]
@@ -99,6 +106,16 @@ public sealed class ImmutableDataRuleTests
 
         Assert.Empty((Probe with { Others = [EntityFramework] }).Measured(Source));
         Assert.Equal(["class Order only holds data that can change"], Probe.Measured(Source));
+    }
+
+    [Theory]
+    [InlineData("class Meter { public int Step { get; set; } public int Twice() => Step * 2; }", "static class Tune { static void Up(Meter meter) => meter.Step = 4; }")]
+    [InlineData("class Meter { public int Step { get; set; } public int Twice() => Step * 2; }", "class Tune { public Tune(Meter meter) => meter.Step = 4; }")]
+    [InlineData("public class Product { public int Count { get; set; } }", "namespace System.Windows { public class DependencyObject { } }")]
+    public void Findings_ForAPropertySetOutsideItsFile_AreEmpty(string source, string other)
+    {
+        Assert.Empty((Probe with { Others = [other] }).Measured(source));
+        Assert.Empty((Probe with { Others = [source] }).Errors(other));
     }
 
     [Fact]

@@ -120,8 +120,6 @@ public sealed class AspNetCoreRuleTests
     [InlineData("void Run(IConfiguration settings) { var mail = settings.GetSection(\"Mail\"); if (mail == null) throw new InvalidOperationException(); }", "settings.GetSection(\"Mail\") is never null, a missing section comes back empty", "ask mail.Exists() instead")]
     [InlineData("IConfigurationSection Run(IConfiguration settings) => settings.GetSection(\"Mail\") ?? throw new InvalidOperationException();", "settings.GetSection(\"Mail\") is never null, a missing section comes back empty", "ask settings.GetSection(\"Mail\").Exists() instead")]
     [InlineData("void Run(WebApplication app) => app.UseCors(policy => policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowCredentials());", "every site may send requests with the cookies of the user", "name the origins: WithOrigins(\"https://app.example.com\")")]
-    [InlineData("void Run(WebApplication app) => app.MapGet(\"/\", (SearchFilter filter) => filter.Page);", "MapGet would read filter, a SearchFilter, from the body, so the application fails when it builds the endpoint", "[AsParameters] SearchFilter filter")]
-    [InlineData("static int Find(SearchFilter filter) => filter.Page; void Run(WebApplication app) => app.MapGet(\"/\", Find);", "MapGet would read filter, a SearchFilter, from the body, so the application fails when it builds the endpoint", "[AsParameters] SearchFilter filter")]
     public void Findings_ForASetupThatFailsLater_SayHow(string member, string measured, string fix) => AssertFinding(Member(member), measured, fix);
 
     [Theory]
@@ -158,6 +156,8 @@ public sealed class AspNetCoreRuleTests
     [InlineData("void Run(IServiceCollection services) { services.AddOptions<MailOptions>().Validate(mail => mail.Host.Length > 0).ValidateDataAnnotations(); }", "MailOptions is checked when it is first read, not when the application starts", "end the chain with .ValidateOnStart()")]
     [InlineData("void Run(IServiceCollection services, WebApplication app) { services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(json => { }); app.MapGet(\"/\", () => 1); }", "configures the JsonOptions of controllers, which minimal API endpoints never read", "call services.ConfigureHttpJsonOptions(...) instead")]
     [InlineData("public sealed class PetsController : ControllerBase { public Task<int> GetAsync() => Task.FromResult(4); public IActionResult Add() => CreatedAtAction(nameof(GetAsync), 4); }", "GetAsync is routed as Get, so CreatedAtAction finds no route", "pass \"Get\", or set SuppressAsyncSuffixInActionNames to false")]
+    [InlineData("void Run(WebApplication app) => app.MapGet(\"/\", (SearchFilter filter) => filter.Page);", "MapGet would read filter, a SearchFilter, from the body, so the application fails when it builds the endpoint", "[AsParameters] SearchFilter filter")]
+    [InlineData("static int Find(SearchFilter filter) => filter.Page; void Run(WebApplication app) => app.MapGet(\"/\", Find);", "MapGet would read filter, a SearchFilter, from the body, so the application fails when it builds the endpoint", "[AsParameters] SearchFilter filter")]
     public void Findings_ForASetupThatIsOftenWrong_Warn(string member, string measured, string fix) => AssertWarning(Member(member), measured, fix);
 
     [Theory]

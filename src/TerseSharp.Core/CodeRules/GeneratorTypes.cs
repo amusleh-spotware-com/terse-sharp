@@ -20,12 +20,12 @@ internal static class GeneratorTypes
     }
 
     private static ImmutableArray<RuleHit> Unmarked(ClassDeclarationSyntax type, RuleContext context) =>
-        context.IsTest || type.Modifiers.Any(SyntaxKind.AbstractKeyword) || IsMarked(context.DeclaredBy(type))
+        type.BaseList is null || context.IsTest || !NeedsMarker(context.DeclaredBy(type))
             ? []
             : [new(type.Identifier.ValueText + " has no [Generator], so the compiler never runs it", "[Generator(LanguageNames.CSharp)] above class " + type.Identifier.ValueText)];
 
-    private static bool IsMarked(ISymbol? type) =>
-        type is null || type.GetAttributes().Any(static attribute => RuleGuards.IsNamed(attribute.AttributeClass, "Microsoft.CodeAnalysis.GeneratorAttribute"));
+    private static bool NeedsMarker(ISymbol? type) =>
+        type is { IsAbstract: false } && !type.GetAttributes().Any(static attribute => RuleGuards.IsNamed(attribute.AttributeClass, "Microsoft.CodeAnalysis.GeneratorAttribute"));
 
     private static ImmutableArray<RuleHit> Kept(MemberDeclarationSyntax member) => member switch
     {

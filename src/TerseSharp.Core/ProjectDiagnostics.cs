@@ -43,6 +43,18 @@ internal static class ProjectDiagnostics
     public static ImmutableArray<DiagnosticAnalyzer> Producing(Project project, IReadOnlyList<string> ids) =>
         ids.Count is 0 ? Analyzers(project) : [.. Analyzers(project).Where(analyzer => Produces(analyzer, ids))];
 
+    public static ImmutableArray<DiagnosticAnalyzer> Suppressing(Project project, IReadOnlyList<string> ids)
+    {
+        try
+        {
+            return [.. Analyzers(project).OfType<DiagnosticSuppressor>().Where(suppressor => suppressor.SupportedSuppressions.Any(descriptor => DiagnosticIds.MatchesAny(descriptor.SuppressedDiagnosticId, ids)))];
+        }
+        catch (Exception exception) when (exception is TypeLoadException or MissingMemberException or FileNotFoundException)
+        {
+            return [];
+        }
+    }
+
     public static async Task<ImmutableArray<Diagnostic>> OfProjectAsync(
         Project project,
         IReadOnlyList<string> ids,

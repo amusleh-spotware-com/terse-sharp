@@ -27,14 +27,19 @@ internal static class NameWrites
         _ => null,
     };
 
-    public static bool ChangesMember(SyntaxNode scope, string name) => scope
+    public static IEnumerable<ExpressionSyntax> Changed(SyntaxNode scope) => scope
         .DescendantNodes()
-        .Any(node => (TargetOf(node) ?? HandedBy(node)) is { } target && string.Equals(CallSyntax.NameOf(target), name, StringComparison.Ordinal) && !IsConstruction(node));
+        .Select(static node => TargetOf(node) ?? HandedBy(node))
+        .OfType<ExpressionSyntax>()
+        .Where(static target => !IsConstruction(target));
+
+    public static bool ChangesMember(SyntaxNode scope, string name) =>
+        Changed(scope).Any(target => string.Equals(CallSyntax.NameOf(target), name, StringComparison.Ordinal));
 
     public static bool IsLoop(SyntaxNode node) => node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax;
 
-    private static bool IsConstruction(SyntaxNode node) =>
-        node.Ancestors().Any(static ancestor => ancestor is ConstructorDeclarationSyntax || ancestor.IsKind(SyntaxKind.InitAccessorDeclaration));
+    private static bool IsConstruction(ExpressionSyntax target) =>
+        OwnMember(target) is not null && target.Ancestors().Any(static ancestor => ancestor is ConstructorDeclarationSyntax || ancestor.IsKind(SyntaxKind.InitAccessorDeclaration));
 }
 
 internal static class NewValue
@@ -54,7 +59,7 @@ internal static class NewValue
     };
 
     private static string Operand(ExpressionSyntax right) =>
-        right is BinaryExpressionSyntax or ConditionalExpressionSyntax ? "(" + RuleGuards.Shown(right) + ")" : RuleGuards.Shown(right);
+        right is BinaryExpressionSyntax or ConditionalExpressionSyntax or AnonymousFunctionExpressionSyntax ? "(" + RuleGuards.Shown(right) + ")" : RuleGuards.Shown(right);
 
     private static IfStatementSyntax? GuardOf(SyntaxNode write) => write.Parent switch
     {

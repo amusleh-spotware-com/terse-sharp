@@ -13,7 +13,7 @@ internal static class AotSuppressions
         new(PolicyRule.AotSafety, [SyntaxKind.Attribute], Attributes),
     ];
 
-    private static ImmutableArray<RuleHit> Pragmas(SyntaxNode node, RuleContext context) => AotScope.Modes(context).Any
+    private static ImmutableArray<RuleHit> Pragmas(SyntaxNode node, RuleContext context) => AotScope.Modes(context).Any && !AotScope.ChecksAFeature(node)
         ?
         [
             .. node
@@ -35,7 +35,7 @@ internal static class AotSuppressions
 
         return attribute.Name.GetLastToken().ValueText switch
         {
-            "SuppressMessage" or "SuppressMessageAttribute" when IsPublishCode(code) => [Hidden(code, "[SuppressMessage]")],
+            "SuppressMessage" or "SuppressMessageAttribute" when IsPublishCode(code) && !AotScope.ChecksAFeature(node.SyntaxTree.GetRoot(context.Token)) => [Hidden(code, "[SuppressMessage]")],
             "UnconditionalSuppressMessage" or "UnconditionalSuppressMessageAttribute" when !IsJustified(arguments) =>
                 [new("hides " + (code is "" ? "a publish warning" : code) + " with no Justification", "add Justification = \"...\" that says why the published app still works")],
             _ => [],

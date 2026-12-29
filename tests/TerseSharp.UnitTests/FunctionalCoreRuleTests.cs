@@ -44,6 +44,7 @@ public sealed class FunctionalCoreRuleTests
     [InlineData("class Store { public int Read() => 1; } sealed class Local : Store { }", "class Local inherits behaviour from Store", "call the shared logic as a function, or take a Store as a parameter")]
     [InlineData("static class Fee { static int Of(bool pro) { var fee = 10; if (pro) fee = 5; return fee; } }", "assigns the local fee in more than one place", "compute fee once, in a conditional or a switch expression")]
     [InlineData("static class Fee { static int Of(bool pro) { int fee; if (pro) fee = 5; else fee = 9; return fee; } }", "assigns the local fee in more than one place", "compute fee once, in a conditional or a switch expression")]
+    [InlineData("static class Fee { static int Of(bool pro) { var fee = 10; if (pro) fee = fee / 2; return fee; } }", "assigns the local fee in more than one place", "give the new value its own name: var next = pro ? fee / 2 : fee")]
     [InlineData("static class Fee { static int Of(int value) { var fee = value; fee = fee + 1; return fee; } }", "assigns the local fee in more than one place", "give the new value its own name: var next = fee + 1")]
     public void Findings_ForASideEffectInTheCore_NameIt(string source, string measured, string fix)
     {

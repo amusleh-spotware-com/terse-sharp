@@ -58,7 +58,8 @@ internal static class MissingAsNull
         _ => false,
     };
 
-    private static bool IsNeverNull(ITypeSymbol type) => type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated };
+    private static bool IsNeverNull(ITypeSymbol type) =>
+        type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated } && !RuleGuards.HasOwnEquality(type);
 
     private static RuleHit Hit(ExpressionSyntax origin) => origin is ElementAccessExpressionSyntax lookup
         ? new(RuleGuards.Shown(lookup) + " throws for a missing key, it never returns null", RuleGuards.Shown(lookup.Expression) + ".TryGetValue(" + RuleGuards.Shown(lookup.ArgumentList.Arguments[0]) + ", out var value)")

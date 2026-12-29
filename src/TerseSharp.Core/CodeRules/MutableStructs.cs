@@ -32,7 +32,11 @@ internal static class MutableStructs
     private static bool MustChange(INamedTypeSymbol type, TypeDeclarationSyntax declared, RuleContext context) =>
         MutableByDesign.Covers(type, context)
         || type.GetMembers().Any(IsMovingPart)
-        || LifetimeScope.Parts(declared, context).SelectMany(static part => part.DescendantNodes()).Any(static node => (NameWrites.TargetOf(node) ?? NameWrites.HandedBy(node)) is ThisExpressionSyntax);
+        || ChangesItself(type, LifetimeScope.Parts(declared, context));
+
+    private static bool ChangesItself(INamedTypeSymbol type, ImmutableArray<SyntaxNode> parts) =>
+        parts.SelectMany(static part => part.DescendantNodes()).Any(static node => (NameWrites.TargetOf(node) ?? NameWrites.HandedBy(node)) is ThisExpressionSyntax)
+        || MemberContracts.Changing(type).Any(member => parts.Any(part => NameWrites.ChangesMember(part, member.Name)));
 
     private static bool IsMovingPart(ISymbol member) => member switch
     {

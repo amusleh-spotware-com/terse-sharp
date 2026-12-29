@@ -29,6 +29,9 @@ internal static class NullForgivingFix
     {
         var shown = RuleGuards.Shown(forgiven.Operand);
 
+        if (RuleGuards.HasOwnEquality(context.TypeOf(forgiven.Operand)))
+            return "test " + shown + " == null first - its type defines ==, and a pattern would skip that";
+
         if (!IsInStatement(forgiven))
             return "(" + shown + " ?? throw new InvalidOperationException(\"...\"))" + (PatternConstant.IsNullable(context.TypeOf(forgiven.Operand)) ? " in place of " + shown + "!.Value" : "");
 

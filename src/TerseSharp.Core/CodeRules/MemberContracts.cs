@@ -15,7 +15,7 @@ internal static class MemberContracts
 
     private static ISymbol? Declared(IFieldSymbol field) => field.AssociatedSymbol switch
     {
-        null => field,
+        null => field.CanBeReferencedByName ? field : null,
         IPropertySymbol { SetMethod.IsInitOnly: false } property => property,
         _ => null,
     };

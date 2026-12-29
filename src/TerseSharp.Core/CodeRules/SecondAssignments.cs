@@ -38,9 +38,13 @@ internal static class SecondAssignments
         NameWrites.IsNamed(NameWrites.HandedBy(node), name)
         || (NameWrites.TargetOf(node) is TupleExpressionSyntax tuple && tuple.Arguments.Any(argument => NameWrites.IsNamed(argument.Expression, name))));
 
+    private static bool IsDerived(SyntaxNode write, string name) =>
+        write is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } simple
+        || LifetimeScope.Named([simple.Right], name).Any();
+
     private static string Fix(SyntaxNode second, SyntaxNode scope, string name, RuleContext context)
     {
-        if (!Between(second, scope).Any(static ancestor => ancestor is IfStatementSyntax or SwitchStatementSyntax))
+        if (IsDerived(second, name) || !Between(second, scope).Any(static ancestor => ancestor is IfStatementSyntax or SwitchStatementSyntax))
             return "give the new value its own name: var next = " + NewValue.Text(second, name);
 
         return "compute " + name + " once, in a conditional" + (context.Compiles(LanguageFeature.SwitchExpression) ? " or a switch expression" : " or a method that returns it");

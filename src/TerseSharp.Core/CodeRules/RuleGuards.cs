@@ -9,9 +9,19 @@ internal static class RuleGuards
     public static bool IsInQuery(SyntaxNode node, RuleContext context) =>
         context.Model is not null && node.Ancestors().Any(ancestor => IsTranslated(ancestor, context));
 
-    public static bool HasOwnEquality(ITypeSymbol? type) =>
-        type is { SpecialType: SpecialType.None }
-        && type.GetMembers(WellKnownMemberNames.EqualityOperatorName).OfType<IMethodSymbol>().Any(static member => member is { MethodKind: MethodKind.UserDefinedOperator, IsImplicitlyDeclared: false });
+    public static bool HasOwnEquality(ITypeSymbol? type)
+    {
+        for (var current = type; current is { SpecialType: SpecialType.None }; current = current.BaseType)
+        {
+            if (DeclaresEquality(current))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool DeclaresEquality(ITypeSymbol type) =>
+        type.GetMembers(WellKnownMemberNames.EqualityOperatorName).OfType<IMethodSymbol>().Any(static member => member is { MethodKind: MethodKind.UserDefinedOperator, IsImplicitlyDeclared: false });
 
     public static bool IsRepeatable(ExpressionSyntax expression) => !expression
         .DescendantNodesAndSelf()
