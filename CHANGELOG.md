@@ -8,6 +8,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+## [0.93.1] - 2026-12-30
+
+### Fixed
+
+- **0.93.0 was tagged but never published: its release run stopped at the test step, on a defect it introduced. This release holds everything listed under 0.93.0 and the fix.** `razor_validate` named either page of a duplicate route (`RZR006`) as the second one, depending on the order in which the file system listed them. The pages are now compared in the order of their paths, so the answer is the same on every machine. Covered by `Judge_ForPagesReadInAnyOrder_NamesTheSamePageAsTheDuplicate`.
+
 ## [0.93.0] - 2026-12-30
 
 ### Added
@@ -8377,7 +8383,8 @@ XAML tooling, ReSharper command-line-tools integration, project/solution/package
 content-addressed index, the trigram text index, debug and profiling modules, and the token/latency
 benchmark harnesses are specified but not implemented.
 
-[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.93.0...HEAD
+[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.93.1...HEAD
+[0.93.1]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.93.1
 [0.93.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.93.0
 [0.92.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.92.0
 [0.91.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.91.0

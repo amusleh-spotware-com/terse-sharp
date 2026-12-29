@@ -11,6 +11,7 @@ internal static class RazorRouteClashes
         var applications = new Lazy<HashSet<string>[]>(() => [.. solution.Projects.Where(IsHost).Select(FilesOf)]);
 
         return routes
+            .OrderBy(static route => route.Relative, StringComparer.Ordinal)
             .GroupBy(static route => route.Template, StringComparer.OrdinalIgnoreCase)
             .SelectMany(group => Clashes([.. group], applications));
     }

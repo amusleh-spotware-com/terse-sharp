@@ -29,6 +29,20 @@ public sealed class RazorRouteClashesTests
     public void Judge_ForARouteTwoApplicationsShare_NamesTheEarlierPageOfTheSameApplication() =>
         Assert.Equal([Finding(2, 1), Finding(3, 0)], Judged(["Shop", "Admin", "Admin", "Widgets"]));
 
+    [Theory]
+    [InlineData("a.razor", "b.razor")]
+    [InlineData("b.razor", "a.razor")]
+    public void Judge_ForPagesReadInAnyOrder_NamesTheSamePageAsTheDuplicate(string first, string second)
+    {
+        using var workspace = new AdhocWorkspace();
+        var solution = Applications(workspace.CurrentSolution);
+        var shop = solution.Projects.First(static project => project.Name is "Shop");
+
+        var found = Assert.Single(RazorRouteClashes.Judge([new("/", first, shop), new("/", second, shop)], solution));
+
+        Assert.StartsWith("RZR006  b.razor:1  /  DUPLICATE_ROUTE  also declared by a.razor", found.Render(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Judge_ForPagesOfNoProject_ReportsNothing()
     {
