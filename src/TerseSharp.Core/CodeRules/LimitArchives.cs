@@ -50,11 +50,15 @@ internal static class LimitSources
 {
     private static readonly string[] Words = ["Length", "Max", "Limit", "Size"];
 
-    public static bool IsUpload(ExpressionSyntax stream, RuleContext context) => OperandSyntax.Stripped(stream) switch
+    private const int Deepest = 4;
+
+    public static bool IsUpload(ExpressionSyntax stream, RuleContext context) => IsUpload(stream, context, 0);
+
+    private static bool IsUpload(ExpressionSyntax stream, RuleContext context, int hops) => hops <= Deepest && OperandSyntax.Stripped(stream) switch
     {
         InvocationExpressionSyntax call => CallSyntax.NameOf(call.Expression) is "OpenReadStream" && WebInputs.IsFormFile(context.SymbolOf(call)?.ContainingType),
         MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Body" } body => RuleGuards.IsOrDerivesFrom(context.TypeOf(body.Expression), AspNetTypes.HttpRequest),
-        IdentifierNameSyntax local when LocalOrigins.DeclaredOnce(local)?.Initializer is { Value: var origin } => IsUpload(origin, context),
+        IdentifierNameSyntax local when LocalOrigins.ValueOf(local, context) is { } origin => IsUpload(origin, context, hops + 1),
         _ => false,
     };
 

@@ -31,7 +31,8 @@ internal static class AsyncCounterpart
         var counterpart = MethodTwins.Hierarchy(method.ContainingType)
             .SelectMany(type => type.GetMembers(method.Name + "Async"))
             .OfType<IMethodSymbol>()
-            .FirstOrDefault(candidate => IsCounterpart(candidate, method));
+            .Where(candidate => IsCounterpart(candidate, method))
+            .FirstOrDefault(candidate => MethodTwins.GathersLike(candidate, method));
 
         return counterpart is not null && IsUsable(counterpart, call, context) ? counterpart : null;
     }

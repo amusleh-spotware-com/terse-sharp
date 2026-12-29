@@ -22,7 +22,7 @@ internal static class AotMembers
             return [];
 
         return context.Model is null || RuleGuards.IsNamed(context.SymbolOf(access)?.ContainingType, "System.Reflection.Assembly")
-            ? [new(RuleGuards.Shown(access) + " is empty in a single-file or native AOT app", "AppContext.BaseDirectory, the folder of the app")]
+            ? [new(RuleGuards.Shown(access) + " is empty in a single-file or native AOT app", "AppContext.BaseDirectory for the folder of the app, or Environment.ProcessPath for its file")]
             : [];
     }
 

@@ -46,13 +46,13 @@ internal static class BuiltText
 {
     private const int Deepest = 64;
 
-    public static ImmutableArray<TextPart> Parts(ExpressionSyntax text, RuleContext context) => [.. Split(text, context, 0)];
+    public static ImmutableArray<TextPart> Parts(ExpressionSyntax text, RuleContext context) => [.. Split(text, context, [], 0)];
 
     public static string Constants(ExpressionSyntax text, RuleContext context) =>
         string.Concat(Parts(text, context).Select(static part => part.Constant));
 
     public static IEnumerable<JoinedText> Outside(ExpressionSyntax text, RuleContext context) =>
-        Choices(text, context, 0).SelectMany(choice => Joined(Parts(choice, context), context));
+        [.. Choices(text, context, [], 0).SelectMany(choice => Joined(Parts(choice, context), context))];
 
     private static IEnumerable<JoinedText> Joined(ImmutableArray<TextPart> parts, RuleContext context) => parts.Length < 2
         ? []
@@ -63,25 +63,25 @@ internal static class BuiltText
             ? new(value, index is 0 ? "" : parts[index - 1].Constant ?? "")
             : null;
 
-    private static IEnumerable<ExpressionSyntax> Choices(ExpressionSyntax text, RuleContext context, int depth)
+    private static IEnumerable<ExpressionSyntax> Choices(ExpressionSyntax text, RuleContext context, HashSet<string> seen, int depth)
     {
         var bare = OperandSyntax.Stripped(text);
-        var next = TextPieces.Alternatives(bare, context);
+        var next = TextPieces.IsFirstVisit(bare, seen) ? TextPieces.Alternatives(bare, context) : [];
 
-        return next.IsEmpty || depth > Deepest ? [bare] : next.SelectMany(choice => Choices(choice, context, depth + 1));
+        return next.IsEmpty || depth > Deepest ? [bare] : next.SelectMany(choice => Choices(choice, context, seen, depth + 1));
     }
 
-    private static IEnumerable<TextPart> Split(ExpressionSyntax text, RuleContext context, int depth)
+    private static IEnumerable<TextPart> Split(ExpressionSyntax text, RuleContext context, HashSet<string> seen, int depth)
     {
         var bare = OperandSyntax.Stripped(text);
 
         if (context.ConstantOf(bare) is { HasValue: true, Value: var constant })
             return [new(constant as string ?? "", null)];
 
-        var pieces = TextPieces.Pieces(bare, context);
+        var pieces = TextPieces.IsFirstVisit(bare, seen) ? TextPieces.Pieces(bare, context) : [];
 
         return pieces.IsEmpty || depth > Deepest
             ? [new(null, bare)]
-            : pieces.SelectMany(piece => piece.Value is { } value ? Split(value, context, depth + 1) : [piece]);
+            : pieces.SelectMany(piece => piece.Value is { } value ? Split(value, context, seen, depth + 1) : [piece]);
     }
 }

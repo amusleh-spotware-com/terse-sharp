@@ -20,6 +20,9 @@ internal static class PairedTestShape
         if (context.Model is null)
             return ExceptionSyntax.Candidate;
 
+        if (DigitTestShape.Covers(pair, context))
+            return [];
+
         return (Range(first, second, context) ?? Member(first, second, context)) is { } hit ? [hit] : [];
     }
 

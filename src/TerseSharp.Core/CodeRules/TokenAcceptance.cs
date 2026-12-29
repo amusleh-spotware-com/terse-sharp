@@ -22,7 +22,9 @@ internal static class TokenAcceptance
         [
             new(
                 string.Create(CultureInfo.InvariantCulture, $"{declared.Name} calls {CallSyntax.TextOf(call.Expression)}, which takes a token, and has none to pass"),
-                string.Create(CultureInfo.InvariantCulture, $"add CancellationToken cancellationToken{(IsPublic(declared) ? " = default" : "")} as the last parameter of {declared.Name}")),
+                PackedApi.Shows(declared, context)
+                    ? "add an overload of " + declared.Name + " that takes a CancellationToken cancellationToken"
+                    : string.Create(CultureInfo.InvariantCulture, $"add CancellationToken cancellationToken{(IsPublic(declared) ? " = default" : "")} as the last parameter of {declared.Name}")),
         ];
     }
 

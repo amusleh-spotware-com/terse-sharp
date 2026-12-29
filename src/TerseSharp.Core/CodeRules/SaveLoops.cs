@@ -17,7 +17,7 @@ internal static class SaveLoops
         if (node is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SaveChanges" or "SaveChangesAsync" } access } call)
             return [];
 
-        if (LoopOver(call) is not { } loop || IsBatched(loop))
+        if (LoopOver(call) is not { } loop || !EndsRound(call, loop) || IsBatched(loop))
             return [];
 
         if (context.Model is null)
@@ -32,6 +32,9 @@ internal static class SaveLoops
         ExceptionSyntax.Around(call).FirstOrDefault(Decides) is ForEachStatementSyntax loop && loop.AwaitKeyword.IsKind(SyntaxKind.None) && loop.Statement.Span.Contains(call.Span)
             ? loop
             : null;
+
+    private static bool EndsRound(InvocationExpressionSyntax call, ForEachStatementSyntax loop) =>
+        (loop.Statement is BlockSyntax { Statements: [.., var last] } ? last : loop.Statement) == call.FirstAncestorOrSelf<StatementSyntax>();
 
     private static bool Decides(SyntaxNode ancestor) => IsLoop(ancestor)
         || ancestor is IfStatementSyntax or TryStatementSyntax or SwitchStatementSyntax or ConditionalExpressionSyntax or SwitchExpressionSyntax;

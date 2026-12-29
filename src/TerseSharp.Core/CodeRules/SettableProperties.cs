@@ -27,7 +27,7 @@ internal static class SettableProperties
 
         return property.Parent switch
         {
-            ClassDeclarationSyntax owner when !DataClasses.IsReported(owner, context) && IsSetOnce(property, context) && MayBeInit(property, context) =>
+            ClassDeclarationSyntax owner when IsSetOnce(property, context) && !DataClasses.IsReported(owner, context) && MayBeInit(property, context) =>
                 [Hit(property, "")],
             RecordDeclarationSyntax owner when owner.IsKind(SyntaxKind.RecordDeclaration) && MayBeInit(property, context) =>
                 [Hit(property, ", and a copy made using with where it changes")],

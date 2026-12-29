@@ -52,9 +52,9 @@ internal static class AsyncScope
         function is MethodDeclarationSyntax method && !method.ReturnType.ToString().Contains(nameof(Task), StringComparison.Ordinal) && IsForced(method, context);
 
     private static bool IsForced(MethodDeclarationSyntax method, RuleContext context) =>
-        method.Modifiers.Any(SyntaxKind.OverrideKeyword) || (context.DeclaredBy(method) is IMethodSymbol declared && ImplementsForeign(declared));
+        method.Modifiers.Any(SyntaxKind.OverrideKeyword) || (context.DeclaredBy(method) is IMethodSymbol declared && IsPromised(declared, context));
 
-    private static bool ImplementsForeign(IMethodSymbol method) => method.ContainingType.AllInterfaces
+    private static bool IsPromised(IMethodSymbol method, RuleContext context) => PackedApi.Shows(method, context) || method.ContainingType.AllInterfaces
         .Where(static contract => contract.DeclaringSyntaxReferences.IsEmpty)
         .SelectMany(contract => contract.GetMembers(method.Name))
         .Any(member => MethodTwins.IsSame(method.ContainingType.FindImplementationForInterfaceMember(member), method));

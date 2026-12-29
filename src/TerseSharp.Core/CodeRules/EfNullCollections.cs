@@ -34,6 +34,6 @@ internal static class EfNullCollections
         type is INamedTypeSymbol { TypeArguments: [var item] } && RuleGuards.IsOrDerivesFrom(type, "System.Collections.IEnumerable") ? item : null;
 
     private static string Asked(SyntaxNode node, MemberAccessExpressionSyntax tested) => node.IsKind(SyntaxKind.EqualsExpression)
-        ? "!" + tested + ".Any()"
+        ? "drop the test, it is always false; ask !" + tested + ".Any() only if you want the rows without any"
         : "drop the test, or ask " + tested + ".Any()";
 }

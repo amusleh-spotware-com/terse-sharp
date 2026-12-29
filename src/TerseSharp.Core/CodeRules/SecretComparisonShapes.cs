@@ -67,13 +67,13 @@ internal static class MacOrigins
     private const int Deepest = 3;
 
     public static bool IsMac(ExpressionSyntax value, RuleContext context) =>
-        Hashes(value, 0).Any(call => context.Model is null || IsKeyed(call, context));
+        Hashes(value, context, 0).Any(call => context.Model is null || IsKeyed(call, context));
 
-    private static IEnumerable<InvocationExpressionSyntax> Hashes(ExpressionSyntax value, int depth) => depth > Deepest ? [] : OperandSyntax.Stripped(value) switch
+    private static IEnumerable<InvocationExpressionSyntax> Hashes(ExpressionSyntax value, RuleContext context, int depth) => depth > Deepest ? [] : OperandSyntax.Stripped(value) switch
     {
-        IdentifierNameSyntax name when LocalOrigins.DeclaredOnce(name)?.Initializer?.Value is { } origin => Hashes(origin, depth + 1),
+        IdentifierNameSyntax name when LocalOrigins.ValueOf(name, context) is { } origin => Hashes(origin, context, depth + 1),
         InvocationExpressionSyntax call when CallSyntax.NameOf(call.Expression) is "ComputeHash" or "HashData" => [call],
-        InvocationExpressionSyntax call when IsWritten(CallSyntax.NameOf(call.Expression)) => Sources(call).SelectMany(source => Hashes(source, depth + 1)),
+        InvocationExpressionSyntax call when IsWritten(CallSyntax.NameOf(call.Expression)) => Sources(call).SelectMany(source => Hashes(source, context, depth + 1)),
         _ => [],
     };
 

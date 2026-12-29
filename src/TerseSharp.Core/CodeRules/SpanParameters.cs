@@ -9,7 +9,7 @@ internal static class SpanParameters
 {
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
-        new(PolicyRule.ModernApi, [SyntaxKind.MethodDeclaration], Copied),
+        PackedApi.Kept(new(PolicyRule.ModernApi, [SyntaxKind.MethodDeclaration], Copied)),
     ];
 
     private static ImmutableArray<RuleHit> Copied(SyntaxNode node, RuleContext context)

@@ -20,17 +20,19 @@ internal static class LibraryChannels
         if (context.Model is null)
             return ExceptionSyntax.Candidate;
 
-        return RuleGuards.IsNamed(context.SymbolOf(call)?.ContainingType, "Grpc.Net.Client.GrpcChannel") && IsUsedUp(channel, context)
+        return RuleGuards.IsNamed(context.SymbolOf(call)?.ContainingType, "Grpc.Net.Client.GrpcChannel") && IsUsedUp(channel, context, 0)
             ? [new("opens a new gRPC connection for " + channel.Identifier.ValueText + " on every call", "keep one channel in a field, or register the client with AddGrpcClient, a channel is safe to share") { Advisory = true }]
             : [];
     }
 
-    private static bool IsUsedUp(VariableDeclaratorSyntax variable, RuleContext context) =>
-        LocalUses.UsesOf(variable, context).All(use => LibraryNames.IsReceiver(use) || IsSpentClient(use, context));
+    private const int Deepest = 4;
 
-    private static bool IsSpentClient(IdentifierNameSyntax use, RuleContext context) =>
-        use.Parent is ArgumentSyntax { Parent.Parent: BaseObjectCreationExpressionSyntax client } && IsSpent(client, context);
+    private static bool IsUsedUp(VariableDeclaratorSyntax variable, RuleContext context, int hops) => hops <= Deepest
+        && LocalUses.UsesOf(variable, context).All(use => LibraryNames.IsReceiver(use) || IsSpentClient(use, context, hops));
 
-    private static bool IsSpent(BaseObjectCreationExpressionSyntax client, RuleContext context) =>
-        LibraryNames.IsReceiver(client) || (LocalUses.VariableOf(client) is { } kept && IsUsedUp(kept, context));
+    private static bool IsSpentClient(IdentifierNameSyntax use, RuleContext context, int hops) =>
+        use.Parent is ArgumentSyntax { Parent.Parent: BaseObjectCreationExpressionSyntax client } && IsSpent(client, context, hops);
+
+    private static bool IsSpent(BaseObjectCreationExpressionSyntax client, RuleContext context, int hops) =>
+        LibraryNames.IsReceiver(client) || (LocalUses.VariableOf(client) is { } kept && IsUsedUp(kept, context, hops + 1));
 }

@@ -18,7 +18,7 @@ internal static class AspNetAddresses
             return LifetimeScope.Candidate;
 
         return IsOfClient(assignment.Left, context) && CutAddress(address.Expression, context) is { } text && !IsRequestedWhole(node)
-            ? [new("a relative address replaces the last part of " + text + ", because it has no slash at the end", "new Uri(\"" + text + "/\")")]
+            ? [new("a relative address replaces the last part of " + text + ", because it has no slash at the end", "new Uri(\"" + text + "/\")") { Advisory = true }]
             : [];
     }
 

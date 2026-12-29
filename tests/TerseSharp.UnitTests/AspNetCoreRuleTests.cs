@@ -19,12 +19,19 @@ public sealed class AspNetCoreRuleTests
     [Theory]
     [InlineData("IResult Run(int id) { if (id < 0) Results.BadRequest(); return Results.Ok(id); }", "Results.BadRequest() is created and never returned, so the client never sees it", "return Results.BadRequest() from the handler")]
     [InlineData("IActionResult Run(int id) { if (id < 0) { new BadRequestResult(); } return new ObjectResult(); }", "new BadRequestResult() is created and never returned, so the client never sees it", "return new BadRequestResult() from the handler")]
-    [InlineData("IResult Run(Task<int> work) => Results.Ok(work);", "Results.Ok gets the task work, not its result", "await it first: Results.Ok(await work)")]
-    [InlineData("IResult Run(ValueTask<int> work) => TypedResults.Ok(work);", "TypedResults.Ok gets the task work, not its result", "await it first: TypedResults.Ok(await work)")]
+    [InlineData("IResult Run(Task<int> work) => Results.Ok(work);", "Results.Ok gets the task work, not its result", "pass its result: make Run async and await work")]
+    [InlineData("IResult Run(ValueTask<int> work) => TypedResults.Ok(work);", "TypedResults.Ok gets the task work, not its result", "pass its result: make Run async and await work")]
+    [InlineData("async Task<IResult> Run(Task<int> work, bool ready) { await Task.Yield(); return Results.Ok(ready ? work : Task.FromResult(1)); }", "Results.Ok gets the task ready ? work : Task.FromResult(1), not its result", "pass its result: await (ready ? work : Task.FromResult(1))")]
     [InlineData("IResult Run(int id, string name) => Results.Ok((id, name));", "Results.Ok gets a tuple, whose fields JSON leaves out, so the client reads {}", "pass a record or an anonymous type with one property per value")]
     [InlineData("IResult Run() { using var file = File.OpenRead(\"a\"); return Results.Stream(file); }", "file is closed when the method returns, before the response is written", "drop the using of file, the result closes it once it is sent")]
     [InlineData("IActionResult Run() { using (var file = File.OpenRead(\"a\")) { return new FileStreamResult(file, \"text/plain\"); } }", "file is closed when the method returns, before the response is written", "drop the using of file, the result closes it once it is sent")]
     public void Findings_ForAResultTheClientNeverGets_SayWhy(string member, string measured, string fix) => AssertFinding(Member(member), measured, fix);
+
+    [Fact]
+    public void Findings_ForABaseAddressWithoutASlash_OnlyWarn() => AssertWarning(
+        Member("Task<string> Run(HttpClient client) { client.BaseAddress = new Uri(\"https://shop.test/api\"); return client.GetStringAsync(\"api/users\"); }"),
+        "a relative address replaces the last part of https://shop.test/api, because it has no slash at the end",
+        "new Uri(\"https://shop.test/api/\")");
 
     [Theory]
     [InlineData("IResult Run(int id) { if (id < 0) return Results.BadRequest(); return Results.Ok(id); }")]

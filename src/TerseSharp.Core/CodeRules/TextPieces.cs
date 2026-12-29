@@ -24,8 +24,11 @@ internal static class TextPieces
         _ => [.. Alternatives(text, context).Select(Part)],
     };
 
+    public static bool IsFirstVisit(ExpressionSyntax text, HashSet<string> seen) =>
+        text is not IdentifierNameSyntax name || seen.Add(name.Identifier.ValueText);
+
     private static ExpressionSyntax? Origin(IdentifierNameSyntax name, RuleContext context) =>
-        context.SymbolOf(name) is ILocalSymbol ? LocalOrigins.DeclaredOnce(name)?.Initializer?.Value : null;
+        context.SymbolOf(name) is ILocalSymbol ? LocalOrigins.ValueOf(name, context) : null;
 
     private static ImmutableArray<TextPart> Called(InvocationExpressionSyntax call, RuleContext context) =>
         (context.SymbolOf(call), call.ArgumentList.Arguments) switch

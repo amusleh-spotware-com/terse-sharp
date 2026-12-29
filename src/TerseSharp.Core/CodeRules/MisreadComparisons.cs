@@ -66,7 +66,7 @@ internal static class MisreadComparisons
         var (span, text) = textFirst ? (test.Right, test.Left) : (test.Left, test.Right);
         var negation = test.IsKind(SyntaxKind.NotEqualsExpression) ? "!" : "";
 
-        return [new(RuleGuards.Shown(test) + " compares memory addresses, not text", negation + RuleGuards.Shown(span) + ".SequenceEqual(" + RuleGuards.Shown(text) + ")")];
+        return [new(RuleGuards.Shown(test) + " compares memory addresses, not text", negation + OperandSyntax.Primary(span) + ".SequenceEqual(" + RuleGuards.Shown(text) + ")")];
     }
 
     private static bool IsPlainLiteral(ExpressionSyntax side) => side is LiteralExpressionSyntax && !side.IsKind(SyntaxKind.StringLiteralExpression);

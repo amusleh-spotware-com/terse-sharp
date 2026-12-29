@@ -30,6 +30,16 @@ public sealed class CancellationTokenRulesTests
     public void Findings_ForATokenThatDoesNotArrive_NamesTheCorrectCall(string member, string measured, string fix) => AssertFound(Forward, Class(member), measured, fix);
 
     [Theory]
+    [InlineData("set.FindAsync(id)", "put the values in one collection and pass stop after it")]
+    [InlineData("set.FindAsync(id, 2)", "put the values in one collection and pass stop after it")]
+    [InlineData("set.FindAsync(new object[] { id })", "add the argument cancellationToken: stop")]
+    public void Findings_ForACallThatGathersItsValues_AskForOneCollection(string call, string fix) => AssertFound(
+        Forward,
+        Class("sealed class Set { public Task<int> FindAsync(params object?[]? keys) => Task.FromResult(0); public Task<int> FindAsync(object?[]? keys, CancellationToken cancellationToken) => Task.FromResult(0); } async Task Run(Set set, int id, CancellationToken stop) { await " + call + "; }"),
+        "calls set.FindAsync without the token stop",
+        fix);
+
+    [Theory]
     [InlineData("async Task Run(CancellationToken stop) { await Task.Delay(10, stop); }")]
     [InlineData("async Task Run() { await Task.Delay(10); }")]
     [InlineData("async Task Run(CancellationToken stop) { await Task.Yield(); }")]

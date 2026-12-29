@@ -104,6 +104,7 @@ public sealed class FrameworkMisuseRuleTests
     [InlineData("async Task Run(Shop shop) { await shop.Orders.ToListAsync(); await shop.Returns.ToListAsync(); }")]
     [InlineData("async Task Run(Shop shop) => await Task.WhenAll(shop.Orders.ToListAsync(), Task.Delay(4));")]
     [InlineData("void Run(Shop shop, List<Order> orders) { foreach (var order in orders) shop.Orders.Add(order); shop.SaveChanges(); }")]
+    [InlineData("async Task Run(Shop shop, List<Order> orders, Queue<int> made) { foreach (var order in orders) { shop.Orders.Add(order); await shop.SaveChangesAsync(); made.Enqueue(order.Id); } }")]
     [InlineData("void Run(Shop shop, List<Order> orders) { foreach (var batch in orders.Chunk(100)) { shop.Orders.Add(batch[0]); shop.SaveChanges(); } }")]
     [InlineData("void Run(Shop shop, List<Order> orders) { var count = 0; foreach (var order in orders) { shop.Orders.Add(order); if (++count % 100 == 0) shop.SaveChanges(); } }")]
     [InlineData("void Run(Shop shop, List<List<Order>> batches) { foreach (var batch in batches) { foreach (var order in batch) shop.Orders.Add(order); shop.SaveChanges(); } }")]

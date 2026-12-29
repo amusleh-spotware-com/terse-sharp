@@ -6,26 +6,28 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class WebStages
 {
+    private const int Deepest = 4;
+
     public static CodeRule InProduct(CodeRule rule) => rule with
     {
-        Judge = (node, context) => rule.Judge(node, context) is { IsDefaultOrEmpty: false } hits && !context.IsTest && !IsForDevelopment(node) ? hits : [],
+        Judge = (node, context) => rule.Judge(node, context) is { IsDefaultOrEmpty: false } hits && !context.IsTest && !IsForDevelopment(node, context) ? hits : [],
     };
 
-    private static bool IsForDevelopment(SyntaxNode node) =>
-        node.Ancestors().Any(outer => IsGate(outer, node) || IsAfterExit(outer)) || IsInDebugRegion(node);
+    private static bool IsForDevelopment(SyntaxNode node, RuleContext context) =>
+        node.Ancestors().Any(outer => IsGate(outer, node, context) || IsAfterExit(outer, context)) || IsInDebugRegion(node);
 
-    private static bool IsGate(SyntaxNode outer, SyntaxNode node) => outer switch
+    private static bool IsGate(SyntaxNode outer, SyntaxNode node, RuleContext context) => outer switch
     {
-        IfStatementSyntax gate => Means(gate.Condition, gate.Statement.Span.Contains(node.Span)),
-        ConditionalExpressionSyntax choice => Means(choice.Condition, choice.WhenTrue.Span.Contains(node.Span)),
+        IfStatementSyntax gate => Means(gate.Condition, gate.Statement.Span.Contains(node.Span), context, 0),
+        ConditionalExpressionSyntax choice => Means(choice.Condition, choice.WhenTrue.Span.Contains(node.Span), context, 0),
         MethodDeclarationSyntax method => method.Identifier.ValueText.Contains("Development", StringComparison.Ordinal),
         _ => false,
     };
 
-    private static bool IsAfterExit(SyntaxNode outer) => outer is StatementSyntax { Parent: BlockSyntax block } step && block.Statements
+    private static bool IsAfterExit(SyntaxNode outer, RuleContext context) => outer is StatementSyntax { Parent: BlockSyntax block } step && block.Statements
         .TakeWhile(other => other != step)
         .OfType<IfStatementSyntax>()
-        .Any(static gate => Leaves(gate.Statement) && Means(gate.Condition, false));
+        .Any(gate => Leaves(gate.Statement) && Means(gate.Condition, false, context, 0));
 
     private static bool Leaves(StatementSyntax statement) => statement switch
     {
@@ -34,10 +36,10 @@ internal static class WebStages
         _ => false,
     };
 
-    private static bool Means(ExpressionSyntax condition, bool holds) => OperandSyntax.Stripped(condition) switch
+    private static bool Means(ExpressionSyntax condition, bool holds, RuleContext context, int hops) => hops <= Deepest && OperandSyntax.Stripped(condition) switch
     {
-        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } not => Means(not.Operand, !holds),
-        IdentifierNameSyntax name when LocalOrigins.DeclaredOnce(name)?.Initializer is { Value: var origin } => Means(origin, holds),
+        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } not => Means(not.Operand, !holds, context, hops),
+        IdentifierNameSyntax name when LocalOrigins.ValueOf(name, context) is { } origin => Means(origin, holds, context, hops + 1),
         var test => test.ToString().Contains(holds ? "Development" : "IsProduction", StringComparison.OrdinalIgnoreCase),
     };
 

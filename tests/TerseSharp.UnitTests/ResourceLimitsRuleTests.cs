@@ -49,7 +49,12 @@ public sealed class ResourceLimitsRuleTests
     [InlineData("public void Run(IFormFile file) { using var archive = new ZipArchive(file.OpenReadStream()); if (archive.Entries.Sum(entry => entry.Length) > 1000) return; archive.ExtractToDirectory(\"out\"); }")]
     [InlineData("public async Task<string> Run() { using var reader = new StreamReader(Request.Body); return await reader.ReadToEndAsync(); }")]
     [InlineData("public Task<string> Run() => client.GetStringAsync(\"https://shop.test\");")]
+    [InlineData("public void Run() { void Read(Stream body) { var upload = body; using var archive = new ZipArchive(upload); archive.ExtractToDirectory(\"out\"); } void Send(Stream upload) { var body = upload; body.Flush(); } Read(Stream.Null); Send(Stream.Null); }")]
     public void Findings_ForAReadThatIsBounded_AreNone(string member) => AssertSilent(member);
+
+    [Fact]
+    public void Findings_ForAStreamMadeFromItself_End() =>
+        Assert.Empty(Probe.Measured(WebStubs.Controller("public void Run() { Stream packed = packed; using var archive = new ZipArchive(packed); archive.ExtractToDirectory(\"out\"); }")));
 
     [Fact]
     public void Judge_InATestProject_LeavesTheShapesAlone()

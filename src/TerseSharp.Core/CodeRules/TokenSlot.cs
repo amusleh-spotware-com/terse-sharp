@@ -23,6 +23,10 @@ internal static class TokenSlot
 
     public static bool TakesToken(IParameterSymbol parameter) => TaskTypes.IsToken(parameter.Type);
 
+    public static bool GathersValues(InvocationExpressionSyntax call, RuleContext context) =>
+        context.Model?.GetOperation(call, context.Token) is IInvocationOperation operation
+        && operation.Arguments.Any(static argument => argument.ArgumentKind is ArgumentKind.ParamArray or ArgumentKind.ParamCollection);
+
     public static bool StartsWork(IMethodSymbol method) =>
         TaskTypes.IsInTasks(method.ContainingType) && method.Name is "Run" or "StartNew" or "ContinueWith";
 

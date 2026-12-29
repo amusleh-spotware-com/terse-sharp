@@ -33,7 +33,7 @@ internal static class AspNetPayloads
         var callee = CallSyntax.TextOf(call.Expression);
 
         if (TaskTypes.IsWork(type))
-            return [new(callee + " gets the task " + RuleGuards.Shown(value) + ", not its result", "await it first: " + callee + "(await " + RuleGuards.Shown(value) + ")")];
+            return [new(callee + " gets the task " + RuleGuards.Shown(value) + ", not its result", "pass its result: " + AsyncScope.AwaitFix(call, OperandSyntax.Primary(value), context))];
 
         return type is { IsTupleType: true } && !WritesFields(call, context)
             ? [new(callee + " gets a tuple, whose fields JSON leaves out, so the client reads {}", "pass a record or an anonymous type with one property per value")]

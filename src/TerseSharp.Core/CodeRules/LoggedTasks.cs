@@ -29,7 +29,7 @@ internal static class LoggedTasks
 
     private static RuleHit Printed(ArgumentSyntax argument, RuleContext context) => new(
         "the log prints the type name of " + RuleGuards.Shown(argument) + ", not its result",
-        context.TypeOf(argument.Expression) is INamedTypeSymbol { IsGenericType: true } ? "await " + RuleGuards.Shown(argument) : "log what you need from it, such as its Status")
+        context.TypeOf(argument.Expression) is INamedTypeSymbol { IsGenericType: true } ? "await " + OperandSyntax.Primary(argument.Expression) : "log what you need from it, such as its Status")
     {
         At = argument,
     };

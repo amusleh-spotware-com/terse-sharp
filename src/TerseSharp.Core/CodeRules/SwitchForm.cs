@@ -16,15 +16,15 @@ internal sealed record SwitchForm(string Operand, string Text)
             return null;
 
         return KeepTheirTypes([.. arms.Select(static arm => arm.Result), last.Value], context)
-            ? Written(RuleGuards.Shown(tests[0].Operand), [.. tests.Zip(arms, static (test, arm) => test.Pattern + " => " + RuleGuards.Shown(arm.Result))], last)
+            ? Written(tests[0].Operand, [.. tests.Zip(arms, static (test, arm) => test.Pattern + " => " + RuleGuards.Shown(arm.Result))], last)
             : null;
     }
 
-    private static SwitchForm Written(string operand, ImmutableArray<string> arms, BranchOutcome last)
+    private static SwitchForm Written(ExpressionSyntax operand, ImmutableArray<string> arms, BranchOutcome last)
     {
         IEnumerable<string> shown = arms.Length > ShownArms ? [.. arms.Take(ShownArms), "..."] : arms;
 
-        return new(operand, operand + " switch { " + string.Join(", ", shown) + ", _ => " + last.Text + " }");
+        return new(RuleGuards.Shown(operand), OperandSyntax.Primary(operand) + " switch { " + string.Join(", ", shown) + ", _ => " + last.Text + " }");
     }
 
     private static bool TestOneValue(ImmutableArray<TestedValue> tests) =>

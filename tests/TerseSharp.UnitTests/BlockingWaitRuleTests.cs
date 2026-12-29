@@ -105,6 +105,7 @@ public sealed class BlockingWaitRuleTests
     [InlineData("void Run(Task a, Task b) { Task.WaitAll([a, b], 1000); }", "blocks on Task.WaitAll([a, b], 1000)", "make Run async and await Task.WhenAll with the same tasks and limit")]
     [InlineData("void Run(Job? job) => job?.Stop().GetAwaiter().GetResult(); sealed class Job { public Task Stop() => Task.CompletedTask; }", "blocks on job.Stop().GetAwaiter().GetResult()", "make Run async and await job.Stop()")]
     [InlineData("async Task Run(CancellationToken stop) { Load(1); await Task.Yield(); } void Load(int id) { } Task LoadAsync(int id, CancellationToken stop) => Task.CompletedTask;", "calls Load(1) synchronously in an async method", "await LoadAsync(1, stop)")]
+    [InlineData("async Task Run(CancellationToken stop) { Load(1); await Task.Yield(); } void Load(params int[] ids) { } Task LoadAsync(int[] ids, CancellationToken stop) => Task.CompletedTask; Task LoadAsync(params int[] ids) => Task.CompletedTask;", "calls Load(1) synchronously in an async method", "await LoadAsync(1)")]
     [InlineData("int Run(bool left, Task<int> a, Task<int> b) { Task.WaitAll(a, b); return (left ? a : b).Result; }", "blocks on Task.WaitAll(a, b)", "make Run async and await Task.WhenAll with the same tasks")]
     public void Findings_ForAMemberThatCannotSimplyBecomeAsync_NamesAFixThatCompiles(string member, string measured, string fix) => AssertFound(member, measured, fix);
 }

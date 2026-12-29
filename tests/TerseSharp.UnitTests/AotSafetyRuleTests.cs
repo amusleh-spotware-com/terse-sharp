@@ -133,7 +133,7 @@ public sealed class AotSafetyRuleTests
     public Task Findings_ForAnAssemblyLocation_OfferTheBaseDirectory() => AssertFoundAsync(
         LocationRead,
         "typeof(Sample).Assembly.Location is empty in a single-file or native AOT app",
-        "AppContext.BaseDirectory, the folder of the app");
+        "AppContext.BaseDirectory for the folder of the app, or Environment.ProcessPath for its file");
 
     [Theory]
     [InlineData("sealed class Sample { string Where(Assembly assembly) => assembly.Location is { Length: > 0 } path ? path : AppContext.BaseDirectory; }")]

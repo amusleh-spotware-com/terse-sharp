@@ -95,6 +95,40 @@ public sealed class CopyToLookRuleTests
         Assert.Single(Probe.Measured(Class(member)));
     }
 
+    private const string CoreWithoutRanges = """
+        #nullable disable
+        namespace System
+        {
+            public class Object { }
+            public abstract class ValueType { }
+            public abstract class Enum : ValueType { }
+            public abstract class Array { }
+            public class Attribute { }
+            public struct Void { }
+            public struct Boolean { }
+            public struct Char { }
+            public struct Int32 { }
+            public sealed class String
+            {
+                public string[] Split(char separator) => null;
+                public int IndexOf(char value) => 0;
+                public int LastIndexOf(char value) => 0;
+                public string Substring(int start) => null;
+                public string Substring(int start, int length) => null;
+            }
+        }
+        """;
+
+    [Theory]
+    [InlineData("s.Split(',')[0]", "(s.IndexOf(',') is var cut and >= 0 ? s.Substring(0, cut) : s)")]
+    [InlineData("s.Split('/')[^1]", "s.Substring(s.LastIndexOf('/') + 1)")]
+    public void Findings_ForAFrameworkWithoutRanges_OfferSubstring(string code, string fix)
+    {
+        var older = Probe with { References = [], Others = [CoreWithoutRanges] };
+
+        Assert.Equal([fix], older.Findings("#nullable disable\npublic class Sample { string Run(string s) => " + code + "; }").Select(static finding => finding.Fix));
+    }
+
     private static string Class(string members) =>
         "using System; using System.Collections.Generic; using System.Linq.Expressions; using System.Threading.Tasks; public class Sample { " + members + " }";
 }

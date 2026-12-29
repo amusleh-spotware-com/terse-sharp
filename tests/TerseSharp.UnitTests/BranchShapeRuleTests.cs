@@ -98,6 +98,17 @@ public sealed class BranchShapeRuleTests
     public void Findings_ForTestsAPatternCannotJoin_StaysSilent(string member) => AssertSilent(member);
 
     [Theory]
+    [InlineData("int Run(int n) { if (n % 4 == 0) return 10; if (n % 4 == 1) return 20; if (n % 4 == 2) return 30; return 40; }", "3 if arms in a row test n % 4", "return (n % 4) switch { 0 => 10, 1 => 20, 2 => 30, _ => 40 }")]
+    [InlineData("int Run(int n) { if ((n & 3) == 0) return 10; if ((n & 3) == 1) return 20; if ((n & 3) == 2) return 30; return 40; }", "3 if arms in a row test (n & 3)", "return (n & 3) switch { 0 => 10, 1 => 20, 2 => 30, _ => 40 }")]
+    [InlineData("int Run(int n) => n % 3 == 0 ? 1 : n % 3 == 1 ? 2 : 3;", "nests n % 3 == 1 ? 2 : 3 in another conditional", "(n % 3) switch { 0 => 1, 1 => 2, _ => 3 }")]
+    public void Findings_ForAnOperandLooserThanTheSwitch_KeepItInParentheses(string member, string measured, string fix) => AssertFound(member, measured, fix);
+
+    [Theory]
+    [InlineData("bool Run(char x) => x >= '0' && x <= '9';")]
+    [InlineData("bool Run(char x, bool ready) => ready && x >= '0' && x <= '9';")]
+    public void Findings_ForADigitTest_LeaveItToTheDigitRule(string member) => AssertSilent(member);
+
+    [Theory]
     [InlineData(LanguageVersion.CSharp7_3, "int Run(int x) { if (x == 1) return 5; if (x == 2) return 6; if (x == 3) return 7; return 8; }")]
     [InlineData(LanguageVersion.CSharp8, "int Run(int x) { if (x < 1) return 5; if (x < 2) return 6; if (x < 3) return 7; return 8; }")]
     [InlineData(LanguageVersion.CSharp8, "bool Run(int x) { return x >= 1 && x <= 9; }")]

@@ -68,6 +68,17 @@ public sealed class WebSecurityOutputTests
     [InlineData("void Set(ScanOptions options) => options.DetailedErrors = true;")]
     public void Findings_ForASettingThatIsSafe_AreNone(string member) => AssertSilent(member);
 
+    [Theory]
+    [InlineData("void Set(WebApplication app) { void Open(bool off) { var on = !off; if (on) app.UseDeveloperExceptionPage(); } void Close(bool on) { var off = !on; Console.WriteLine(off); } Open(true); Close(true); }")]
+    [InlineData("void Set(WebApplication app) { bool on = !on; if (on) app.UseDeveloperExceptionPage(); }")]
+    public void Findings_ForAGateThatLeadsBackToItself_KeepTheFinding(string member) =>
+        Assert.Equal(["shows source code and headers to everyone who causes an error"], Probe.Measured(WebStubs.Controller(member)));
+
+    [Fact]
+    public void Findings_ForAPageBuiltFromItself_End() => Assert.Equal(
+        ["writes text into the page as HTML, script included"],
+        Probe.Measured(WebStubs.Controller("public IActionResult Run() { string text = text + text; return Content(text, \"text/html\"); }")));
+
     [Fact]
     public void Findings_AtReject_KeepPlainHttpMetadataAtWarn()
     {

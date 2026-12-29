@@ -92,6 +92,10 @@ public sealed class LibraryMisuseRuleTests
     [InlineData("sealed class PaidValidator : AbstractValidator<Shop.Order> { public PaidValidator() { RuleFor(order => order.Name).NotEmpty().When(order => order.IsPaid).NotNull().When(order => order.IsOpen); } }", "the second When also decides whether NotEmpty runs, a condition covers every rule before it", "When(order => order.IsOpen, ApplyConditionTo.CurrentValidator)")]
     public void Findings_ForACallThatIsOftenWrong_Warn(string member, string measured, string fix) => AssertWarning(Member(member), measured, fix);
 
+    [Fact]
+    public void Findings_ForAClientMadeFromItself_End() =>
+        Assert.Empty(Probe.Measured(Member("int Run() { var channel = GrpcChannel.ForAddress(\"https://shop.test\"); Shop.Greeter greeter = new Shop.Greeter(greeter, channel); return 4; }")));
+
     [Theory]
     [InlineData("GrpcChannel? channel; void Run() { channel = GrpcChannel.ForAddress(\"https://shop.test\"); }")]
     [InlineData("GrpcChannel Run() { var channel = GrpcChannel.ForAddress(\"https://shop.test\"); return channel; }")]

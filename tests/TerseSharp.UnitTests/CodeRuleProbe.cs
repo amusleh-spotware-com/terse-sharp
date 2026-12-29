@@ -25,6 +25,8 @@ internal sealed record CodeRuleProbe(PolicyRule Rule)
 
     public string Path { get; init; } = "Sample.cs";
 
+    public Project? Project { get; init; }
+
     public ImmutableArray<MetadataReference> References { get; init; } = Framework;
 
     public IReadOnlyList<PolicyFinding> Findings(string source)
@@ -38,7 +40,7 @@ internal sealed record CodeRuleProbe(PolicyRule Rule)
         if (!CodeRuleScan.NeedsModel(root, options))
             return CodeRuleScan.Findings(root, new RuleContext(options, null) { Path = Path }, null);
 
-        return Reported(root, new RuleContext(options, compilation.GetSemanticModel(tree)) { Path = Path, Compilations = [compilation] });
+        return Reported(root, new RuleContext(options, compilation.GetSemanticModel(tree)) { Path = Path, Project = Project, Compilations = [compilation] });
     }
 
     public string[] Measured(string source) => [.. Findings(source).Select(static finding => finding.Measured)];

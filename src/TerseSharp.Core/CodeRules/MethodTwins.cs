@@ -11,6 +11,9 @@ internal static class MethodTwins
     public static bool StartsLike(ImmutableArray<IParameterSymbol> longer, ImmutableArray<IParameterSymbol> shorter) =>
         shorter.Length <= longer.Length && shorter.Zip(longer).All(static pair => IsSameKind(pair.First, pair.Second));
 
+    public static bool GathersLike(IMethodSymbol longer, IMethodSymbol shorter) =>
+        shorter.Parameters is not [.., { IsParams: true } values] || longer.Parameters[values.Ordinal].IsParams;
+
     public static bool IsEnclosing(IMethodSymbol method, SyntaxNode node, RuleContext context) => node.Ancestors()
         .OfType<MethodDeclarationSyntax>()
         .Any(outer => context.DeclaredBy(outer) is IMethodSymbol declared && Declares(declared, method.OriginalDefinition));

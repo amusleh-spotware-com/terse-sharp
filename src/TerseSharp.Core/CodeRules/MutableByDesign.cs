@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core.CodeRules;
@@ -43,9 +44,11 @@ internal static class MutableByDesign
             || (settable.Any(static property => property.Name.EndsWith("Id", StringComparison.Ordinal)) && UsesEntityFramework(context));
     }
 
+    private static readonly ConditionalWeakTable<Solution, StrongBox<bool>> Known = [];
+
     private static bool UsesEntityFramework(RuleContext context) =>
         Contexts.Any(context.References)
-        || context.Project?.Solution.Projects.SelectMany(static project => project.MetadataReferences).Any(static reference => IsEntityFramework(reference.Display)) is true;
+        || (context.Project is { } owner && Known.GetValue(owner.Solution, static solution => new(solution.Projects.SelectMany(static project => project.MetadataReferences).Any(static reference => IsEntityFramework(reference.Display)))).Value);
 
     private static bool IsEntityFramework(string? assembly) =>
         Path.GetFileName(assembly.AsSpan()) is "Microsoft.EntityFrameworkCore.dll" or "EntityFramework.dll";

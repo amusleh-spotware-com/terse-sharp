@@ -48,9 +48,11 @@ internal static class SplitShapes
     {
         LiteralExpressionSyntax { Token.Value: 0 } when context.Compiles(LanguageFeature.RelationalPattern) => FirstPart(split, context),
         LiteralExpressionSyntax { Token.Value: int position } when SpanMembers.TakesRanges(context) && SpanMembers.AllowsLocal(split, context) => NumberedPart(split, position),
-        PrefixUnaryExpressionSyntax when SplitCall.CutsAtCharacter(split, context) => LastPart(split),
+        PrefixUnaryExpressionSyntax when SplitCall.CutsAtCharacter(split, context) => LastPart(split, context),
         _ => null,
     };
+
+    private const string Ranges = "System.Range";
 
     private static string NumberedPart(InvocationExpressionSyntax split, int position)
     {
@@ -67,12 +69,18 @@ internal static class SplitShapes
         var text = SubjectOf(split);
         var cut = FreeName.Near(split, "cut");
         var comparison = SplitCall.CutsAtCharacter(split, context) ? "" : ", StringComparison.Ordinal";
+        var first = text + (context.Resolves(Ranges) ? "[.." + cut + "]" : ".Substring(0, " + cut + ")");
 
-        return Opening(split) + "(" + text + ".IndexOf(" + SplitCall.SeparatorOf(split) + comparison + ") is var " + cut + " and >= 0 ? " + text + "[.." + cut + "] : " + text + ")";
+        return Opening(split) + "(" + text + ".IndexOf(" + SplitCall.SeparatorOf(split) + comparison + ") is var " + cut + " and >= 0 ? " + first + " : " + text + ")";
     }
 
-    private static string LastPart(InvocationExpressionSyntax split) =>
-        Opening(split) + SubjectOf(split) + "[(" + SubjectOf(split) + ".LastIndexOf(" + SplitCall.SeparatorOf(split) + ") + 1)..]";
+    private static string LastPart(InvocationExpressionSyntax split, RuleContext context)
+    {
+        var text = SubjectOf(split);
+        var start = text + ".LastIndexOf(" + SplitCall.SeparatorOf(split) + ") + 1";
+
+        return Opening(split) + text + (context.Resolves(Ranges) ? "[(" + start + ")..]" : ".Substring(" + start + ")");
+    }
 
     private static string Opening(InvocationExpressionSyntax split) =>
         CanRepeat(split) ? "" : "var " + SubjectOf(split) + " = " + SplitCall.WrittenText(split) + "; ";

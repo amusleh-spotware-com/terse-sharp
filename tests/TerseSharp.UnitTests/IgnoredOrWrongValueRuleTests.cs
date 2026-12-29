@@ -82,6 +82,7 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("bool Run(List<int> items) => 0 < items.IndexOf(3);", "items.IndexOf(3) > 0 misses a match at position 0", "items.IndexOf(3) >= 0")]
     [InlineData("""bool Run(ReadOnlySpan<char> text) => text == "abc";""", """text == "abc" compares memory addresses, not text""", """text.SequenceEqual("abc")""")]
     [InlineData("bool Run(ReadOnlySpan<char> text, string name) => name != text;", "name != text compares memory addresses, not text", "!text.SequenceEqual(name)")]
+    [InlineData("bool Run(char[] text, string name) => (ReadOnlySpan<char>)text == name;", "(ReadOnlySpan<char>)text == name compares memory addresses, not text", "((ReadOnlySpan<char>)text).SequenceEqual(name)")]
     [InlineData("""string Run(string root) => Path.Combine(root, "/logs");""", """Path.Combine drops everything before "/logs", which starts with a separator""", "remove the leading separator, or join with Path.Join")]
     [InlineData("""string Run(string root, string name) => Path.Combine(root, $"/{name}");""", """Path.Combine drops everything before $"/{name}", which starts with a separator""", "remove the leading separator, or join with Path.Join")]
     [InlineData("""const string Folder = "/logs"; string Run(string root) => Path.Combine(root, Folder);""", "Path.Combine drops everything before Folder, which starts with a separator", "remove the leading separator, or join with Path.Join")]

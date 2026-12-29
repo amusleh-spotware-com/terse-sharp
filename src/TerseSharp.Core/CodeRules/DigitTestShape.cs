@@ -22,6 +22,8 @@ internal static class DigitTestShape
             : [];
     }
 
+    public static bool Covers(BinaryExpressionSyntax range, RuleContext context) => TestedBy(range) is { } tested && IsCharacter(tested, context);
+
     private static bool IsCharacter(ExpressionSyntax tested, RuleContext context) =>
         context.TypeOf(tested) is { SpecialType: SpecialType.System_Char } && context.Resolves("System.Char", nameof(char.IsAsciiDigit));
 

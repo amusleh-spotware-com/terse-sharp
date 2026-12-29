@@ -20,7 +20,7 @@ internal static class TaskLifetimeShapes
 
         var shown = RuleGuards.Shown(resource);
 
-        return [new(string.Create(CultureInfo.InvariantCulture, $"using disposes the task {shown}, not its result"), "await " + shown) { At = resource }];
+        return [new(string.Create(CultureInfo.InvariantCulture, $"using disposes the task {shown}, not its result"), "await " + OperandSyntax.Primary(resource)) { At = resource }];
     }
 
     private static ExpressionSyntax? ResourceOf(SyntaxNode node) => node is UsingStatementSyntax { Expression: { } expression }

@@ -17,6 +17,12 @@ internal static class LocalOrigins
         return declared is [var only] && !IsWritten(member, name) ? only : null;
     }
 
+    public static ExpressionSyntax? ValueOf(IdentifierNameSyntax name, RuleContext context) =>
+        DeclaredOnce(name) is { Initializer.Value: var value } local && IsSame(name, local, context) ? value : null;
+
+    private static bool IsSame(IdentifierNameSyntax name, VariableDeclaratorSyntax local, RuleContext context) =>
+        context.Model is null || SymbolEqualityComparer.Default.Equals(context.SymbolOf(name), context.DeclaredBy(local));
+
     public static bool IsWritten(SyntaxNode scope, IdentifierNameSyntax name) => scope.DescendantNodes().Any(node => node switch
     {
         AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } => IsNamed(target.Identifier, name),

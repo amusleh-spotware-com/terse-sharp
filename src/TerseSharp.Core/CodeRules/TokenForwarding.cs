@@ -54,7 +54,7 @@ internal static class TokenForwarding
 
         return new(
             string.Create(CultureInfo.InvariantCulture, $"calls {CallSyntax.TextOf(call.Expression)} without the token {token.Expression}"),
-            string.Create(CultureInfo.InvariantCulture, $"add the argument {slot.Name}: {token.Expression}"));
+            TokenSlot.GathersValues(call, context) ? Gathered(token.Expression) : string.Create(CultureInfo.InvariantCulture, $"add the argument {slot.Name}: {token.Expression}"));
     }
 
     private static RuleHit? Misplaced(InvocationExpressionSyntax call, RuleContext context)
@@ -65,9 +65,11 @@ internal static class TokenForwarding
         return TokenIn(call, context) is { } token
             ? new(
                 string.Create(CultureInfo.InvariantCulture, $"passes {token} as a value of {values.Name}, not as the token"),
-                string.Create(CultureInfo.InvariantCulture, $"put the values in one collection and pass {token} after it"))
+                Gathered(token.ToString()))
             : null;
     }
+
+    private static string Gathered(string token) => "put the values in one collection and pass " + token + " after it";
 
     private static bool HasTokenOverload(IMethodSymbol method) =>
         TaskTypes.IsWork(method.ReturnType)

@@ -120,6 +120,10 @@ public sealed class SecurityBasicsRuleTests
     [InlineData("""public void Run(DbCommand command) => Find(command, "admin"); private static void Find(DbCommand command, string wanted) { command.CommandText = "SELECT * FROM Users WHERE Name = '" + wanted + "'"; }""")]
     public void Findings_ForSqlTextNobodyCanChange_StaysSilent(string member) => AssertSilent(member);
 
+    [Fact]
+    public void Findings_ForSqlTextBuiltFromItself_End() =>
+        Assert.Empty(Probe.Measured(Class("public void Run(DbCommand command) { string sql = sql + sql + sql; command.CommandText = sql; }")));
+
     [Theory]
     [InlineData("""public XmlNode? Run(XmlDocument document, string name) => document.SelectSingleNode("//user[@name='" + name + "']");""", "joins name into an XPath expression", "keep the path constant and compare name with the value of each node in C#")]
     [InlineData("""public void Run(DirectorySearcher searcher, string name) { searcher.Filter = $"(&(objectClass=user)(cn={name}))"; }""", "joins name into an LDAP filter", @"escape name first: \ * ( ) and NUL become \5c \2a \28 \29 \00")]

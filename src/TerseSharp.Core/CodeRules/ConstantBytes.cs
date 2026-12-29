@@ -39,7 +39,7 @@ internal static class ConstantBytes
 
     private static ExpressionSyntax? Origin(ExpressionSyntax name, RuleContext context) => context.SymbolOf(name) switch
     {
-        ILocalSymbol when name is IdentifierNameSyntax local => LocalOrigins.DeclaredOnce(local)?.Initializer?.Value,
+        ILocalSymbol when name is IdentifierNameSyntax local => LocalOrigins.ValueOf(local, context),
         IFieldSymbol { IsReadOnly: true, IsStatic: true } field => InitialOf(field, name, context),
         IPropertySymbol { SetMethod: null, IsStatic: true } property => InitialOf(property, name, context),
         _ => null,

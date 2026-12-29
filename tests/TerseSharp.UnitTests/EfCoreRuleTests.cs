@@ -193,7 +193,8 @@ public sealed class EfCoreRuleTests
     [InlineData("object Run(Shop db) { IEnumerable<Order> orders = db.Orders; return orders.First(o => o.Id == 3); }", "orders is an IEnumerable<Order>, so First filters in memory after the database sent every row", "declare orders as IQueryable<Order>")]
     [InlineData("object Run(Shop db, string column) => db.Orders.OrderBy(o => column);", "OrderBy sorts by column, which is the same for every row", "name the column: o => EF.Property<object>(o, column)")]
     [InlineData("object Run(Shop db) => db.Orders.OrderBy(_ => 1).Skip(5);", "OrderBy sorts by 1, which is the same for every row", "sort by a column of the row, or drop the call")]
-    [InlineData("object Run(Shop db) => db.Orders.Where(o => o.Lines == null);", "o.Lines is a collection navigation, which is never null in the database", "!o.Lines.Any()")]
+    [InlineData("object Run(Shop db) => db.Orders.Where(o => o.Lines == null);", "o.Lines is a collection navigation, which is never null in the database", "drop the test, it is always false; ask !o.Lines.Any() only if you want the rows without any")]
+    [InlineData("object Run(Shop db) => db.Orders.Where(o => o.Lines == null || o.Lines.Any(l => l.Name == \"a\"));", "o.Lines is a collection navigation, which is never null in the database", "drop the test, it is always false; ask !o.Lines.Any() only if you want the rows without any")]
     [InlineData("async Task<object> Run(Shop db) => await db.Orders.FirstAsync(o => o.Lines != null);", "o.Lines is a collection navigation, which is never null in the database", "drop the test, or ask o.Lines.Any()")]
     public void Findings_ForAQueryThatAsksTheWrongThing_SayWhatToAsk(string member, string measured, string fix) => AssertFinding(Class(member), measured, fix);
 
