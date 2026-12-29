@@ -23,7 +23,7 @@ public static class PolicyGate
         var before = new PolicyTarget(workspace.Solution, changed, workspace.Root);
         var target = before with { Solution = after };
         var ruled = await IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
-        var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
+        var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, PolicyAnalyzers.Budget, cancellationToken).ConfigureAwait(false);
 
         return Verdict([.. ruled.Findings, .. analyzed.Findings], options, overridden) with
         {

@@ -10,12 +10,12 @@ internal static class PolicyAnalyzers
 {
     private const string MemoKey = "policy-analyzer";
 
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan Budget = TimeSpan.FromSeconds(3);
 
     private static readonly FrozenSet<string> QueryIds =
         FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "CA1304", "CA1305", "CA1307", "CA1309", "CA1310", "CA1311", "CA1862", "MA0006", "MA0011", "RCS1155");
 
-    public static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)
+    public static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, TimeSpan budget, CancellationToken cancellationToken)
     {
         var wanted = options.AnalyzerActions();
 
@@ -24,7 +24,7 @@ internal static class PolicyAnalyzers
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        deadline.CancelAfter(Budget);
+        deadline.CancelAfter(budget);
 
         try
         {
@@ -35,13 +35,13 @@ internal static class PolicyAnalyzers
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new([], [Unjudged(wanted.Count)], []);
+            return new([], [Unjudged(wanted.Count, budget)], []);
         }
     }
 
-    private static string Unjudged(int count) => string.Create(
+    private static string Unjudged(int count, TimeSpan budget) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{count} analyzer id(s) not judged on this edit - they passed the {Budget.TotalSeconds:0} s budget; analyze reports them");
+        $"{count} analyzer id(s) not judged on this edit - they passed the {budget.TotalSeconds:0} s budget; analyze reports them");
 
     private static async Task<List<PolicyFinding>> FoundAsync(PolicyTarget target, FrozenDictionary<string, PolicyAction> wanted, CancellationToken cancellationToken)
     {
