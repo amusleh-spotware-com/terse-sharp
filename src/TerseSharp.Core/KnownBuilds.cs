@@ -7,7 +7,7 @@ internal readonly record struct SourceStamp(string Path, DateTime WrittenUtc)
     public static SourceStamp Taken(string path) => new(path, new FileInfo(path).LastWriteTimeUtc);
 }
 
-internal sealed record EvaluatedBuild(ProjectBuild Build, string[] Constants, bool ChoosesFiles, string[] Choices, SourceStamp[] Sources);
+internal sealed record EvaluatedBuild(ProjectBuild Build, string[] Constants, string[] Files, string[] Choices, SourceStamp[] Sources);
 
 internal static class KnownBuilds
 {

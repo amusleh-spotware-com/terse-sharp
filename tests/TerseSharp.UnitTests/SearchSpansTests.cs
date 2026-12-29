@@ -61,6 +61,17 @@ public sealed class SearchSpansTests
         Assert.InRange(text.Length, 2000, 2400);
     }
 
+    [Fact]
+    public async Task MatchesOnlyAndUnique_OnAHugeLine_ListsNoMoreThanMaxResultsAndCountsTheRest()
+    {
+        var text = await SearchAsync(string.Join(' ', Enumerable.Range(1000, 5000)), unique: true, @"\d+");
+
+        Assert.Contains("5000 matches on the 1 line(s) shown", text, StringComparison.Ordinal);
+        Assert.Contains("\n100 of the 5000 distinct are listed - narrow the expression, glob= or maxResults=\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nids.txt:1  1099", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ids.txt:1  1100", text, StringComparison.Ordinal);
+    }
+
     private static async Task<string> SearchAsync(string content, bool unique, params string[] expressions)
     {
         var folder = Directory.CreateTempSubdirectory("terse-spans-");

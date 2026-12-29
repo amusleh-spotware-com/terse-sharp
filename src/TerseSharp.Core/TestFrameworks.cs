@@ -14,7 +14,8 @@ internal static class TestFrameworks
         .Any(IsNamed);
 
     public static bool IsPackage(string package) =>
-        IsNamed(package) && !package.EndsWith(".Analyzers", StringComparison.OrdinalIgnoreCase);
+        (IsNamed(package) || package.Equals("Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase))
+        && !package.EndsWith(".Analyzers", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsNamed(string name) =>
         Array.Exists(Names, framework => name.Contains(framework, StringComparison.OrdinalIgnoreCase));

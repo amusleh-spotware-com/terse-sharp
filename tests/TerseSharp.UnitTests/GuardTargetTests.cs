@@ -26,6 +26,9 @@ public sealed class GuardTargetTests : IDisposable
     [InlineData("dotnet msbuild PLAIN/X.csproj -t:Restore")]
     [InlineData("msbuild PLAIN/X.sln /p:Configuration=Release")]
     [InlineData("dotnet build PLAIN")]
+    [InlineData("dotnet build --no-restore PLAIN/X.csproj")]
+    [InlineData("dotnet test --project PLAIN/X.csproj --filter Foo")]
+    [InlineData("cd PLAIN && dotnet test -p:Version=1 --logger trx --results-directory out/results")]
     [InlineData("cd PLAIN && dotnet build")]
     [InlineData("(cd PLAIN && dotnet build)")]
     [InlineData("(cd PLAIN && dotnet build 2>&1 | tail -5)")]
@@ -95,6 +98,14 @@ public sealed class GuardTargetTests : IDisposable
     [InlineData("(npm test) | cd PLAIN; cat README.md")]
     [InlineData("(npm test) && (npm test) && cd PLAIN; cat README.md")]
     [InlineData("(cd PLAIN && cat a.txt) > README.md; dotnet build")]
+    [InlineData("cd PLAIN && dotnet test --project=SERVED/tests/TerseSharp.UnitTests/TerseSharp.UnitTests.csproj")]
+    [InlineData("cd PLAIN && dotnet test --solution:SERVED/TerseSharp.slnx")]
+    [InlineData("cd PLAIN && dotnet watch --project SERVED/src/TerseSharp.Core test")]
+    [InlineData("cd PLAIN && dotnet vstest SERVED/tests/a.dll")]
+    [InlineData("cd PLAIN && dotnet test SERVED/tests/a.dll")]
+    [InlineData("cd PLAIN && dotnet build X.csproj SERVED")]
+    [InlineData("cd PLAIN && dotnet build @args.rsp")]
+    [InlineData("dotnet test --diagnostic-output-directory PLAIN")]
     public void Guard_ForACommandThatMayStillRunInTheTree_DeniesItAndRewritesNothing(string template)
     {
         var verdict = Bash(template);
@@ -107,6 +118,7 @@ public sealed class GuardTargetTests : IDisposable
         ToolGuard.Inspect("Bash", new JsonObject { ["command"] = Placed(template) }, Fixtures.RepositoryRoot);
 
     private string Placed(string template) => template
+        .Replace("SERVED", Fixtures.RepositoryRoot.Replace('\\', '/'), StringComparison.Ordinal)
         .Replace("PLAIN", plain.FullName.Replace('\\', '/'), StringComparison.Ordinal)
         .Replace("OTHER", dotnet.FullName.Replace('\\', '/'), StringComparison.Ordinal);
 }

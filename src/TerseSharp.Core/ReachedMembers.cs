@@ -46,11 +46,23 @@ internal static class ReachedMembers
         if (left is null || right is null)
             return left is null && right is null;
 
-        var declared = Declared(left, cancellationToken);
-
-        return declared == Declared(right, cancellationToken)
-            && (declared is not null || string.Equals(left.GetDocumentationCommentId(), right.GetDocumentationCommentId(), StringComparison.Ordinal));
+        return (Declared(left, cancellationToken), Declared(right, cancellationToken)) switch
+        {
+            (null, null) => SameImplicit(left, right, cancellationToken),
+            var (one, other) => one == other,
+        };
     }
+
+    private static bool SameImplicit(ISymbol left, ISymbol right, CancellationToken cancellationToken) =>
+        left.ContainingType is { } container && Declared(container, cancellationToken) is { } declared
+            ? right.ContainingType is { } other && declared == Declared(other, cancellationToken) && string.Equals(Signature(left), Signature(right), StringComparison.Ordinal)
+            : string.Equals(left.GetDocumentationCommentId(), right.GetDocumentationCommentId(), StringComparison.Ordinal);
+
+    private static string Signature(ISymbol symbol) => symbol.MetadataName + "(" + string.Join(
+        ',',
+        symbol is IMethodSymbol method
+            ? method.Parameters.Select(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, symbol.ContainingType) ? "this" : parameter.Type.ToDisplayString())
+            : []) + ")";
 
     private static Member? Declared(ISymbol symbol, CancellationToken cancellationToken) =>
         symbol.DeclaringSyntaxReferences is [var reference, ..]

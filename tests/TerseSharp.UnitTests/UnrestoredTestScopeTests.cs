@@ -11,6 +11,7 @@ public sealed class UnrestoredTestScopeTests : IDisposable
     [InlineData("xunit.v3", "test")]
     [InlineData("NUnit", "test")]
     [InlineData("MSTest", "test")]
+    [InlineData("Microsoft.NET.Test.Sdk", "test")]
     [InlineData("xunit.analyzers", "src")]
     [InlineData("Newtonsoft.Json", "src")]
     public async Task Of_ForAProjectNeverRestored_ReadsThePackagesItDeclares(string package, string expected)

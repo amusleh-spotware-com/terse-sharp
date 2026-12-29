@@ -13,6 +13,8 @@ internal readonly record struct ItemPaths(string HoldingFile, string ProjectDire
 
     public IEnumerable<string> Imports(string written) => Resolved(written, HoldingDirectory);
 
+    public bool IsOpen(string written) => IsUnresolved(Expanded(written));
+
     private IEnumerable<string> Resolved(string written, string from)
     {
         var value = Expanded(written);

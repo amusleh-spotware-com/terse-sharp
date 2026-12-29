@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
@@ -13,6 +14,7 @@ public sealed class RazorRouteClashesTests
     [InlineData("Shop", "Shared", true)]
     [InlineData("Shared", "Admin", true)]
     [InlineData("Widgets", "Shared", true)]
+    [InlineData("Orders", "Bills", true)]
     [InlineData("Shop", "Admin", false)]
     [InlineData("Widgets", "Admin", false)]
     public void Judge_ForOneRouteInTwoProjects_ReportsItOnlyWhereOneApplicationHoldsBoth(string first, string second, bool clash)
@@ -59,10 +61,19 @@ public sealed class RazorRouteClashesTests
         var shop = Add(ref solution, "Shop", [shared, widgets]);
         var admin = Add(ref solution, "Admin", [shared]);
 
-        Add(ref solution, "Orchestrator", [shop, admin], "Settings.json");
+        var orders = Add(ref solution, "Orders", []);
+        var bills = Add(ref solution, "Bills", []);
+        ProjectId[] runnable =
+        [
+            shop,
+            admin,
+            Add(ref solution, "Orchestrator", [shop, admin], "Settings.json"),
+            Add(ref solution, "Host", [orders, bills], "Settings.json"),
+        ];
+
         Add(ref solution, "Pages.Tests", [shop, admin], "Probe.razor", TestFramework);
 
-        return solution;
+        return runnable.Aggregate(solution, static (known, id) => known.WithProjectCompilationOptions(id, new CSharpCompilationOptions(OutputKind.ConsoleApplication)));
     }
 
     private static ProjectId Add(ref Solution solution, string name, ProjectId[] references, string file = "Page.razor", string? framework = null)
@@ -72,6 +83,7 @@ public sealed class RazorRouteClashesTests
         solution = solution.AddProject(ProjectInfo
             .Create(id, VersionStamp.Default, name, name, LanguageNames.CSharp)
             .WithFilePath(name + ".csproj")
+            .WithCompilationOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
             .WithProjectReferences(references.Select(static reference => new ProjectReference(reference)))
             .WithMetadataReferences(framework is null ? [] : [MetadataReference.CreateFromFile(framework)])
             .WithAdditionalDocuments([DocumentInfo.Create(DocumentId.CreateNewId(id), file, filePath: name + "/" + file)]));

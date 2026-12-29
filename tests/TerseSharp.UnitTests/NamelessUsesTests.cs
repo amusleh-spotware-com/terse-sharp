@@ -29,6 +29,8 @@ public sealed class NamelessUsesTests
     [InlineData("public static A operator +(A a, A b) => a;", "+", 1, false)]
     [InlineData("public static bool operator <(A a, A b) => true;", "<=", 2, false)]
     [InlineData("public void operator +=(A a) { }", "+=", 2, true)]
+    [InlineData("public static A operator &(A a, A b) => a;", "&&", 2, true)]
+    [InlineData("public static A operator &(A a, A b) => a;", "||", 2, false)]
     public void Fits_ForAUse_ComparesTheSpellingAndTheArgumentCount(string declaration, string written, int arguments, bool fits)
     {
         var member = Root("class A { " + declaration + " }").DescendantNodes().OfType<MemberDeclarationSyntax>().ElementAt(1);

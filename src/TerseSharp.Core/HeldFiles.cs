@@ -11,6 +11,9 @@ public static class HeldFiles
                 "replay the token with workspace= and dryRun=true first, then pass files= beside the token that preview prints");
         }
 
+        if (Repeated(root, passed) is { } repeated)
+            return Refused($"files= names {repeated} more than once", "send one entry per file, with the content it should hold");
+
         var merged = Merged(root, held, passed);
 
         return merged.Length > limit
@@ -19,6 +22,11 @@ public static class HeldFiles
                 "replay the token with the corrected files alone, then send the added ones in their own call")
             : Result.Ok(merged);
     }
+
+    private static string? Repeated(string root, IReadOnlyList<FileService.FileWrite> passed) => passed
+        .GroupBy(file => Path.GetFullPath(file.Path, root), PathBoundary.Comparer)
+        .FirstOrDefault(static group => group.Count() > 1)?
+        .First().Path;
 
     private static FileService.FileWrite[] Merged(string root, IReadOnlyList<FileService.FileWrite> held, IReadOnlyList<FileService.FileWrite> passed)
     {

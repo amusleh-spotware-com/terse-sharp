@@ -47,7 +47,7 @@ internal static class RedirectedSites
 
         var edited = change with { Before = other, After = await EditedAsync(change, other, cancellationToken).ConfigureAwait(false) };
 
-        return Described(await FoundAsync(change, edited, sites, cancellationToken).ConfigureAwait(false), reached[0].Other.Build.Properties["Configuration"]);
+        return Described([.. await FoundAsync(change, edited, sites, cancellationToken).ConfigureAwait(false)], reached[0].Other.Build.Properties["Configuration"]);
     }
 
     private static async Task<Solution> EditedAsync(SolutionChange change, Solution other, CancellationToken cancellationToken)
@@ -63,20 +63,20 @@ internal static class RedirectedSites
         return edited;
     }
 
-    private static async Task<string[]> FoundAsync(SolutionChange loaded, SolutionChange other, EditedSite[] sites, CancellationToken cancellationToken)
+    private static async Task<IEnumerable<Redirect>> FoundAsync(SolutionChange loaded, SolutionChange other, EditedSite[] sites, CancellationToken cancellationToken)
     {
-        List<string> found = [];
+        List<Redirect> found = [];
 
         foreach (var site in sites)
         {
             var before = await EditedSites.ReachedAsync(other.Before.GetDocument(site.Document), site.Before, cancellationToken).ConfigureAwait(false);
             var after = await EditedSites.ReachedAsync(other.After.GetDocument(site.Document), site.After, cancellationToken).ConfigureAwait(false);
 
-            if (before is not null && !ReachedMembers.Same(before, after, cancellationToken) && await KeptAsync(loaded, site, cancellationToken).ConfigureAwait(false))
-                found.Add(string.Create(CultureInfo.InvariantCulture, $"{await PlaceAsync(loaded, site, cancellationToken).ConfigureAwait(false)} {Shape(after)} instead of {Shape(before)}"));
+            if (before is not (null or IParameterSymbol) && !ReachedMembers.Same(before, after, cancellationToken) && await KeptAsync(loaded, site, cancellationToken).ConfigureAwait(false))
+                found.Add(new(await PlaceAsync(loaded, site, cancellationToken).ConfigureAwait(false), $"{Shape(after)} instead of {Shape(before)}"));
         }
 
-        return [.. found.Distinct(StringComparer.Ordinal)];
+        return found.DistinctBy(static redirect => redirect.Place, StringComparer.Ordinal);
     }
 
     private static async Task<bool> KeptAsync(SolutionChange loaded, EditedSite site, CancellationToken cancellationToken) => ReachedMembers.Same(
@@ -96,16 +96,18 @@ internal static class RedirectedSites
 
     private static string Shape(ISymbol? symbol) => symbol?.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat) ?? "nothing";
 
-    private static string? Described(string[] found, string configuration)
+    private static string? Described(Redirect[] found, string configuration)
     {
         if (found is [])
             return null;
 
         var more = found.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $", +{found.Length - Shown} more") : string.Empty;
 
-        return string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} changed line(s) reach another member in the {configuration} build: {string.Join(", ", found.Take(Shown))}{more} - load_workspace configuration={configuration} shows them");
+        return string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} changed line(s) reach another member in the {configuration} build: {string.Join(", ", found.Take(Shown).Select(static redirect => redirect.Place + " " + redirect.Members))}{more} - load_workspace configuration={configuration} shows them");
     }
 
     private static string Unchecked(string reason) =>
         "NOTE the other configuration was not checked for the lines this edit changed: " + reason + "; load_workspace configuration= loads it";
+
+    private readonly record struct Redirect(string Place, string Members);
 }

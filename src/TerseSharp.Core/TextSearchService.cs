@@ -250,29 +250,24 @@ public static partial class TextSearchService
             return Counts(request, perFile, firstSkipped);
 
         var response = new ResponseBuilder(request.Tool, Argument(request)).Chosen(request.Chosen);
-        var total = 0;
-        var skipped = 0;
-
-        foreach (var file in perFile)
-        {
-            total += file.Total;
-            skipped += file.Skipped;
-        }
-
+        var total = perFile.Sum(static file => file.Total);
         var cap = ResultCap.Shown(total, request.MaxResults);
         var shown = new List<LineHit>(Math.Min(cap, 512));
 
         foreach (var file in perFile)
             shown.AddRange(file.Hits.Take(Math.Max(0, cap - shown.Count)));
 
-        var tally = new SearchTally(shown.Count, total, skipped, firstSkipped, perFile.Count(file => file.Total > 0)) { Matches = shown.Sum(hit => hit.Matches) };
+        var records = Flattened(shown, request);
+        var tally = new SearchTally(shown.Count, total, perFile.Sum(static file => file.Skipped), firstSkipped, perFile.Count(file => file.Total > 0)) { Matches = shown.Sum(hit => hit.Matches), Distinct = records.Count };
 
-        return Write(response, Flattened(shown, request), request, tally);
+        return Write(response, Bounded(records, request), request, tally);
     }
 
     private readonly record struct SearchTally(int Shown, int Total, int Skipped, string? FirstSkipped = null, int Files = 0)
     {
         public int Matches { get; init; }
+
+        public int Distinct { get; init; }
     }
 
     private static List<string> Collapsed(List<string> shown)
@@ -694,8 +689,11 @@ public static partial class TextSearchService
         if (request.Root is { Length: > 0 } root)
             response.Note("outside-workspace  " + root);
 
-        if (CountNote(records, request, tally) is { } note)
+        if (CountNote(tally.Distinct, request, tally) is { } note)
             response.Note(note);
+
+        if (records < tally.Distinct)
+            response.Note(string.Create(CultureInfo.InvariantCulture, $"{records} of the {tally.Distinct} distinct are listed - narrow the expression, glob= or maxResults="));
 
         if (tally.Skipped > 0)
             response.Note(Skipped(tally));

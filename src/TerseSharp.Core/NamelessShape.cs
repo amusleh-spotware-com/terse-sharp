@@ -28,7 +28,7 @@ internal readonly record struct NamelessShape(string Token, int Least, int Most)
 
     private bool Spells(string written) => Token is Creation
         ? written is Creation or Base or This
-        : string.Equals(written, Token, StringComparison.Ordinal) || IsCompound(written);
+        : string.Equals(written, Token, StringComparison.Ordinal) || IsCompound(written) || (Token, written) is ("&", "&&") or ("|", "||");
 
     private bool IsCompound(string written) =>
         Token is not ("<" or ">") && written.EndsWith('=') && written.AsSpan(0, written.Length - 1).SequenceEqual(Token);

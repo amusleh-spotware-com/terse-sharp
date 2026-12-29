@@ -35,6 +35,10 @@ public sealed class HeldFilesTests
             HeldFiles.Corrected(Root, [new("a.md", "first"), new("a.md", "last")], [new("a.md", "corrected")], Limit).Value!.Select(file => file.Content));
 
     [Fact]
+    public void Corrected_ForAPathPassedTwice_IsRefusedInsteadOfKeepingTheLast() =>
+        Assert.Equal("files= names a.md more than once", HeldFiles.Corrected(Root, Held, [new("a.md", "one"), new("./a.md", "two")], Limit).Error!.Message);
+
+    [Fact]
     public void Corrected_PastTheLimit_IsRefusedWithBothCounts() =>
         Assert.Equal(
             "files= adds 2 file(s) to the 2 the token holds, at most 3 are written in one call",

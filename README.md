@@ -399,7 +399,7 @@ the consumer you broke elsewhere in the solution.
 
 It blocks built-in reads and edits of `.cs`, `.razor`, `.xaml`, `.axaml`, `.resx`, `.csproj`, `.sln`
 and friends; an edit or a new file with no .NET project at or above it runs. It blocks shell text tools (`grep`, `cat`, `sed`, `ls`…) inside a .NET tree. It blocks
-`dotnet build`, `test`, `format`, `clean` and `list package`, a `sleep` longer than two seconds, and `git status`, `diff`,
+`dotnet build`, `test`, `format`, `clean` and `list package` unless the project lies outside every .NET tree, a `sleep` longer than two seconds, and `git status`, `diff`,
 `log`, `ls-files`, tag listings and `ls-remote --tags`. Each denial names the replacing call with your own
 arguments filled in, and the `ToolSearch select:` string that loads its schema. A compound command keeps running with only the replaced part removed, when that
 is provably safe, and its output opens with a stderr line naming what was removed. `dotnet restore`/`pack`/`publish`/`run`, `git blame` and every git command that

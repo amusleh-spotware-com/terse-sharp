@@ -63,14 +63,13 @@ internal static class DefinedConstants
     {
         var project = collection.LoadProject(build.Path, new Dictionary<string, string>(build.Properties, StringComparer.Ordinal) { [Globs] = "false" }, null);
         var own = OwnFiles(project);
-        ProjectElement[] elements = [.. own.SelectMany(static file => file.AllChildren).Where(static element => !element.AllParents.Any(static parent => parent is ProjectTargetElement))];
 
         return new(
             build,
             project.GetPropertyValue(Property).Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            Array.Exists(elements, ChoosesFiles),
-            [.. Files(project), .. elements.OfType<ProjectItemElement>().Where(static item => item.ItemType is Compile).Select(item => project.ExpandString(item.Remove + ";" + item.Exclude))],
-            [.. own.Select(static file => SourceStamp.Taken(file.FullPath)).Distinct()]);
+            Files(project),
+            FileChoices.Of(project, own),
+            [.. own.Select(static file => file.FullPath).Concat(FileChoices.Watched(build.Path)).Distinct(PathBoundary.Comparer).Select(SourceStamp.Taken)]);
     }
 
     private static ProjectRootElement[] OwnFiles(Project project)
@@ -79,14 +78,4 @@ internal static class DefinedConstants
 
         return [.. project.Imports.Select(static import => import.ImportedProject).Prepend(project.Xml).Where(file => !Array.Exists(shipped, folder => file.FullPath.StartsWith(folder, PathBoundary.Comparison)))];
     }
-
-    private static bool ChoosesFiles(ProjectElement element) => element switch
-    {
-        ProjectItemElement { ItemType: Compile } item => (item.Remove.Length > 0 || item.Exclude.Length > 0) && Conditioned(item),
-        ProjectPropertyElement { Name: Globs or "EnableDefaultCompileItems" or "DefaultItemExcludes" } property => Conditioned(property),
-        _ => false,
-    };
-
-    private static bool Conditioned(ProjectElement element) =>
-        element.Condition is { Length: > 0 } || element.AllParents.Any(static parent => parent is ProjectChooseElement || parent.Condition is { Length: > 0 });
 }

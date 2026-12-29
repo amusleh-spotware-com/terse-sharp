@@ -13,14 +13,14 @@ internal static class OtherConfiguration
     public static async Task<EvaluatedProject[]?> EvaluatedAsync(Solution loaded, LoadAxes axes, DocumentId[] documents, CancellationToken cancellationToken)
     {
         Project[] reached = [.. Reached(loaded, documents)];
-        ProjectBuild[] builds = [.. reached.SelectMany(project => Builds(project, axes))];
+        ProjectBuild[] builds = [.. reached.SelectMany(project => ConfigurationBuilds.Both(project, axes))];
         var evaluated = builds is [] ? [] : await Task.Run(() => DefinedConstants.Evaluate(builds, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         return evaluated is null ? null : [.. reached.Index().Select(entry => new EvaluatedProject(entry.Item, evaluated[entry.Index * 2], evaluated[(entry.Index * 2) + 1]))];
     }
 
     public static string[] Symbols(EvaluatedProject evaluated) =>
-        Merged(Swapped(evaluated.Project) ?? [], evaluated.Loaded.Constants, evaluated.Other.Constants);
+        Merged(Swapped(evaluated.Project) ?? ConfigurationBuilds.Defines(evaluated.Project), evaluated.Loaded.Constants, evaluated.Other.Constants);
 
     public static Solution With(Solution solution, Project project, string[] symbols) =>
         project.ParseOptions is CSharpParseOptions options ? solution.WithProjectParseOptions(project.Id, options.WithPreprocessorSymbols(symbols)) : solution;
@@ -48,7 +48,7 @@ internal static class OtherConfiguration
         return ReferenceEquals(other, loaded) ? null : other;
     }
 
-    private static string[]? Swapped(Project project) => OtherBuild.Symbols([.. project.ParseOptions?.PreprocessorSymbolNames ?? []]);
+    private static string[]? Swapped(Project project) => OtherBuild.Symbols(ConfigurationBuilds.Defines(project));
 
     private static IEnumerable<Project> Reached(Solution loaded, DocumentId[] documents)
     {
@@ -62,22 +62,6 @@ internal static class OtherConfiguration
             .Distinct()
             .Select(loaded.GetProject)
             .OfType<Project>()
-            .Where(static project => project.FilePath is { Length: > 0 } && Swapped(project) is not null);
-    }
-
-    private static ProjectBuild[] Builds(Project project, LoadAxes axes)
-    {
-        var path = project.FilePath ?? string.Empty;
-        var loaded = axes.Properties();
-
-        if (Framework(project.Name, path) is { } framework)
-            loaded["TargetFramework"] = framework;
-
-        var other = new Dictionary<string, string>(loaded, StringComparer.Ordinal)
-        {
-            ["Configuration"] = project.ParseOptions?.PreprocessorSymbolNames.Contains("DEBUG", StringComparer.Ordinal) is true ? "Release" : "Debug",
-        };
-
-        return [new(path, loaded), new(path, other)];
+            .Where(static project => project.FilePath is { Length: > 0 });
     }
 }

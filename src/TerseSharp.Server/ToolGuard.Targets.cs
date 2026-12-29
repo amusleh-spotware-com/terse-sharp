@@ -52,7 +52,9 @@ public static partial class ToolGuard
         if (Command(stage.Text) is not [var driver, ..] command || Driver(driver).Equals("git", StringComparison.OrdinalIgnoreCase) || Substitutes(stage.Text))
             return null;
 
-        return ProjectOperand(command, site.Here) is { } operand ? Pointed(operand, stage, site) : Standing(stage, site);
+        var aim = ProjectOperand(command, site.Here) is { } operand ? Pointed(operand, stage, site) : Standing(stage, site);
+
+        return aim is { Served: false } outside ? Proven(command, site, outside) : aim;
     }
 
     private static bool Substitutes(string text) => text.Contains("$(", StringComparison.Ordinal) || text.Contains('`');
@@ -79,7 +81,7 @@ public static partial class ToolGuard
             if (ValuedOptions.Contains(command[index], StringComparer.Ordinal))
                 index++;
             else if (!Switches(command[index]) && NamesTarget(command[index], here))
-                return command[index];
+                return TakesUnknownValue(command[index - 1]) ? Unreadable : command[index];
         }
 
         return null;

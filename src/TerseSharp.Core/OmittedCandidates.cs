@@ -6,21 +6,30 @@ internal static class OmittedCandidates
 {
     public static async Task<string[]> OfAsync(OmittedScope scope, CancellationToken cancellationToken)
     {
-        string[] projects =
+        Project[] projects =
         [
             .. scope.Reach.Documents
-                .Select(static document => document.Project.FilePath)
-                .OfType<string>()
-                .Distinct(PathBoundary.Comparer),
+                .Select(static document => document.Project)
+                .Where(static project => project.FilePath is { Length: > 0 })
+                .DistinctBy(static project => project.FilePath, PathBoundary.Comparer),
         ];
-        var found = Beneath(scope, projects);
+        var found = Beneath(scope, [.. projects.Select(static project => project.FilePath).OfType<string>()]);
 
         foreach (var project in projects)
-            found.UnionWith((await LinkedSources.OfAsync(project, cancellationToken).ConfigureAwait(false)).Where(path => IsOmitted(scope, path)));
+            found.UnionWith((await LinkedAsync(scope, project, cancellationToken).ConfigureAwait(false)).Where(path => IsOmitted(scope, path)));
 
         var generators = Generators(scope.Workspace.Solution);
 
         return [.. found.Where(path => !IsEmitted(path, generators))];
+    }
+
+    private static async Task<string[]> LinkedAsync(OmittedScope scope, Project project, CancellationToken cancellationToken)
+    {
+        var linked = await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false);
+
+        return linked.IsOpen
+            ? [.. linked.Sources, .. await ConfigurationBuilds.LinkedAsync(project, scope.Workspace.Load.Axes, cancellationToken).ConfigureAwait(false)]
+            : linked.Sources;
     }
 
     private static HashSet<string> Beneath(OmittedScope scope, string[] projects)

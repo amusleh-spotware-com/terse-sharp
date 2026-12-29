@@ -4,6 +4,8 @@ using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
+internal readonly record struct LinkedFiles(string[] Sources, bool IsOpen);
+
 internal static class LinkedSources
 {
     private const int MaxRemembered = 1024;
@@ -11,22 +13,22 @@ internal static class LinkedSources
     private static readonly string[] SharedNames = ["Directory.Build.props", "Directory.Build.targets"];
     private static readonly ConcurrentDictionary<string, Remembered> Known = new(PathBoundary.Comparer);
 
-    public static async Task<string[]> OfAsync(string project, CancellationToken cancellationToken)
+    public static async Task<LinkedFiles> OfAsync(string project, CancellationToken cancellationToken)
     {
         var directory = Path.GetDirectoryName(project) ?? string.Empty;
         HashSet<string> read = [with(PathBoundary.Comparer)];
-        List<string> sources = [];
+        List<LinkedItems> items = [];
         string[] files = [project, .. SharedNames.Select(name => Nearest(directory, name)).OfType<string>()];
 
         while (files is not [])
         {
             var linked = await Task.WhenAll(files.Where(read.Add).Select(file => LinkedAsync(new(file, directory), cancellationToken))).ConfigureAwait(false);
 
-            sources.AddRange(linked.SelectMany(static items => items.Sources));
-            files = [.. linked.SelectMany(static items => items.Imports)];
+            items.AddRange(linked);
+            files = [.. linked.SelectMany(static held => held.Imports)];
         }
 
-        return [.. sources];
+        return new([.. items.SelectMany(static held => held.Sources)], items.Exists(static held => held.IsOpen));
     }
 
     private static string? Nearest(string directory, string name)
@@ -40,11 +42,24 @@ internal static class LinkedSources
         return null;
     }
 
-    private static async Task<WrittenItems> LinkedAsync(ItemPaths paths, CancellationToken cancellationToken)
+    private static async Task<LinkedItems> LinkedAsync(ItemPaths paths, CancellationToken cancellationToken)
     {
         var written = await WrittenAsync(paths.HoldingFile, cancellationToken).ConfigureAwait(false);
 
-        return new([.. written.Sources.SelectMany(paths.Sources)], [.. written.Imports.SelectMany(paths.Imports)]);
+        return new([.. written.Sources.SelectMany(paths.Sources)], [.. written.Imports.SelectMany(import => Imported(paths, import))], Array.Exists(written.Sources, paths.IsOpen));
+    }
+
+    private static IEnumerable<string> Imported(ItemPaths paths, string written)
+    {
+        if (!written.Contains("OfFileAbove", StringComparison.OrdinalIgnoreCase))
+            return paths.Imports(written);
+
+        var above = Path.GetDirectoryName(Path.GetDirectoryName(paths.HoldingFile)) ?? string.Empty;
+
+        return SharedNames
+            .Where(name => written.Contains(name, StringComparison.OrdinalIgnoreCase))
+            .Select(name => Nearest(above, name))
+            .OfType<string>();
     }
 
     private static async Task<WrittenItems> WrittenAsync(string file, CancellationToken cancellationToken)
@@ -90,6 +105,8 @@ internal static class LinkedSources
     ];
 
     private readonly record struct WrittenItems(string[] Sources, string[] Imports);
+
+    private readonly record struct LinkedItems(string[] Sources, string[] Imports, bool IsOpen);
 
     private readonly record struct Remembered(DateTime Stamp, WrittenItems Items);
 }

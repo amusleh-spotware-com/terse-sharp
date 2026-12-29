@@ -67,6 +67,10 @@ public static partial class TextSearchService
         return request.Unique ? Collapsed(records) : records;
     }
 
+    private static List<string> Bounded(List<string> records, TextSearchRequest request) => request.Unique
+        ? records[..ResultCap.Shown(records.Count, request.MaxResults)]
+        : records;
+
     private static string? CountNote(int records, TextSearchRequest request, SearchTally tally) => (request.Unique && records < Math.Max(tally.Matches, tally.Shown), tally.Matches > tally.Shown) switch
     {
         (true, true) => string.Create(CultureInfo.InvariantCulture, $"unique: {records} distinct match(es) collapsed from the {tally.Matches} on the {tally.Shown} line(s) shown; the x<count> on a record counts matches"),

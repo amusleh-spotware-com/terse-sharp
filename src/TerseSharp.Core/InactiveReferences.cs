@@ -16,7 +16,7 @@ internal static class InactiveReferences
     public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
         FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null) with { Shapes = [] }, cancellationToken);
 
-    public static async Task<string?> EditNoteAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
+    public static async Task<string?> EditNoteAsync(LoadedWorkspace workspace, SolutionChange change, string tool, CancellationToken cancellationToken)
     {
         var before = await RootsAsync(change.Before, change.Changed, cancellationToken).ConfigureAwait(false);
         var after = await RootsAsync(change.After, change.Changed, cancellationToken).ConfigureAwait(false);
@@ -25,7 +25,8 @@ internal static class InactiveReferences
         if (altered is [])
             return null;
 
-        var reach = InactiveReach.Of(change, altered);
+        var altering = InactiveReach.Of(change, altered);
+        var reach = tool is "rename_symbol" ? altering with { Shapes = [] } : altering;
         var sites = await FindAsync(workspace, change.After, reach, cancellationToken).ConfigureAwait(false);
 
         var warning = InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));

@@ -23,7 +23,7 @@ internal static class OtherSources
     }
 
     private static bool Chooses(EvaluatedProject evaluated) =>
-        evaluated.Loaded.ChoosesFiles || evaluated.Other.ChoosesFiles || !evaluated.Loaded.Choices.SequenceEqual(evaluated.Other.Choices, PathBoundary.Comparer);
+        !evaluated.Loaded.Choices.SequenceEqual(evaluated.Other.Choices, PathBoundary.Comparer);
 
     private static async Task<ChosenFiles> FilesAsync(EvaluatedProject evaluated, CancellationToken cancellationToken)
     {

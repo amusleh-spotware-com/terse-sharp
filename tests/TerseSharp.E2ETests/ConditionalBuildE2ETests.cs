@@ -360,6 +360,8 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     [Theory]
     [InlineData("Errands.Twice", "Double", "Errands.cs  changedLines=2")]
     [InlineData("Engine.Turn", "Spin", "Split.cs  changedLines=3")]
+    [InlineData("T:Conditional.App.Crew", "Team", "Crew.cs  changedLines=3")]
+    [InlineData("T:Conditional.App.Seat", "Chair", "Seat.cs  changedLines=1")]
     public async Task RenameSymbol_WhenBothConfigurationsReachTheSameMember_AddsNoWarningAndNoNote(string symbol, string renamed, string changed)
     {
         await EvaluatedAsync();

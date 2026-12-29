@@ -38,16 +38,24 @@ internal static class RazorRouteClashes
         (first?.FilePath, second?.FilePath) is ({ } one, { } other)
         && (string.Equals(one, other, PathBoundary.Comparison) || applications.Value.Any(files => files.IsSupersetOf([one, other])));
 
-    private static bool IsHost(Project project) =>
-        project.AdditionalDocuments.Any(static document => document.FilePath is { } path && RazorDocument.IsRazor(path)) && !TestScope.IsTest(project);
+    private static bool IsHost(Project project) => (HoldsRazor(project) || IsRunnable(project)) && !TestScope.IsTest(project);
+
+    private static bool HoldsRazor(Project project) =>
+        project.AdditionalDocuments.Any(static document => document.FilePath is { } path && RazorDocument.IsRazor(path));
+
+    private static bool IsRunnable(Project project) =>
+        project.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
 
     private static HashSet<string> FilesOf(Project project) =>
     [
         with(StringComparer.FromComparison(PathBoundary.Comparison)),
         .. project.Solution.GetProjectDependencyGraph()
             .GetProjectsThatThisProjectTransitivelyDependsOn(project.Id)
-            .Append(project.Id)
-            .Select(id => project.Solution.GetProject(id)?.FilePath)
+            .Select(project.Solution.GetProject)
+            .OfType<Project>()
+            .Where(reached => HoldsRazor(project) || !IsRunnable(reached))
+            .Append(project)
+            .Select(static reached => reached.FilePath)
             .OfType<string>(),
     ];
 }

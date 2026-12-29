@@ -33,11 +33,26 @@ public sealed class LinkedSourcesTests : IDisposable
         await WrittenAsync("Wild/Deep/Found.cs", string.Empty);
         await WrittenAsync("Wild/obj/Built.cs", string.Empty);
 
-        var sources = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
 
         Assert.Equal(
             ["Items/Item.cs", "Shared/Only.cs", "Wild/Deep/Found.cs"],
-            sources.Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal));
+            linked.Sources.Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal));
+        Assert.True(linked.IsOpen);
+    }
+
+    [Fact]
+    public async Task OfAsync_ForASharedFileThatImportsTheOneAboveIt_FollowsIt()
+    {
+        await WrittenAsync("Directory.Build.props", """<Project><ItemGroup><Compile Include="$(MSBuildThisFileDirectory)Shared\Only.cs" /></ItemGroup></Project>""");
+        await WrittenAsync("Inner/Directory.Build.props", """<Project><Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" /></Project>""");
+        await WrittenAsync("Inner/Demo/Demo.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+        await WrittenAsync("Shared/Only.cs", string.Empty);
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Inner", "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Equal([Path.Combine(root, "Shared", "Only.cs")], linked.Sources);
+        Assert.False(linked.IsOpen);
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
