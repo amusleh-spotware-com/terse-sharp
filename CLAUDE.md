@@ -176,8 +176,8 @@ from the tool list and `TerseErrorCode`, versions and numbers, never text from a
 profile, the workspace's own markup families, and the project's checked-in `.terse.json`, whose
 group names are reflected off the `[McpServerToolType]` classes),
 `Tools/*.cs` (the `[McpServerToolType]` classes), `ClientRegistrar` + `Doctor` + `SkillAsset`
-(installs into `~/.claude.json` or `$CLAUDE_CONFIG_DIR`, Cursor, VS Code, Windsurf; `SKILL.md` and
-`REPORT_SKILL.md`, the user-started `/terse-report`, are embedded resources), `DotnetRunner`, `GitRunner` and `GitHubIssues` (the **three** deliberate shell-outs: `dotnet build`/`dotnet test`,
+(installs into `~/.claude.json` or `$CLAUDE_CONFIG_DIR`, Cursor, VS Code, Windsurf; `SKILL.md`,
+`REPORT_SKILL.md`, the user-started `/terse-report`, and `POLICY_SKILL.md`, `/terse-policy`, are embedded resources), `DotnetRunner`, `GitRunner` and `GitHubIssues` (the **three** deliberate shell-outs: `dotnet build`/`dotnet test`,
 read-only `git diff`/`git status`, and `gh` for `terse report submit` alone, all over the shared `ChildProcess` runner — one start, one drain,
 one deadline, one kill of the whole process tree).
 

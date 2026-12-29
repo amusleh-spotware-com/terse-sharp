@@ -13,7 +13,7 @@ internal static class PolicyBanSettings
 
     private static readonly FrozenSet<string> Keys = new[] { "apis", "file", "presets", "constructs", "text", "paths" }.ToFrozenSet(StringComparer.Ordinal);
 
-    private static readonly FrozenSet<string> Constructs = new[]
+    internal static readonly FrozenSet<string> Constructs = new[]
     {
         "region", "dynamic", "goto", "unsafe", "finalizer", "publicField", "staticMutableField", "publicSetter",
         "outParameter", "optionalParameter", "boolParameter", "tupleReturn", "multipleTypesPerFile", "memberHiding",

@@ -158,6 +158,41 @@ public sealed class PolicyBanScopeTests
         Assert.Equal(expected, ProtectedPaths.Findings([path], options) is [var finding] ? finding.Action : null);
     }
 
+    [Theory]
+    [InlineData("{\"policy\":{\"action\":\"warn\"}}", true)]
+    [InlineData("{\"policy\":{\"enabled\":false}}", false)]
+    [InlineData("{\"tools\":{}}", false)]
+    public async Task DescribeAsync_ForAWorkspace_NamesItsPolicyFileOnlyWhereAPolicyRuns(string config, bool named)
+    {
+        using var sandbox = new PolicySandbox(config);
+        var line = await PolicyFiles.DescribeAsync(sandbox.Root, home: null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(named, line?.StartsWith("policy=.terse.json - ", StringComparison.Ordinal) ?? false);
+    }
+
+    [Fact]
+    public async Task DescribeAsync_ForAPolicyFileThatIsNoJson_WarnsInsteadOfNamingIt()
+    {
+        using var sandbox = new PolicySandbox("{ \"policy\": ");
+
+        Assert.StartsWith("WARNING terse: " + sandbox.PathOf(".terse.json") + " policy could not be read - ", await PolicyFiles.DescribeAsync(sandbox.Root, home: null, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Directory.Build.props", "Directory.Build.props", "src/Directory.Build.props")]
+    [InlineData("docs/*.md", "docs/a.md", "docs/sub/a.md")]
+    [InlineData("src/", "src/sub/A.cs", "lib/src/A.cs")]
+    [InlineData("{Core,Common}/**", "Common/A.cs", "Other/A.cs")]
+    [InlineData("*.md", "docs/sub/a.md", "a.txt")]
+    [InlineData("**/*.g.cs", "src/sub/A.g.cs", "src/A.cs")]
+    public void Covers_ForEveryPathFormTheSkillTeaches_MatchesWhatItSays(string path, string inside, string outside)
+    {
+        var scope = new BanScope([path], []);
+
+        Assert.True(scope.Covers(inside));
+        Assert.False(scope.Covers(outside));
+    }
+
     [Fact]
     public async Task RefusalAsync_ForAToolWithoutAnOverride_NamesTheEntryAndItsMessage()
     {

@@ -35,12 +35,12 @@ public static class ClientRegistrar
 
     public static async Task<string> InstallSkill()
     {
-        var target = SkillPath();
+        var skills = Skills();
 
-        await AtomicWrite.TextAsync(target, SkillAsset.Read(), workspaceDocument: false).ConfigureAwait(false);
-        await AtomicWrite.TextAsync(ReportSkillPath(), SkillAsset.ReadReport(), workspaceDocument: false).ConfigureAwait(false);
+        foreach (var skill in skills)
+            await AtomicWrite.TextAsync(skill.Path, skill.Text, workspaceDocument: false).ConfigureAwait(false);
 
-        return "installed skill -> " + target + "\ninstalled skill -> " + ReportSkillPath();
+        return string.Join('\n', skills.Select(static skill => "installed skill -> " + skill.Path));
     }
 
     public static async Task<string> InstallConfig(CancellationToken cancellationToken = default)
@@ -315,9 +315,14 @@ public static class ClientRegistrar
             ? Path.GetFullPath(directory)
             : null;
 
-    private static string SkillPath() => Path.Combine(ClaudeSkillsDirectory(), ServerName, "SKILL.md");
+    private static string SkillPath(string name) => Path.Combine(ClaudeSkillsDirectory(), name, "SKILL.md");
 
-    private static string ReportSkillPath() => Path.Combine(ClaudeSkillsDirectory(), "terse-report", "SKILL.md");
+    private static ShippedSkill[] Skills() =>
+    [
+        new(SkillPath(ServerName), SkillAsset.Read()),
+        new(SkillPath("terse-report"), SkillAsset.ReadReport()),
+        new(SkillPath("terse-policy"), SkillAsset.ReadPolicy()),
+    ];
 
     internal static string[] SessionFolders() =>
     [
@@ -373,20 +378,26 @@ public static class ClientRegistrar
         root is not null
         && string.Equals(root.ToJsonString(Indented), Guarded(root, FolderRules.Enabled()).ToJsonString(Indented), StringComparison.Ordinal);
 
-    private static async Task<bool> SkillIsCurrentAsync(string path, CancellationToken cancellationToken) =>
-        string.Equals(await ReadAsync(path, cancellationToken).ConfigureAwait(false), SkillAsset.Read(), StringComparison.Ordinal)
-        && string.Equals(await ReadAsync(ReportSkillPath(), cancellationToken).ConfigureAwait(false), SkillAsset.ReadReport(), StringComparison.Ordinal);
+    private static async Task<bool> SkillsAreCurrentAsync(CancellationToken cancellationToken)
+    {
+        foreach (var skill in Skills())
+        {
+            if (!string.Equals(await ReadAsync(skill.Path, cancellationToken).ConfigureAwait(false), skill.Text, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
+    }
 
     public static async Task<AssetState> AssetsAsync(CancellationToken cancellationToken)
     {
-        var skill = SkillPath();
         var settings = SettingsPath();
         var root = File.Exists(settings) ? await ParseAsync(settings, cancellationToken).ConfigureAwait(false) : null;
-        var installed = File.Exists(skill);
+        var installed = File.Exists(SkillPath(ServerName));
 
         return new AssetState(
             installed,
-            installed && await SkillIsCurrentAsync(skill, cancellationToken).ConfigureAwait(false),
+            installed && await SkillsAreCurrentAsync(cancellationToken).ConfigureAwait(false),
             GuardPresent(root),
             GuardIsCurrent(root));
     }
@@ -468,6 +479,8 @@ public static class ClientRegistrar
 }
 
 public sealed record ClientTarget(string Name, string ConfigPath);
+
+internal readonly record struct ShippedSkill(string Path, string Text);
 
 public enum ClientConfigState
 {

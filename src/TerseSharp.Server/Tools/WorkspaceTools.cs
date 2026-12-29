@@ -222,6 +222,9 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         if (await SiblingSolutions.WarningAsync(workspace, cancellationToken).ConfigureAwait(false) is { } subset)
             response.Note(subset);
 
+        if (await PolicyFiles.DescribeAsync(workspace.Root, cancellationToken).ConfigureAwait(false) is { } policy)
+            response.Note(policy);
+
         if (LingeringServers.Warning() is { } lingering)
             response.Note(lingering);
 

@@ -14,6 +14,10 @@ public sealed partial class PolicyDocsTests
 
     private const string Skill = "src/TerseSharp.Server/Assets/SKILL.md";
 
+    private const string PolicySkill = "src/TerseSharp.Server/Assets/POLICY_SKILL.md";
+
+    private const int PolicySkillBudget = 5000;
+
     [Fact]
     public async Task TheReadme_NamesEveryPolicyRuleByIdAndKey()
     {
@@ -80,6 +84,7 @@ public sealed partial class PolicyDocsTests
     [InlineData("README.md")]
     [InlineData("NUGET_README.md")]
     [InlineData(Skill)]
+    [InlineData(PolicySkill)]
     public async Task TheDocs_ShowOnlyPoliciesTheServerReadsWhole(string document)
     {
         var samples = Sample.Matches(await TextOfAsync(document)).Select(static match => match.Groups[1].Value).Where(static text => text.Contains("\"policy\"", StringComparison.Ordinal)).ToArray();
@@ -92,6 +97,35 @@ public sealed partial class PolicyDocsTests
             Assert.Null(options.Failure);
             Assert.Empty(options.Ignored);
         });
+    }
+
+    [Fact]
+    public async Task ThePolicySkill_NamesEverythingAConfigCanSay()
+    {
+        var text = await TextOfAsync(PolicySkill);
+        string[] settings = [.. PolicyRules.All.Where(static rule => !rule.Settings.IsEmpty).SelectMany(static rule => rule.Settings.Prepend(rule.Key))];
+        string[] names = [.. PolicyKeys.Order(), .. PolicyGroups.All.Select(static group => group.Key), .. settings, .. PolicyBanPresets.Names, .. PolicyBanSettings.Constructs, .. NamingDefaults.Keys().Split(", ")];
+
+        var missing = names.Distinct(StringComparer.Ordinal).Where(name => !text.Contains("`" + name + "`", StringComparison.Ordinal)).ToArray();
+
+        Assert.Empty(missing);
+    }
+
+    [Theory]
+    [InlineData("BEFORE the first edit")]
+    [InlineData("`bans.paths`")]
+    [InlineData("`memberOrder`")]
+    [InlineData("Never edit `.terse.json`")]
+    public async Task TheSkill_TellsTheAgentToFollowThePolicyBeforeItIsRefused(string instruction) =>
+        Assert.Contains(instruction, await TextOfAsync(Skill), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task ThePolicySkill_StaysSmallAndTheMainSkillPointsToIt()
+    {
+        var used = SkillBudget.Used(await TextOfAsync(PolicySkill));
+
+        Assert.True(used <= PolicySkillBudget, string.Create(CultureInfo.InvariantCulture, $"POLICY_SKILL.md costs {used} tokens, budget {PolicySkillBudget}"));
+        Assert.Contains("`terse-policy`", await TextOfAsync(Skill), StringComparison.Ordinal);
     }
 
     private static bool IsNamed(PolicyRuleInfo rule, string readme) =>

@@ -67,6 +67,16 @@ public sealed class ConfigCascadeE2ETests : IAsyncLifetime
         Assert.Contains("TERSE105", response, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task WorkspaceStatus_WithAPolicyInTwoFiles_NamesBothWithTheWinnerLast()
+    {
+        var status = await server.CallAsync("workspace_status", [], TestContext.Current.CancellationToken);
+        var line = Assert.Single(status.ReplaceLineEndings("\n").Split('\n'), static line => line.StartsWith("policy=", StringComparison.Ordinal));
+
+        Assert.StartsWith("policy=" + Path.Combine(home, ".terse.json") + ", ", line, StringComparison.Ordinal);
+        Assert.EndsWith(", .terse.json - read before the first edit and write code that fits; the last file wins per key", line, StringComparison.Ordinal);
+    }
+
     private Task<string> AddAsync(string declaration) => server.CallAsync(
         "add_member",
         new Dictionary<string, object?>

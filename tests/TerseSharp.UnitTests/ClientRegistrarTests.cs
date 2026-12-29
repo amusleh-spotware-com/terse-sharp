@@ -224,19 +224,22 @@ public sealed class ClientRegistrarTests : IDisposable
         Assert.False(File.Exists(SkillFile));
     }
 
-    [Fact]
-    public async Task RefreshAsync_ForASkillInstalledBeforeTheReportSkillExisted_AddsTheReportSkill()
+    [Theory]
+    [InlineData("terse-report")]
+    [InlineData("terse-policy")]
+    public async Task RefreshAsync_ForASkillInstalledBeforeAnotherOneExisted_AddsTheOther(string name)
     {
-        var report = Path.Combine(home, ".claude", "skills", "terse-report", "SKILL.md");
+        var added = Path.Combine(home, ".claude", "skills", name, "SKILL.md");
 
-        await ClientRegistrar.InstallSkill();
-        File.Delete(report);
+        Assert.Contains(added, await ClientRegistrar.InstallSkill(), StringComparison.Ordinal);
+        File.Delete(added);
 
         Assert.False((await ClientRegistrar.AssetsAsync(TestContext.Current.CancellationToken)).SkillCurrent);
 
         await ClientRegistrar.RefreshAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(SkillAsset.ReadReport(), await File.ReadAllTextAsync(report, TestContext.Current.CancellationToken));
+        Assert.StartsWith("---\nname: " + name + "\n", (await File.ReadAllTextAsync(added, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.True((await ClientRegistrar.AssetsAsync(TestContext.Current.CancellationToken)).SkillCurrent);
     }
 
     private async Task WriteSettingsAsync(string content)

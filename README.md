@@ -205,6 +205,48 @@ Set it up in `.terse.json`:
 - **It cascades like `.editorconfig`**, from your home file down to the repository root, and a linked git worktree inherits it.
   Below the root use `overrides`; a `.terse.json` there is not read. `terse install` writes the home file.
 
+#### 🤖 Let your agent write the config
+
+Your standards are already written down: in `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` or on a wiki page. You do not have to
+learn the settings. Give your agent the guidelines and let it turn them into policies.
+
+| Your guideline says | Your agent writes |
+|---|---|
+| Never block on async code | `"groups": { "async": "reject" }` |
+| Keep methods under 15 statements | `"rules": { "methodStatements": { "limit": 15 } }` |
+| No `Thread.Sleep` in tests | `"bans": { "apis": { "M:System.Threading.Thread.Sleep(*)": { "message": "await the signal", "paths": ["tests/"] } } }` |
+| Unsubscribe from what you subscribe to | `"rules": { "pairedCalls": { "pairs": ["+= -> -="] } }` |
+| Do not edit generated files | `"bans": { "paths": { "**/*.g.cs": { "message": "run the generator" } } }` |
+
+**In Claude Code**, `terse install --skill` adds a skill for this. Say `/terse-policy CLAUDE.md docs/coding-standards.md`, or just
+*"turn our coding guidelines into terse policies"*. **In any other agent:**
+
+**1. Copy this prompt.** Name your own files, or paste the rules under it:
+
+```text
+Read our coding guidelines in CLAUDE.md and docs/coding-standards.md.
+Turn every rule that can be checked on an edit into TerseSharp policies, in .terse.json beside the solution.
+Reference: https://github.com/amusleh-spotware-com/terse-sharp#80-policy-rules-your-standards
+
+- Keep what .terse.json already holds.
+- Prefer a built-in rule or group. Use bans, conventions, naming or an analyzer id for the rest.
+- Set every rule to "warn". Give each ban a message that says what to write instead.
+- Where a guideline holds for one folder only, limit the rule with paths and except. Paths start at the solution's folder.
+- Prove each rule with write_text dryRun=true: code that breaks it is reported, code that follows it is not.
+- Run analyze and tell me how many findings each C# rule has in our code today, so I can see what is too strict.
+- List the guidelines that cannot be a policy, and why.
+```
+
+**2. Read the result.** Drop the rules that are too strict, and commit `.terse.json` so the whole team and every agent follow it.
+
+**3. Raise the ones you trust** from `warn` to `reject`. From then on an edit that breaks them does not land.
+
+When a guideline changes, say so: *"we now allow X in tests, update `.terse.json`"*.
+
+> **Your agent follows the rules, it does not bounce off them.** The installed `terse-sharp` skill tells it to read the policy
+> before its first edit and to write code that fits, so a refusal is the exception. `workspace_status` names the files in force. For another agent, add one line to its
+> instructions: *"Read the policy section of .terse.json before you edit, and follow it."*
+
 <details>
 <summary>House rules: what your CLAUDE.md asks for, checked on every edit</summary>
 

@@ -7,10 +7,13 @@ public static class SkillAsset
 {
     private const string Skill = "TerseSharp.Server.Assets.SKILL.md";
     private const string ReportSkill = "TerseSharp.Server.Assets.REPORT_SKILL.md";
+    private const string PolicySkill = "TerseSharp.Server.Assets.POLICY_SKILL.md";
 
     public static string Read() => Resource(Skill);
 
     public static string ReadReport() => Resource(ReportSkill);
+
+    public static string ReadPolicy() => Resource(PolicySkill);
 
     [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "An embedded manifest resource stream, not the file system: there is nothing to await.")]
     private static string Resource(string name)
