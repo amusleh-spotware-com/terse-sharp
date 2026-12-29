@@ -106,6 +106,7 @@ public sealed class DateEqualityRuleTests
     [InlineData("DateTimeOffset Make(DateTime day) => day;", "day")]
     [InlineData("bool Late(DateTimeOffset end, DateTime day) => end < day.AddDays(1);", "day.AddDays(1)")]
     [InlineData("void Take(DateTimeOffset at) { } void Give(DateTime day) => Take(day);", "day")]
+    [InlineData("class Disk { public DateTime LastWriteTimeUtc => default; } DateTimeOffset Make(Disk disk) => disk.LastWriteTimeUtc;", "disk.LastWriteTimeUtc")]
     public void Findings_ForAnImplicitOffset_WarnsAtMost(string member, string value)
     {
         AssertFound(
@@ -124,6 +125,8 @@ public sealed class DateEqualityRuleTests
     [InlineData("DateTimeOffset Make() => new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc);")]
     [InlineData("DateTimeOffset Make(DateTime day) => DateTime.SpecifyKind(day, DateTimeKind.Utc);")]
     [InlineData("DateTime Make(DateTimeOffset day) => DateTime.MinValue;")]
+    [InlineData("bool Fresh(System.IO.FileInfo file, DateTimeOffset since) => file.LastWriteTimeUtc >= since;")]
+    [InlineData("DateTimeOffset Make(string path) => System.IO.File.GetLastWriteTime(path);")]
     public void Findings_ForAnOffsetThatIsStatedOrKnown_IsSilent(string member) => AssertSilent(member);
 
     [Theory]
@@ -198,8 +201,8 @@ public sealed class DateEqualityRuleTests
     public void Findings_ForOtherDayEnds_IsSilent(string member) => AssertSilent(member);
 
     [Theory]
-    [InlineData("DateTime Make() => new DateTime(2026, 5, 1, 8, 30, 0);", "new DateTime(2026, 5, 1, 8, 30, 0, DateTimeKind.Utc)")]
-    [InlineData("DateTime Make(int hour) => new(2026, 5, 1, hour, 0, 0, 0);", "new(2026, 5, 1, hour, 0, 0, 0, DateTimeKind.Utc)")]
+    [InlineData("DateTime Make() => new DateTime(2026, 5, 1, 8, 30, 0);", "new DateTime(2026, 5, 1, 8, 30, 0, DateTimeKind.Utc), or DateTimeKind.Local for local time")]
+    [InlineData("DateTime Make(int hour) => new(2026, 5, 1, hour, 0, 0, 0);", "new(2026, 5, 1, hour, 0, 0, 0, DateTimeKind.Utc), or DateTimeKind.Local for local time")]
     public void Findings_ForAnHourWithoutAKind_WarnsAndAddsTheKind(string member, string fix)
     {
         AssertFound(member, "makes a DateTime with an hour but no kind, so nothing says whether it is UTC or local", fix);
@@ -208,6 +211,8 @@ public sealed class DateEqualityRuleTests
 
     [Theory]
     [InlineData("DateTime Make() => new DateTime(2026, 5, 1);")]
+    [InlineData("DateTime Make() => new DateTime(2026, 5, 1, 0, 0, 0);")]
+    [InlineData("DateTime Month(DateTime day) => new DateTime(day.Year, day.Month, 1, 0, 0, 0);")]
     [InlineData("DateTime Make() => new DateTime(2026, 5, 1, 8, 30, 0, DateTimeKind.Local);")]
     [InlineData("DateTimeOffset Make(TimeSpan offset) => new DateTimeOffset(new DateTime(2026, 5, 1, 8, 30, 0), offset);")]
     [InlineData("DateTime Make(TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeToUtc(new DateTime(2026, 5, 1, 8, 30, 0), zone);")]

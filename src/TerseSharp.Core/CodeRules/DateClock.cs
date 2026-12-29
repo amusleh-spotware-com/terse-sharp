@@ -14,7 +14,10 @@ internal static class DateClock
         if (!DateReads.IsDateTime(context.TypeOf(source)))
             return ClockKind.Unknown;
 
-        return DateReads.OnDate(source, context) && ClockRead.Named(NameOf(source)).Kind is var kind and not ClockKind.Unknown ? kind : Stated(source, context);
+        if (DateReads.OnDate(source, context) && ClockRead.Named(NameOf(source)).Kind is var kind and not ClockKind.Unknown)
+            return kind;
+
+        return Stated(source, context) is var stated and not ClockKind.Unknown ? stated : FileTimes.KindOf(context.SymbolOf(source));
     }
 
     public static bool IsUtc(ExpressionSyntax expression, RuleContext context) =>

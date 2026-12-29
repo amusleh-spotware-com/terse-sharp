@@ -102,11 +102,11 @@ public sealed class DateTextRuleTests
     public void Findings_ForAFormatThatNamesItsCultureOrNeedsNone_IsSilent(string member) => AssertSilent(member);
 
     [Theory]
-    [InlineData("day", "which is not known to be UTC", PolicyAction.Warn)]
-    [InlineData("DateTime.Now", "which is local time", PolicyAction.Reject)]
-    public void Findings_ForAZAfterATimeThatIsNotUtc_ConvertsItFirst(string value, string reason, PolicyAction action)
+    [InlineData("DateTimeOffset", "day", "whose offset is not known to be zero", PolicyAction.Warn)]
+    [InlineData("DateTime", "DateTime.Now", "which is local time", PolicyAction.Reject)]
+    public void Findings_ForAZAfterATimeThatIsNotUtc_ConvertsItFirst(string type, string value, string reason, PolicyAction action)
     {
-        var member = $"string Show(DateTime day) => {value}.ToString(\"yyyy-MM-ddTHH:mm:ssZ\", CultureInfo.InvariantCulture);";
+        var member = $"string Show({type} day) => {value}.ToString(\"yyyy-MM-ddTHH:mm:ssZ\", CultureInfo.InvariantCulture);";
 
         AssertFound(member, $"prints Z after {value}, {reason}", value + ".ToUniversalTime().ToString(\"yyyy-MM-ddTHH:mm:ssZ\", CultureInfo.InvariantCulture)");
         Assert.Equal(action, Assert.Single(Probe.Findings(Class(member))).Action);
@@ -118,7 +118,8 @@ public sealed class DateTextRuleTests
     [InlineData("string Show(DateTime createdUtc) => createdUtc.ToString(\"HH:mmZ\", CultureInfo.InvariantCulture);")]
     [InlineData("string Show() { var now = DateTime.UtcNow; return now.ToString(\"HH:mmZ\", CultureInfo.InvariantCulture); }")]
     [InlineData("string Show(TimeProvider time) => time.GetUtcNow().ToString(\"HH:mmZ\", CultureInfo.InvariantCulture);")]
-    public void Findings_ForAZAfterUtc_IsSilent(string member) => AssertSilent(member);
+    [InlineData("string Show(DateTime day) => day.ToString(\"HH:mmZ\", CultureInfo.InvariantCulture);")]
+    public void Findings_ForAZAfterUtcOrAnUnknownKind_IsSilent(string member) => AssertSilent(member);
 
     [Theory]
     [InlineData("DateTime Read(string text) => DateTime.Parse(text);", "DateTime.Parse", "DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)")]
