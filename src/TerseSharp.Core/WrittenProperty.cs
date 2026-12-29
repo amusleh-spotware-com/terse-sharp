@@ -6,6 +6,8 @@ internal readonly record struct WrittenProperty(string Name, string Value, bool 
 {
     private static readonly string[] Varying = ["Configuration", "Platform", "TargetFramework", "RuntimeIdentifier"];
 
+    private static readonly string[] Joining = [" and ", " or ", "==", "!=", .. Varying.Select(static name => "$(" + name)];
+
     public static WrittenProperty[] In(XDocument document) =>
     [
         .. document.Descendants()
@@ -23,6 +25,11 @@ internal readonly record struct WrittenProperty(string Name, string Value, bool 
 
         return text.Length is 0
             || text.Equals($"'$({name})'==''", StringComparison.OrdinalIgnoreCase)
-            || (text.StartsWith("Exists(", StringComparison.OrdinalIgnoreCase) && !Array.Exists(Varying, varying => text.Contains("$(" + varying, StringComparison.OrdinalIgnoreCase)));
+            || IsExistenceAlone(condition.Trim());
     }
+
+    private static bool IsExistenceAlone(string condition) =>
+        condition.StartsWith("Exists(", StringComparison.OrdinalIgnoreCase)
+        && condition.EndsWith("')", StringComparison.Ordinal)
+        && !Array.Exists(Joining, part => condition.Contains(part, StringComparison.OrdinalIgnoreCase));
 }

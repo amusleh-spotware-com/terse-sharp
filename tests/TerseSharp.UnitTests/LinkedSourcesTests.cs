@@ -63,6 +63,9 @@ public sealed class LinkedSourcesTests : IDisposable
     [InlineData("<Flavor Condition=\"'$(Configuration)' == 'Release'\">Dev</Flavor>", false)]
     [InlineData("<Flavor>$(Configuration)</Flavor>", false)]
     [InlineData("<Flavor>$(Flavor)Dev</Flavor>", false)]
+    [InlineData("<Flavor Condition=\"Exists('$(MSBuildThisFileDirectory)Dev')\">Dev</Flavor>", true)]
+    [InlineData("<Flavor Condition=\"Exists('Dev') and '$(IsLive)' == 'true'\">Dev</Flavor>", false)]
+    [InlineData("<Flavor>Dev$(Area)</Flavor><Area>Web</Area>", false)]
     public async Task OfAsync_ForAPathThatNeedsAProperty_ReadsOnlyAValueNoConditionCanChange(string properties, bool isRead)
     {
         await WrittenAsync("Directory.Build.props", $"""<Project><PropertyGroup>{properties}</PropertyGroup></Project>""");
@@ -74,6 +77,34 @@ public sealed class LinkedSourcesTests : IDisposable
 
         Assert.Equal(isRead ? [Path.Combine(root, "Dev", "Impl.cs")] : [], linked.Sources);
         Assert.Equal(isRead ? 0 : 1, linked.Open.Length);
+    }
+
+    [Fact]
+    public async Task OfAsync_ForAPropertyThatHoldsAList_NamesEveryFileOfIt()
+    {
+        await WrittenAsync("Demo/Demo.csproj", """<Project><PropertyGroup><LinkedFiles>../Shared/One.cs;../Shared/Two.cs</LinkedFiles></PropertyGroup><ItemGroup><Compile Include="$(LinkedFiles)" /></ItemGroup></Project>""");
+        await WrittenAsync("Shared/One.cs", string.Empty);
+        await WrittenAsync("Shared/Two.cs", string.Empty);
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Equal([Path.Combine(root, "Shared", "One.cs"), Path.Combine(root, "Shared", "Two.cs")], linked.Sources);
+        Assert.Empty(linked.Open);
+    }
+
+    [Theory]
+    [InlineData("Directory.Packages.props")]
+    [InlineData("Demo/Demo.csproj.user")]
+    public async Task OfAsync_ForADefaultAnotherSharedFileCanSet_LeavesThePathOpen(string shared)
+    {
+        await WrittenAsync(shared, """<Project><PropertyGroup Condition="'$(Configuration)' == 'Release'"><Flavor>Live</Flavor></PropertyGroup></Project>""");
+        await WrittenAsync("Demo/Demo.csproj", """<Project><PropertyGroup><Flavor Condition="'$(Flavor)' == ''">Dev</Flavor></PropertyGroup><ItemGroup><Compile Include="../$(Flavor)/Impl.cs" /></ItemGroup></Project>""");
+        await WrittenAsync("Dev/Impl.cs", string.Empty);
+
+        var linked = await LinkedSources.OfAsync(Path.Combine(root, "Demo", "Demo.csproj"), TestContext.Current.CancellationToken);
+
+        Assert.Empty(linked.Sources);
+        Assert.Single(linked.Open);
     }
 
     [Fact]

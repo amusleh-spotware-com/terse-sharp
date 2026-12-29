@@ -10,7 +10,7 @@ internal static class LinkedSources
 {
     private const int MaxRemembered = 1024;
     private const int BufferSize = 4096;
-    private static readonly string[] SharedNames = ["Directory.Build.props", "Directory.Build.targets"];
+    private static readonly string[] SharedNames = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
     private static readonly string[] ShippedFolders = ["$(MSBuildExtensionsPath", "$(MSBuildToolsPath", "$(MSBuildBinPath", "$(VSToolsPath", "$(NuGetPackageRoot", "$(NuGetRoot"];
     private static readonly ConcurrentDictionary<string, Remembered> Known = new(PathBoundary.Comparer);
 
@@ -19,7 +19,8 @@ internal static class LinkedSources
         var directory = Path.GetDirectoryName(project) ?? string.Empty;
         List<HeldFile> held = [];
         var properties = KnownProperties.From([]);
-        WrittenImport[] next = [new(project, true), .. SharedNames.Select(name => Nearest(directory, name)).OfType<string>().Select(static file => new WrittenImport(file, true))];
+        string[] roots = [project, project + ".user", .. SharedNames.Select(name => Nearest(directory, name)).OfType<string>()];
+        WrittenImport[] next = [.. roots.Where(File.Exists).Select(static file => new WrittenImport(file, true))];
 
         while (next is not [])
         {
@@ -28,16 +29,17 @@ internal static class LinkedSources
             next = [.. held.SelectMany(file => Imported(file, properties)).DistinctBy(static import => import.Path, PathBoundary.Comparer).Where(import => !held.Exists(file => PathBoundary.Comparer.Equals(file.Paths.HoldingFile, import.Path)))];
         }
 
-        return new([.. held.SelectMany(file => file.Written.Sources.SelectMany(source => file.Paths.Sources(file.Expand(source, properties))))], [.. held.SelectMany(file => Unresolved(file, properties))]);
+        return new([.. held.SelectMany(file => file.Written.Sources.SelectMany(source => file.Sources(source, properties)).SelectMany(file.Paths.Sources))], [.. held.SelectMany(file => Unresolved(file, properties))]);
     }
 
     private static async Task<HeldFile> HeldAsync(WrittenImport import, string directory, CancellationToken cancellationToken) =>
         new(new(import.Path, directory), await WrittenAsync(import.Path, cancellationToken).ConfigureAwait(false), import.IsFixed);
 
-    private static IEnumerable<string> Unresolved(HeldFile file, KnownProperties properties) => file.Written.Sources
-        .Concat(file.Written.Imports.Select(static import => import.Path).Where(IsOwn))
-        .Select(written => file.Expand(written, properties))
-        .Where(file.Paths.IsOpen);
+    private static IEnumerable<string> Unresolved(HeldFile file, KnownProperties properties) =>
+    [
+        .. file.Written.Sources.SelectMany(written => file.Sources(written, properties).Where(source => file.Paths.IsOpen(source) || (file.Paths.IsOpen(written) && !file.Paths.Sources(source).Any()))),
+        .. file.Written.Imports.Select(static import => import.Path).Where(IsOwn).Select(written => file.Expand(written, properties)).Where(file.Paths.IsOpen),
+    ];
 
     private static string? Nearest(string directory, string name)
     {
@@ -131,6 +133,9 @@ internal static class LinkedSources
         }
 
         public string Expand(string written, KnownProperties properties) => properties.Expand(Paths.Expanded(written));
+
+        public string[] Sources(string written, KnownProperties properties) =>
+            Expand(written, properties).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private readonly record struct Remembered(DateTime Stamp, WrittenItems Items);
