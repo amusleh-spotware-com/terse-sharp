@@ -16,7 +16,7 @@ internal static class WebSettings
     private static readonly FrozenDictionary<string, WebSetting> Properties = ByName(
     [
         new("RequireSignedTokens", "Microsoft.IdentityModel.Tokens", false, new("accepts a token that nobody signed", "leave RequireSignedTokens at true and set Authority or IssuerSigningKey")),
-        new("RequireHttpsMetadata", "Microsoft.AspNetCore.Authentication", false, new("reads the signing keys over plain HTTP, where they can be replaced on the way", "RequireHttpsMetadata = !environment.IsDevelopment(), with the IHostEnvironment of the application")),
+        new("RequireHttpsMetadata", "Microsoft.AspNetCore.Authentication", false, new("lets the signing keys come over plain HTTP, where they can be replaced on the way", "RequireHttpsMetadata = !environment.IsDevelopment(), which refuses an Authority without https in production") { Advisory = true }),
         new("DetailedErrors", "Microsoft.AspNetCore.Components", true, new("sends the details of every exception to the browser", "DetailedErrors = environment.IsDevelopment(), with the IHostEnvironment of the application") { Advisory = true }),
     ]);
 

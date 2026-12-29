@@ -147,7 +147,7 @@ off in `.terse.json`:
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-### Twenty-two policy rules, your standards
+### 72 policy rules, your standards
 
 A `policy` section in `.terse.json` checks every edit against your team's rules. It cascades like
 `.editorconfig` from your home file down to the repository root: your home file sets your defaults,
@@ -167,6 +167,8 @@ file from declaring one. A finding an override relaxed is tagged `override=<glob
 `NOTE policy override` line. An unknown policy key is named back in a `WARNING`, never dropped.
 A linked git worktree also inherits the main checkout's policy, so a local, untracked policy covers every worktree.
 `terse install` writes the home file for you.
+
+**22 rules watch the structure:**
 
 | Rule | Default |
 |---|---|
@@ -195,6 +197,78 @@ A linked git worktree also inherits the main checkout's policy, so a local, untr
 
 A lambda passed straight to a call - LINQ, a binding, a mock setup - is never `TERSE118` or `TERSE120`. Where tests need
 `Returns(() => 5)`, turn `constantLambda` off for that folder with `overrides`.
+
+**50 rules in 15 groups name the newer, safer or cheaper form** - only syntax and members every target of your project
+compiles, with the exact replacement in the `fix:` line. One line sets a whole topic, and a rule's own entry beats its group:
+
+```json
+{ "policy": {
+    "groups": { "async": "reject", "dates": "off" },
+    "rules": { "blockingWait": "warn" },
+    "analyzers": { "CA1822": "reject" },
+    "bans": { "apis": { "T:System.Collections.ArrayList": "use List<T>" }, "presets": ["syncOverAsync"], "constructs": { "region": true } } } }
+```
+
+`analyzers` judges the edit with any analyzer your projects reference, also one the build hides or turns off. `bans` names
+the APIs and constructs your team does not use; it reads an existing `BannedSymbols.txt` too.
+
+<details>
+<summary>All 50 topic rules</summary>
+
+| Group | Rule | Default |
+|---|---|---|
+| `strings` | `TERSE122` `stringEquality`: two strings compared with `==`, `!=` or `Equals` and no `StringComparison` | on |
+| `strings` | `TERSE123` `cultureDefault`: a text search, comparison or sort that follows the machine's culture without saying so | on |
+| `async` | `TERSE124` `blockingWait`: a thread that waits for a task, or a synchronous call in an `async` body that has an async form | on |
+| `async` | `TERSE125` `asyncShape`: async code that loses its work or its exception, such as an `async` lambda given to an `Action`, a dropped task or a null task | on |
+| `async` | `TERSE126` `cancellationToken`: a call that could take the cancellation token in reach and does not get it | on |
+| `async` | `TERSE127` `acceptToken`: an `async` method that calls cancellable work and takes no token | off |
+| `async` | `TERSE128` `explicitNoToken`: `CancellationToken.None` or `default` while a token is in reach | off |
+| `exceptions` | `TERSE129` `exceptionShape`: an empty catch-all, a caught exception not passed on, an exception never thrown, a vague exception type, a swallowed cancellation | on |
+| `exceptions` | `TERSE130` `catchAll`: a `catch (Exception)` with no `when` filter that neither rethrows nor hands the exception on | off |
+| `exceptions` | `TERSE131` `exceptionFlow`: a `try` where a `TryX` form exists, a throw caught in the same method, a catch-all that answers a fixed value, a `finally` that only disposes | on |
+| `lifetime` | `TERSE132` `lifetimeAndLocks`: an `HttpClient` per call, a timer nothing keeps, a lock on the wrong object, a release outside `finally` | on |
+| `lifetime` | `TERSE133` `keptAlive`: an event handler, registration, timer, meter or static list that keeps objects alive | on |
+| `lifetime` | `TERSE134` `undisposed`: a disposable local, field or native block that is never released, or not on every path | on |
+| `lifetime` | `TERSE135` `eventLambda`: `-=` with a lambda, which removes nothing, and `+=` with a lambda nothing can unsubscribe (warns only) | on |
+| `values` | `TERSE136` `ignoredOrWrongValue`: a dropped result of a text, date or immutable call, an integer division used as a fraction, a collection changed in its own `foreach`, `IndexOf(...) > 0`, a rooted `Path.Combine` part, span `==` string, `OrderBy` twice | on |
+| `values` | `TERSE137` `suspiciousCode`: a null test that cannot help, a static table entry removed and added without a lock, a loop bound that wraps, the same expression on both sides, `Equals` and `GetHashCode` that disagree, swapped arguments, a broken format text, a logged `Task` | on |
+| `values` | `TERSE138` `suppressions`: `#pragma warning disable`, `#nullable disable`, or `[SuppressMessage]` without a `Justification` | on |
+| `values` | `TERSE139` `nullForgiving`: the null-forgiving `!`, except `= null!` on a member, in an expression tree and in tests | off |
+| `dates` | `TERSE140` `calendarMath`: years or months counted in days, a year moved through a constructor, month steps that cut the day twice | on |
+| `dates` | `TERSE141` `dateEqualityAndZones`: local time mixed with UTC, a kind that is lost or mislabelled, one part of a time difference read as the whole | on |
+| `dates` | `TERSE142` `dateText`: a date format that says something else than it looks like, or date text without a culture or style | on |
+| `patternMatching` | `TERSE143` `branchShape`: three or more `if` arms on one value, a conditional in a conditional, `if (c) return true; return false;`, a null test or a range written as two tests | on |
+| `performance` | `TERSE144` `copyToLook`: a `Substring`, `Trim`, `Split` or `ToString` whose result is only read | on |
+| `performance` | `TERSE145` `extraCopy`: a string or buffer built only to be copied again - `+=` in a loop, `Append(a + b)`, `GetString(x.ToArray())` | on |
+| `performance` | `TERSE146` `linqWaste`: a LINQ chain with one pass or copy too many - `ToList().Count`, `OrderBy(..).Where(..)`, `GroupBy` only to count | on |
+| `performance` | `TERSE147` `perCallFactory`: an object meant to be built once - `SearchValues`, a frozen set, a compiled `Regex` - built on every call | on |
+| `modernApi` | `TERSE148` `modernApi`: an old call or form where every target has the newer one, such as `new Random()`, a guard written by hand or a left join built from `GroupJoin` | on |
+| `security` | `TERSE149` `securityBasics`: the unsafe form of a call that has a safe one, such as a value joined into SQL or a shell command, a constant key, or a certificate check that accepts everything | on |
+| `security` | `TERSE168` `webSecurity`: request input that reaches a redirect, a path, a page, a script or another server unchecked, and settings that open the application, such as `RequireSignedTokens = false` | on |
+| `security` | `TERSE169` `resourceLimits`: a request size, form length or JSON depth limit removed, or an uploaded archive unpacked with no limit | on |
+| `types` | `TERSE150` `inheritance`: a base class the solution itself declares, a new `virtual` or `protected` member; `allowedBases` names the exceptions | off |
+| `types` | `TERSE151` `sealedByDefault`: a new class or record that is not `sealed`, `static`, `abstract` or `closed` and that nothing derives from; `public` and `openTypes` narrow it | on |
+| `types` | `TERSE152` `closedByDefault`: an `abstract` base that could be `closed`, a catch-all arm over a `closed` type or a `union`, a `Kind` enum beside nullable members; `openTypes` names the exceptions | on |
+| `frameworks` | `TERSE156` `frameworkMisuse`: a framework call that compiles and fails later, such as a log without its exception, two calls on one `DbContext` at once or `WaitForExit` before the output is read | on |
+| `frameworks` | `TERSE157` `blazor`: `StateHasChanged` off the renderer's thread or after every render, `Dispose` nobody calls, `[Authorize]` without a route, a key that is new on every render; warns about early JavaScript, a component that writes its own parameter, raw `MarkupString` and more | on |
+| `frameworks` | `TERSE158` `aspNetCore`: ASP.NET Core code that starts and then does the wrong thing, such as a result nobody returns, `UseAuthorization` before `UseAuthentication` or a `DbContext` kept by a hosted service | on |
+| `frameworks` | `TERSE159` `efCore`: an EF Core query or model that compiles and then throws, loses data or reads the whole table, such as a query filter that keeps the first tenant, a value inside SQL quotes or a filter passed as a delegate | on |
+| `frameworks` | `TERSE160` `unity`: Unity calls that run too early, off the main thread or on every frame, null tests that skip the destroyed check, fields Unity does not serialize, job structs with references, hidden lifecycle methods | on |
+| `frameworks` | `TERSE161` `aotSafety`: code that a native AOT, trimmed or single-file publish breaks, only in a project that publishes that way | on |
+| `frameworks` | `TERSE166` `testStrength`: a test that cannot fail, such as an async assertion nobody awaits, an assertion whose failure a `catch` swallows, or `Assert.True(true)` | on |
+| `frameworks` | `TERSE167` `libraryMisuse`: a library call without its effect, such as a Polly circuit breaker built for every call, `Validate` on a validator with async rules or a `BeginScope` nobody closes | on |
+| `frameworks` | `TERSE170` `uiCode`: desktop UI code that breaks the rules of WPF, WinForms, Avalonia or MAUI - a UI property set off the UI thread, a half-awaited dispatcher call, `BitmapImage` and `Freezable` misuse, a shared property default, an override without its base call | on |
+| `frameworks` | `TERSE171` `xamlRules`: XAML that builds and then throws, stays empty or ignores a value (`xaml_validate` ids `XAML006` to `XAML018`), judged when an edit introduces it | on |
+| `generators` | `TERSE162` `sourceGenerator`: a source generator whose values never compare equal, so it runs again on every edit, or whose output collides, changes or never runs | on |
+| `functional` | `TERSE153` `immutableData`: a data class that could be a record, `set` where `init` works, a struct or record field that is not `readonly`, changing static state, a mutable collection in a public signature, an assigned parameter, `Add` on an argument | off |
+| `functional` | `TERSE154` `functionalCore`: for folders named in `overrides`, a direct file, network, console, clock, random, environment or process call, changing static state, `void` or bare `Task`, a write to an argument or instance member, an event, inherited behaviour, a local assigned in several places | off |
+| `functional` | `TERSE155` `errorsAsResults`: your own exception type thrown for an outcome, a dropped or untested result (`resultTypes`), a `catch` outside `boundaryPaths` | off |
+| `bans` | `TERSE163` `bannedApis`: an API named in `bans.apis`, `bans.file` or a preset in `bans.presets`, in every type position | off until you list one |
+| `bans` | `TERSE164` `bannedConstructs`: a construct switched on in `bans.constructs`, such as `region`, `dynamic`, `publicSetter` or `boolParameter` | off until you switch one on |
+| `bans` | `TERSE165` `events`: a new `event` member that no interface or base class asks for | off |
+
+</details>
 
 Every rule can be `reject`, `warn` or `off`, and every rule that is on by default warns rather than rejects. Only what an edit
 **introduces** counts, so an old file never blocks a clean change. The rules hold on every C# write, including a

@@ -105,7 +105,14 @@ unhealthy file worse, is reported as `TERSE114`, naming each smell and the metho
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-**Twenty-two policy rules, your standards.** A `policy` section in `.terse.json` checks every edit: cognitive
+**72 policy rules, your standards.** 50 topic rules in 15 groups - `strings`, `async`, `exceptions`, `lifetime`, `values`,
+`dates`, `patternMatching`, `performance`, `modernApi`, `security`, `types`, `frameworks` (ASP.NET Core, EF Core, Blazor,
+Unity, desktop UI, tests), `generators`, `functional` and `bans` - name the newer, safer or cheaper form your project can compile:
+`{"policy":{"groups":{"async":"reject"}}}` turns one topic into a hard stop. `policy.analyzers` judges the edit with any
+analyzer you reference, even one your build hides, and `policy.bans` names the APIs and constructs your team does not
+use. `functional` and `bans` start `off`. The [full list](https://github.com/amusleh-spotware-com/terse-sharp#72-policy-rules-your-standards) is in the repository.
+
+**22 of them watch the structure.** A `policy` section in `.terse.json` checks every edit: cognitive
 complexity (`TERSE100`), statements per method, methods per type, constructor dependencies, parameters,
 method name length, meaningless suffixes, naming, `async void`, condition operands, chained references,
 nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`), code health

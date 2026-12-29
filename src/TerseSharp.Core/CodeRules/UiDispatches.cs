@@ -19,11 +19,11 @@ internal static class UiDispatches
 
         var callee = RuleGuards.Shown(call.Expression);
 
-        return [new("await " + callee + " returns at the first await of its async lambda, the rest and its exceptions are lost", "await await " + callee + "(...)")];
+        return [new("await " + callee + " returns at the first await inside it, the rest and its exceptions are lost", "await await " + callee + "(...)")];
     }
 
     private static InvocationExpressionSyntax? DispatchOf(ExpressionSyntax awaited) =>
-        WithoutTask(CallSyntax.Unwrapped(awaited)) is InvocationExpressionSyntax { ArgumentList.Arguments: [{ Expression: AnonymousFunctionExpressionSyntax { AsyncKeyword.RawKind: (int)SyntaxKind.AsyncKeyword } }, ..] } call
+        WithoutTask(CallSyntax.Unwrapped(awaited)) is InvocationExpressionSyntax { ArgumentList.Arguments.Count: > 0 } call
         && CallSyntax.NameOf(call.Expression) is "InvokeAsync"
             ? call
             : null;

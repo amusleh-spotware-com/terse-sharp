@@ -52,7 +52,7 @@ public sealed class WebSecurityOutputTests
 
     [Theory]
     [InlineData("void Set(TokenValidationParameters rules) => rules.RequireSignedTokens = false;", "accepts a token that nobody signed", "leave RequireSignedTokens at true and set Authority or IssuerSigningKey")]
-    [InlineData("JwtBearerOptions Set() => new JwtBearerOptions { RequireHttpsMetadata = false };", "reads the signing keys over plain HTTP, where they can be replaced on the way", "RequireHttpsMetadata = !environment.IsDevelopment()" + OnlyInDevelopment)]
+    [InlineData("JwtBearerOptions Set() => new JwtBearerOptions { RequireHttpsMetadata = false };", "lets the signing keys come over plain HTTP, where they can be replaced on the way", "RequireHttpsMetadata = !environment.IsDevelopment(), which refuses an Authority without https in production")]
     [InlineData("void Set(CircuitOptions options) => options.DetailedErrors = true;", "sends the details of every exception to the browser", "DetailedErrors = environment.IsDevelopment()" + OnlyInDevelopment)]
     [InlineData("void Set(WebApplication app) { app.UseDeveloperExceptionPage(); }", "shows source code and headers to everyone who causes an error", "call it inside if (environment.IsDevelopment()), and UseExceptionHandler(\"/error\") otherwise")]
     [InlineData("void Set(DbContextOptionsBuilder options) => options.EnableSensitiveDataLogging();", "writes parameter values and keys to the log", "EnableSensitiveDataLogging(environment.IsDevelopment())")]
@@ -67,6 +67,14 @@ public sealed class WebSecurityOutputTests
     [InlineData("void Set(DbContextOptionsBuilder options, bool verbose) { options.EnableSensitiveDataLogging(verbose); options.EnableSensitiveDataLogging(false); }")]
     [InlineData("void Set(ScanOptions options) => options.DetailedErrors = true;")]
     public void Findings_ForASettingThatIsSafe_AreNone(string member) => AssertSilent(member);
+
+    [Fact]
+    public void Findings_AtReject_KeepPlainHttpMetadataAtWarn()
+    {
+        var probe = Probe with { Policy = """{"policy":{"rules":{"webSecurity":"reject"}}}""" };
+
+        Assert.Equal([PolicyAction.Warn], probe.Findings(WebStubs.Controller("void Set(JwtBearerOptions options) => options.RequireHttpsMetadata = false;")).Select(static finding => finding.Action));
+    }
 
     [Fact]
     public void Findings_ForTextBuiltIntoEval_AskForAFunction() => AssertFound(

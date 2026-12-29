@@ -73,6 +73,14 @@ public sealed class WebSecurityRuleTests
         "use Path.GetFileName(" + input + ")" + Confine);
 
     [Theory]
+    [InlineData("public string Run(string name) => File.ReadAllText(name);", "name")]
+    [InlineData("public void Run(LoginModel model) { var file = Path.Combine(model.ReturnUrl, Guid.NewGuid().ToString()); File.WriteAllText(file, string.Empty); }", "model.ReturnUrl")]
+    public void Findings_ForAPathThatIsAllRequest_AskForAnAllowedFolder(string member, string input) => AssertFound(
+        member,
+        "opens the path in " + input + ", which the request chose, so it can name any file of the server",
+        "refuse it unless Path.GetFullPath(" + input + ") starts with an allowed folder and a separator");
+
+    [Theory]
     [InlineData("public string Run(IFormFile file) => Path.Combine(\"uploads\", Path.GetFileName(file.FileName));")]
     [InlineData("public string Run(IFormFile file) => Path.Combine(\"uploads\", Path.GetRandomFileName() + Path.GetExtension(file.FileName));")]
     [InlineData("public string Run(string name) => File.ReadAllText(Path.Combine(\"files\", Path.GetFileName(name)));")]

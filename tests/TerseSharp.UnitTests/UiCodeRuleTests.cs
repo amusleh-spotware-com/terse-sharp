@@ -19,8 +19,9 @@ public sealed class UiCodeRuleTests
     [InlineData("void Start(System.Timers.Timer timer) { timer.Elapsed += OnTick; } void OnTick(object? sender, EventArgs e) { label.Text = \"x\"; }", "sets label.Text in timer.Elapsed, off the UI thread", "Dispatcher.InvokeAsync(() => label.Text = \"x\")")]
     [InlineData("async Task Load(Task<string> work) { label.Text = await work.ConfigureAwait(false); }", "sets label.Text after ConfigureAwait(false), off the UI thread", "await work without ConfigureAwait(false)")]
     [InlineData("async Task Load(Task work) { await work.ConfigureAwait(false); label.Text = \"x\"; }", "sets label.Text after ConfigureAwait(false), off the UI thread", "await work without ConfigureAwait(false)")]
-    [InlineData("async Task Load(Task work) { await Dispatcher.InvokeAsync(async () => { await work; }); }", "await Dispatcher.InvokeAsync returns at the first await of its async lambda, the rest and its exceptions are lost", "await await Dispatcher.InvokeAsync(...)")]
-    [InlineData("async Task Load(Task work) { await Dispatcher.InvokeAsync(async () => { await work; }).Task.ConfigureAwait(false); }", "await Dispatcher.InvokeAsync returns at the first await of its async lambda, the rest and its exceptions are lost", "await await Dispatcher.InvokeAsync(...)")]
+    [InlineData("async Task Load(Task work) { await Dispatcher.InvokeAsync(async () => { await work; }); }", "await Dispatcher.InvokeAsync returns at the first await inside it, the rest and its exceptions are lost", "await await Dispatcher.InvokeAsync(...)")]
+    [InlineData("async Task Load() { await Dispatcher.InvokeAsync(SaveAsync); } async Task SaveAsync() { await Task.Yield(); }", "await Dispatcher.InvokeAsync returns at the first await inside it, the rest and its exceptions are lost", "await await Dispatcher.InvokeAsync(...)")]
+    [InlineData("async Task Load(Task work) { await Dispatcher.InvokeAsync(async () => { await work; }).Task.ConfigureAwait(false); }", "await Dispatcher.InvokeAsync returns at the first await inside it, the rest and its exceptions are lost", "await await Dispatcher.InvokeAsync(...)")]
     [InlineData("BitmapImage Load(Uri uri) => new BitmapImage(uri) { CacheOption = BitmapCacheOption.OnLoad };", "a BitmapImage ignores CacheOption when it is set after the constructor", "start from new BitmapImage() and set it between BeginInit() and EndInit()")]
     [InlineData("BitmapImage Load(Uri uri) { var image = new BitmapImage(); image.UriSource = uri; image.CacheOption = BitmapCacheOption.OnLoad; return image; }", "a BitmapImage ignores UriSource when it is set after the constructor", "start from new BitmapImage() and set it between BeginInit() and EndInit()")]
     [InlineData("BitmapImage Load(string path) { using var stream = File.OpenRead(path); var image = new BitmapImage(); image.BeginInit(); image.StreamSource = stream; image.EndInit(); return image; }", "image reads stream after the using has closed it", "set image.CacheOption = BitmapCacheOption.OnLoad before EndInit()")]
@@ -47,6 +48,7 @@ public sealed class UiCodeRuleTests
     [InlineData("async Task Load(Task work) { await await Dispatcher.InvokeAsync(async () => { await work; }); }")]
     [InlineData("async Task Load(Task work) { var inner = await Dispatcher.InvokeAsync(async () => { await work; }); await inner; }")]
     [InlineData("async Task Load() { await Dispatcher.InvokeAsync(() => { Count++; }); }")]
+    [InlineData("async Task Load() { await Dispatcher.InvokeAsync(Save); } void Save() { Count++; }")]
     public void Findings_ForAWindowThatKeepsItsThread_AreNone(string member) => AssertSilent(WpfProbe, Shell + member + " }");
 
     [Theory]

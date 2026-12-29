@@ -276,14 +276,6 @@ and fix the *call*. A rejected glob means fix the glob. `AmbiguousSymbol` means 
 the file is outside any loaded workspace, or the server is unreachable - the guard then lets built-ins through and says so: tell the user to reconnect with `/mcp`.
 A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_text` has read**: change it with `edit_text`, which writes outside the workspace too with `force=true`.
 
-**Tripwires — stop and re-read this gate if any fires:**
-- You are about to `Read` a `.cs`, `.xaml` or `.resx` file.
-- Your built-in calls on C# outnumber your TerseSharp calls for this task.
-- You have used only `search_text` and no `search_symbols`, `find_usages` or `get_file_outline` — you
-  are text-grepping through a semantic server.
-- You are about to run `git status` or `git diff` in `Bash` — `changed_files` and `diff_symbols`
-  answer both, for a fraction of the tokens.
-
 ## Behaviour the table cannot carry
 
 **Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
@@ -796,13 +788,9 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
 11. **Ask a repeat XAML or resx question freely — the second call is free.** `xaml_resolve`,
     `xaml_validate`, `xaml_styles`, `xaml_localization`, `xaml_find`, every `resx_*` tool,
     `find_registrations` and `list_endpoints` share **one index per workspace** that refreshes itself
-    when a file changes, and then only the changed files are re-parsed. So do **not** batch
-    questions "to save a scan", and never glob or grep the tree because re-asking looks expensive.
-    The exception, so you can plan around it: `xaml_find` and `xaml_validate includeUnused=true` need
-    the parsed document of every file, because they answer about arbitrary attribute content — beyond
-    128 cached documents they re-parse. Those two are worth asking once and keeping; the rest are free
-    to repeat. `find_usages` and `rename_symbol` filter by index record first and
-    parse only the files that could match, so they are cheap even on a large XAML tree.
+    when a file changes, and then only the changed files are re-parsed. So never glob or grep the tree
+    because re-asking looks expensive. Only `xaml_find` and `xaml_validate includeUnused=true` need the
+    parsed document of every file, and beyond 128 cached documents they re-parse: ask those two once and keep the answer.
 
 12. **`changed_files` ends with the `paths=["src/A.cs", "src/B.cs"]` its consumer takes — lift it** into
     `read_text paths=`; `get_file_outline` of at most ten members ends with `symbolIds=[…]`, a wider
@@ -848,57 +836,69 @@ named back rather than dropped, an unreadable file advertises everything, and th
 reads the same file, so a built-in whose every replacement the project disabled stops being denied.
 An undeclared setting keeps the value the file above gave it, so a home file hides a group everywhere
 while one project re-advertises it with an explicit `true`.
+
 ## Code policy - when an edit is refused for style, not for compiling
 
-A project can make this server **reject an edit that violates its standards**, through a `policy`
-section in the same `.terse.json`, cascading exactly as the `tools` half does. `terse install` writes
-the home file at defaults; `terse serve` tops up new rules, never a value you set. It is **off unless that section
-exists - except `TERSE112 comments` and `TERSE113 xmlDocs`**, both enforced at `warn` with no
-`.terse.json` at all: an edit introducing a `//` or `/* */` answers `WARNING policy  TERSE112 ...` and
-one introducing a `///` block answers `WARNING policy  TERSE113 ...`, and both still land.
-`{"policy":{"enabled":false}}` turns them off - NOT
-`{"rules":{"comments":false}}`: declaring a `policy` section turns the rest ON,
-all at `warn`, `chainedReferences` off, so **nothing rejects until you ask**:
-`"rules":{"comments":{"action":"reject"}}` refuses. When on, an edit answers
-`ERROR PolicyViolation` naming each rule, the declaration, measured against allowed, and a `fix:` line.
+A project can make this server **judge every C# edit by its standards**, through a `policy` section in
+`.terse.json`, cascading as the `tools` half does. Without one only `TERSE112 comments` and `TERSE113 xmlDocs`
+run, at `warn`; `{"policy":{"enabled":false}}` turns them off - NOT `{"rules":{"comments":false}}`, because
+declaring a section turns the rest ON, at `warn`, so **nothing rejects until you ask**: a
+`warn` edit lands with `WARNING policy  ...` lines and `reject` answers
+`ERROR PolicyViolation`. **The `fix:` line is the form to write**; it prints once per rule and session.
 
-**Only what the edit INTRODUCES counts** - a violation already in the file does not block you, so never
-"fix" unrelated members to get an edit through. A finding counts per rule, path and member, not
-by value: a violating member is charged only for an extra one (`TERSE114` excepted).
+**Only what the edit INTRODUCES counts**, per rule, path and member (`TERSE114` excepted), so never
+"fix" unrelated members to get an edit through.
 
-Twenty-two rules, `TERSE100`-`TERSE121`: cognitive complexity, method statements, methods per type,
-constructor dependencies, parameter count, method-name length, meaningless suffixes, naming per
-declaration kind (a `[Fact]`-style method uses the `testMethod` key), `async void`, condition operands, chained references (off), nesting (3),
-comments (`TERSE112`) and XML docs (`TERSE113`) - ON at `warn` with no `.terse.json` - and **code health
-(`TERSE114`)**: each file scored 1-10 from ten CodeScene biomarkers; a file the edit leaves below
-`limit` (9) is flagged when new, newly below, or lower with a new smell, naming it. `analyze` alone adds
-HEURISTIC developer-congestion and change-coupling lines from 200 commits. Then
-repeated literals (`TERSE115`, in tests only by `overrides`), fields and locals over 15 (`TERSE116`/`117`), delegate shapes: `delegateReturn` (`118`, a returned
-lambda), `constantLambda` (`119`, `() => 5`), `lambdaLocal` (`120`, only subscribed or passed on), `localFunctions` (`121`).
-Each is `reject`, `warn` or `off`; a `warn` edit lands and answers `WARNING policy  ...` above the one-line success.
-Cognitive complexity is a **percentage of a threshold** - default `150`% of `10`, so above 15 fails.
+**Structure**, `TERSE100`-`TERSE121`: cognitive complexity (a percentage of a threshold: `150`% of `10`), method
+statements, methods per type, constructor dependencies, parameters, name length, suffixes, naming per declaration kind
+(a `[Fact]`-style method uses `testMethod`), `async void`, condition operands, chained references (off), nesting (3),
+comments, XML docs, **code health (`TERSE114`)**: a file scored 1-10, flagged when new or lowered below `limit` (9);
+repeated literals, fields and locals over 15, `delegateReturn`, `constantLambda`, `lambdaLocal`, `localFunctions`.
 
-**`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate
-takes it - `replace_symbol_body`, `replace_symbol`, `add_member`, `delete_symbol`, `rename_symbol`,
-`write_text`, `edit_text`, `extract_interface`, `move_type_to_file`, `move_type_to_namespace` and
-`change_signature`; the edit lands with `WARNING policy overridden` naming every rule bypassed.
-`"allowOverride": false` refuses it. `force`/`allowErrors` skip the compile gate, not policy. A rejection holds your
-declaration behind a `retryWith` token.
+**Topics**, `TERSE122`-`TERSE171`: 50 rules in 15 groups. `"groups":{"async":"reject"}` sets a topic and its SDK analyzer
+ids; a rule's own entry (`"rules":{"blockingWait":"off"}`) beats it.
+
+| Group | Asks for |
+|---|---|
+| `strings` | a named `StringComparison`, comparer or culture |
+| `async` | no blocking wait, no lost task, the token in reach passed on |
+| `exceptions` | the cause kept, `TryX` instead of `try` around `Parse` |
+| `lifetime` | handlers, timers, disposables and locks released where they end |
+| `values` | results used, no silenced finding, no swapped operand |
+| `dates` | `AddYears`, one kind of time, a named format and culture |
+| `patternMatching` | one `switch` expression or pattern per choice |
+| `performance` | spans to look, one pass, objects built once |
+| `modernApi` | the newest member and syntax every target compiles |
+| `security` | SQL parameters, random keys, checked request input |
+| `types` | `sealed`, `closed`, no catch-all over a closed type |
+| `frameworks` | ASP.NET Core, EF Core, Blazor, Unity, WPF, tests - only where referenced |
+| `generators` | cacheable source-generator values |
+| `functional`, `bans` | off: immutable data, a pure core; your own forbidden APIs, constructs, events |
+
+Opt-in by their own entry: `acceptToken`, `explicitNoToken`, `catchAll`, `nullForgiving`, `inheritance`.
+**`"analyzers":{"CA1822":"reject"}`** judges the edit with any referenced analyzer, even one the build hides.
+**`"bans"`** takes `apis` (documentation id: message, or `{message, action}`), `file` (a `BannedSymbols.txt`), `presets`
+(`syncOverAsync`, `ambientClock`, `consoleOutput`, `obsolete`, ...) and `constructs` (`region`, `dynamic`, `publicSetter`,
+`boolParameter`, ...). A `NOTE policy` line names what was not judged.
+
+**`allowPolicy=true` is the escape hatch and is never silent.** Every tool whose edit reaches the gate takes it; the
+edit lands with `WARNING policy overridden` naming every rule bypassed. `"allowOverride": false` refuses it.
+`force`/`allowErrors` skip the compile gate, not policy. A rejection holds your text behind a `retryWith` token,
+with `sealed` added when only that was missing.
 
 ```json
-{ "policy": { "action": "reject", "cognitiveThreshold": 10,
+{ "policy": { "cognitiveThreshold": 10, "groups": { "async": "reject", "dates": "off" },
   "rules": { "cognitiveComplexity": 150, "methodStatements": { "limit": 10, "action": "warn" } },
   "naming": { "interface": "^I[A-Z][A-Za-z0-9]*$" } } }
 ```
 
-A top-level `"action"` sets every rule at once - the one switch between declining an edit and warning.
-An unknown key, a bad regex or an unrecognised action is **named back on the next edit** as a `WARNING`.
+A top-level `"action"` sets every rule except `functional`, `bans` and the opt-in ones. An unknown key, a bad regex or
+an unrecognised action is **named back on the next edit** as a `WARNING`.
 
 **`overrides`** scope rules by root-relative glob (nested `.terse.json` is NOT read):
 `"overrides":[{"paths":["UnitTests/"],"rules":{"codeHealth":false}}]`; most specific wins, only its named
-rules change, home `allowOverride:false` bars them, tagged `override=`. The policy half of the file is re-read whenever it changes; the
-`tools` half below is read once at startup.
-
+rules change, home `allowOverride:false` bars them, tagged `override=`. The policy half is re-read whenever it changes; the
+`tools` half once at startup.
 
 ## Localization (`.resx` / `.resw`)
 
@@ -939,6 +939,8 @@ namespace and reported on every outline and validation.
 anywhere under the workspace root — a key defined in `App.xaml` or a merged dictionary is not an
 error. Pass `scope: "solution"` to check every file. If a XAML file fails to parse it says so and
 switches resource checking off rather than reporting every key in that file as missing.
+`XAML006`-`XAML014` name markup that builds and then throws, stays empty or ignores a value, `XAML015`-`XAML018` advise;
+policy `xamlRules` judges the ones an edit introduces.
 
 `xaml_bindings(validate: true)` resolves the data context from `x:DataType` or
 `d:DataContext="{d:DesignInstance …}"`, including inheritance from an ancestor, and walks each path
@@ -979,7 +981,11 @@ attribute that matches no `[Parameter]` (compiles clean, throws at render) · `R
 `RZR009` an `@inject` nothing registers (`HEURISTIC`; services the Blazor host provides —
 `NavigationManager`, `HttpClient`, `IJSRuntime`, `IStringLocalizer` and friends — are never reported,
 and when the scan meets `Add*` extension calls whose registered types it cannot read the finding says
-the service may live inside one of them rather than asserting a runtime failure) · `RZR010` markup that will not parse. Razor's
+the service may live inside one of them rather than asserting a runtime failure) · `RZR010` markup that will not parse · `RZR011` a route segment whose
+property has no `[Parameter]` or another type · `RZR012` an `EditForm` with both or neither of `Model` and `EditContext` ·
+`RZR013` `Model="new X()"` · `RZR014` a static form without its name or antiforgery token · `RZR015` a
+`<button @onclick>` without `type` in a form · `RZR016` an `@ref` used in `OnInitialized` · `RZR017` validation attributes
+and no validator · `RZR018` `@bind` to the component's own `[Parameter]` · `RZR019` a `blazor` policy shape in `@code`. Razor's
 own `RZ####` diagnostics come from `build`, not from `get_diagnostics`.
 
 Razor edits are **compile-gated**: the tool writes the new text into the workspace, the generator
