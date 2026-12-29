@@ -705,7 +705,8 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    **A rollback keeps your text**: the error ends `retryWith=r3`; `replace_symbol`,
    `replace_symbol_body`, `add_member`, `write_text` and `edit_text` take the token to replay what was rejected - after adding the
    missing callee, or with `allowErrors: true` - and up to 128 are held. A corrected
-   `declaration=`/`body=`/`content=` beside it REPLACES the held text.
+   `declaration=`/`body=`/`content=` beside it REPLACES the held text; `write_text files=` replaces the held
+   files it names and adds the others, `edit_text edits=` corrects in held order, `{}` keeps one.
    **One wrong entry of a batch**: `fix=["2=<corrected>"]` replaces the held entry at that 0-based
    index and replays the rest (`fix=["add:1=..."]` for a held `add=` helper; refused beside a replacing
    declaration). **`append: true` ADDS the `symbolIds=`/`declarations=` pairs you pass** - how a
@@ -728,8 +729,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    whose errors are all `CS0246`/`CS0103` for names the project resolves in exactly one namespace each
    answers `remedy: retry with usings=["System.Collections.Immutable"] and the retryWith token below`.
    Do exactly that: `usings=` lands the directive inside the *same* compile-gated edit, so the whole
-   recovery is one call rather than an `edit_text force=true` on the header plus a `retryWith`. The
-   directive is never added behind your back. A `dryRun` names the same parameter without a token.
+   recovery is one call.
    **When every new error is a broken *call* (`CS7036`/`CS1501`/`CS1503`/`CS1729`) the remedy names
    the callers instead** — `send these callers in the same replace_symbol symbolIds/declarations
    batch: OrderRouter.Route(Order)`. Paste them into `replace_symbol symbolIds=` beside the member you

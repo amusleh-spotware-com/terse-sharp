@@ -4,7 +4,7 @@ using ModelContextProtocol.Server;
 namespace TerseSharp.Server.Tools;
 
 [McpServerToolType]
-public sealed class FileTools(ToolContext context)
+public sealed partial class FileTools(ToolContext context)
 {
     [McpServerTool(Name = "read_text", ReadOnly = true)]
     [Description("Read any file, line-ranged. paths= reads up to 10 files in ONE response. Replaces one call per file: one that does not resolve is reported inline as NOT_FOUND, and ranges=[\"42\", \"101-102\"] reads DISCONTINUOUS ranges of one file. select= prints one JSON node. A .cs path asked for whole - no line range, lines, ranges or tail - answers its OUTLINE plus a steer, a third of the tokens; verbose=true or any line range returns the text. A markdown file over 8000 characters answers its SECTION MAP the same way; headings=, section=, columns= and cellChars= address it without reading it whole. tail=N reads a long log; a clipped read names the line to continue from. ref= reads it at a git ref; <x.zip>!/<entry> reads one archive entry.")]
@@ -137,11 +137,11 @@ bool verbose) =>
     public Task<string> WriteText(
         [Description("Path, absolute or workspace-relative.")] string? path = null,
         [Description("Full new content. Omit only with delete=true, ref= or retryWith=; an empty write needs allowEmpty=true.")] string? content = null,
-        [Description("Up to 25 files, each {path, content, force}; top-level force= covers every entry. Not with path, content, ref or delete=true.")] FileService.FileWrite[]? files = null,
+        [Description("Up to 25 files, each {path, content, force}; top-level force= covers every entry. Beside retryWith= each replaces the held file of its path or is added. Not with path, content, ref or delete=true.")] FileService.FileWrite[]? files = null,
         [Description("Delete the file instead of writing it. Refused on a path outside the workspace root, and on a .cs file without force=true.")] bool delete = false,
         [Description("With delete=true on a DIRECTORY, remove it and everything under it. Refused when the tree holds a file this workspace compiles unless force=true. Default false.")] bool recursive = false,
         [Description("Git ref to restore the file's content from, e.g. HEAD. Not with content, files or delete; the restored write is gated like any other.")] string? @ref = null,
-        [Description("Permit writing empty content, which truncates the file. Default false.")] bool allowEmpty = false,
+        [Description("Permit empty content, which truncates the file. Default false.")] bool allowEmpty = false,
         [Description("Diff only, write nothing.")] bool dryRun = false,
         [Description("Allow creating a .cs file no project globs or deleting one, writing one no project compiles, and a write outside every workspace root. Compile-gated when a project compiles it.")] bool force = false,
         [Description("Write a .cs file even if it breaks the build; dryRun then checks policy only.")] bool allowErrors = false,
@@ -168,7 +168,11 @@ bool verbose) =>
             return Staging(workspace, new StageArguments(path, content, @ref, files is { Length: > 0 } || delete || retryWith is { Length: > 0 }), options, cancellationToken);
 
         if (retryWith is { Length: > 0 } token)
-            return Replayed(token, workspace, path, content, usings, options, cancellationToken);
+        {
+            return files is { Length: > 0 } corrections
+                ? Corrected(Refused(path, content, delete, allowEmpty, corrections), workspace, new FileCorrection(token, corrections, usings, allowEmpty), options, cancellationToken)
+                : Replayed(token, workspace, path, content, usings, options, cancellationToken);
+        }
 
         var unforced = UnforcedWrite(force || dryRun || delete, path, files);
 
@@ -247,7 +251,7 @@ bool verbose) =>
         [Description("With toPath=: up to 25 rows, each {row, newText?}.")] FileService.TextRow[]? rows = null,
         [Description("Return the N lines around each change in POST-edit state, numbered. 1-10; 0 adds nothing.")] int context = 0,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token an answer printed; replays the edits it holds.")] string? retryWith = null,
+        [Description("Token an answer printed; replays its edits. edits= corrects them in held order, {} keeps one.")] string? retryWith = null,
         [Description("Namespaces added to each edited .cs file, as for a CS0246 rollback.")] string[]? usings = null,
         [Description("Override a policy reject.")] bool allowPolicy = false,
         CancellationToken cancellationToken = default)
@@ -1283,7 +1287,7 @@ context.RejectWrite() is { } rejection
         _ => null,
     };
 
-    private const string StaleHelp = "The stamp= value a previous read_text stamp=true returned. The write is refused, before anything is written, when that file's last-write time is NEWER - a concurrent session rewriting it under you. It carries ONE file's stamp.";
+    private const string StaleHelp = "The stamp= value read_text stamp=true returned. The write is refused when that file's last-write time is NEWER - another session rewrote it. It carries ONE file's stamp.";
 
     private static List<string> Targets(string path, FileService.TextEdit[]? edits, string? toPath = null)
     {
@@ -1570,7 +1574,7 @@ context.RejectWrite() is { } rejection
         {
             return Task.FromResult(Errors.Invalid(
                 string.Create(CultureInfo.InvariantCulture, $"retryWith holds {held.Targets.Count} files, so a single path= or content= cannot say which one it corrects"),
-                "retry with the token alone - plus usings= or allowErrors=true - or send the corrected batch as files=").Render());
+                "retry with the token alone - plus usings= or allowErrors=true - or beside files= with only the corrected files").Render());
         }
 
         var imports = usings is { Length: > 0 } ? usings : held.Usings;

@@ -109,12 +109,18 @@ public sealed partial class RetryNoteTests
         Assert.Contains("content= again re-sends the whole file", note, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("write_text", "files= with only the corrected files")]
+    [InlineData("edit_text", "edits= beside it corrects them in the order they were held")]
+    public void For_ARolledBackBatch_SaysHowToCorrectOneEntry(string tool, string clause) =>
+        Assert.Contains(clause, RetryNote.For(tool, TerseErrorCode.CompileRegression, 2), StringComparison.Ordinal);
+
     [Fact]
     public void Previewed_ForWriteText_NamesOnlyParametersWriteTextDeclaresAndNeverAnotherTool()
     {
         var note = RetryNote.Previewed("write_text");
 
-        Assert.Equal(["usings", "content"], Named(note));
+        Assert.Equal(["usings", "content", "files"], Named(note));
         Assert.All(Named(note), named => Assert.Contains(named, Advertised()["write_text"]));
         Assert.DoesNotContain("replace_symbol", note, StringComparison.Ordinal);
         Assert.Equal(RetryNote.RolledBack, RetryNote.Previewed("edit_text"));

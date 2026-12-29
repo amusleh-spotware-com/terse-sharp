@@ -24,7 +24,7 @@ internal static class RetryNote
         "replace_symbol" => ReplaceSymbol(code, payloads),
         "add_member" => AddMember(code, payloads),
         Writer => WriteText(code, payloads),
-        "edit_text" => "the rejected edits and their usings= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the snippets",
+        "edit_text" => "the rejected edits and their usings= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the snippets; edits= beside it corrects them in the order they were held, {} keeps one",
         "replace_symbol_body" => code is TerseErrorCode.CompileRegression
             ? "the rejected body and its usings= are held, so the retry names the token instead of re-sending them"
             : "the body is held, so the retry is the token plus a corrected symbolId= and nothing else",
@@ -53,14 +53,14 @@ internal static class RetryNote
     private static string WriteText(TerseErrorCode code, int payloads) => (code, payloads) switch
     {
         (TerseErrorCode.InvalidArgument, > 1) => "every file of the batch is held, so the retry is the token plus force=true or overwrite=true, whichever the remedy names, and nothing else",
-        (_, > 1) => "every file of the batch is held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending them",
+        (_, > 1) => "every file of the batch is held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one, or files= with only the corrected files - instead of re-sending them",
         (TerseErrorCode.CompileRegression, _) => "the rejected content, its usings= and its force= are held, so the retry names the token - plus usings= or allowErrors=true when the remedy names one - instead of re-sending the file - a content= you pass replaces the held one",
         (TerseErrorCode.InvalidArgument, _) => "the content is held, so the retry is retryWith=<the token below> plus the one flag the remedy names - force=true for a new or uncompiled .cs file, overwrite=true for a rewrite - or a corrected path=; content= again re-sends the whole file",
         _ => "the content is held, so the retry is the token plus a corrected path= and nothing else",
     };
 
     public const string RolledBack = "the previewed edit is held and would be rolled back as issued - land the declarations the errors name first, then replay the token alone, which is compile-gated again; replace_symbol also takes it with append set, the members the errors name as its symbolIds and their new text as its declarations, and lands everything in ONE edit";
-    public const string Unwritten = "the previewed content is held and would be rolled back as issued - replay the token beside the usings= the remedy names, or alone once the declarations the errors name exist; content= beside a one-file token replaces what it holds";
+    public const string Unwritten = "the previewed content is held and would be rolled back as issued - replay the token beside the usings= the remedy names, or alone once the declarations the errors name exist; content= beside a one-file token replaces what it holds, and files= beside any token replaces only the files it names";
 
     public const string Sealed = "the token holds the same edit with sealed added to every class named above, so retryWith alone lands it sealed";
 
