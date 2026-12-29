@@ -9,6 +9,9 @@ public sealed partial class PolicyDocsTests
     [GeneratedRegex(@"```json\s+(.*?)```", RegexOptions.Singleline)]
     private static partial Regex Sample { get; }
 
+    [GeneratedRegex(@"^\| `\w+`[^|]*\|[^|\r\n]+\| \d+ \|", RegexOptions.Multiline)]
+    private static partial Regex TopicRow { get; }
+
     private const string Skill = "src/TerseSharp.Server/Assets/SKILL.md";
 
     [Fact]
@@ -37,6 +40,33 @@ public sealed partial class PolicyDocsTests
     [InlineData("NUGET_README.md")]
     public async Task TheDocs_CountThePolicyRulesTheServerHas(string document) =>
         Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"{PolicyRules.All.Count} policy rules"), await TextOfAsync(document), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("NUGET_README.md")]
+    public async Task TheDocs_CountTheRulesOfEveryTopic(string document)
+    {
+        var rows = TopicRow.Matches(await TextOfAsync(document)).Select(static match => match.Value).ToArray();
+
+        Assert.All(PolicyGroups.All, group =>
+        {
+            var row = Assert.Single(rows, row => row.StartsWith("| `" + group.Key + "`", StringComparison.Ordinal));
+            var expected = PolicyRules.All.Count(rule => rule.Group == group.Group);
+
+            Assert.EndsWith(string.Create(CultureInfo.InvariantCulture, $"| {expected} |"), row, StringComparison.Ordinal);
+            Assert.Equal(group.Default is PolicyAction.Off, row.Contains("*(off)*", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public async Task TheReadme_NamesTheDefaultOfEveryTopicRule()
+    {
+        var readme = await TextOfAsync("README.md");
+
+        Assert.All(PolicyRules.All.Where(static rule => rule.Group is not PolicyGroup.Structure), rule => Assert.Matches(
+            "`" + rule.Id + "` `" + rule.Key + @"` \| [^|]+ \| " + (rule.Action is PolicyAction.Off ? "off" : "on") + @" \|",
+            readme));
+    }
 
     [Fact]
     public async Task TheSkill_CountsTheTopicRulesAndEndsAtTheLastId()

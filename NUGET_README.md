@@ -105,32 +105,63 @@ unhealthy file worse, is reported as `TERSE114`, naming each smell and the metho
 { "policy": { "rules": { "codeHealth": { "limit": 9, "action": "reject" } } } }
 ```
 
-**72 policy rules, your standards.** 50 topic rules in 15 groups - `strings`, `async`, `exceptions`, `lifetime`, `values`,
-`dates`, `patternMatching`, `performance`, `modernApi`, `security`, `types`, `frameworks` (ASP.NET Core, EF Core, Blazor,
-Unity, desktop UI, tests), `generators`, `functional` and `bans` - name the newer, safer or cheaper form your project can compile:
-`{"policy":{"groups":{"async":"reject"}}}` turns one topic into a hard stop. `policy.analyzers` judges the edit with any
-analyzer you reference, even one your build hides, and `policy.bans` names the APIs and constructs your team does not
-use. `functional` and `bans` start `off`. The [full list](https://github.com/amusleh-spotware-com/terse-sharp#72-policy-rules-your-standards) is in the repository.
+### 72 policy rules, your standards
 
-**22 of them watch the structure.** A `policy` section in `.terse.json` checks every edit: cognitive
-complexity (`TERSE100`), statements per method, methods per type, constructor dependencies, parameters,
-method name length, meaningless suffixes, naming, `async void`, condition operands, chained references,
-nesting depth (default 3), comments (`TERSE112`), XML doc comments (`TERSE113`), code health
-(`TERSE114`), duplicated string literals (`TERSE115`, in a test project only where `overrides` names it), fields per type (`TERSE116`), locals per method
-(`TERSE117`), a method that returns a lambda as a delegate (`TERSE118`), a parameterless lambda that only wraps a constant
-(`TERSE119`), a lambda kept in a local only to be subscribed or passed on (`TERSE120`) and local functions
-(`TERSE121`). Each is `reject`, `warn` or `off`, every rule that is on by default warns, and only what an edit
-**introduces** counts. The rules hold on every C# write, `force=true` and `allowErrors=true` included. The file cascades like `.editorconfig` from your home down to the repository root, a linked git worktree inherits the main checkout's policy, and `terse install` writes your home copy.
+Tell the agent once how your team writes C#. Every edit is judged before it lands, and each finding carries the
+replacement to write:
 
-**Scope a rule to part of the tree with `overrides`.** A `.terse.json` below the repository root is not read, so a folder gets its own rules this way:
+```
+WARNING policy  TERSE124  src/Orders.cs:5  Orders.Load  blocks on client.GetStringAsync("/orders").Result
+  fix: make Load async and await client.GetStringAsync("/orders")
+```
+
+| Topic | What it catches | Rules |
+|---|---|:---:|
+| structure | Long methods, deep nesting, too many parameters, vague names, comments, poor code health | 22 |
+| `strings` | Comparisons and sorts that silently follow the machine's culture | 2 |
+| `async` | Blocked threads, lost tasks, cancellation tokens that are not passed on | 5 |
+| `exceptions` | Swallowed failures, lost causes, `try` around a `Parse` | 3 |
+| `lifetime` | Leaked handlers, timers and disposables, locks that do not lock | 4 |
+| `values` | Dropped results, swapped arguments, findings silenced instead of fixed | 4 |
+| `dates` | Wrong calendar math, mixed time zones, formats that say something else | 3 |
+| `patternMatching` | `if` ladders and nested conditionals that are one `switch` expression | 1 |
+| `performance` | Needless copies, LINQ that works twice, objects rebuilt on every call | 4 |
+| `modernApi` | Old calls where every target framework has the newer one | 1 |
+| `security` | Injection, unchecked request input, constant keys, removed limits | 3 |
+| `types` | Classes left open by accident, hierarchies the compiler cannot check | 3 |
+| `frameworks` | Mistakes in ASP.NET Core, EF Core, Blazor, WPF, WinForms, Avalonia, MAUI, Unity, XAML, native AOT and tests | 10 |
+| `generators` | Source generators that run again on every edit | 1 |
+| `functional` *(off)* | Mutable data, side effects in your core, exceptions used as results | 3 |
+| `bans` *(off)* | The APIs, constructs and events you list | 3 |
+
+Set it up in `.terse.json`:
 
 ```json
 { "policy": {
-    "rules": { "codeHealth": { "action": "reject", "limit": 9 } },
-    "overrides": [ { "paths": ["UnitTests/", "/*.Tests/**"], "rules": { "codeHealth": { "action": "warn" } } } ] } }
+    "groups":    { "async": "reject", "dates": "off" },
+    "rules":     { "codeHealth": { "action": "reject", "limit": 9 }, "blockingWait": "warn" },
+    "analyzers": { "CA1822": "reject" },
+    "bans":      { "apis": { "T:System.Collections.ArrayList": "use List<T>" }, "presets": ["syncOverAsync"] },
+    "overrides": [ { "paths": ["UnitTests/"], "rules": { "codeHealth": "warn" } } ] } }
 ```
 
-Paths are globs relative to the workspace root. One entry applies to a file - the most specific match, the later one on a tie - and it changes only the rules it names. The nearest file that declares `overrides` replaces the list, and `allowOverride: false` in your home `.terse.json` stops every other file from declaring one. A finding an override relaxed is tagged `override=<glob>`, and one it removed is named in a `NOTE policy override` line. An unknown policy key is named back in a `WARNING`, never dropped.
+| Setting | What it does |
+|---|---|
+| `groups` | Sets a whole topic: `reject`, `warn` or `off`. |
+| `rules` | Sets one rule and its limit. It beats the rule's group. |
+| `analyzers` | Judges the edit with any analyzer id your projects reference, even one the build hides. |
+| `bans` | Names the APIs and constructs your team does not use. It reads a `BannedSymbols.txt` too. |
+| `overrides` | Changes rules for part of the tree. The most specific path wins. |
+
+- **Only what the edit introduces counts.** Old findings never block a clean change, and a rename is judged for the new name alone.
+- **It never asks for code you cannot compile.** A newer syntax or API is offered only where every target framework has it.
+- **It warns until you say otherwise.** Without a `policy` section, only the two comment rules run.
+- **It holds on every C# and XAML write**, `force=true` and `allowErrors=true` included. `allowPolicy=true` lets one edit
+  through and names each rule it skipped; `"allowOverride": false` closes that door.
+- **It cascades like `.editorconfig`**, from your home file down to the repository root, and a linked git worktree inherits it.
+  Below the root use `overrides`; a `.terse.json` there is not read. `terse install` writes the home file.
+
+[All 72 rules, one line each](https://github.com/amusleh-spotware-com/terse-sharp#72-policy-rules-your-standards)
 
 **One call for the whole quality gate.** `gate` runs `analyze` → `format` → `cleanup` → `analyze` on
 the files you changed and answers one line. `cleanup verify=true fix=ci` checks both CI format commands
