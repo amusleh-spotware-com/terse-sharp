@@ -26,6 +26,20 @@ public sealed class DerivationsTests
         Assert.Equal(extended, Derivations.IsExtended(judged.Symbol, judged.Context));
     }
 
+    [Theory]
+    [InlineData("class Tests { object held = new Mock<Base>(); }", true)]
+    [InlineData("class Tests { object held = Substitute.For<Shop.Base>(); }", true)]
+    [InlineData("class Tests { object held = new System.Collections.Generic.List<Base>(); }", false)]
+    public async Task Judge_ForAClassATestProjectMocks_IsSilent(string tests, bool silent)
+    {
+        using var workspace = new AdhocWorkspace();
+        var core = Added(workspace, "Core", "public class Base { }", null);
+        await ReadAsync(workspace, Added(workspace, "App", tests, null, new ProjectReference(core)), compiled: false);
+        var judged = await JudgedAsync(workspace, core);
+
+        Assert.Equal(silent, SealedByDefaultRule.Rules[0].Judge(judged.Type, judged.Context).IsEmpty);
+    }
+
     [Fact]
     public async Task Judge_ForAnAbstractBaseAnotherProjectDerivesFrom_IsSilent()
     {
@@ -74,7 +88,7 @@ public sealed class DerivationsTests
             .WithParseOptions(new CSharpParseOptions(LanguageVersion.Preview))
             .WithCompilationOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
             .WithProjectReferences([.. references])
-            .WithMetadataReferences(trusted));
+            .WithMetadataReferences([.. trusted, MetadataReference.CreateFromFile(typeof(FactAttribute).Assembly.Location)]));
         workspace.AddDocument(id, name + ".cs", SourceText.From(source));
 
         return id;

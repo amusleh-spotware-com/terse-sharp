@@ -11,19 +11,19 @@ public sealed class InheritanceRuleTests
     [InlineData(
         "class Store { public void Save() { } } sealed class Audit : Store { void Run() { Save(); } }",
         "Audit derives from the concrete class Store",
-        "take a Store as a constructor parameter, keep it in a private readonly field and forward Save; give both an interface when callers take a Store")]
+        "take Store as a constructor parameter, keep it in a private readonly field and forward Save; give both an interface when callers take Store")]
     [InlineData(
         "class Store { } sealed class Audit : Store { }",
         "Audit derives from the concrete class Store",
-        "take a Store as a constructor parameter, keep it in a private readonly field and forward the members you use; give both an interface when callers take a Store")]
+        "take Store as a constructor parameter, keep it in a private readonly field and forward the members you use; give both an interface when callers take Store")]
     [InlineData(
         "abstract class Report { public void Print() { Body(); } public abstract void Body(); } sealed class Sales : Report { public override void Body() { } }",
         "Sales derives from Report, an abstract class with state or behaviour",
-        "make Report sealed and pass Body in as an interface or a delegate; add an interface when callers take a Report")]
+        "make Report sealed and pass Body in as an interface or a delegate; add an interface when callers take Report")]
     [InlineData(
         "abstract class Counter { int count; public int Next() => ++count; } sealed class Orders : Counter { }",
         "Orders derives from Counter, an abstract class with state or behaviour",
-        "make Counter sealed and pass what varies in as an interface or a delegate; add an interface when callers take a Counter")]
+        "make Counter sealed and pass what varies in as an interface or a delegate; add an interface when callers take Counter")]
     [InlineData(
         "abstract class Port { public abstract void Send(); public abstract int Size { get; } } sealed class Mail : Port { public override void Send() { } public override int Size => 1; }",
         "Mail derives from Port, which has only abstract members",
@@ -91,6 +91,32 @@ public sealed class InheritanceRuleTests
     [InlineData("Greeter.g.cs", "class GreeterBase { } sealed class Greeter : GreeterBase { }")]
     public void Findings_ForMarkupAndGeneratedBases_StaySilent(string path, string code) =>
         Assert.Empty((Probe with { Path = path }).Measured(code));
+
+    [Theory]
+    [InlineData(
+        "abstract record Notice { private Notice() { } public sealed record Said(string Text) : Notice; public static Notice Read(string text) => new Said(text); }",
+        "write closed record Notice with each case sealed, or a union")]
+    [InlineData(
+        "[System.AttributeUsage(System.AttributeTargets.Class)] sealed class RouteAttribute : System.Attribute { } [Route, System.Obsolete] class Desk : System.IO.MemoryStream { } sealed class OrderDesk : Desk { }",
+        "derive from MemoryStream directly and take what Desk adds as a constructor parameter; repeat its attributes Route")]
+    [InlineData(
+        "class Pump : System.IDisposable { public void Dispose() => Dispose(true); protected virtual void Dispose(bool disposing) { } }",
+        "write sealed on Pump and release in Dispose() itself")]
+    public void Findings_ForAShapeOfTheCorpus_OfferAFixThatHolds(string code, string fix)
+    {
+        Assert.Empty(Probe.Errors(code));
+        Assert.Equal([fix], Probe.Findings(code).Select(static finding => finding.Fix));
+    }
+
+    [Theory]
+    [InlineData("class Rejected : System.Exception { public virtual string Origin => \"\"; }")]
+    [InlineData("class Order { public virtual System.Collections.Generic.List<int> Lines { get; set; } = []; }")]
+    [InlineData("abstract class Message { public int Id { get; init; } } sealed class Message<T> : Message { }")]
+    public void Findings_ForAShapeOfTheCorpusThatIsFine_StaysSilent(string code)
+    {
+        Assert.Empty(Probe.Errors(code));
+        Assert.Empty(Probe.Measured(code));
+    }
 
     [Fact]
     public void Findings_WithAllowedBases_LeaveTheNamedBaseAndItsMembers()

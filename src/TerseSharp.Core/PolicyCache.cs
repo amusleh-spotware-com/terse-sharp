@@ -40,6 +40,7 @@ public static class PolicyCache
 
     private sealed record Entry(string Key, PolicyOptions Options)
     {
-        public bool Matches(string key) => string.Equals(Key, key, StringComparison.Ordinal);
+        public bool Matches(string key) =>
+            string.Equals(Key, key, StringComparison.Ordinal) && Options.Bans.Files.All(static file => file.IsCurrent);
     }
 }

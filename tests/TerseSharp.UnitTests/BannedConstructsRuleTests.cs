@@ -57,6 +57,9 @@ public sealed class BannedConstructsRuleTests
     [InlineData("optionalParameter", "void Load(CancellationToken stop = default) { } void Log([System.Runtime.CompilerServices.CallerMemberName] string name = \"\") { }")]
     [InlineData("boolParameter", "public void Dispose(bool disposing) { } void Save(bool force) { } public void Read(out bool found) => found = true; public void Mark(bool? state) { }")]
     [InlineData("boolParameter", "[Theory] public void Save_Works(bool force) { } sealed class TheoryAttribute : Attribute { }")]
+    [InlineData("boolParameter", "public static void SetShown(Sample target, bool shown) => target.SetValue(shown); void SetValue(object value) { } public void Hook(ref bool handled) { }")]
+    [InlineData("boolParameter", "[McpServerTool] public void Read(bool verbose) { } sealed class McpServerToolAttribute : Attribute { }")]
+    [InlineData("optionalParameter", "[HttpGet] public void List(int page = 1) { } sealed class HttpGetAttribute : Attribute { }")]
     [InlineData("tupleReturn", "(int, int) Load() => (1, 2); public int Sum((int, int) pair) => pair.Item1;")]
     [InlineData("memberHiding", "object Run() => new object(); interface IBase { object Get(); } interface INext : IBase { new string Get(); }")]
     public void Findings_ForAnInnocentLookAlike_IsSilent(string construct, string member)
@@ -94,6 +97,7 @@ public sealed class BannedConstructsRuleTests
         Assert.Empty(probe.Errors(Source));
         Assert.Equal([("declares Cart beside Order in one file", "move it to Cart.cs"), ("declares State beside Order in one file", "move it to State.cs")], probe.Findings(Source).Select(static finding => (finding.Measured, finding.Fix ?? "")));
         Assert.Empty(probe.Measured("namespace Shop; class Order { class Line { } }"));
+        Assert.Equal(["declares Order beside Cart in one file", "declares State beside Cart in one file"], (probe with { Path = "Cart.Totals.cs" }).Measured(Source));
     }
 
     [Fact]

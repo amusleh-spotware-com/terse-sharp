@@ -28,7 +28,7 @@ internal static class EventLambdaShapes
 
     private static ImmutableArray<RuleHit> Subscribed(SyntaxNode node, RuleContext context)
     {
-        if (node is not AssignmentExpressionSyntax change || !IsLambda(change.Right) || IsProgram(change))
+        if (node is not AssignmentExpressionSyntax change || !IsLambda(change.Right) || HasNoOwner(change))
             return [];
 
         if (context.Model is null)
@@ -50,15 +50,34 @@ internal static class EventLambdaShapes
         _ => false,
     };
 
-    private static bool IsProgram(SyntaxNode node) =>
-        node.Ancestors().Any(static ancestor => ancestor is GlobalStatementSyntax or MethodDeclarationSyntax { Identifier.ValueText: "Main" });
+    private static MemberDeclarationSyntax? MemberOf(SyntaxNode node) => node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault();
+
+    private static bool HasNoOwner(SyntaxNode node) =>
+        MemberOf(node) is { } member && (member is GlobalStatementSyntax || member.Modifiers.Any(SyntaxKind.StaticKeyword));
 
     private static bool EndsWithPublisher(ExpressionSyntax left, IEventSymbol raised, RuleContext context) => CallSyntax.ReceiverOf(left) switch
     {
         null or ThisExpressionSyntax or BaseExpressionSyntax => !raised.IsStatic,
-        var publisher => context.SymbolOf(publisher) is ILocalSymbol local && IsCreatedHere(local, context),
+        var publisher => IsCreatedHere(publisher, context),
     };
 
-    private static bool IsCreatedHere(ILocalSymbol local, RuleContext context) => local.DeclaringSyntaxReferences
-        .Any(reference => reference.GetSyntax(context.Token) is VariableDeclaratorSyntax { Initializer.Value: BaseObjectCreationExpressionSyntax });
+    private static bool IsCreatedHere(ExpressionSyntax publisher, RuleContext context)
+    {
+        ExpressionSyntax[] given = [.. MemberOf(publisher)?.DescendantNodes()
+            .OfType<AssignmentExpressionSyntax>()
+            .Where(change => change.IsKind(SyntaxKind.SimpleAssignmentExpression) && SyntaxFactory.AreEquivalent(change.Left, publisher))
+            .Select(static change => change.Right) ?? []];
+        var declared = DeclaredValue(context.SymbolOf(publisher), context);
+
+        return given.Length is 0
+            ? declared is BaseObjectCreationExpressionSyntax
+            : declared is null or LiteralExpressionSyntax or BaseObjectCreationExpressionSyntax && Array.TrueForAll(given, static value => value is BaseObjectCreationExpressionSyntax);
+    }
+
+    private static ExpressionSyntax? DeclaredValue(ISymbol? publisher, RuleContext context) => publisher is ILocalSymbol or IFieldSymbol { IsReadOnly: true }
+        ? publisher.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax(context.Token))
+            .OfType<VariableDeclaratorSyntax>()
+            .FirstOrDefault()?.Initializer?.Value
+        : null;
 }

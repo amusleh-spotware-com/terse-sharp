@@ -33,6 +33,6 @@ internal static class InheritanceRule
     private static bool IsForced(TypeDeclarationSyntax type, INamedTypeSymbol parent, RuleContext context) =>
         IsFoundByType(parent) || (context.DeclaredBy(type) is INamedTypeSymbol symbol && TypeFacts.IsMarkup(symbol));
 
-    private static bool IsFoundByType(INamedTypeSymbol parent) =>
+    public static bool IsFoundByType(INamedTypeSymbol parent) =>
         RuleGuards.IsOrDerivesFrom(parent, "System.Exception") || RuleGuards.IsOrDerivesFrom(parent, "System.Attribute");
 }

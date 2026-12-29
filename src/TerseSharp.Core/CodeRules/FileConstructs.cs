@@ -21,6 +21,19 @@ internal static class FileConstructs
             .DistinctBy(static type => type.Identifier.ValueText)
             .ToArray();
 
-        return [.. types.Skip(1).Select(type => new RuleHit("declares " + type.Identifier.ValueText + " beside " + types[0].Identifier.ValueText + " in one file", "move it to " + type.Identifier.ValueText + ".cs") { At = type })];
+        if (types is not [var first, _, ..])
+            return [];
+
+        var home = Array.Find(types, type => IsNamedAfterFile(type)) ?? first;
+
+        return [.. types.Where(type => type != home).Select(type => new RuleHit("declares " + type.Identifier.ValueText + " beside " + home.Identifier.ValueText + " in one file", "move it to " + type.Identifier.ValueText + ".cs") { At = type })];
+    }
+
+    private static bool IsNamedAfterFile(BaseTypeDeclarationSyntax type)
+    {
+        var file = Path.GetFileName(type.SyntaxTree.FilePath.AsSpan());
+        var end = file.IndexOf('.');
+
+        return (end < 0 ? file : file[..end]).SequenceEqual(type.Identifier.ValueText);
     }
 }

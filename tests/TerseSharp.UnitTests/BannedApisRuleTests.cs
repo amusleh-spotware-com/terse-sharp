@@ -108,6 +108,18 @@ public sealed class BannedApisRuleTests
         Assert.Equal(["uses Extensions.Values, which bans.presets.newtonsoftJson forbids", "uses JsonConvert, which bans.presets.newtonsoftJson forbids"], probe.Measured(Source).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("void Run(IQueryable<string> names, string name) { names.Where(item => item.ToLower().StartsWith(name)); }", 0)]
+    [InlineData("void Run(IQueryable<List<string>> groups) { groups.Where(names => names.Any(item => item.ToLower() == \"a\")); }", 0)]
+    [InlineData("void Run(IEnumerable<string> names, string name) { names.Where(item => item.ToLower().StartsWith(name)); }", 2)]
+    public void Findings_ForACultureTrapADatabaseTranslates_AreNone(string member, int count)
+    {
+        var probe = Listing(""" "presets":{"cultureTraps":true} """);
+
+        Assert.Empty(probe.Errors(Class(member)));
+        Assert.Equal(count, probe.Measured(Class(member)).Length);
+    }
+
     [Fact]
     public void Findings_WhereEntriesDiffer_CarryEachItsOwnAction()
     {

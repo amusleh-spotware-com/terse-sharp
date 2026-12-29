@@ -26,11 +26,20 @@ internal static class OpenMembers
         if (node is not MemberDeclarationSyntax { Parent: TypeDeclarationSyntax owner } member || owner is InterfaceDeclarationSyntax || Opening(member.Modifiers) is not { } word)
             return [];
 
-        if (context.Model is not null && context.DeclaredBy(owner) is INamedTypeSymbol type && IsDesigned(type, context))
-            return [];
+        if (context.DeclaredBy(owner) is not INamedTypeSymbol type)
+            return context.Model is null ? TypeFacts.Candidate : [];
 
-        return [new(NameOf(member) + " is " + word + ", which opens " + owner.Identifier.ValueText + " to derived classes", FixOf(word))];
+        return IsDesigned(type, context) || IsNavigation(member, context)
+            ? []
+            : [new(NameOf(member) + " is " + word + ", which opens " + type.Name + " to derived classes", IsDisposal(member) && !Derivations.IsExtended(type, context) ? "write sealed on " + type.Name + " and release in Dispose() itself" : FixOf(word))];
     }
+
+    private static bool IsNavigation(MemberDeclarationSyntax member, RuleContext context) =>
+        context.DeclaredBy(member) is IPropertySymbol { IsVirtual: true, Type: { IsReferenceType: true, SpecialType: not SpecialType.System_String } } property
+        && TypeFacts.IsStored(property);
+
+    private static bool IsDisposal(MemberDeclarationSyntax member) =>
+        member is MethodDeclarationSyntax { Identifier.ValueText: "Dispose", ParameterList.Parameters.Count: 1 };
 
     private static string? Opening(SyntaxTokenList modifiers) => modifiers switch
     {
@@ -42,8 +51,11 @@ internal static class OpenMembers
 
     private static bool IsDesigned(INamedTypeSymbol type, RuleContext context) =>
         TypeFacts.IsMarkup(type)
-        || InheritanceRule.IsAllowed(type, context)
-        || type.BaseType is { IsClosed: true };
+        || InheritanceRule.IsFoundByType(type)
+        || IsAllowed(type, context);
+
+    private static bool IsAllowed(INamedTypeSymbol type, RuleContext context) =>
+        InheritanceRule.IsAllowed(type, context) || type.BaseType is { IsClosed: true };
 
     private static string NameOf(MemberDeclarationSyntax member) => member switch
     {

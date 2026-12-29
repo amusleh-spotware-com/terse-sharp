@@ -61,6 +61,7 @@ internal static class PolicyBanSettings
         {
             File = FileOf(bans, ignored),
             Own = own,
+            Files = held.Files,
         };
     }
 

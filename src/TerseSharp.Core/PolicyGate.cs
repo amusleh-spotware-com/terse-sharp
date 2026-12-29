@@ -36,7 +36,7 @@ public static class PolicyGate
         };
     }
 
-    public static async Task<IReadOnlyList<PolicyFinding>> ScanAsync(
+    internal static async Task<PolicyScan> ScanAsync(
         LoadedWorkspace workspace,
         IReadOnlyList<DocumentId> documents,
         CancellationToken cancellationToken)
@@ -44,8 +44,8 @@ public static class PolicyGate
         var options = (await PolicyCache.ForAsync(workspace.Root, cancellationToken).ConfigureAwait(false)).Effective;
 
         return options.Active
-            ? (await PolicyScan.OfAsync(new(workspace.Solution, documents, workspace.Root), options, cancellationToken).ConfigureAwait(false)).Findings
-            : [];
+            ? await PolicyScan.OfAsync(new(workspace.Solution, documents, workspace.Root), options, cancellationToken).ConfigureAwait(false)
+            : new PolicyScan([], [], []);
     }
 
     public static PolicyFinding[] Introduced(IReadOnlyList<PolicyFinding> before, IReadOnlyList<PolicyFinding> after) =>

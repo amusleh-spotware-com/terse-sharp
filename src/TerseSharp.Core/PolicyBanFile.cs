@@ -13,11 +13,11 @@ internal static class PolicyBanFile
         if (options.Bans.File is not { } file)
             return options;
 
-        var cleared = options with { Bans = options.Bans with { File = null } };
+        var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(configPath) ?? "", file));
+        var cleared = options with { Bans = options.Bans with { File = null, Files = options.Bans.Files.Add(BanFile.Stamped(path)) } };
 
         try
         {
-            var path = Path.Combine(Path.GetDirectoryName(configPath) ?? "", file);
             var listed = BannedSymbolText.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), Origin);
 
             return Joined(cleared, listed, file);

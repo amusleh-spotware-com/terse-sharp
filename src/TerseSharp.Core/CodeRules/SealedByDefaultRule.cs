@@ -30,7 +30,7 @@ internal static class SealedByDefaultRule
         symbol is { IsSealed: false, IsStatic: false, IsAbstract: false, IsClosed: false } && TypeFacts.IsFirstPart(symbol, type);
 
     private static bool IsMeantOpen(INamedTypeSymbol symbol, RuleContext context) =>
-        IsExempt(symbol, context) || symbol.GetMembers().Any(IsOpenMember) || Derivations.IsExtended(symbol, context);
+        IsExempt(symbol, context) || symbol.GetMembers().Any(IsOpenMember) || RuntimeDerivations.IsDerived(symbol, context);
 
     private static bool IsExempt(INamedTypeSymbol symbol, RuleContext context) =>
         TypeFacts.IsMarkup(symbol)

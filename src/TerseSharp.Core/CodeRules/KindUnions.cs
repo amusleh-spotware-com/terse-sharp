@@ -40,9 +40,10 @@ internal static class KindUnions
 
     private static ImmutableArray<RuleHit> Paired(INamedTypeSymbol type, IPropertySymbol tag, IPropertySymbol[] stored, RuleContext context)
     {
-        string[] optional = [.. stored.Where(IsOptional).Select(static property => property.Name)];
+        IPropertySymbol[] payload = [.. stored.Where(property => !SymbolEqualityComparer.Default.Equals(property, tag))];
+        string[] optional = [.. payload.Select(static property => property.Name)];
 
-        return optional.Length >= 2 && context.CompilesOrSkips(PolicyRule.ClosedByDefault, LanguageFeature.ClosedType)
+        return payload.Length >= 2 && Array.TrueForAll(payload, IsOptional) && context.CompilesOrSkips(PolicyRule.ClosedByDefault, LanguageFeature.ClosedType)
             ? [new(type.Name + " pairs " + tag.Name + " with the nullable " + Listed(optional), "write closed record " + type.Name + " with one sealed record for each " + tag.Type.Name + " (" + Listed(ValuesOf(tag.Type)) + "), or a union") { Advisory = true }]
             : [];
     }

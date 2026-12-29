@@ -27,7 +27,7 @@ internal static class Derivations
     public static bool IsExtendedElsewhere(INamedTypeSymbol type, RuleContext context) =>
         context.Project is { } owner && Dependents(owner).Any(project => Extends(project, type));
 
-    private static IEnumerable<Project> Dependents(Project owner)
+    public static IEnumerable<Project> Dependents(Project owner)
     {
         var graph = owner.Solution.GetProjectDependencyGraph();
 

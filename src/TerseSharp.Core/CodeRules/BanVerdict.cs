@@ -6,6 +6,8 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class BanVerdict
 {
+    private const string CultureTraps = "bans.presets.cultureTraps";
+
     public static ImmutableArray<RuleHit> Judge(SyntaxNode node, ISymbol symbol, RuleContext context)
     {
         if (symbol is INamespaceSymbol)
@@ -38,7 +40,7 @@ internal static class BanVerdict
 
     private static ImmutableArray<RuleHit> Listed(SyntaxNode node, ISymbol symbol, BannedApi banned, RuleContext context)
     {
-        if (IsOwn(node, symbol, context))
+        if (IsOwn(node, symbol, context) || (banned.Origin is CultureTraps && RuleGuards.IsInQuery(node, context)))
             return [];
 
         var shown = Shown(symbol);

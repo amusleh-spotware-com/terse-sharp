@@ -119,7 +119,7 @@ public static class AnalysisService
         var policy = await PolicyAsync(workspace, options, Scanned(finished, documents), cancellationToken).ConfigureAwait(false);
         var partial = new Partial(targets.Length, Unfinished(workspace, targets, documents, unfinished), !Finished, timeout);
 
-        return Result.Ok(new Collected(harvest, [.. Findings, .. policy.Select(finding => finding.Diagnostic())], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial, policy));
+        return Result.Ok(new Collected(harvest, [.. Findings, .. policy.Findings.Select(finding => finding.Diagnostic())], ProjectDiagnostics.Unsupported(targets, ids, harvest.Found, options.EnforcedIds()), scope, partial, policy.Findings) { Notes = policy.Notes });
     }
 
     private readonly record struct Collected(
@@ -130,6 +130,8 @@ public static class AnalysisService
             Partial Partial,
             IReadOnlyList<PolicyFinding> Policy)
     {
+        public IReadOnlyList<string> Notes { get; init; } = [];
+
         public ConcurrentBag<Diagnostic> Found => Harvest.Found;
 
         public ConcurrentBag<string> Analyzed => Harvest.Analyzed;
@@ -243,6 +245,9 @@ public static class AnalysisService
         if (collected.Unsupported.Count > 0)
             response.Note("NOT_ENABLED " + string.Join(", ", collected.Unsupported) + " - no analyzer these projects reference declares it, so this pass could not have found it");
 
+        foreach (var note in collected.Notes)
+            response.Note("policy  " + note);
+
         if (OutsideIds(collected, ids, narrowed.Touched) is > 0 and var outside)
             response.Note(string.Create(CultureInfo.InvariantCulture, $"{outside} error(s) outside ids= not shown - drop ids= to see them"));
 
@@ -284,12 +289,9 @@ public static class AnalysisService
     private static string[] Occurrences(DiagnosticFold.Finding[] findings, IReadOnlyList<string> extra) =>
         DiagnosticFold.PerOccurrence(findings.Select(finding => finding.Key).Concat(extra));
 
-    private static async Task<IReadOnlyList<PolicyFinding>> PolicyAsync(LoadedWorkspace workspace, PolicyOptions options, DocumentId[] scanned, CancellationToken cancellationToken)
-    {
-        return options.Active
-            ? await PolicyGate.ScanAsync(workspace, scanned, cancellationToken).ConfigureAwait(false)
-            : [];
-    }
+    private static async Task<PolicyScan> PolicyAsync(LoadedWorkspace workspace, PolicyOptions options, DocumentId[] scanned, CancellationToken cancellationToken) => options.Active
+        ? await PolicyGate.ScanAsync(workspace, scanned, cancellationToken).ConfigureAwait(false)
+        : new PolicyScan([], [], []);
 
     private readonly record struct Narrowed(TouchedLines? Touched, string BaseRef, int PreExisting, BaselineSplit Split = default);
 

@@ -31,21 +31,23 @@ internal static class BanIds
         return string.Concat(arity < 0 ? head : head[..arity], AnyOverload);
     }
 
-    public static bool Resolves(string id, Compilation compilation) => id.EndsWith(AnyOverload, StringComparison.Ordinal)
-        ? HasMember(id[KindLength..^AnyOverload.Length], compilation)
-        : DocumentationCommentId.GetFirstSymbolForDeclarationId(id, compilation) is not null;
+    public static bool Resolves(string id, Compilation compilation) =>
+        (!id.EndsWith(AnyOverload, StringComparison.Ordinal) && DocumentationCommentId.GetFirstSymbolForDeclarationId(id, compilation) is not null)
+        || HasMember(id, compilation);
 
-    private static bool HasMember(string path, Compilation compilation)
+    private static bool HasMember(string id, Compilation compilation)
     {
+        var path = Head(id)[KindLength..];
         var dot = path.LastIndexOf('.');
 
-        if (dot < 1 || DocumentationCommentId.GetFirstSymbolForDeclarationId("T:" + path[..dot], compilation) is not INamedTypeSymbol type)
-            return false;
-
-        var name = path[(dot + 1)..];
-
-        return !type.GetMembers(name is Constructor ? WellKnownMemberNames.InstanceConstructorName : name).IsEmpty;
+        return dot > 0
+            && DocumentationCommentId.GetFirstSymbolForDeclarationId(string.Concat("T:", path[..dot]), compilation) is INamedTypeSymbol type
+            && type.GetMembers().Any(member => Names(id, member.GetDocumentationCommentId()));
     }
+
+    private static bool Names(string id, string? member) =>
+        member is { Length: > KindLength }
+        && (string.Equals(id, member, StringComparison.Ordinal) || string.Equals(id, AllOverloads(member), StringComparison.Ordinal));
 
     private static ReadOnlySpan<char> Head(string id)
     {

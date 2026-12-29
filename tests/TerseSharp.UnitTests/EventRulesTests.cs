@@ -38,6 +38,7 @@ public sealed class EventRulesTests
     [InlineData("class Model : System.ComponentModel.INotifyPropertyChanged { event System.ComponentModel.PropertyChangedEventHandler? System.ComponentModel.INotifyPropertyChanged.PropertyChanged { add { } remove { } } }")]
     [InlineData("void Run(System.ComponentModel.INotifyPropertyChanged model, System.ComponentModel.PropertyChangedEventHandler handler) => model.PropertyChanged += handler;")]
     [InlineData("Action? changed; void Run() => changed?.Invoke();")]
+    [InlineData("public event EventHandler Clicked { add => AddHandler(\"k\", value); remove => RemoveHandler(\"k\", value); } void AddHandler(string key, Delegate handler) { } void RemoveHandler(string key, Delegate handler) { }")]
     public void Findings_ForAnEventAContractDictates_IsSilent(string member)
     {
         Assert.Empty(Declaring.Errors(Class(member)));
@@ -82,6 +83,7 @@ public sealed class EventRulesTests
     [InlineData("feed.Changed += Handle; feed.Changed -= Handle;")]
     [InlineData("var own = new Feed(); own.Changed += (_, _) => { };")]
     [InlineData("Raised += (_, _) => { }; this.Raised += (_, _) => { };")]
+    [InlineData("Feed? made = null; made = new Feed(); made.Changed += (_, _) => { };")]
     [InlineData("Action run = () => { }; run += () => { }; run -= () => { }; run();")]
     [InlineData("var total = 1; total += 2; total -= 1;")]
     [InlineData("EventHandler handler = (_, _) => { }; feed.Changed += handler; feed.Changed -= handler;")]
@@ -89,6 +91,21 @@ public sealed class EventRulesTests
     {
         Assert.Empty(Lambdas.Errors(Run(statements)));
         Assert.Empty(Lambdas.Measured(Run(statements)));
+    }
+
+    [Theory]
+    [InlineData("Feed? held; void Run() { held = new Feed(); held.Changed += (_, _) => { }; }", 0)]
+    [InlineData("readonly Feed held = new Feed(); void Run() { held.Changed += (_, _) => { }; }", 0)]
+    [InlineData("static void Run(Feed feed) { feed.Changed += (_, _) => { }; }", 0)]
+    [InlineData("void Run(Feed feed) { var other = feed; other.Changed += (_, _) => { }; }", 1)]
+    [InlineData("void Run(Feed feed) { var other = feed; other = new Feed(); other.Changed += (_, _) => { }; }", 1)]
+    [InlineData("Feed? held; void Set(Feed feed) => held = feed; void Run() { held!.Changed += (_, _) => { }; }", 1)]
+    public void Findings_ForALambdaOnAPublisher_DependOnWhoCreatedIt(string member, int count)
+    {
+        var source = Class(member + " sealed class Feed { public event EventHandler? Changed; public void Raise() => Changed?.Invoke(this, EventArgs.Empty); }");
+
+        Assert.Empty(Lambdas.Errors(source));
+        Assert.Equal(count, Lambdas.Measured(source).Length);
     }
 
     [Fact]

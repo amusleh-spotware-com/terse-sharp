@@ -15,6 +15,7 @@ internal static class BaseShape
 
     private static bool CarriesData(ISymbol member) => member switch
     {
+        { IsStatic: true } => true,
         IMethodSymbol method => method.MethodKind is not (MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation),
         IPropertySymbol property => property.IsAbstract || TypeFacts.IsStored(property),
         IFieldSymbol field => field.IsReadOnly || field.IsConst,

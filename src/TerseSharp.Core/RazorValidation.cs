@@ -60,7 +60,7 @@ public static class RazorValidation
         run.Findings.AddRange(Parse(context));
         run.Findings.AddRange(Components(context));
         run.Findings.AddRange(Bindings(context));
-        run.Findings.AddRange(RouteParameters(context));
+        run.Findings.AddRange(RouteParameters(context).Concat(RazorValidationPage.FindingsOf(context, cancellationToken)));
         run.Findings.AddRange(await InjectionsAsync(context, run.Registrations, cancellationToken).ConfigureAwait(false));
     }
 
@@ -227,7 +227,7 @@ public static class RazorValidation
 
         foreach (var route in context.Document.Routes)
         {
-            foreach (var name in RouteNames(route).Where(name => Member(context.Self, name) is null))
+            foreach (var name in RouteNames(route).Where(name => RazorValidationRoutes.PropertyOf(context.Self, name.Trim()) is null))
             {
                 yield return new RazorFinding(
                     "RZR005",

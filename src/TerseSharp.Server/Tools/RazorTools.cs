@@ -71,7 +71,7 @@ public sealed class RazorTools(ToolContext context)
             cancellationToken: cancellationToken);
 
     [McpServerTool(Name = "razor_validate", ReadOnly = true)]
-    [Description("Report Razor faults the compiler does not catch: unknown component, unknown or missing [Parameter], a @bind with no setter, a route parameter with no property, duplicate @page routes, a bad @ref, an orphan .razor.css, an unregistered @inject, and markup that will not parse.")]
+    [Description("Report Razor faults the compiler does not catch: unknown component, unknown or missing [Parameter], a @bind with no setter, a route parameter with no property, duplicate @page routes, a bad @ref, an orphan .razor.css, an unregistered @inject, a form without a model, name or validator, a render request off the renderer's thread or without end, and markup that will not parse.")]
     public Task<string> RazorValidate(
         [Description("Path to the Razor file. Ignored when scope is solution.")] string? path = null,
         [Description("file (default) or solution.")] string? scope = null,

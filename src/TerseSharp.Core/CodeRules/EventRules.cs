@@ -17,7 +17,7 @@ internal static class EventRules
     {
         MemberDeclarationSyntax member when member.Modifiers.Any(SyntaxKind.OverrideKeyword) => [],
         EventFieldDeclarationSyntax fields => [.. fields.Declaration.Variables.Where(variable => !Implements(variable, context)).Select(variable => Hit(variable.Identifier.ValueText, fields.Declaration.Type, variable))],
-        EventDeclarationSyntax { ExplicitInterfaceSpecifier: null } custom when !Implements(custom, context) => [Hit(custom.Identifier.ValueText, custom.Type, custom)],
+        EventDeclarationSyntax { ExplicitInterfaceSpecifier: null } custom when !IsRouted(custom) && !Implements(custom, context) => [Hit(custom.Identifier.ValueText, custom.Type, custom)],
         _ => [],
     };
 
@@ -32,6 +32,10 @@ internal static class EventRules
         GenericNameSyntax { Identifier.ValueText: "EventHandler" or "Action", TypeArgumentList.Arguments: [var payload] } => payload.ToString(),
         _ => null,
     };
+
+    private static bool IsRouted(EventDeclarationSyntax custom) => custom.DescendantNodes()
+        .OfType<InvocationExpressionSyntax>()
+        .Any(static call => CallSyntax.NameOf(call.Expression) is "AddHandler");
 
     private static bool Implements(SyntaxNode declaration, RuleContext context) =>
         context.DeclaredBy(declaration) is IEventSymbol { ContainingType: { TypeKind: not TypeKind.Interface } owner } declared

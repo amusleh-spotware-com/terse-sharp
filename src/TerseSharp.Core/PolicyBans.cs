@@ -8,6 +8,13 @@ public sealed record BannedApi(string Id, string? Message, PolicyAction Action)
     public string Origin { get; init; } = "bans.apis";
 }
 
+public readonly record struct BanFile(string Path, DateTime Written)
+{
+    public bool IsCurrent => File.GetLastWriteTimeUtc(Path) == Written;
+
+    public static BanFile Stamped(string path) => new(path, File.GetLastWriteTimeUtc(path));
+}
+
 public sealed record PolicyBanList(
     ImmutableArray<BannedApi> Apis,
     FrozenDictionary<string, PolicyAction> Presets,
@@ -18,6 +25,8 @@ public sealed record PolicyBanList(
     public string? File { get; init; }
 
     public ImmutableArray<BannedApi> Own { get; init; } = [];
+
+    public ImmutableArray<BanFile> Files { get; init; } = [];
 
     public PolicyAction ApiAction => Strongest(Apis.Select(static entry => entry.Action).Concat(Presets.Values));
 

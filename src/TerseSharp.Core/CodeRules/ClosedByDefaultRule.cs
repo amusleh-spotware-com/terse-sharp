@@ -22,20 +22,21 @@ internal static class ClosedByDefaultRule
         if (context.Model is null)
             return TypeFacts.Candidate;
 
-        if (context.DeclaredBy(type) is not INamedTypeSymbol symbol || IsLeftOpen(symbol, context))
-            return [];
-
-        INamedTypeSymbol[] cases = [.. Derivations.ChildrenOf(symbol, context)];
-
-        return Array.TrueForAll(cases, FitsClosed) && context.CompilesOrSkips(PolicyRule.ClosedByDefault, LanguageFeature.ClosedType)
-            ? [Hit(type, cases, context)]
+        return context.DeclaredBy(type) is INamedTypeSymbol symbol && CanClose(symbol, context) && context.CompilesOrSkips(PolicyRule.ClosedByDefault, LanguageFeature.ClosedType)
+            ? [Hit(type, [.. Derivations.ChildrenOf(symbol, context)], context)]
             : [];
     }
 
+    public static bool CanClose(INamedTypeSymbol symbol, RuleContext context) =>
+        !IsLeftOpen(symbol, context) && Derivations.ChildrenOf(symbol, context).All(FitsClosed);
+
     private static bool IsLeftOpen(INamedTypeSymbol symbol, RuleContext context) =>
         TypeFacts.IsListed(symbol, context.Settings(PolicyRule.ClosedByDefault, "openTypes"))
-        || Derivations.IsExtendedElsewhere(symbol, context)
+        || IsDerivedOutside(symbol, context)
         || IsPackedApi(symbol, context);
+
+    private static bool IsDerivedOutside(INamedTypeSymbol symbol, RuleContext context) =>
+        Derivations.IsExtendedElsewhere(symbol, context) || RuntimeDerivations.IsMocked(symbol, context);
 
     private static bool IsPackedApi(INamedTypeSymbol symbol, RuleContext context) =>
         TypeFacts.IsVisibleOutside(symbol) && PackedProjects.Packs(context.Project);
@@ -44,7 +45,7 @@ internal static class ClosedByDefaultRule
         derived.TypeParameters.All(parameter => derived.BaseType?.TypeArguments.Contains(parameter, SymbolEqualityComparer.Default) is true);
 
     private static RuleHit Hit(TypeDeclarationSyntax type, INamedTypeSymbol[] cases, RuleContext context) => new(
-        "any class can derive from abstract " + TypeFacts.Word(type) + " " + type.Identifier.ValueText + ", so no switch over it is exhaustive",
+        "abstract " + TypeFacts.Word(type) + " " + type.Identifier.ValueText + " does not tell the compiler its cases, so no switch over it is exhaustive",
         "write " + TypeFacts.Header(type, "closed") + CaseAdvice(cases, context));
 
     private static string CaseAdvice(INamedTypeSymbol[] cases, RuleContext context)

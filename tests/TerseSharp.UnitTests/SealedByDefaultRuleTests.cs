@@ -52,6 +52,7 @@ public sealed class SealedByDefaultRuleTests
     [InlineData("partial class Order { }", "sealed partial class Order { }")]
     [InlineData("partial class Order { }", "partial class Order { public virtual void Ship() { } }")]
     [InlineData("class Order { }", "sealed class Special : Order { }")]
+    [InlineData("public class Speed { [BenchmarkDotNet.Attributes.Benchmark] public void Run() { } }", "namespace BenchmarkDotNet.Attributes { public sealed class BenchmarkAttribute : System.Attribute { } }")]
     public void Findings_WhenAnotherFileDecides_StaysSilent(string code, string other)
     {
         var probe = Probe with { Others = [other] };

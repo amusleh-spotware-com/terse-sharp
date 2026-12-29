@@ -22,7 +22,7 @@ public sealed class ClosedByDefaultRuleTests
     {
         Assert.Empty(Probe.Errors(code));
         var finding = Assert.Single(Probe.Findings(code));
-        Assert.Equal("any class can derive from abstract " + named + ", so no switch over it is exhaustive", finding.Measured);
+        Assert.Equal("abstract " + named + " does not tell the compiler its cases, so no switch over it is exhaustive", finding.Measured);
         Assert.Equal("write " + header, finding.Fix);
     }
 
@@ -113,6 +113,7 @@ public sealed class ClosedByDefaultRuleTests
 
     [Theory]
     [InlineData("sealed record Outcome(OutcomeKind Kind, string? Value, string Error);")]
+    [InlineData("sealed record Outcome(OutcomeKind Kind, int Id, string? Value, string? Error);")]
     [InlineData("sealed record Outcome(OutcomeKind Category, string? Value, string? Error);")]
     [InlineData("sealed record Moment(System.DateTimeKind Kind, string? Value, string? Error);")]
     [InlineData("sealed record Outcome(string Kind, string? Value, string? Error);")]

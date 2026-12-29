@@ -18,10 +18,10 @@ internal static class OwnBases
 
         return parent switch
         {
-            { IsAbstract: false } => [new(opening + "the concrete " + TypeFacts.Word(parent) + " " + parent.Name, Grounded(parent, context) ?? Held(type, parent, context))],
+            { IsAbstract: false } => [new(opening + "the concrete " + TypeFacts.Word(parent) + " " + parent.Name, (Grounded(parent, context) ?? Held(type, parent, context)) + InheritedAttributes.Repeated(parent))],
             _ when BaseShape.IsContract(parent) => [new(opening + parent.Name + ", which has only abstract members", "make " + parent.Name + " an interface and implement it")],
             _ when BaseShape.IsData(parent) => Closing(opening, parent, context),
-            _ => [new(opening + parent.Name + ", an abstract " + TypeFacts.Word(parent) + " with state or behaviour", Grounded(parent, context) ?? Passed(parent))],
+            _ => [new(opening + parent.Name + ", an abstract " + TypeFacts.Word(parent) + " with state or behaviour", (Grounded(parent, context) ?? Passed(parent)) + InheritedAttributes.Repeated(parent))],
         };
     }
 
@@ -29,7 +29,7 @@ internal static class OwnBases
         GeneratedCode.IsGeneratedName(path) || path.Contains("/obj/", StringComparison.Ordinal) || path.Contains("\\obj\\", StringComparison.Ordinal);
 
     private static ImmutableArray<RuleHit> Closing(string opening, INamedTypeSymbol parent, RuleContext context) =>
-        parent.ContainingAssembly.Name == context.Model?.Compilation.AssemblyName && context.Compiles(LanguageFeature.ClosedType)
+        parent.ContainingAssembly.Name == context.Model?.Compilation.AssemblyName && context.Compiles(LanguageFeature.ClosedType) && ClosedByDefaultRule.CanClose(parent, context)
             ? [new(opening + parent.Name + ", an open abstract " + TypeFacts.Word(parent) + " that only carries data", "write closed " + TypeFacts.Word(parent) + " " + parent.Name + " with each case sealed, or a union")]
             : [];
 
@@ -42,18 +42,18 @@ internal static class OwnBases
     {
         var used = Used(type, parent, context);
 
-        return "take a " + parent.Name + " as a constructor parameter, keep it in a private readonly field and forward "
+        return "take " + parent.Name + " as a constructor parameter, keep it in a private readonly field and forward "
             + (used.Length is 0 ? "the members you use" : string.Join(", ", used))
-            + "; give both an interface when callers take a " + parent.Name;
+            + "; give both an interface when callers take " + parent.Name;
     }
 
     private static string Passed(INamedTypeSymbol parent)
     {
-        string[] steps = [.. parent.GetMembers().Where(static member => member is { IsAbstract: true } and not IMethodSymbol { AssociatedSymbol: not null }).Select(static member => member.Name).Distinct(StringComparer.Ordinal).Take(ShownMembers)];
+        string[] steps = [.. parent.GetMembers().Where(static member => member is { IsAbstract: true, IsImplicitlyDeclared: false } and not IMethodSymbol { AssociatedSymbol: not null }).Select(static member => member.Name).Distinct(StringComparer.Ordinal).Take(ShownMembers)];
 
         return "make " + parent.Name + " sealed and pass "
             + (steps.Length is 0 ? "what varies" : string.Join(", ", steps))
-            + " in as an interface or a delegate; add an interface when callers take a " + parent.Name;
+            + " in as an interface or a delegate; add an interface when callers take " + parent.Name;
     }
 
     private static string[] Used(TypeDeclarationSyntax type, INamedTypeSymbol parent, RuleContext context) =>
