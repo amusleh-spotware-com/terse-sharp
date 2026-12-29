@@ -7,8 +7,6 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class RoundedConstants
 {
-    private const double Largest = 7.9E+28;
-
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
         new(PolicyRule.IgnoredOrWrongValue, [SyntaxKind.CastExpression], Rounded) { Syntactic = true },
@@ -19,24 +17,35 @@ internal static class RoundedConstants
         if (node is not CastExpressionSyntax { Type: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.DecimalKeyword } } cast)
             return [];
 
-        if (ValueShapes.Bare(cast.Expression) is not LiteralExpressionSyntax { Token: var literal } || Kept(literal) is not { } kept)
+        if (ValueShapes.Bare(cast.Expression) is not LiteralExpressionSyntax { Token: var literal } || CarrierOf(literal) is not { } carrier)
             return [];
 
-        var digits = Digits(literal);
+        var written = Written(literal);
 
-        if (!decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var written) || written == kept)
+        if (SignificantDigits(written) <= carrier.Digits || !decimal.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
             return [];
 
-        return [new(RuleGuards.Shown(cast) + " becomes " + kept.ToString(CultureInfo.InvariantCulture), "write " + digits + "m")];
+        var digits = carrier.Digits.ToString(CultureInfo.InvariantCulture);
+
+        return [new(RuleGuards.Shown(cast) + " goes through a " + carrier.Name + ", which is exact to " + digits + " digits only", "write " + written + "m")];
     }
 
-    private static decimal? Kept(SyntaxToken literal) => literal.Value switch
+    private static (string Name, int Digits)? CarrierOf(SyntaxToken literal) => literal.Value switch
     {
-        double value when Math.Abs(value) < Largest => (decimal)value,
-        float value when Math.Abs(value) < Largest => (decimal)value,
+        double => ("double", 15),
+        float => ("float", 7),
         _ => null,
     };
 
-    private static string Digits(SyntaxToken literal) =>
+    private static string Written(SyntaxToken literal) =>
         literal.Text.Replace("_", "", StringComparison.Ordinal).TrimEnd('d', 'D', 'f', 'F');
+
+    private static int SignificantDigits(ReadOnlySpan<char> written)
+    {
+        var exponent = written.IndexOfAny('e', 'E');
+        var mantissa = exponent < 0 ? written : written[..exponent];
+        var digits = mantissa.Trim("0.");
+
+        return digits.Contains('.') ? digits.Length - 1 : digits.Length;
+    }
 }

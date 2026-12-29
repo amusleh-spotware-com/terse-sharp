@@ -54,7 +54,7 @@ internal static class LostPrecision
         _ => null,
     };
 
-    private static bool IsGridMath(BinaryExpressionSyntax division) => ValueShapes.MemberOf(division)
+    private static bool IsGridMath(BinaryExpressionSyntax division) => (division.FirstAncestorOrSelf<TypeDeclarationSyntax>() ?? ValueShapes.MemberOf(division))
         .DescendantNodes()
         .OfType<BinaryExpressionSyntax>()
         .Any(other => other.IsKind(SyntaxKind.ModuloExpression) && ValueShapes.Same(other.Right, division.Right));

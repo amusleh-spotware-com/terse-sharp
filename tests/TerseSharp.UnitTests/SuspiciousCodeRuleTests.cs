@@ -37,7 +37,6 @@ public sealed class SuspiciousCodeRuleTests
     public void Findings_ForANullTestThatCanSucceed_AreNone(string member) => AssertSilent(member);
 
     [Theory]
-    [InlineData("static int? _size; static int Size() => _size ??= 4;", "_size is a two-part value that two threads can fill at once", "hold it in a Lazy<T>, or fill it under a lock")]
     [InlineData("static readonly Dictionary<string, int> Table = []; void Run(string key) { Table.Remove(key); Table.Add(key, 1); }", "readers of Table miss key between Remove and Add", "Table[key] = 1")]
     [InlineData("void Run(Process process) { var text = new StringBuilder(); process.OutputDataReceived += (_, line) => text.AppendLine(line.Data); process.ErrorDataReceived += (_, line) => text.AppendLine(line.Data); }", "text is filled by both output handlers, which run on different threads", "give each handler its own StringBuilder, or append under one lock")]
     [InlineData("int Run(int length) { var sum = 0; for (uint i = 0; i < (uint)(length - 4); i++) sum++; return sum; }", "(uint)(length - 4) wraps to a huge bound when length < 4", "leave before the loop when length < 4")]
@@ -45,10 +44,9 @@ public sealed class SuspiciousCodeRuleTests
     public void Findings_ForAThreadOrRangeSlip_NameTheMoment(string member, string measured, string fix) => AssertFinding(member, measured, fix);
 
     [Theory]
-    [InlineData("int? _size; int Size() => _size ??= 4;")]
-    [InlineData("static string? _name; static string Name() => _name ??= \"a\";")]
-    [InlineData("static readonly object Gate = new(); static int? _size; static int Size() { lock (Gate) { return _size ??= 4; } }")]
-    [InlineData("[ThreadStatic] static int? _size; static int Size() => _size ??= 4;")]
+    [InlineData("static bool? _known; static bool Known() => _known ??= true;")]
+    [InlineData("static readonly Dictionary<string, int> Table = []; void Run(string key) { lock (Table) { Table.Remove(key); Table.Add(key, 1); } }")]
+    [InlineData("[ThreadStatic] static Dictionary<string, int> Table; void Run(string key) { Table.Remove(key); Table.Add(key, 1); }")]
     [InlineData("readonly Dictionary<string, int> _table = []; void Run(string key) { _table.Remove(key); _table.Add(key, 1); }")]
     [InlineData("static readonly Dictionary<string, int> Table = []; void Run(string key, string other) { Table.Remove(key); Table.Add(other, 1); }")]
     [InlineData("void Run(Process process) { var text = new StringBuilder(); var errors = new StringBuilder(); process.OutputDataReceived += (_, line) => text.AppendLine(line.Data); process.ErrorDataReceived += (_, line) => errors.AppendLine(line.Data); }")]

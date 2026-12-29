@@ -39,8 +39,8 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("float Run(int left, int right, float scale) => left / right * scale;", "left / right drops its fraction before it becomes a float", "(float)left / right")]
     [InlineData("double Run(int done, int total) => (double)(done / total);", "done / total drops its fraction before it becomes a double", "(double)done / total")]
     [InlineData("double? Run(int left, int right) => left * 100 / right;", "left * 100 / right drops its fraction before it becomes a double", "(double)(left * 100) / right")]
-    [InlineData("decimal Run() => (decimal)1.23456789012345678;", "(decimal)1.23456789012345678 becomes 1.23456789012346", "write 1.23456789012345678m")]
-    [InlineData("decimal Run() => (decimal)0.1234567891f;", "(decimal)0.1234567891f becomes 0.1234568", "write 0.1234567891m")]
+    [InlineData("decimal Run() => (decimal)1.23456789012345678;", "(decimal)1.23456789012345678 goes through a double, which is exact to 15 digits only", "write 1.23456789012345678m")]
+    [InlineData("decimal Run() => (decimal)0.1234567891f;", "(decimal)0.1234567891f goes through a float, which is exact to 7 digits only", "write 0.1234567891m")]
     public void Findings_ForALostFraction_NameTheTypeThatCameTooLate(string member, string measured, string fix) => AssertFinding(member, measured, fix);
 
     [Theory]
@@ -52,6 +52,10 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("IQueryable<double> Run(IQueryable<int> items) => items.Select(item => (double)(item / 2));")]
     [InlineData("decimal Run() => (decimal)0.1;")]
     [InlineData("decimal Run() => (decimal)1_000.5;")]
+    [InlineData("decimal Run() => (decimal)0.10000000000000000000;")]
+    [InlineData("decimal Run() => (decimal)0.000123456789012345;")]
+    [InlineData("decimal Run() => (decimal)1234567f;")]
+    [InlineData("int Column(int index, int columns) => index % columns; double Run(int index, int columns, double height) => index / columns * height;")]
     [InlineData("decimal Run() => 1.23456789012345678m;")]
     public void Findings_ForAnExactOrIntendedNumber_AreNone(string member) => AssertSilent(member);
 
@@ -89,6 +93,10 @@ public sealed class IgnoredOrWrongValueRuleTests
     [InlineData("bool Run(string text) => text.IndexOf('a') >= 0;")]
     [InlineData("bool Run(string text) => text.IndexOf('a', 1) > 0;")]
     [InlineData("bool Run(string text) => text.LastIndexOf('.') > 0;")]
+    [InlineData("bool Run(string text) => text.IndexOf('=') > 0;")]
+    [InlineData("""bool Run(string text) => text.IndexOf("://", StringComparison.Ordinal) > 0;""")]
+    [InlineData("bool Run(ReadOnlySpan<char> text) => text.IndexOf('=') > 0;")]
+    [InlineData("bool Run(string text, char separator) => text.IndexOf(separator) > 0;")]
     [InlineData("int IndexOf(int value) => value; bool Run() => IndexOf(3) > 0;")]
     [InlineData("""bool Run(ReadOnlySpan<char> text) => text is "abc";""")]
     [InlineData("""bool Run(string text) => text == "abc";""")]

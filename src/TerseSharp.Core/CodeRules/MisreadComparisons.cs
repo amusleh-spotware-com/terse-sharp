@@ -18,7 +18,7 @@ internal static class MisreadComparisons
         if (node is not BinaryExpressionSyntax test || Searched(test) is not { } search)
             return [];
 
-        if (context.Model is not null && !SearchesFromStart(context.SymbolOf(search)))
+        if (context.Model is not null && (!SearchesFromStart(context.SymbolOf(search)) || MayBeSeparator(search, context)))
             return [];
 
         var shown = RuleGuards.Shown(search);
@@ -39,6 +39,19 @@ internal static class MisreadComparisons
         symbol is IMethodSymbol method
         && ValueKinds.IsSystem(method)
         && method.Parameters.All(static parameter => parameter.Name is not ("startIndex" or "index"));
+
+    private static bool MayBeSeparator(InvocationExpressionSyntax search, RuleContext context) =>
+        context.SymbolOf(search)?.ContainingType is { } owner
+        && RuleGuards.FullName(owner) is "System.String" or "System.MemoryExtensions"
+        && !IsWord(context.ConstantOf(search.ArgumentList.Arguments[0].Expression).Value);
+
+    private static bool IsWord(object? needle) => needle switch
+    {
+        null => false,
+        char letter => char.IsLetterOrDigit(letter),
+        string text => text.Any(char.IsLetterOrDigit),
+        _ => true,
+    };
 
     private static ImmutableArray<RuleHit> Addresses(SyntaxNode node, RuleContext context)
     {
