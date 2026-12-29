@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 namespace TerseSharp.Core;
 
 public static class GeneratedCode
@@ -11,6 +13,12 @@ public static class GeneratedCode
 
     public static bool IsGeneratedName(string? path) =>
         path is { Length: > 0 } file && HasGeneratedSuffix(file);
+
+    public static bool IsBuildOutput(string root, string? path) =>
+        path is { Length: > 0 } file && InOutputDirectory(root, file);
+
+    internal static bool IsBuildOutput(string root, Document document) =>
+        IsBuildOutput(root, document.FilePath) || IsBuildOutput(Path.GetDirectoryName(document.Project.FilePath) ?? root, document.FilePath);
 
     private static bool HasGeneratedSuffix(string file) =>
         Suffixes.Any(suffix => file.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));

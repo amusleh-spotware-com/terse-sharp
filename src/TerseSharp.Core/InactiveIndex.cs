@@ -4,7 +4,10 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct InactiveName(string Name, int Position, int Line);
+internal readonly record struct InactiveName(string Name, int Position, int Line)
+{
+    public int Arguments { get; init; }
+}
 
 internal sealed class InactiveIndex
 {
@@ -30,7 +33,7 @@ internal sealed class InactiveIndex
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
 
         return HasCondition(text.ToString()) && await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root
-            ? Names(root)
+            ? [.. Names(root), .. NamelessUses.Inactive(root)]
             : [];
     }
 

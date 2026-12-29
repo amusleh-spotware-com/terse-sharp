@@ -4,7 +4,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct DeclaredShape(string Container, string Name, string Shape, bool Confined);
+internal readonly record struct DeclaredShape(string Container, string Name, string Shape, bool Confined)
+{
+    public NamelessShape? Nameless { get; init; }
+}
 
 internal static class AlteredNames
 {
@@ -20,7 +23,7 @@ internal static class AlteredNames
         ];
     }
 
-    private static DeclaredShape Identity(DeclaredShape declared) => declared with { Confined = false };
+    private static DeclaredShape Identity(DeclaredShape declared) => declared with { Confined = false, Nameless = null };
 
     private static IEnumerable<string> TypePaths(SyntaxNode root) =>
         Members(root).Where(static member => member is BaseTypeDeclarationSyntax && !IsPartial(member)).Select(static type => Path(type));
@@ -37,9 +40,10 @@ internal static class AlteredNames
     {
         var container = Path(member.Parent);
         var confined = Confined(member);
+        var nameless = NamelessShape.Read(member);
 
         return Named(member)
-            .Select(named => new DeclaredShape(container, named.Name, named.Shape, confined))
+            .Select(named => new DeclaredShape(container, named.Name, named.Shape, confined) { Nameless = nameless })
             .Concat(Positional(member));
     }
 
@@ -54,6 +58,8 @@ internal static class AlteredNames
         DelegateDeclarationSyntax type => [new(type.Identifier.ValueText, Text(type.ReturnType) + Arity(type.TypeParameterList) + Parameters(type.ParameterList))],
         MethodDeclarationSyntax method => [new(method.Identifier.ValueText, Text(method.ReturnType) + Arity(method.TypeParameterList) + Parameters(method.ParameterList))],
         ConstructorDeclarationSyntax constructor => [new(constructor.Identifier.ValueText, "constructor" + Parameters(constructor.ParameterList))],
+        IndexerDeclarationSyntax indexer => [new(NamelessShape.Indexer, Text(indexer.Type) + Parameters(indexer.ParameterList))],
+        OperatorDeclarationSyntax applied => [new(applied.OperatorToken.ValueText, Text(applied.ReturnType) + Parameters(applied.ParameterList))],
         PropertyDeclarationSyntax property => [new(property.Identifier.ValueText, Text(property.Type))],
         EventDeclarationSyntax declared => [new(declared.Identifier.ValueText, Text(declared.Type))],
         BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => new NamedShape(variable.Identifier.ValueText, Text(field.Declaration.Type))),
@@ -75,7 +81,7 @@ internal static class AlteredNames
     private static string Types(ParameterListSyntax? parameters) =>
         "(" + string.Join(',', parameters?.Parameters.Select(static parameter => Text(parameter.Type)) ?? []) + ")";
 
-    private static string Parameters(ParameterListSyntax parameters) =>
+    private static string Parameters(BaseParameterListSyntax parameters) =>
         "(" + string.Join(',', parameters.Parameters.Select(static parameter => parameter.Modifiers.ToString() + " " + Text(parameter.Type) + " " + parameter.Identifier.ValueText)) + ")";
 
     private static string Text(SyntaxNode? node) => node is null ? string.Empty : string.Join(' ', node.DescendantTokens().Select(static token => token.ValueText));

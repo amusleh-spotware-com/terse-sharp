@@ -24,7 +24,7 @@ public static class EditGate
             return Result.Fail<string>(unheld);
 
         var diff = await DiffAsync(change, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
-        var notes = await NotesAsync(workspace, change, cancellationToken).ConfigureAwait(false);
+        var notes = await NotesAsync(workspace, change, options.Tool, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
 
         var discard = workspace.LastDiscard;
@@ -58,12 +58,14 @@ public static class EditGate
         return Result.Ok(timing.Including(forced.Timing).Appended(Render(options, diff, "applied", report, workspace.Root, policy, notes), GateTiming.SlowAfter) + workspace.TakeUnrestored() + forced.Note);
     }
 
-    private static async Task<string[]> NotesAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
+    private static async Task<string[]> NotesAsync(LoadedWorkspace workspace, SolutionChange change, string tool, CancellationToken cancellationToken)
     {
         var invisible = await InvisiblePayload.NoteAsync(change.Before, change.After, change.Changed, change.Root, cancellationToken).ConfigureAwait(false);
         var inactive = await InactiveReferences.EditNoteAsync(workspace, change, cancellationToken).ConfigureAwait(false);
 
-        return [.. new[] { invisible, inactive }.OfType<string>()];
+        var redirected = await RedirectedSites.EditNoteAsync(workspace.Load.Axes, change, tool, cancellationToken).ConfigureAwait(false);
+
+        return [.. new[] { invisible, inactive, redirected }.OfType<string>()];
     }
 
     private static ProjectId[] Uncompiled(GateReport? report, ForcedDiagnosis forced, SolutionChange change) =>

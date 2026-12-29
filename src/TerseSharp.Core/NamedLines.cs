@@ -9,11 +9,31 @@ internal static class NamedLines
 
     public static string Described(NamedLine[] lines, string where)
     {
-        var names = string.Join(" or ", lines.Select(static line => line.Name).Distinct(StringComparer.Ordinal).Take(NamesShown));
-        var shown = string.Join(", ", lines.Take(Shown).Select(static line => string.Create(CultureInfo.InvariantCulture, $"{line.Path}:{line.Line}")));
-        var more = lines.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $", +{lines.Length - Shown} more") : string.Empty;
+        NamedLine[] listed = lines.Length > Shown ? [.. lines.Where(static line => !NamelessUses.IsNameless(line.Name)).Take(Shown)] : lines;
 
-        return string.Create(CultureInfo.InvariantCulture, $"{lines.Length} line(s) name {names} {where}: {shown}{more}");
+        return string.Create(CultureInfo.InvariantCulture, $"{lines.Length} line(s) {Reached(lines)} {where}{Listed(listed, lines.Length - listed.Length)}");
+    }
+
+    private static string Reached(NamedLine[] lines) =>
+        (Spelled(lines, nameless: false), Spelled(lines, nameless: true)) switch
+        {
+            (var names, "") => "name " + names,
+            ("", var shapes) => "may use it through " + shapes,
+            var (names, shapes) => "name " + names + " or may use it through " + shapes,
+        };
+
+    private static string Spelled(NamedLine[] lines, bool nameless) => string.Join(
+        " or ",
+        lines.Select(static line => line.Name).Where(name => NamelessUses.IsNameless(name) == nameless).Distinct(StringComparer.Ordinal).Take(NamesShown));
+
+    private static string Listed(NamedLine[] listed, int more)
+    {
+        if (listed is [])
+            return string.Empty;
+
+        var shown = string.Join(", ", listed.Select(static line => string.Create(CultureInfo.InvariantCulture, $"{line.Path}:{line.Line}")));
+
+        return more is 0 ? ": " + shown : string.Create(CultureInfo.InvariantCulture, $": {shown}, +{more} more");
     }
 
     public static string? Joined(string? first, string? second) =>

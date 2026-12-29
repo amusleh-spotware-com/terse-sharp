@@ -6,6 +6,7 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     internal const string Fixture = "ConditionalSolution";
     private const string Uncompiled = "under an #if this load does not compile";
     private const string LeftOut = "in a file no loaded project compiles";
+    private const string Redirected = "changed line(s) reach another member in the Release build: ";
 
     [Theory]
     [InlineData("IWorker", "T:Conditional.App.Worker")]
@@ -331,6 +332,52 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
         Assert.Contains("Higher() => new Upper().Old();", source, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Route.Slow", "Fast", "Errands.cs:5 Route.Fast(int) instead of Route.Slow(long)")]
+    [InlineData("Store.Load", "Fetch", "Errands.cs:7 Spare.Fetch() instead of Spare.Load()")]
+    public async Task RenameSymbol_OfACallBothConfigurationsCompile_WarnsWhereReleaseReachesAnotherMember(string symbol, string renamed, string redirected)
+    {
+        await EvaluatedAsync();
+
+        var preview = await server.CallAsync("rename_symbol", new() { ["symbol"] = symbol, ["newName"] = renamed, ["dryRun"] = true });
+        var applied = await server.CallAsync("rename_symbol", new() { ["symbol"] = symbol, ["newName"] = renamed });
+
+        Assert.All([preview, applied], text => Assert.Contains("WARNING 1 " + Redirected + Path.Combine("src", "Conditional.App", redirected) + " - load_workspace configuration=Release", text, StringComparison.Ordinal));
+        Assert.Contains("Errands.cs  changedLines=1", applied, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangeSignature_OfACallBothConfigurationsCompile_WarnsWhereReleaseReachesAnotherOverload()
+    {
+        await EvaluatedAsync();
+
+        var changed = await server.CallAsync("change_signature", new() { ["symbol"] = "Route.Long", ["parameters"] = "long distance, bool scenic", ["arguments"] = "scenic: false" });
+
+        Assert.Contains("WARNING 1 " + Redirected + Path.Combine("src", "Conditional.App", "Errands.cs:9 Route.Long(int, bool) instead of Route.Long(long)"), changed, StringComparison.Ordinal);
+        Assert.Contains("Haul() => new Route().Long(1, false);", await server.SourceAsync("Conditional.App", "Errands.cs"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Errands.Twice", "Double", "Errands.cs  changedLines=2")]
+    [InlineData("Engine.Turn", "Spin", "Split.cs  changedLines=3")]
+    public async Task RenameSymbol_WhenBothConfigurationsReachTheSameMember_AddsNoWarningAndNoNote(string symbol, string renamed, string changed)
+    {
+        await EvaluatedAsync();
+
+        var applied = await server.CallAsync("rename_symbol", new() { ["symbol"] = symbol, ["newName"] = renamed });
+
+        Assert.Contains(changed, applied, StringComparison.Ordinal);
+        Assert.DoesNotContain("WARNING", applied, StringComparison.Ordinal);
+        Assert.DoesNotContain("other configuration", applied, StringComparison.Ordinal);
+    }
+
+    private async Task<string> EvaluatedAsync()
+    {
+        await server.LoadedAsync();
+
+        return await server.CallAsync("rename_symbol", new() { ["symbol"] = "Errands.Twice", ["newName"] = "Doubled", ["dryRun"] = true });
+    }
+
     [Fact]
     public async Task LookupsAndEdits_OfAMemberAFileThisBuildLeavesOutNames_NameItsLine()
     {
@@ -358,6 +405,56 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
 
         Assert.StartsWith("1 usages in 1 files", usages, StringComparison.Ordinal);
         Assert.DoesNotContain(LeftOut, usages, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Ledger.Enter", "name Enter " + Uncompiled, "Ledger.Designer.cs:6")]
+    [InlineData("Ledger.Total", "name Total " + LeftOut, "Totals.Designer.cs:5")]
+    [InlineData("Ledger.Carry", "name Carry " + LeftOut, "Linked.cs:5")]
+    [InlineData("P:Conditional.App.Vector.Item(System.Int32)", "may use it through [...] " + Uncompiled, "VectorUses.cs:6")]
+    [InlineData("M:Conditional.App.Vector.op_Multiply(Conditional.App.Vector,Conditional.App.Vector)", "may use it through * " + Uncompiled, "VectorUses.cs:7")]
+    [InlineData("M:Conditional.App.Vector.#ctor(System.Int32)", "may use it through new(...) " + Uncompiled, "VectorUses.cs:8")]
+    public async Task LookupAndDelete_OfAMemberOnlyReleaseUses_NameTheLine(string symbol, string reached, string site)
+    {
+        await server.LoadedAsync();
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = symbol });
+        var deleted = await server.CallAsync("delete_symbol", new() { ["symbol"] = symbol, ["dryRun"] = true, ["force"] = true, ["allowErrors"] = true });
+
+        Assert.Contains("HEURISTIC 1 line(s) " + reached, usages, StringComparison.Ordinal);
+        Assert.Contains(site + " - not searched", usages, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) " + reached, deleted, StringComparison.Ordinal);
+        Assert.Contains(site + " - this edit", deleted, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Ledger.Idle")]
+    [InlineData("M:Conditional.App.Vector.op_Subtraction(Conditional.App.Vector,Conditional.App.Vector)")]
+    public async Task LookupAndDelete_OfAMemberNoBuildUses_AddNoNote(string symbol)
+    {
+        await server.LoadedAsync();
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = symbol });
+        var deleted = await server.CallAsync("delete_symbol", new() { ["symbol"] = symbol, ["dryRun"] = true });
+
+        Assert.StartsWith("0 usages in 0 files", usages, StringComparison.Ordinal);
+        Assert.All([usages, deleted], text => Assert.DoesNotContain("line(s)", text, StringComparison.Ordinal));
+        Assert.StartsWith("1 files changed", deleted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_OfAMemberGeneratedAndLinkedFilesName_RewritesTheLoadedOneAndWarnsForTheOthers()
+    {
+        await server.LoadedAsync();
+
+        var entered = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Ledger.Enter", ["newName"] = "Record", ["dryRun"] = true });
+        var total = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Ledger.Total", ["newName"] = "Whole", ["dryRun"] = true });
+        var carried = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Ledger.Carry", ["newName"] = "Bring", ["dryRun"] = true });
+
+        Assert.Contains("+    public static int Entered() => Ledger.Record(2);", entered, StringComparison.Ordinal);
+        Assert.DoesNotContain(Uncompiled, entered, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Total " + LeftOut, total, StringComparison.Ordinal);
+        Assert.Contains("WARNING 1 line(s) name Carry " + LeftOut + ": " + Path.Combine("src", "Shared", "Linked.cs") + ":5", carried, StringComparison.Ordinal);
     }
 
     [Theory]

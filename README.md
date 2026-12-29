@@ -418,7 +418,7 @@ decision.
 | 🟣 **XAML** — MAUI, WPF, WinUI, Avalonia | Visual tree, resources and code-behind. `xaml_bindings validate=true` checks every `{Binding}` path, which WPF itself never does. |
 | 🟢 **ASP.NET Core** | `list_endpoints` lists every `Map*` route and `@page`. `find_registrations` finds where a type is registered in DI. |
 | 🟡 **Localization** | `.resx` / `.resw` families, missing translations and placeholder mismatches. |
-| 🔁 **Rename** | `rename_symbol` carries into XAML and Razor where the link can be proven, and lists what it did not touch. |
+| 🔁 **Rename** | `rename_symbol` carries into XAML and Razor where the link can be proven, and lists what it did not touch. It warns when a changed line would reach another member in the other of Debug and Release. |
 
 Unity projects work too. VB and F# projects load, but the tools are C#-first.
 

@@ -14,7 +14,7 @@ internal static class InactiveReferences
     }
 
     public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
-        FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null), cancellationToken);
+        FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null) with { Shapes = [] }, cancellationToken);
 
     public static async Task<string?> EditNoteAsync(LoadedWorkspace workspace, SolutionChange change, CancellationToken cancellationToken)
     {
@@ -77,12 +77,12 @@ internal static class InactiveReferences
 
     private static async Task<InactiveSite[]> FindAsync(LoadedWorkspace workspace, Solution solution, InactiveReach reach, CancellationToken cancellationToken)
     {
-        if (reach.Names is [])
+        if (reach.IsEmpty)
             return [];
 
         var found = new ConcurrentBag<InactiveSite>();
         var documents = reach.Documents
-            .Where(document => document.FilePath is { Length: > 0 } path && document.Project.Language is LanguageNames.CSharp && !GeneratedCode.IsGenerated(workspace.Root, path))
+            .Where(document => document is { FilePath.Length: > 0, Project.Language: LanguageNames.CSharp } && !GeneratedCode.IsBuildOutput(workspace.Root, document))
             .DistinctBy(static document => document.FilePath, PathBoundary.Comparer);
 
         await Parallel.ForEachAsync(
@@ -97,6 +97,7 @@ internal static class InactiveReferences
         return
         [
             .. found
+                .OrderBy(static site => NamelessUses.IsNameless(site.Name))
                 .DistinctBy(static site => (site.Path, site.Line))
                 .OrderBy(static site => site.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(static site => site.Line),

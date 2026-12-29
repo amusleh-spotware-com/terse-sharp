@@ -6,7 +6,10 @@
     <DefineConstants>$(DefineConstants);LIVE</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <Compile Remove="Crate.Release.cs" />
+    <Compile Remove="Crate.Release.cs;Route.Release.cs;Totals.Designer.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <Compile Include="..\Shared\Linked.cs" Link="Linked.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Conditional.Core/Conditional.Core.csproj" />

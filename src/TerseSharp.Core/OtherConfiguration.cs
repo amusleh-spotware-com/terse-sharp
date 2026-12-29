@@ -3,16 +3,27 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace TerseSharp.Core;
 
+internal sealed record EvaluatedProject(Project Project, EvaluatedBuild Loaded, EvaluatedBuild Other);
+
 internal static class OtherConfiguration
 {
-    public static async Task<Solution?> OfAsync(Solution loaded, LoadAxes axes, InactiveSite[] sites, CancellationToken cancellationToken)
-    {
-        Project[] reached = [.. Reached(loaded, sites)];
-        ProjectBuild[] builds = [.. reached.SelectMany(project => Builds(project, axes))];
-        var constants = builds is [] ? [] : await Task.Run(() => DefinedConstants.Evaluate(builds), cancellationToken).ConfigureAwait(false);
+    public static async Task<Solution?> OfAsync(Solution loaded, LoadAxes axes, InactiveSite[] sites, CancellationToken cancellationToken) =>
+        await EvaluatedAsync(loaded, axes, [.. sites.Select(static site => site.Document)], cancellationToken).ConfigureAwait(false) is { } reached ? Defined(loaded, reached) : null;
 
-        return constants is null ? null : Defined(loaded, reached, constants);
+    public static async Task<EvaluatedProject[]?> EvaluatedAsync(Solution loaded, LoadAxes axes, DocumentId[] documents, CancellationToken cancellationToken)
+    {
+        Project[] reached = [.. Reached(loaded, documents)];
+        ProjectBuild[] builds = [.. reached.SelectMany(project => Builds(project, axes))];
+        var evaluated = builds is [] ? [] : await Task.Run(() => DefinedConstants.Evaluate(builds, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+        return evaluated is null ? null : [.. reached.Index().Select(entry => new EvaluatedProject(entry.Item, evaluated[entry.Index * 2], evaluated[(entry.Index * 2) + 1]))];
     }
+
+    public static string[] Symbols(EvaluatedProject evaluated) =>
+        Merged(Swapped(evaluated.Project) ?? [], evaluated.Loaded.Constants, evaluated.Other.Constants);
+
+    public static Solution With(Solution solution, Project project, string[] symbols) =>
+        project.ParseOptions is CSharpParseOptions options ? solution.WithProjectParseOptions(project.Id, options.WithPreprocessorSymbols(symbols)) : solution;
 
     internal static string[] Merged(string[] swapped, string[] loaded, string[] other) =>
         [.. swapped.Except(loaded.Except(other, StringComparer.Ordinal), StringComparer.Ordinal).Union(other, StringComparer.Ordinal)];
@@ -24,16 +35,14 @@ internal static class OtherConfiguration
         return name.StartsWith(stem, StringComparison.Ordinal) && name[stem.Length..] is ['(', .. var framework, ')'] ? framework.ToString() : null;
     }
 
-    private static Solution? Defined(Solution loaded, Project[] reached, string[][] constants)
+    private static Solution? Defined(Solution loaded, EvaluatedProject[] reached)
     {
         var other = loaded;
 
         foreach (var project in loaded.Projects)
         {
-            var index = Array.FindIndex(reached, known => known.Id == project.Id);
-
-            if (project.ParseOptions is CSharpParseOptions options && Swapped(project) is { } swapped)
-                other = other.WithProjectParseOptions(project.Id, options.WithPreprocessorSymbols(index < 0 ? swapped : Merged(swapped, constants[index * 2], constants[(index * 2) + 1])));
+            if (Swapped(project) is { } swapped)
+                other = With(other, project, Array.Find(reached, known => known.Project.Id == project.Id) is { } evaluated ? Symbols(evaluated) : swapped);
         }
 
         return ReferenceEquals(other, loaded) ? null : other;
@@ -41,12 +50,12 @@ internal static class OtherConfiguration
 
     private static string[]? Swapped(Project project) => OtherBuild.Symbols([.. project.ParseOptions?.PreprocessorSymbolNames ?? []]);
 
-    private static IEnumerable<Project> Reached(Solution loaded, InactiveSite[] sites)
+    private static IEnumerable<Project> Reached(Solution loaded, DocumentId[] documents)
     {
         var graph = loaded.GetProjectDependencyGraph();
 
-        return sites
-            .SelectMany(site => loaded.GetDocumentIdsWithFilePath(loaded.GetDocument(site.Document)?.FilePath))
+        return documents
+            .SelectMany(id => loaded.GetDocumentIdsWithFilePath(loaded.GetDocument(id)?.FilePath))
             .Select(static id => id.ProjectId)
             .Distinct()
             .SelectMany(id => graph.GetProjectsThatThisProjectTransitivelyDependsOn(id).Prepend(id))

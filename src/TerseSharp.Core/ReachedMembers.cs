@@ -41,6 +41,17 @@ internal static class ReachedMembers
             .ToDictionary();
     }
 
+    public static bool Same(ISymbol? left, ISymbol? right, CancellationToken cancellationToken)
+    {
+        if (left is null || right is null)
+            return left is null && right is null;
+
+        var declared = Declared(left, cancellationToken);
+
+        return declared == Declared(right, cancellationToken)
+            && (declared is not null || string.Equals(left.GetDocumentationCommentId(), right.GetDocumentationCommentId(), StringComparison.Ordinal));
+    }
+
     private static Member? Declared(ISymbol symbol, CancellationToken cancellationToken) =>
         symbol.DeclaringSyntaxReferences is [var reference, ..]
         && reference.GetSyntax(cancellationToken).FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } declared

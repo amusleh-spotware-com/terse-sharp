@@ -18,7 +18,7 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
             ? documents.Where(document => string.Equals(TestScope.Of(document.Project), half, StringComparison.Ordinal))
             : documents;
 
-        return new(NamesOf(symbol), kept) { Confined = confined };
+        return new(NamesOf(symbol), kept) { Confined = confined, Shapes = NamelessShape.Declared(symbol) };
     }
 
     public static InactiveReach Of(SolutionChange change, DeclaredShape[] altered)
@@ -31,7 +31,13 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
                 .Distinct()
                 .SelectMany(id => change.After.GetProject(id)?.Documents ?? []);
 
-        return new([.. altered.SelectMany(static name => Spellings(name.Name)).Distinct(StringComparer.Ordinal)], documents) { Confined = confined };
+        var names = altered.Select(static declared => declared.Name).Where(static name => !NamelessUses.IsNameless(name));
+
+        return new([.. names.SelectMany(Spellings).Distinct(StringComparer.Ordinal)], documents)
+        {
+            Confined = confined,
+            Shapes = [.. altered.Select(static declared => declared.Nameless).OfType<NamelessShape>().Distinct()],
+        };
     }
 
     public bool Partial { get; init; }
@@ -40,9 +46,20 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
 
     public string? Under { get; init; }
 
-    public bool Holds(InactiveName name) => Partial
-        ? Array.Exists(Names, part => name.Name.Contains(part, StringComparison.OrdinalIgnoreCase))
-        : Array.IndexOf(Names, name.Name) >= 0;
+    public NamelessShape[] Shapes { get; init; } = [];
+
+    public bool IsEmpty => Names is [] && Shapes is [];
+
+    public bool Holds(InactiveName name) => NamelessUses.IsNameless(name.Name)
+        ? Array.Exists(Shapes, shape => shape.Fits(name))
+        : HoldsName(name.Name);
+
+    public bool MayHold(string text) =>
+        Shapes is not [] || Array.Exists(Names, name => text.Contains(name, StringComparison.OrdinalIgnoreCase));
+
+    private bool HoldsName(string written) => Partial
+        ? Array.Exists(Names, part => written.Contains(part, StringComparison.OrdinalIgnoreCase))
+        : Array.IndexOf(Names, written) >= 0;
 
     private static bool IsPartial(ISymbol owner) => owner.DeclaringSyntaxReferences
         .Select(static reference => reference.GetSyntax())

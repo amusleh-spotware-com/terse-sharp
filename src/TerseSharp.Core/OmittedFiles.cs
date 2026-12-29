@@ -23,13 +23,13 @@ internal static class OmittedFiles
 
     private static async Task<NamedLine[]> FindAsync(OmittedScope scope, CancellationToken cancellationToken)
     {
-        if (scope.Reach.Names is [] || scope.Reach.Confined)
+        if (scope.Reach.IsEmpty || scope.Reach.Confined)
             return [];
 
         ConcurrentBag<NamedLine> found = [];
 
         await Parallel.ForEachAsync(
-            Candidates(scope),
+            await OmittedCandidates.OfAsync(scope, cancellationToken).ConfigureAwait(false),
             ParallelWork.Options(cancellationToken),
             async (path, token) =>
             {
@@ -40,59 +40,11 @@ internal static class OmittedFiles
         return
         [
             .. found
+                .OrderBy(static line => NamelessUses.IsNameless(line.Name))
                 .DistinctBy(static line => (line.Path, line.Line))
                 .OrderBy(static line => line.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(static line => line.Line),
         ];
-    }
-
-    private static List<string> Candidates(OmittedScope scope)
-    {
-        var files = scope.Workspace.Indexes.Paths().Paths;
-        var folders = Folders(files);
-        var searched = scope.Reach.Documents.Select(static document => Path.GetDirectoryName(document.Project.FilePath)).OfType<string>().ToHashSet(PathBoundary.Comparer);
-        List<string> found = [];
-
-        foreach (var file in files)
-        {
-            if (IsOmitted(scope, file.FullPath) && Owner(file.FullPath, folders) is { } owner && searched.Contains(owner))
-                found.Add(file.FullPath);
-        }
-
-        return found;
-    }
-
-    private static HashSet<string> Folders(ReadOnlySpan<WorkspacePath> files)
-    {
-        HashSet<string> folders = [with(PathBoundary.Comparer)];
-
-        foreach (var file in files)
-        {
-            if (SolutionFile.IsProjectFile(file.FullPath) && Path.GetDirectoryName(file.FullPath) is { } folder)
-                folders.Add(folder);
-        }
-
-        return folders;
-    }
-
-    private static bool IsOmitted(OmittedScope scope, string path) =>
-        IsSource(scope, path)
-        && scope.Workspace.Solution.GetDocumentIdsWithFilePath(path).IsEmpty
-        && scope.Edited.GetDocumentIdsWithFilePath(path).IsEmpty;
-
-    private static bool IsSource(OmittedScope scope, string path) =>
-        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-        && path.StartsWith(scope.Reach.Under ?? string.Empty, PathBoundary.Comparison)
-        && !GeneratedCode.IsGenerated(scope.Workspace.Root, path);
-
-    private static string? Owner(string file, HashSet<string> folders)
-    {
-        var folder = Path.GetDirectoryName(file);
-
-        while (folder is not null && !folders.Contains(folder))
-            folder = Path.GetDirectoryName(folder);
-
-        return folder;
     }
 
     private static async Task<InactiveName[]> NamesAsync(string path, InactiveReach reach, CancellationToken cancellationToken)
@@ -101,7 +53,7 @@ internal static class OmittedFiles
         {
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
 
-            return Array.Exists(reach.Names, name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
+            return reach.MayHold(text)
                 ? Array.FindAll(Named(await CSharpSyntaxTree.ParseText(text, path: path, cancellationToken: cancellationToken).GetRootAsync(cancellationToken).ConfigureAwait(false)), reach.Holds)
                 : [];
         }
@@ -121,6 +73,7 @@ internal static class OmittedFiles
                 .Where(static token => token.IsKind(SyntaxKind.IdentifierToken))
                 .Select(token => new InactiveName(token.ValueText, token.SpanStart, lines.GetLineFromPosition(token.SpanStart).LineNumber + 1)),
             .. InactiveIndex.Names(root),
+            .. NamelessUses.Every(root),
         ];
     }
 }
