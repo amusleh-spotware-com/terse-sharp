@@ -102,7 +102,11 @@ public static class PolicyGate
         var baseline = await PolicyScan.OfAsync(before, options, cancellationToken).ConfigureAwait(false);
         var current = await PolicyScan.OfAsync(after, options, cancellationToken).ConfigureAwait(false);
 
-        return current with { Findings = Introduced(baseline.Findings, current.Findings) };
+        return current with
+        {
+            Findings = Introduced(baseline.Findings, current.Findings),
+            Notes = [.. baseline.Notes.Union(current.Notes, StringComparer.Ordinal)],
+        };
     }
 
     private static bool Overridden(PolicyTarget target, PolicyOptions options) =>

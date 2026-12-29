@@ -239,7 +239,8 @@ public static class PolicySettings
             if (file.Length > TerseConfigFile.MaxBytes)
                 return Failed(seed, path, TerseConfigFile.Oversized(file.Length));
 
-            var parsed = Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), seed);
+            var declared = Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), seed);
+            var parsed = await PolicyBanFile.LoadedAsync(declared, path, cancellationToken).ConfigureAwait(false);
 
             if (parsed.Failure is { } failure)
                 return Failed(seed, path, failure);
