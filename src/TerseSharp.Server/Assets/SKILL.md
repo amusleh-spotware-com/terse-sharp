@@ -979,7 +979,7 @@ an unresolved capitalised tag is a real defect (it renders as raw HTML), not a t
 `razor_validate` owns the checks the compiler does not make: `RZR001` unknown component · `RZR002` an
 attribute that matches no `[Parameter]` (compiles clean, throws at render) · `RZR003` a missing
 `[EditorRequired]` · `RZR004` a `@bind` with no setter · `RZR005` a route parameter with no property ·
-`RZR006` two components on one route · `RZR007` a mistyped `@ref` · `RZR008` an orphan `.razor.css` ·
+`RZR006` two components of one application on one route · `RZR007` a mistyped `@ref` · `RZR008` an orphan `.razor.css` ·
 `RZR009` an `@inject` nothing registers (`HEURISTIC`; services the Blazor host provides —
 `NavigationManager`, `HttpClient`, `IJSRuntime`, `IStringLocalizer` and friends — are never reported,
 and when the scan meets `Add*` extension calls whose registered types it cannot read the finding says

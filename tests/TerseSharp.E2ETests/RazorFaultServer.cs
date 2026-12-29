@@ -14,9 +14,8 @@ public sealed class RazorFaultServer : IAsyncLifetime
     {
         TerseTempSolution.Copy(Fixture, root);
         Directory.CreateDirectory(Path.Combine(root, ".git"));
-        await WriteAsync("Faults.razor", RazorFaultsE2ETests.Faults);
-        await WriteAsync("Routed.razor", RazorFaultsE2ETests.Routed);
-        await WriteAsync("Secured.razor", RazorFaultsE2ETests.Secured);
+        await AddComponentsAsync();
+        await AddApplicationAsync(Path.Combine(root, "src", "Fixture.Admin"), TestContext.Current.CancellationToken);
 
         server = await TerseServerProcess.StartAsync(
             root,
@@ -39,6 +38,31 @@ public sealed class RazorFaultServer : IAsyncLifetime
 
     public Task<string> CallAsync(string tool, Dictionary<string, object?> arguments) =>
         server.CallAsync(tool, arguments, TestContext.Current.CancellationToken);
+
+    private async Task AddComponentsAsync()
+    {
+        await WriteAsync("Faults.razor", RazorFaultsE2ETests.Faults);
+        await WriteAsync("Routed.razor", RazorFaultsE2ETests.Routed);
+        await WriteAsync("Secured.razor", RazorFaultsE2ETests.Secured);
+        await WriteAsync("Guarded.razor", RazorFaultsE2ETests.Guarded);
+    }
+
+    private async Task AddApplicationAsync(string folder, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Fixture.Admin.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Program.cs"), "WebApplication.CreateBuilder(args).Build().Run();\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Home.razor"), "@page \"/\"\n<h1>Admin</h1>\n", cancellationToken);
+        await File.WriteAllTextAsync(
+            SolutionPath,
+            """
+            <Solution>
+              <Project Path="src/Fixture.Blazor/Fixture.Blazor.csproj" />
+              <Project Path="src/Fixture.Admin/Fixture.Admin.csproj" />
+            </Solution>
+            """,
+            cancellationToken);
+    }
 
     private Task WriteAsync(string name, string content) => File.WriteAllTextAsync(
         Path.Combine(root, "src", "Fixture.Blazor", "Components", name),

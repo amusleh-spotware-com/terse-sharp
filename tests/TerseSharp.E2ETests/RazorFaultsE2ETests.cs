@@ -56,6 +56,22 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         <p>secret</p>
         """;
 
+    internal const string Guarded = """
+        @using Microsoft.AspNetCore.Components.Authorization
+        @using Microsoft.AspNetCore.Components.Routing
+        <Router AppAssembly="typeof(Guarded).Assembly">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="routeData">
+                    <NotAuthorized><p>no</p></NotAuthorized>
+                </AuthorizeRouteView>
+            </Found>
+        </Router>
+        <AuthorizeView>
+            <Authorized><Unlisted /></Authorized>
+        </AuthorizeView>
+        <Router AppAssembly="typeof(Guarded).Assembly" />
+        """;
+
     [Theory]
     [InlineData("RZR012", 3, "FORM_SOURCE")]
     [InlineData("RZR013", 3, "NEW_MODEL")]
@@ -87,6 +103,23 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
     [Fact]
     public async Task RazorValidate_OverASecuredComponentWithoutARoute_SaysTheAttributeDoesNothing() =>
         Assert.Contains(await LinesAsync("Secured.razor"), static found => IsAt(found, "RZR019", "Secured.razor", 1) && found.Contains("[Authorize] on Secured has no effect", StringComparison.Ordinal));
+
+    [Fact]
+    public async Task RazorValidate_OverTemplatesOfAComponent_ReportsOnlyTheUnknownTagAndTheRouterWithoutFound() =>
+        Assert.Collection(
+            (await LinesAsync("Guarded.razor")).Where(static line => line.StartsWith("RZR", StringComparison.Ordinal)),
+            static found => Assert.True(IsAt(found, "RZR001", "Guarded.razor", 11) && found.Contains("Unlisted  UNKNOWN_COMPONENT", StringComparison.Ordinal), found),
+            static found => Assert.True(IsAt(found, "RZR003", "Guarded.razor", 13) && found.Contains("Router.Found  MISSING_REQUIRED", StringComparison.Ordinal), found));
+
+    [Fact]
+    public async Task RazorValidate_OverTwoApplicationsWithOneRoute_ReportsOnlyTheClashInsideOne()
+    {
+        var text = await server.CallAsync("razor_validate", new() { ["scope"] = "solution", ["rules"] = "RZR006" });
+        var found = Assert.Single(text.Replace('\\', '/').Split('\n'), static line => line.StartsWith("RZR", StringComparison.Ordinal));
+
+        Assert.True(IsAt(found, "RZR006", "Legacy.razor", 1), found);
+        Assert.Contains("/order/{Id:int}  DUPLICATE_ROUTE  also declared by src/Fixture.Blazor/Components/Detail.razor", found, StringComparison.Ordinal);
+    }
 
     private async Task<string[]> LinesAsync(string file) =>
         (await server.CallAsync("razor_validate", new() { ["path"] = "src/Fixture.Blazor/Components/" + file })).Replace('\\', '/').Split('\n');

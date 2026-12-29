@@ -29,7 +29,7 @@ public static class RazorValidation
         foreach (var target in targets)
             await CollectAsync(run, target, cancellationToken).ConfigureAwait(false);
 
-        run.Findings.AddRange(Routes(run.Contexts));
+        run.Findings.AddRange(Routes(run));
         run.Findings.AddRange(OrphanStyles(workspace, scope));
 
         return Result.Ok(Render(workspace, path, scope, Selected(run.Findings, rules), maxResults));
@@ -91,7 +91,7 @@ public static class RazorValidation
             yield break;
         }
 
-        foreach (var element in context.Document.Elements.Where(element => element.LooksLikeComponent))
+        foreach (var element in RazorChildContent.Within(context).Components)
         {
             var type = context.Resolve(element.TagName);
 
@@ -131,7 +131,7 @@ public static class RazorValidation
             }
         }
 
-        foreach (var missing in Missing(element, component))
+        foreach (var missing in RazorChildContent.Within(context).Missing(element, component))
         {
             yield return new RazorFinding(
                 "RZR003",
@@ -142,10 +142,6 @@ public static class RazorValidation
                 "[EditorRequired] parameter is never set at this usage");
         }
     }
-
-    private static IEnumerable<RazorParameter> Missing(RazorElement element, RazorComponent component) => component
-        .Parameters
-        .Where(parameter => parameter.Required && element.Attribute(parameter.Name) is null);
 
     private static bool Assignable(string attributeName) =>
         !attributeName.StartsWith('@') && !attributeName.Contains('-', StringComparison.Ordinal);
@@ -281,17 +277,9 @@ public static class RazorValidation
         .FirstOrDefault(string.Empty)
         .Split('<')[0];
 
-    private static IEnumerable<RazorFinding> Routes(IReadOnlyList<RazorContext> contexts) => contexts
-        .SelectMany(context => context.Document.Routes.Select(route => (context, route)))
-        .GroupBy(entry => entry.route, StringComparer.OrdinalIgnoreCase)
-        .Where(group => group.Count() > 1)
-        .SelectMany(group => group.Skip(1).Select(entry => new RazorFinding(
-            "RZR006",
-            entry.context.Relative,
-            1,
-            entry.route,
-            "DUPLICATE_ROUTE",
-            "also declared by " + group.First().context.Relative + " - AmbiguousMatchException on navigation")));
+    private static IEnumerable<RazorFinding> Routes(RazorRun run) => RazorRouteClashes.Judge(
+        run.Contexts.SelectMany(static context => context.Document.Routes.Select(route => new RazorRoute(route, context.Relative, context.Project))),
+        run.Workspace.Solution);
 
     private static IEnumerable<RazorFinding> OrphanStyles(LoadedWorkspace workspace, string scope)
     {
