@@ -48,11 +48,11 @@ internal static class DateClock
         .Where(argument => RuleGuards.IsNamed(context.TypeOf(argument.Expression), "System.DateTimeKind"))
         .Select(argument => context.ConstantOf(argument.Expression).Value)
         .FirstOrDefault() switch
-        {
-            (int)DateTimeKind.Utc => ClockKind.Utc,
-            (int)DateTimeKind.Local => ClockKind.Local,
-            _ => ClockKind.Unknown,
-        };
+    {
+        (int)DateTimeKind.Utc => ClockKind.Utc,
+        (int)DateTimeKind.Local => ClockKind.Local,
+        _ => ClockKind.Unknown,
+    };
 
     private static SeparatedSyntaxList<ArgumentSyntax> ArgumentsOf(ExpressionSyntax source) => source switch
     {

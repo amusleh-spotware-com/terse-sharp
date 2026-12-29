@@ -89,7 +89,8 @@ internal static class XamlOneTimeBinds
                 "XAML017",
                 target,
                 "reads " + property.ContainingType.Name + "." + property.Name + " once, because x:Bind is OneTime unless it says otherwise",
-                "add Mode=OneWay, or Mode=OneTime when once is meant") with { Advisory = true }
+                "add Mode=OneWay, or Mode=OneTime when once is meant") with
+            { Advisory = true }
             : null;
 
     private static IPropertySymbol? Changing(XamlSite site, XamlExtension bind) =>

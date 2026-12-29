@@ -42,5 +42,6 @@ internal static class GeneratorTypes
 
     private static RuleHit Remembered(SyntaxToken name, SyntaxNode at) => new(
         "the generator keeps " + name.ValueText + " from one run to the next",
-        "pass the value through the pipeline, or make " + name.ValueText + " readonly when it never changes") { At = at };
+        "pass the value through the pipeline, or make " + name.ValueText + " readonly when it never changes")
+    { At = at };
 }
