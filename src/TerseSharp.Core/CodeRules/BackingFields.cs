@@ -26,10 +26,14 @@ internal static class BackingFields
             return [];
 
         var name = held.Identifier.ValueText;
-        var moved = held.Initializer is { } initial ? ", and move " + RuleGuards.Shown(initial) + " to the property" : "";
+        var moved = held.Initializer is { } initial && !IsDefault(initial.Value) ? ", and move " + RuleGuards.Shown(initial) + " to the property" : "";
 
         return [new(name + " is used by " + property.Identifier.ValueText + " alone", "write field instead of " + name + " and delete its declaration" + moved)];
     }
+
+    private static bool IsDefault(ExpressionSyntax initial) =>
+        initial.Kind() is SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression or SyntaxKind.FalseLiteralExpression
+        || initial is LiteralExpressionSyntax { Token.Value: 0 };
 
     private static bool NamesFieldItself(PropertyDeclarationSyntax property) => property.DescendantTokens()
         .Any(static token => token.ValueText is "field" or "nameof");

@@ -106,6 +106,8 @@ public sealed class ModernApiRuleTests
     [InlineData("int _size; public int Size { get => _size; set { if (value > 0) _size = value; } }", "_size is used by Size alone", "write field instead of _size and delete its declaration")]
     [InlineData("private string? _name; public string Name => _name ??= Guid.NewGuid().ToString();", "_name is used by Name alone", "write field instead of _name and delete its declaration")]
     [InlineData("int _size = 4; public int Size { get => _size; set => _size = Math.Max(0, value); }", "_size is used by Size alone", "write field instead of _size and delete its declaration, and move = 4 to the property")]
+    [InlineData("string? _name = null; public string Name => _name ??= Guid.NewGuid().ToString();", "_name is used by Name alone", "write field instead of _name and delete its declaration")]
+    [InlineData("int _size = 0; public int Size { get => _size; set => _size = Math.Max(0, value); }", "_size is used by Size alone", "write field instead of _size and delete its declaration")]
     [InlineData("static void Set(ref int target, int value) => target = value; int _size; public int Size { get => _size; set => Set(ref _size, value); }", "_size is used by Size alone", "write field instead of _size and delete its declaration")]
     public void Findings_ForAnOlderDeclaration_NameTheNewSyntax(string member, string measured, string fix) => AssertFinding(member, measured, fix);
 
