@@ -511,7 +511,7 @@ public static partial class ToolGuard
         return null;
     }
 
-    private static string? Marked(DirectoryInfo directory)
+    internal static string? Marked(DirectoryInfo directory)
     {
         try
         {
@@ -1379,14 +1379,8 @@ public static partial class ToolGuard
         var segment = stage.Text;
         var site = new GuardSite(cwd, stage.Origin);
 
-        if (Replaced(segment, cwd) is { } subcommand && !Digested(subcommand, stage.Feeds))
-        {
-            return new GuardVerdict(
-                true,
-                BuildReason(segment, subcommand) + Nothing(compound, unfenceable),
-                BuildRouting(subcommand, segment, site),
-                BuildReplacement(Diffing(subcommand, segment)));
-        }
+        if (Swapped(stage, site, compound, unfenceable) is { } swapped)
+            return swapped;
 
         if (EditedSource(segment, cwd) is { } edited)
             return ShellEdit(segment.Trim(), site.Write(edited), compound, unfenceable);
@@ -2188,21 +2182,6 @@ public static partial class ToolGuard
         var masked = Masked(command).AsSpan();
 
         return !Backgrounded(masked) && (masked.IndexOfAny(Unfollowable) < 0 || Leading(command));
-    }
-
-    private static StageDirectory[]? Directories(string command, string? cwd, int count)
-    {
-        if (!Followable(Bodiless(command)))
-            return null;
-
-        var walked = Walked(command, cwd);
-
-        if (walked.Count == count)
-            return [.. walked.Select(step => step.Directory)];
-
-        var staged = walked.SelectMany(step => Enumerable.Repeat(step.Directory, step.Stages)).ToArray();
-
-        return staged.Length == count ? staged : null;
     }
 
     private static List<(StageDirectory Directory, int Stages)> Walked(string command, string? cwd)

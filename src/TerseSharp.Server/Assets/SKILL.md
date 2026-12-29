@@ -204,7 +204,7 @@ one tool the same lever is `paths=`, `symbolIds=`, `queries=`, `edits=`, `files=
 `type`, `dotnet build`, `dotnet test`, `dotnet watch build`, `dotnet watch test`, `dotnet msbuild` and
 `msbuild` run through `Bash` are built-ins
 too and are covered by the same gate — including later in a compound command
-(`cd src && dotnet test`).
+(`cd src && dotnet test`). A project outside every .NET tree is allowed.
 
 **In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A shell write whose only path is a `.cs` or `.csproj` outside every .NET tree (`cat > /tmp/probe/Probe.cs <<'EOF'`) is allowed; a folder that already holds a project counts as a tree. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
 

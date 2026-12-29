@@ -2,11 +2,13 @@ namespace TerseSharp.Server;
 
 internal readonly record struct GuardSite(string? Here, string? Origin)
 {
-    private bool Entered => !string.Equals(Full(Here), Full(Origin), PathBoundary.Comparison);
+    public bool Entered => !string.Equals(Full(Here), Full(Origin), PathBoundary.Comparison);
 
     private string? Home => ToolGuard.TreeRoot(Origin);
 
     public bool Foreign => Entered && !(Home is { } home && PathBoundary.Contains(home, Full(Here)));
+
+    public string Folder => Full(Here);
 
     public string Root => Foreign ? " root=\"" + Slashed(Full(Here)) + "\"" : string.Empty;
 

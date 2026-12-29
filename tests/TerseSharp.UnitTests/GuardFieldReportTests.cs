@@ -184,7 +184,7 @@ public sealed class GuardFieldReportTests : IDisposable
     [InlineData("cd BACKEND && grep -n x docs/plan.md", "search_text root=\"BACKEND\" query=\"x\" glob=\"docs/plan.md\"")]
     [InlineData("cd BACKEND && git diff", "diff_text root=\"BACKEND\"")]
     [InlineData("git -C BACKEND status", "changed_files root=\"BACKEND\"")]
-    [InlineData("cd BACKEND && dotnet build", "load_workspace path=\"BACKEND\"  then  build")]
+    [InlineData("cd BACKEND && dotnet build", "load_workspace path=\"BACKEND\"  then  build project=\"BACKEND/Investments.csproj\"")]
     [InlineData("cd src && cat notes.md", "read_text path=\"src/notes.md\"")]
     [InlineData("cd src/TerseSharp.Core && grep -n x notes.md", "search_text query=\"x\" glob=\"src/TerseSharp.Core/notes.md\"")]
     [InlineData("cd src/TerseSharp.Core && cat > notes.txt", "write_text path=\"src/TerseSharp.Core/notes.txt\" content=\"<the text you were redirecting>\"")]
