@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using TerseSharp.Core;
+using TerseSharp.Dashboard.Charts;
 using TerseSharp.Server;
 using TerseSharp.Server.Dashboard;
 
@@ -18,7 +19,7 @@ public sealed partial class DashboardSyncTests
         "xaml_names", "xaml_resources", "xaml_resolve", "xaml_styles", "xaml_bindings", "xaml_validate", "xaml_find", "xaml_localization",
         "razor_component", "razor_find", "razor_bindings", "razor_validate",
         "resx_files", "resx_find", "resx_usages", "resx_validate",
-        "solution_projects", "project_properties", "package_list",
+        "solution_projects", "project_properties", "package_list", "clean",
     ];
 
     private static readonly string[] ServerHousekeeping =
@@ -106,6 +107,17 @@ public sealed partial class DashboardSyncTests
         Assert.Equal([], parts.Where(part => !PageParts.IsNamed(part, tests)));
     }
 
+    [Fact]
+    public async Task EveryTile_IsExplainedInOneShortSentenceOrTwo()
+    {
+        Definition[] all = [.. Definitions.Overview, .. Definitions.CallList, .. Definitions.Sessions, .. Definitions.Repositories, .. Definitions.OneRepository, .. Definitions.Protection];
+        var labels = Matches(TileLabel, await SourcesAsync(Pages));
+
+        Assert.True(labels.Length >= 12);
+        Assert.All(labels, label => Assert.Contains(all, entry => string.Equals(entry.Figure, label, StringComparison.Ordinal)));
+        Assert.All(all, static entry => Assert.InRange(entry.Meaning.Length, 10, 200));
+    }
+
     [Theory]
     [InlineData("ci.yml")]
     [InlineData("release.yml")]
@@ -159,6 +171,9 @@ public sealed partial class DashboardSyncTests
 
     private static bool IsOutput(string relative) =>
         relative.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || relative.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+    [GeneratedRegex(@"<StatTile [^>]*?\bLabel=""(?<name>[^""]+)""")]
+    private static partial Regex TileLabel { get; }
 
     [GeneratedRegex(@"""/api/(?<name>\w+)")]
     private static partial Regex Endpoint { get; }

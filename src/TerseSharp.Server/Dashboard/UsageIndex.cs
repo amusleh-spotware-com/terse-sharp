@@ -1,16 +1,6 @@
-using System.Collections.Immutable;
 using System.Text.Json;
 
 namespace TerseSharp.Server.Dashboard;
-
-internal readonly record struct LineSpan(string Path, long Offset, int Length);
-
-internal sealed record IndexedCall(long Id, CallEvent Call, LineSpan Line);
-
-internal sealed record UsageSnapshot(long Version, ImmutableArray<IndexedCall> Calls, ImmutableArray<BlockEvent> Blocks)
-{
-    public static UsageSnapshot Empty { get; } = new(0, [], []);
-}
 
 internal sealed class UsageIndex(string home) : IDisposable
 {
@@ -71,7 +61,7 @@ internal sealed class UsageIndex(string home) : IDisposable
                 await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
             }
 
-            return Parsed(bytes) as CallEvent;
+            return FileEvents.Parsed(bytes) as CallEvent;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -115,7 +105,7 @@ internal sealed class UsageIndex(string home) : IDisposable
         if (file.Length <= known.Read || await AppendedAsync(file.FullName, known.Read, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } bytes)
             return false;
 
-        files[file.FullName] = Extended(known, file.FullName, bytes);
+        files[file.FullName] = known.Extended(file.FullName, bytes, () => ++lastId);
 
         return true;
     }
@@ -142,51 +132,14 @@ internal sealed class UsageIndex(string home) : IDisposable
         }
     }
 
-    private FileEvents Extended(FileEvents known, string path, byte[] bytes)
-    {
-        var calls = known.Calls.ToBuilder();
-        var blocks = known.Blocks.ToBuilder();
-
-        foreach (var range in bytes.AsSpan().Split((byte)'\n'))
-        {
-            var (offset, length) = range.GetOffsetAndLength(bytes.Length);
-
-            switch (Parsed(bytes.AsSpan(offset, length)))
-            {
-                case CallEvent call:
-                    calls.Add(new(++lastId, call with { Arguments = string.Empty, Answer = string.Empty }, new(path, known.Read + offset, length)));
-                    break;
-                case BlockEvent block:
-                    blocks.Add(block);
-                    break;
-            }
-        }
-
-        return new(known.Read + bytes.Length, calls.ToImmutable(), blocks.ToImmutable());
-    }
-
     private UsageSnapshot Combined(long version) => new(
         version,
         [.. files.Values.SelectMany(static file => file.Calls).OrderBy(static entry => entry.Call.At)],
-        [.. files.Values.SelectMany(static file => file.Blocks).OrderBy(static block => block.At)]);
+        [.. files.Values.SelectMany(static file => file.Blocks).OrderBy(static block => block.At)])
+    {
+        Unreadable = files.Values.Sum(static file => file.Unreadable),
+    };
 
     private static FileStream Opened(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-
-    private static UsageEvent? Parsed(ReadOnlySpan<byte> line)
-    {
-        try
-        {
-            return line.IsEmpty ? null : JsonSerializer.Deserialize(line, UsageJson.Default.UsageEvent);
-        }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
-        {
-            return null;
-        }
-    }
-
-    private sealed record FileEvents(long Read, ImmutableArray<IndexedCall> Calls, ImmutableArray<BlockEvent> Blocks)
-    {
-        public static FileEvents None { get; } = new(0, [], []);
-    }
 }

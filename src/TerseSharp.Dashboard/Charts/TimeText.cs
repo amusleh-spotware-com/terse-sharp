@@ -8,7 +8,8 @@ public static class TimeText
     private const string Hours = "h";
     private const string Minutes = "min";
 
-    public static string Elapsed(long milliseconds) => (milliseconds < 0 ? "-" : string.Empty) + Spoken(TimeSpan.FromMilliseconds(Math.Abs(milliseconds)));
+    public static string Elapsed(long milliseconds) =>
+        (milliseconds < 0 ? "-" : string.Empty) + Spoken(Rounded(TimeSpan.FromMilliseconds(Math.Abs(milliseconds))));
 
     public static string Runs(TimeSaved saved) => Counted(saved.Runs, "run");
 
@@ -22,6 +23,16 @@ public static class TimeText
 
     private static string Counted(int count, string noun) =>
         string.Create(CultureInfo.InvariantCulture, $"{count:#,0} {noun}{(count is 1 ? string.Empty : "s")}");
+
+    private static TimeSpan Rounded(TimeSpan time) => time switch
+    {
+        { Days: > 1 } => To(time, TimeSpan.FromHours(1)),
+        { TotalMinutes: >= 10 } => To(time, TimeSpan.FromMinutes(1)),
+        { TotalSeconds: >= 1 } => To(time, TimeSpan.FromSeconds(1)),
+        _ => time,
+    };
+
+    private static TimeSpan To(TimeSpan time, TimeSpan unit) => unit * Math.Round(time / unit, MidpointRounding.AwayFromZero);
 
     private static string Spoken(TimeSpan time) => time switch
     {

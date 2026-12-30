@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -31,6 +32,20 @@ public static class AdvertisedCost
 
     private static int Tokens(int characters) => (characters + 3) / 4;
 
+    private static int Estimated(IList<Tool> tools)
+    {
+        var scan = new TokenScan();
+
+        foreach (var tool in tools)
+        {
+            scan.Read(tool.Name);
+            scan.Read(tool.Description);
+            scan.Read(tool.InputSchema.GetRawText());
+        }
+
+        return scan.Tokens;
+    }
+
     private static Reading Measure(IList<Tool> tools)
     {
         var names = 0;
@@ -55,7 +70,7 @@ public static class AdvertisedCost
 
         var every = Ordered(costs);
 
-        return new Reading(tools.Count, Tokens(names + descriptions + parameters + frame), names, descriptions, parameters, frame, Costliest(costs), every);
+        return new Reading(tools.Count, Tokens(names + descriptions + parameters + frame), names, descriptions, parameters, frame, Costliest(costs), every) { Estimated = Estimated(tools) };
     }
 
     private static int Described(JsonElement schema)
@@ -87,7 +102,10 @@ public static class AdvertisedCost
         }
     }
 
-    private sealed record Reading(int Tools, int Tokens, int Names, int Descriptions, int Parameters, int Frame, IReadOnlyList<ToolCost> Worst, IReadOnlyList<ToolCost> Every);
+    private sealed record Reading(int Tools, int Tokens, int Names, int Descriptions, int Parameters, int Frame, IReadOnlyList<ToolCost> Worst, IReadOnlyList<ToolCost> Every)
+    {
+        public required int Estimated { get; init; }
+    }
 
     private static Reading? unnarrowed;
 
@@ -161,7 +179,7 @@ public static class AdvertisedCost
         return builder.ToString();
     }
 
-    internal static int SurfaceTokens() => Volatile.Read(ref last)?.Tokens ?? 0;
+    internal static int SurfaceTokens() => Volatile.Read(ref last)?.Estimated ?? 0;
 
     private static int Named(JsonElement schema)
     {

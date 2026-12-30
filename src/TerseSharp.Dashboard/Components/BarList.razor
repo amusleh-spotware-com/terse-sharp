@@ -5,7 +5,7 @@
 <ol class="bars">
     @foreach (var row in Rows.Take(expanded ? int.MaxValue : Most))
     {
-        <li @key="row.Name">
+        <li @key="(row.Name, row.Address)">
             <a href="@row.Address" title="@($"{row.Name}: {row.Shown}")" data-testid="bar">
                 <span>@row.Name</span>
                 <i><b style="width:@ChartScale.Percent(highest is 0 ? 0 : Math.Clamp(row.Value / highest * 100, 0, 100))"></b></i>

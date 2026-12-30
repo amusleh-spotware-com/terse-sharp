@@ -390,8 +390,6 @@ public static partial class DotnetRunner
         var root = LinkedRoot.From(workingDirectory);
         var run = await ChildProcess.RunAsync("dotnet", root.Followed(arguments), root.Real, timeout, cancellationToken, environment).ConfigureAwait(false);
 
-        ShellMeter.Add(run.Output.Length);
-
         return root.Restored(run);
     }
 
@@ -417,7 +415,7 @@ public static partial class DotnetRunner
         var arguments = scope.Applied(["test", target, "-nodeReuse:false", "--nologo", "--list-tests"]);
         var run = await RunAsync(arguments, workspace.Root, timeout, cancellationToken).ConfigureAwait(false);
 
-        return new BuildRun(RenderTestNames(target, run, contains, workspace.Root), Locked(run));
+        return new BuildRun(RenderTestNames(target, Metered(run), contains, workspace.Root), Locked(run));
     }
 
     private static string QuietBuild(ProcessRun run, int warnings, string split) => string.Create(
@@ -715,7 +713,7 @@ public static partial class DotnetRunner
         if (restore && run.ExitCode is 0)
             Restored[workspace.Root] = RestoreInputStamp(workspace);
 
-        return run;
+        return Metered(run);
     }
 
     private static string Slot(string resultsDirectory, int index, int invocations)
@@ -791,7 +789,7 @@ public static partial class DotnetRunner
         if (Aborted(slot))
             ProcessLineage.Reap(run.Descendants);
 
-        return run;
+        return Metered(run);
     }
 
     private static async Task<(ProcessRun Run, List<string> Missing)> SequentialAsync(
@@ -1038,8 +1036,15 @@ public static partial class DotnetRunner
         return new BuildRun(RenderTestNames(target, merged, TestNameList.Parse(outputs, contains), workspace.Root), Locked(merged));
     }
 
-    private static Task<ProcessRun> ListedAsync(WorkspaceTarget workspace, string module, TimeSpan timeout, CancellationToken cancellationToken) =>
-        RunAsync([module, "--list-tests"], workspace.Root, timeout, cancellationToken);
+    private static async Task<ProcessRun> ListedAsync(WorkspaceTarget workspace, string module, TimeSpan timeout, CancellationToken cancellationToken) =>
+        Metered(await RunAsync([module, "--list-tests"], workspace.Root, timeout, cancellationToken).ConfigureAwait(false));
+
+    private static ProcessRun Metered(ProcessRun run)
+    {
+        ShellMeter.Add(run.Output, run.ExitCode is not 0);
+
+        return run;
+    }
 
     private static TerseError NoTestModule(string target, ImmutableArray<string> scanned) => Errors.Invalid(
         string.Create(

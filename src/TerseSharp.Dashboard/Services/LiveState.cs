@@ -12,11 +12,14 @@ public enum Link
 
 public sealed class LiveState(ApiClient api)
 {
+    private const long LongestAge = 60_000;
+
     private static readonly TimeSpan Retry = TimeSpan.FromSeconds(2);
 
     private readonly List<Func<Task>> watchers = [];
 
     private ChangeNotice notice = new(-1, Recording: false);
+    private long told = Environment.TickCount64;
 
     public int Days { get; private set; } = 7;
 
@@ -27,6 +30,8 @@ public sealed class LiveState(ApiClient api)
     public Link Link { get; private set; } = Link.Connecting;
 
     public bool Recording => notice.Recording;
+
+    private bool IsStale => Link is Link.Live && Environment.TickCount64 - told >= LongestAge;
 
     public string Scope => $"days={Days}{(Repository.Length > 0 ? "&repo=" + Uri.EscapeDataString(Repository) : string.Empty)}";
 
@@ -81,7 +86,10 @@ public sealed class LiveState(ApiClient api)
         };
         notice = answer.Value ?? notice;
 
-        if (before != (Link, notice) && (!Paused || before.Link != Link))
+        var changed = before != (Link, notice);
+        var isWanted = !Paused || before.Link != Link;
+
+        if (isWanted && (changed || IsStale))
             await TellAsync();
 
         if (Link is not Link.Live)
@@ -90,6 +98,8 @@ public sealed class LiveState(ApiClient api)
 
     private async Task TellAsync()
     {
+        told = Environment.TickCount64;
+
         foreach (var watcher in watchers.ToArray())
         {
             if (watchers.Contains(watcher))

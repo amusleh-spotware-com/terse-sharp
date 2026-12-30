@@ -4,50 +4,36 @@ namespace TerseSharp.Server.Dashboard;
 
 internal sealed record UsageQuery(int Days, string? Repository, string? Session, DateTimeOffset Now, TimeZoneInfo Zone)
 {
-    private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
-
     public int SecondsPerTurn { get; init; }
+
+    private TimeAxis Axis { get; } = new(Days, Zone);
 
     private DateTimeOffset From => Days is 0 ? DateTimeOffset.MinValue : Now - TimeSpan.FromDays(Days);
 
-    private TimeSpan Width => Days switch
+    public UsageSnapshot Current(UsageSnapshot all) => Within(all, From, Now.AddTicks(1));
+
+    public UsageSnapshot? Before(UsageSnapshot all) => Days > 0 && all.First is { } first && first <= From - TimeSpan.FromDays(Days)
+        ? Within(all, From - TimeSpan.FromDays(Days), From)
+        : null;
+
+    public DateTimeOffset? RecordedSince(UsageSnapshot all) => all.First is { } first && first > From ? Local(first) : null;
+
+    public DateTimeOffset Local(DateTimeOffset at) => Axis.Local(at);
+
+    public DateTimeOffset BucketOf(DateTimeOffset at) => Axis.BucketOf(at);
+
+    public ImmutableArray<DateTimeOffset> Buckets(UsageSnapshot current)
     {
-        1 => Hour,
-        > 1 and <= 7 => Hour * 6,
-        _ => TimeSpan.FromDays(1),
-    };
-
-    public UsageSnapshot Current(UsageSnapshot all) => Within(all, From, DateTimeOffset.MaxValue);
-
-    public UsageSnapshot Previous(UsageSnapshot all) => Days is 0 ? UsageSnapshot.Empty : Within(all, From - TimeSpan.FromDays(Days), From);
-
-    public DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone);
-
-    public DateTimeOffset Placed(DateTime wall) => new(wall, Zone.GetUtcOffset(wall));
-
-    public DateTime BucketOf(DateTimeOffset at)
-    {
-        var wall = Local(at).DateTime;
-
-        return wall - TimeSpan.FromTicks(wall.TimeOfDay.Ticks % Width.Ticks);
-    }
-
-    public ImmutableArray<DateTime> Buckets(UsageSnapshot current)
-    {
-        var starts = ImmutableArray.CreateBuilder<DateTime>();
+        var starts = ImmutableArray.CreateBuilder<DateTimeOffset>();
         var last = BucketOf(Now);
 
-        for (var start = BucketOf(Days is 0 ? Earliest(current) : From); start <= last; start += Width)
+        for (var start = BucketOf(Days is 0 ? current.First ?? Now : From); start <= last; start = Axis.Next(start))
             starts.Add(start);
 
         return starts.ToImmutable();
     }
 
-    private DateTimeOffset Earliest(UsageSnapshot current) =>
-        current.Calls.Take(1).Select(static entry => entry.Call.At)
-            .Concat(current.Blocks.Take(1).Select(static block => block.At))
-            .DefaultIfEmpty(Now)
-            .Min();
+    public bool IsPartial(DateTimeOffset start) => start < From || Axis.Next(start) > Now;
 
     private UsageSnapshot Within(UsageSnapshot all, DateTimeOffset from, DateTimeOffset until) => new(
         all.Version,

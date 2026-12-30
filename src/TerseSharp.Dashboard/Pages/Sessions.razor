@@ -28,13 +28,13 @@
                                 <td class="number" data-label="Out">@Show.Number(row.Totals.Tokens.Output)</td>
                                 <td class="number" data-label="Saved">@Show.Number(row.Totals.Tokens.Saved)</td>
                                 <td class="number" data-label="Prevented">@Show.Number(row.Totals.Protection.Prevented)</td>
-                                <td class="number" data-label="Tool list">@Show.Number(row.SurfaceTokens)</td>
+                                <td class="number" data-label="Tool list">@(row.SurfaceTokens is 0 ? "–" : Show.Number(row.SurfaceTokens))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </section>
-            <p class="note">Tool list is what the tool descriptions cost if the client loads them all. It is not taken off the saved figure, because many clients load only the tools they use. Blocked built-in tools are counted per repository, not per session.</p>
+            <HowCounted Entries="Definitions.Sessions" />
         }
     </ChildContent>
 </LiveView>

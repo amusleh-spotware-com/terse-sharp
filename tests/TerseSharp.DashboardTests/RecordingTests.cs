@@ -46,7 +46,9 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
         var calls = await RecordedAsync();
 
         Assert.Equal([Source.Length, 0, null, 0], calls.Select(static call => call.BaselineCharacters));
+        Assert.Equal([TextSize.Of(Source).Tokens + 7 + 1, 0, null, 0], calls.Select(static call => call.BaselineTokens));
         Assert.Equal(answer.Length, calls[0].OutputCharacters);
+        Assert.All(calls, static call => Assert.Equal((TextSize.Of(call.Arguments).Tokens, TextSize.Of(call.Answer).Tokens), (call.InputTokens, call.OutputTokens)));
         Assert.Equal(calls[0].Arguments.Length, calls[0].InputCharacters);
         Assert.Equal("{\"path\":\"Cart.cs\"}", calls[0].Arguments);
         Assert.Equal(answer, calls[0].Answer);
@@ -93,6 +95,7 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 
         Assert.Equal(["ok", "ok", "ok", "ok", "InvalidArgument"], calls.Select(static call => call.Outcome));
         Assert.Equal([1, 2, 0, 1, 0], calls.Select(static call => call.RoundTrips));
+        Assert.InRange(calls[0].BaselineCharacters ?? 0, Source.Length, Source.Length + 200);
         Assert.All(calls, static call => Assert.Null(call.RepeatedRunMilliseconds));
     }
 
@@ -125,6 +128,54 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 
         Assert.Equal("{\"query\":\"List<int> a = 'q' + \u00e9 && b;\"}", call.Arguments);
         Assert.Equal(call.Arguments.Length, call.InputCharacters);
+    }
+
+    [Fact]
+    public async Task Input_WithNamesTheServerTranslates_IsStillCountedAsItWasSent()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, "read_text", new() { ["path"] = "Cart.cs", ["offset"] = 1, ["limit"] = 2 });
+
+        var call = Assert.Single(await RecordedAsync());
+
+        Assert.Equal(("ok", "{\"path\":\"Cart.cs\",\"offset\":1,\"limit\":2}"), (call.Outcome, call.Arguments));
+        Assert.Equal(call.Arguments.Length, call.InputCharacters);
+    }
+
+    [Fact]
+    public async Task Guard_RecordsWhatItRefusedOrTookOut_ButNotWhatItOnlyCommentedOn()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+
+        foreach (var command in (string[])["dotnet build", "dotnet build; npm ci", "sleep 100", "npm ci && cat Cart.cs && npm test", "git log -1; git commit -m x", "npm ci"])
+            await BlockedAsync(home, command);
+
+        using var index = new UsageIndex(home.Path);
+        var blocks = (await index.RefreshedAsync(TestContext.Current.CancellationToken)).Blocks;
+
+        Assert.Equal([("dotnet build", "build"), ("dotnet build; npm ci", "build"), ("sleep 100", "other")], blocks.Select(static block => (block.Text, block.Replacement)));
+        Assert.All(blocks, block => Assert.Equal((home.Shop, "Bash"), (block.Repository, block.Tool)));
+    }
+
+    [Fact]
+    public async Task Build_IsMeasuredAgainstOneCommand_NotAgainstTheProbesBesideIt()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, "build", []);
+        await File.WriteAllTextAsync(Path.Join(home.Shop, "Cart.cs"), "class Broken {", TestContext.Current.CancellationToken);
+        await CallAsync(client, "build", new() { ["force"] = true });
+
+        var calls = await RecordedAsync();
+
+        Assert.All(calls, static call => Assert.InRange(call.BaselineCharacters ?? 0, 150, BuiltInShell.MostOfAFailure));
+        Assert.All(calls, static call => Assert.InRange((double)(call.BaselineCharacters ?? 0) / (call.BaselineTokens ?? 1), 2.5, 5));
     }
 
     [Fact]

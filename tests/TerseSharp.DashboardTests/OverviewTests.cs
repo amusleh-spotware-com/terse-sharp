@@ -15,20 +15,27 @@ public sealed class OverviewTests(DashboardBrowser browser)
         await Expect(site.Find("money")).ToHaveCountAsync(0);
 
         await site.Find("method").Locator("summary").ClickAsync();
-        await Expect(site.Find("method").Locator("p")).ToBeVisibleAsync();
-        await Expect(site.Find("method")).ToContainTextAsync("each file once per session, at most 100,000 characters");
+        await Expect(site.Find("method").Locator("p").First).ToBeVisibleAsync();
+        await Expect(site.Find("method")).ToContainTextAsync("Tokens are an estimate");
+        await Expect(site.Find("method")).ToContainTextAsync("each file once per session, at most 25,000 tokens");
     }
 
     [Theory]
     [InlineData("tile-in", "310", "+300")]
     [InlineData("tile-out", "765", "+755")]
     [InlineData("tile-calls", "8", "+7")]
-    [InlineData("tile-prevented", "5", "1 security findings")]
+    [InlineData("tile-calls", "8", "3 refused or failed")]
+    [InlineData("tile-prevented", "5", "1 security finding")]
     [InlineData("tile-sessions", "2", "+1")]
-    [InlineData("tile-speed", "40 ms", "slowest 5% over 6.0 s")]
+    [InlineData("tile-sessions", "2", "2 repositories")]
+    [InlineData("tile-speed", "40 ms", "95% within 6.0 s")]
     public async Task Tile_ShowsItsFigureAndTheChangeAgainstThePeriodBefore(string tile, string value, string note)
     {
-        await using var site = await (await StartAsync(browser)).OpenAsync();
+        await using var site = await (await StartAsync(browser, static async home =>
+        {
+            await home.SeedAsync();
+            await home.AppendAsync(new BlockEvent(home.Now.AddDays(-15), home.Shop, "claude", "Grep", "search_text"));
+        })).OpenAsync();
 
         await Expect(site.Tile(tile)).ToHaveTextAsync(value);
         await Expect(site.Find(tile)).ToContainTextAsync(note);
@@ -200,6 +207,34 @@ public sealed class OverviewTests(DashboardBrowser browser)
 
         await Expect(site.Find("no-calls")).ToContainTextAsync("No calls in this period");
         await Expect(site.Find("hero")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task Loss_IsSaidAsALoss_InTheHeadlineAndAmongTheTools()
+    {
+        await using var site = await (await StartAsync(browser, static home => home.AppendAsync(home.Call(home.Shop, DashboardHome.FirstSession, "read_text", 4, 400, 1) with { BaselineCharacters = 0 }))).OpenAsync();
+
+        await Expect(site.Find("saved")).ToHaveTextAsync("-100");
+        await Expect(site.Find("hero")).ToContainTextAsync("100 tokens more than the built-in tools would have printed, over 1 measured call of 1");
+        await site.Find("metric-saved").ClickAsync();
+        await Expect(site.Find("card-tools").GetByTestId("bar").Locator("em")).ToHaveTextAsync("-100");
+        await Expect(site.Find("card-hours").GetByTestId("heat-readout")).ToContainTextAsync("up to 1 call");
+    }
+
+    [Theory]
+    [InlineData("", "Median call", "Half of the calls took this long or less")]
+    [InlineData("calls", "Tokens in", "The arguments of every call as JSON")]
+    [InlineData("sessions", "Length", "From the first to the last call in this period")]
+    [InlineData("repositories", "Repositories", "A worktree or a subfolder counts as its main checkout.")]
+    [InlineData("protection", "Built-in tools blocked", "One command counts once.")]
+    public async Task EveryPage_SaysWhatItsNumbersMean(string page, string figure, string meaning)
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync(page);
+        var definitions = site.Find("definitions");
+
+        await definitions.Locator("summary").ClickAsync();
+        await Expect(definitions.Locator("dt").Filter(new() { HasText = figure }).First).ToBeVisibleAsync();
+        await Expect(definitions).ToContainTextAsync(meaning);
     }
 
     [Fact]

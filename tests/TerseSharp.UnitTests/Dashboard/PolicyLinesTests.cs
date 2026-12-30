@@ -28,6 +28,16 @@ public sealed class PolicyLinesTests
         PolicyLines.Read(Errors.PolicyViolation(new([Injection], [], false, false)).Render()));
 
     [Fact]
+    public void Read_OfMoreFindingsThanTheServerPrints_CountsTheOnesItLeftOut()
+    {
+        PolicyFinding[] many = [.. Enumerable.Range(1, 15).Select(static file => Comment with { Path = $"src/A{file}.cs" }), Comment with { Path = "src/A15.cs", Line = 9 }];
+        var findings = PolicyLines.Read(new PolicyVerdict([], [.. many], true, false).Prefixed(dryRun: false, "ok"));
+
+        Assert.Equal(16, findings.Sum(static finding => finding.Count));
+        Assert.Equal(("not named", FindingVerdict.Warned, 4), (findings[^1].Id, findings[^1].Verdict, findings[^1].Count));
+    }
+
+    [Fact]
     public void Read_OfAnOverride_SaysSo() => Assert.Equal(
         [FindingVerdict.Overridden],
         PolicyLines.Read(new PolicyVerdict([Injection], [], true, true).Prefixed(dryRun: false, "ok")).Select(static finding => finding.Verdict));
@@ -35,7 +45,8 @@ public sealed class PolicyLinesTests
     [Theory]
     [InlineData("")]
     [InlineData("src/A.cs  changedLines=2")]
-    [InlineData("WARNING policy  12 more under 3 rule(s) not shown - analyze changed=true lists them")]
+    [InlineData("WARNING policy  some more under 3 rule(s) not shown")]
+    [InlineData("12 more under 3 rule(s) not shown")]
     [InlineData("ERROR CompileRegression: the edit introduced compile errors and was rolled back:\nCS0103  src/A.cs:3  A.Go  x")]
     [InlineData("TERSE112  src/A.cs:3  A.Go  has a comment")]
     public void Read_OfAnythingElse_IsEmpty(string answer) => Assert.Empty(PolicyLines.Read(answer));

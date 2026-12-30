@@ -24,7 +24,12 @@ public sealed record DashboardSettings(bool Enabled, int Days, int Megabytes, in
     };
 }
 
-public sealed record StorageUse(string Folder, int Files, long Bytes, DateTimeOffset? Oldest);
+public sealed record StorageUse(string Folder, int Files, long Bytes, DateTimeOffset? Oldest)
+{
+    public int Unreadable { get; init; }
+
+    public int Ahead { get; init; }
+}
 
 public sealed record SettingsReport(DashboardSettings Settings, StorageUse Storage, string Version);
 

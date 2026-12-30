@@ -24,6 +24,12 @@ internal sealed record CallEvent(DateTimeOffset At, string Repository, string Se
 
     public long? BaselineCharacters { get; init; }
 
+    public long? InputTokens { get; init; }
+
+    public long? OutputTokens { get; init; }
+
+    public long? BaselineTokens { get; init; }
+
     public int SurfaceTokens { get; init; }
 
     public long? RepeatedRunMilliseconds { get; init; }

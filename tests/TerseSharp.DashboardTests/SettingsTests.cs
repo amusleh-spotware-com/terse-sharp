@@ -60,6 +60,23 @@ public sealed class SettingsTests(DashboardBrowser browser)
     }
 
     [Fact]
+    public async Task Storage_SaysWhatNoFigureHolds_AndWhenTheFirstEventWas()
+    {
+        await using var site = await StartAsync(browser);
+        var first = TimeZoneInfo.ConvertTime(site.Home.Now.AddDays(-10), TimeZoneInfo.Local);
+
+        await site.OpenAsync("settings");
+        await Expect(site.Find("left-out")).ToHaveTextAsync("nothing");
+        await Expect(site.Find("card-storage")).ToContainTextAsync(first.ToString("MMM d, HH:mm:ss", CultureInfo.InvariantCulture));
+
+        await File.AppendAllTextAsync(EventStorage.Files(site.Home.Path)[0].FullName, "not json\n", TestContext.Current.CancellationToken);
+        await site.Home.AppendAsync(site.Home.Call(site.Home.Shop, DashboardHome.FirstSession, "build", 4, 4, -3 * 24 * 60));
+        await Expect(site.Find("left-out")).ToHaveTextAsync("1 line that cannot be read, 1 event dated later than now");
+        await site.Find("nav-overview").ClickAsync();
+        await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
+    }
+
+    [Fact]
     public async Task ShorterDays_DropOldDataAtOnce()
     {
         await using var site = await StartAsync(browser);

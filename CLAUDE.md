@@ -374,6 +374,8 @@ printed line, the guard, a session or a setting, answer:
 | a batch parameter, or an answer replayed instead of run again | decide its **time saving**: a batch counts in `RoundTrips` when the built-in tool takes one target per call, else it is listed with a reason in `TimeSyncTests`; a replay counts through `UnchangedRun`, which knows how long the run took |
 | a field of `src/TerseSharp.Dashboard/Contracts` | show it on a page; a figure nobody shows is not sent |
 | an endpoint of `DashboardApi` | use it on a page, and refuse a wrong key, a wrong body and an unknown id like the others |
+| a figure, or what one counts | its sentence in `Charts/Definitions.cs`, and `OverviewCrossCheckTests`, which adds the stored lines up a second time |
+| how tokens are estimated (`TokenScan`) | measure it against a real tokenizer on `TokenSamples.json` first, and correct the error stated on the overview page and in the docs |
 | a page, a control, a chart | a `data-testid` and a browser test in `tests/TerseSharp.DashboardTests` that asserts **values** |
 | a page, a command or an option of `terse dashboard` | `README.md` and `NUGET_README.md` name it |
 
@@ -895,6 +897,7 @@ and being absent from it is the point:**
 | **every batch parameter counts as round trips or is listed with a reason, and every replayed answer is decided** | `TimeSyncTests` | every array parameter of the `[McpServerTool]` methods, both directions, and the sources under `src/TerseSharp.Server` that print `UNCHANGED … since this exact call` |
 | **the page and the server agree** | `DashboardSyncTests.EveryEndpoint_…` + `…EveryFigureTheServerSends_IsReadByAPage` | the routes in `DashboardApi.cs` against the addresses the pages ask for, both directions, and every property getter of the contract types against the getter calls in the IL of `TerseSharp.Dashboard.dll`, so a name another type also has hides nothing |
 | **every part of the dashboard has a browser test** | `DashboardSyncTests.EveryPartOfAPage_IsExercisedByABrowserTest` | every `data-testid` and the whole ids of every named tile, chart, filter and button in the `.razor` files against the string literals of `tests/TerseSharp.DashboardTests` |
+| **every tile of the dashboard is explained on a page** | `DashboardSyncTests.EveryTile_IsExplainedInOneShortSentenceOrTwo` | the `Label` of every `StatTile` in the `.razor` files against `Definitions`, each sentence 200 characters at most |
 | **the docs name every page and command of the dashboard** | `DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand` | the menu in `Shell.razor` and `DashboardCommand.Create()` |
 | **the browser tests run on every workflow, and never beside the other suites** | `DashboardSyncTests.TheBrowserTests_RunOnEveryWorkflow_ButNeverBesideTheOtherSuites` | the `dotnet test` lines of `ci.yml` and `release.yml` |
 | **the dashboard stays light and quiet** | `HostTests.Assets_AreServedAlikeWithAndWithoutBrotli_AndStayLight` + `DashboardSite.DisposeAsync` | every shipped asset, 3 MB in all at most; the console of every page a browser test opens |

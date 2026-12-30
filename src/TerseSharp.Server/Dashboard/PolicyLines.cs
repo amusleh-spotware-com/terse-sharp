@@ -10,6 +10,8 @@ internal static partial class PolicyLines
     private const string Warned = "WARNING policy  ";
     private const string Refused = "ERROR PolicyViolation: ";
     private const string Protected = "nothing was written: ";
+    private const string MoreUnder = " more under ";
+    private const string NotNamed = "not named";
 
     public static ImmutableArray<RuleFinding> Read(string answer)
     {
@@ -27,14 +29,20 @@ internal static partial class PolicyLines
 
     private static RuleFinding? Judged(ReadOnlySpan<char> line, bool rejected) => line switch
     {
-        _ when line.StartsWith(Overridden, StringComparison.Ordinal) => Finding(line[Overridden.Length..], FindingVerdict.Overridden),
-        _ when line.StartsWith(Warned, StringComparison.Ordinal) => Finding(line[Warned.Length..], FindingVerdict.Warned),
+        _ when line.StartsWith(Overridden, StringComparison.Ordinal) => Named(line[Overridden.Length..], FindingVerdict.Overridden),
+        _ when line.StartsWith(Warned, StringComparison.Ordinal) => Named(line[Warned.Length..], FindingVerdict.Warned),
         _ when rejected => Finding(Bare(line), FindingVerdict.Rejected),
         _ => null,
     };
 
     private static ReadOnlySpan<char> Bare(ReadOnlySpan<char> line) =>
         line.IndexOf(Protected, StringComparison.Ordinal) is var at and >= 0 ? line[(at + Protected.Length)..] : line;
+
+    private static RuleFinding? Named(ReadOnlySpan<char> text, FindingVerdict verdict) => Finding(text, verdict) ?? Unlisted(text, verdict);
+
+    private static RuleFinding? Unlisted(ReadOnlySpan<char> text, FindingVerdict verdict) => text.IndexOf(MoreUnder, StringComparison.Ordinal) is > 0 and var end && int.TryParse(text[..end], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+        ? new(NotNamed, verdict, count, string.Empty, text.ToString())
+        : null;
 
     private static RuleFinding? Finding(ReadOnlySpan<char> text, FindingVerdict verdict)
     {

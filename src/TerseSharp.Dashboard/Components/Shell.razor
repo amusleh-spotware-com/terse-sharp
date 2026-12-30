@@ -29,13 +29,17 @@
             <Segmented TValue="int" Label="Period" Name="days" Options="Periods" Value="Live.Days" ValueChanged="Live.ShowDaysAsync" />
             <LiveView TReport="RepositoryList" Path="api/repositories" Type="DashboardJson.Default.RepositoryList" Quiet>
                 <ChildContent Context="list">
-                    <select aria-label="Repository" data-testid="repository" value="@Live.Repository" @onchange="ChooseAsync">
+                    <select aria-label="Repository" data-testid="repository" value="@Live.Repository" @onchange="change => ChooseAsync(change, list)">
                         <option value="">All repositories</option>
-                        @foreach (var row in list.Rows)
+                        @foreach (var (key, name) in Offered(list))
                         {
-                            <option @key="row.Key" value="@row.Key">@row.Name</option>
+                            <option @key="key" value="@key">@name</option>
                         }
                     </select>
+                    @if (list.RecordedSince is { } since)
+                    {
+                        <span class="since" data-testid="since" title="Nothing older is stored">Recorded since @Show.Since(since)</span>
+                    }
                 </ChildContent>
             </LiveView>
             <button type="button" class="pulse @Live.Link.ToString().ToLowerInvariant() @(Live.Paused ? "paused" : null)" data-testid="live" aria-pressed="@(Live.Paused ? "true" : "false")" @onclick="() => Live.PauseAsync(!Live.Paused)">
@@ -80,6 +84,7 @@
 
     private IDisposable? watch;
     private string theme = "light";
+    private string chosen = string.Empty;
 
     private string State => Live switch
     {
@@ -105,7 +110,21 @@
         await Live.FollowAsync(closing.Token);
     }
 
-    private Task ChooseAsync(ChangeEventArgs change) => Live.ShowRepositoryAsync(change.Value as string ?? string.Empty);
+    private IEnumerable<(string Key, string Name)> Offered(RepositoryList list)
+    {
+        var offered = list.Rows.Select(static row => (row.Key, row.Name));
+
+        return Live.Repository.Length is 0 || list.Rows.Any(row => row.Key == Live.Repository) ? offered : offered.Append((Live.Repository, chosen));
+    }
+
+    private Task ChooseAsync(ChangeEventArgs change, RepositoryList list)
+    {
+        var key = change.Value as string ?? string.Empty;
+
+        chosen = Offered(list).FirstOrDefault(row => row.Key == key).Name ?? string.Empty;
+
+        return Live.ShowRepositoryAsync(key);
+    }
 
     private async Task SwitchThemeAsync() => theme = await Browser.SwitchThemeAsync(closing.Token);
 

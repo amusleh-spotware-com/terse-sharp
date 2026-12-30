@@ -8,8 +8,8 @@
         @{
             var now = report.Current;
             var tokens = now.Tokens;
-            var before = Live.Days is 0 || report.Previous.Calls is 0 ? null : report.Previous;
-            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket.Start, Live.Days))];
+            var before = report.Previous is { Calls: > 0 } previous ? previous : null;
+            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket, Live.Days))];
             IReadOnlyList<ChartSeries> cost =
             [
                 new("Built-in tools", "var(--series-2)", [.. report.Timeline.Select(static bucket => (double)bucket.Tokens.Baseline)]),
@@ -35,7 +35,7 @@
         {
             <section class="hero" data-testid="hero">
                 <div>
-                    <span class="label">Tokens saved</span>
+                    <span class="label">Tokens saved, estimated</span>
                     <strong data-testid="saved" title="@tokens.Saved.ToString("#,0", CultureInfo.InvariantCulture)">@Show.Number(tokens.Saved)</strong>
                     <p>
                         @if (now.MeasuredCalls is 0)
@@ -44,7 +44,15 @@
                         }
                         else
                         {
-                            <b>@Show.Percent(tokens.SavedShare)</b> @:less than the built-in tools would have printed, over @Show.Number(now.MeasuredCalls) measured calls
+                            @if (tokens.Saved < 0)
+                            {
+                                <b class="loss">@Show.Number(-tokens.Saved) tokens</b> @:more than the built-in tools would have printed, over
+                            }
+                            else
+                            {
+                                <b>@Show.Percent(tokens.SavedShare)</b> @:less than the built-in tools would have printed, over
+                            }
+                            @Show.Count(now.MeasuredCalls, "measured call", "measured calls") @:of @Show.Number(now.Calls)
                             @if (report.PricePerMillion is { } price)
                             {
                                 <span data-testid="money">, about @Show.Money(price * tokens.Saved / 1_000_000m) at your price</span>
@@ -62,22 +70,24 @@
                 </ul>
                 <details data-testid="method">
                     <summary>How this is counted</summary>
-                    <p>Tokens are estimated as characters divided by four. A call counts as measured only when the built-in cost is known: the file an answer came from (each file once per session, at most 100,000 characters; a read of some lines counts only those lines) or the raw text dotnet printed (at most 30,000 characters). Searches, edits and everything else are left out, not guessed.</p>
+                    <p>A call is measured only when the built-in cost is known. For an outline, a member or a file it is one Read of the whole file with its line numbers, each file once per session, at most 25,000 tokens; a read of some lines counts as no saving. An agent that would have read only a part of the file saved less. For a build or a test run it is what the Bash tool shows of the text dotnet printed: all of it up to 30,000 characters, 2,000 of a longer one, and 10,000 of a failed run. Searches, edits and everything else are left out, not guessed.</p>
+                    <p>Tokens are an estimate from the words, digits, signs and lines of a text. On 1,599 texts of code, answers, diffs and build output it was 4% off on average, and at most 12% off for 95 of 100, against o200k_base, a public tokenizer. The tokenizer of Claude is not public, so its own count can differ by more. Calls recorded before this version count one token for four characters.</p>
                 </details>
             </section>
 
             <div class="tiles quarters">
-                <StatTile Name="time" Label="Time saved" Value="@TimeText.Elapsed(report.Time.Total.Milliseconds)" Note="@TimeText.Parts(report.Time.Total)" Wide />
-                <StatTile Name="in" Label="Tokens in" Value="@Show.Number(tokens.Input)" Delta="tokens.Input - before?.Tokens.Input" Note="arguments sent to tools" />
-                <StatTile Name="out" Label="Tokens out" Value="@Show.Number(tokens.Output)" Delta="tokens.Output - before?.Tokens.Output" Note="answers sent back" />
-                <StatTile Name="calls" Label="Calls" Value="@Show.Number(now.Calls)" Delta="now.Calls - before?.Calls" Note="@($"{Show.Number(now.Errors)} refused or failed")" />
-                <StatTile Name="prevented" Label="Mistakes prevented" Value="@Show.Number(now.Protection.Prevented)" Note="@($"{Show.Number(now.Protection.SecurityFindings)} security findings")" />
-                <StatTile Name="sessions" Label="Sessions" Value="@Show.Number(now.Sessions)" Delta="now.Sessions - before?.Sessions" Note="@($"in {now.Repositories} repositories")" />
-                <StatTile Name="speed" Label="Median call" Value="@Show.Duration(now.Speed.Median)" Note="@($"slowest 5% over {Show.Duration(now.Speed.Slowest5Percent)}")" />
+                <StatTile Name="time" Label="Time saved, estimated" Value="@TimeText.Elapsed(report.Time.Total.Milliseconds)" Note="@TimeText.Parts(report.Time.Total)" Wide />
+                <StatTile Name="in" Label="Tokens in" Value="@Show.Number(tokens.Input)" Exact="tokens.Input" Delta="tokens.Input - before?.Tokens.Input" Note="arguments sent to tools" />
+                <StatTile Name="out" Label="Tokens out" Value="@Show.Number(tokens.Output)" Exact="tokens.Output" Delta="tokens.Output - before?.Tokens.Output" Note="answers sent back" />
+                <StatTile Name="calls" Label="Calls" Value="@Show.Number(now.Calls)" Exact="now.Calls" Delta="now.Calls - before?.Calls" Note="@($"{Show.Number(now.Errors)} refused or failed")" />
+                <StatTile Name="prevented" Label="Mistakes prevented" Value="@Show.Number(now.Protection.Prevented)" Exact="now.Protection.Prevented" Note="@Show.Count(now.Protection.SecurityFindings, "security finding", "security findings")" />
+                <StatTile Name="sessions" Label="Sessions" Value="@Show.Number(now.Sessions)" Exact="now.Sessions" Delta="now.Sessions - before?.Sessions" Note="@Show.Count(now.Repositories, "repository", "repositories")" />
+                <StatTile Name="speed" Label="Median call" Value="@Show.Duration(now.Speed.Median)" Note="@($"95% within {Show.Duration(now.Speed.Within95Percent)}")" />
             </div>
+            <HowCounted Entries="Definitions.Overview" />
 
             <div class="grid">
-                <ChartCard Name="cost" Class="wide" Title="Cost of the same work" Subtitle="Tokens per period, measured calls only">
+                <ChartCard Name="cost" Class="wide" Title="Cost of the same work" Subtitle="@($"Tokens {Show.Per(Live.Days)}, measured calls only")">
                     <ChildContent>
                         <TimeChart Label="Tokens with built-in tools and with TerseSharp" Labels="labels" Series="cost" />
                     </ChildContent>
@@ -87,7 +97,7 @@
                 </ChartCard>
 
                 <section class="card" data-testid="card-latest">
-                    <header><div><h2>Latest calls</h2><p>As they happen</p></div><a class="ghost" href="calls">All calls</a></header>
+                    <header><div><h2>Latest calls</h2><p>With the tokens of the answer</p></div><a class="ghost" href="calls">All calls</a></header>
                     <ol class="feed">
                         @foreach (var call in report.Latest)
                         {
@@ -102,7 +112,7 @@
                     </ol>
                 </section>
 
-                <ChartCard Name="traffic" Class="half" Title="Tokens in and out" Subtitle="Every call">
+                <ChartCard Name="traffic" Class="half" Title="Tokens in and out" Subtitle="@($"Every call, {Show.Per(Live.Days)}")">
                     <ChildContent>
                         <TimeChart Label="Tokens in and out" Labels="labels" Series="traffic" Stacked />
                     </ChildContent>
@@ -111,7 +121,7 @@
                     </Table>
                 </ChartCard>
 
-                <ChartCard Name="calls" Class="half" Title="Calls" Subtitle="Answered, and refused or failed">
+                <ChartCard Name="calls" Class="half" Title="Calls" Subtitle="@($"Answered, and refused or failed, {Show.Per(Live.Days)}")">
                     <ChildContent>
                         <TimeChart Label="Calls answered and refused" Labels="labels" Series="calls" Stacked />
                     </ChildContent>
@@ -147,7 +157,7 @@
 </LiveView>
 
 @code {
-    private static readonly Choice<string>[] Metrics = [new("calls", "Calls"), new("out", "Tokens out"), new("saved", "Saved"), new("time", "Time")];
+    private static readonly Choice<string>[] Metrics = [new("calls", "Calls"), new("out", "Tokens out"), new("saved", "Saved"), new("time", "Median time")];
 
     private string metric = "calls";
 
@@ -159,7 +169,7 @@
     [
         .. report.Tools
             .Select(tool => (tool.Tool, Value: Measured(tool)))
-            .Where(static row => row.Value > 0)
+            .Where(static row => row.Value is not 0)
             .OrderByDescending(static row => row.Value)
             .Select(row => new BarList.Bar(row.Tool, row.Value, metric is "time" ? Show.Duration(row.Value) : Show.Number(row.Value), $"calls?tool={row.Tool}")),
     ];
