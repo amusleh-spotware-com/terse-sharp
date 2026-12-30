@@ -7,7 +7,7 @@ public sealed partial class LoadedWorkspace
         if (Latest() is not { } entry)
             return NothingToUndo();
 
-        if (await PairedMarkup.MovedAsync(entry.Markup, cancellationToken).ConfigureAwait(false) is { } moved)
+        if ((await PairedMarkup.MovedAsync(entry.Markup, cancellationToken).ConfigureAwait(false) ?? await CreatedFile.MovedAsync(entry.Created, cancellationToken).ConfigureAwait(false)) is { } moved)
         {
             DropSnapshots([moved]);
 
@@ -20,7 +20,21 @@ public sealed partial class LoadedWorkspace
             async () => Judged(entry, await RevertedAsync(entry, cancellationToken).ConfigureAwait(false)),
             cancellationToken).ConfigureAwait(false);
 
-        return undone is { IsOk: true, Value: { } answer } ? answer : undone.Error?.Message ?? NothingToUndo();
+        return undone is { IsOk: true, Value: { } answer }
+            ? answer + await RetiredAsync(entry, cancellationToken).ConfigureAwait(false)
+            : undone.Error?.Message ?? NothingToUndo();
+    }
+
+    private async Task<string> RetiredAsync(HistoryEntry entry, CancellationToken cancellationToken)
+    {
+        if (entry.Created.Count is 0)
+            return string.Empty;
+
+        var told = await CreatedFile.RetiredAsync(Root, entry.Created, cancellationToken).ConfigureAwait(false);
+
+        Sync.Bumped(ChangeKind.Files);
+
+        return told;
     }
 
     private string NothingToUndo() => dropped is null ? "nothing to undo" : "nothing to undo - " + dropped;

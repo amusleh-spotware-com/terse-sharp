@@ -8,7 +8,7 @@ namespace TerseSharp.Core.Impact;
 internal sealed class SurfaceRebinding(SurfaceDelta delta, SurfaceReach reach)
 {
     private readonly FrozenSet<string> names = delta.Rebound.ToFrozenSet(StringComparer.Ordinal);
-    private readonly HashSet<SyntaxNode> written = [.. delta.Members.SelectMany(static member => new SyntaxNode?[] { member.Before, member.After }).OfType<SyntaxNode>()];
+    private readonly HashSet<SyntaxNode> written = [.. delta.Members.Where(static member => !member.InBodyOnly).SelectMany(static member => new SyntaxNode?[] { member.Before, member.After }).OfType<SyntaxNode>()];
 
     public void Bind(IEnumerable<SyntaxNode> moved)
     {

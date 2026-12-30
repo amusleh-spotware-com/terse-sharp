@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core;
 
@@ -76,6 +77,38 @@ public sealed class LoadedWorkspaceUndoTests
 
         Assert.Contains("nothing to undo", message, StringComparison.Ordinal);
         Assert.Contains("the workspace reloaded", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "\ndeleted  ")]
+    [InlineData(true, "\nWARNING kept  ")]
+    public async Task Undo_AfterAnEditThatCreatedAFile_DeletesItUnlessItsProjectListsItByName(bool isListed, string expected)
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+
+        if (isListed)
+        {
+            var project = await File.ReadAllTextAsync(loaded.Files.ProjectPath, TestContext.Current.CancellationToken);
+
+            await File.WriteAllTextAsync(loaded.Files.ProjectPath, project.Replace("</Project>", "<PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include=\"OrderService.cs\" /></ItemGroup></Project>", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+            await loaded.ReloadAsync(TestContext.Current.CancellationToken);
+        }
+
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+        var id = DocumentId.CreateNewId(loaded.Workspace.Solution.Projects.Single().Id);
+
+        Assert.True(await loaded.Workspace.TryApplyAsync(
+            loaded.Workspace.Solution.AddDocument(id, "Fresh.cs", SourceText.From("namespace Fixture.Trading;\n\npublic sealed class Fresh;\n"), filePath: path),
+            [id],
+            TestContext.Current.CancellationToken));
+        Assert.True(File.Exists(path));
+
+        var undone = await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("reverted the last change" + expected, undone, StringComparison.Ordinal);
+        Assert.Contains("Fresh.cs - the edit had created it", undone, StringComparison.Ordinal);
+        Assert.Equal(isListed, File.Exists(path));
+        Assert.Equal(isListed, loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path) is not []);
     }
 
     private static async Task<string> EditAsync(TemporaryWorkspace loaded, string addition)

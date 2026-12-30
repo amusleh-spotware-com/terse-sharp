@@ -178,8 +178,8 @@ public sealed partial class LoadedWorkspace : IDisposable
         CancellationToken cancellationToken)
     {
         var before = workspace.CurrentSolution;
-        var entry = (await CaptureAsync(before, changed, cancellationToken).ConfigureAwait(false)) with { Markup = markup };
         var rebased = await RebasedAsync(solution, changed, cancellationToken).ConfigureAwait(false);
+        var entry = (await CaptureAsync(before, changed, cancellationToken).ConfigureAwait(false)) with { Markup = markup, Created = await CreatedFile.ReadAsync(before, rebased, changed, cancellationToken).ConfigureAwait(false) };
         var added = AddedByProject(before, solution, changed);
         var snapshots = new List<ProjectSnapshot>(added.Count);
 
@@ -343,7 +343,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, target, ByProject(readded), cancellationToken).ConfigureAwait(false);
-            answer = Adopted(target, restored, entry);
+            answer = Adopted(target, CreatedFile.Without(restored, entry.Created), entry);
         }
         finally
         {
@@ -508,7 +508,7 @@ public sealed partial class LoadedWorkspace : IDisposable
 
     private void Record(HistoryEntry entry)
     {
-        if (entry.Documents.Count is 0)
+        if (entry.Documents.Count + entry.Created.Count is 0)
             return;
 
         dropped = null;
@@ -569,8 +569,10 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         public IReadOnlyList<MarkupRevision> Markup { get; init; } = [];
 
+        public IReadOnlyList<CreatedFile> Created { get; init; } = [];
+
         public bool Covers(IReadOnlyList<string> paths) =>
-            Paths.Concat(Markup.Select(static revision => revision.Full)).Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
+            Paths.Concat(Markup.Select(static revision => revision.Full)).Concat(Created.Select(static file => file.FullPath)).Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
     }
 
     private string? SourceSample() => Solution

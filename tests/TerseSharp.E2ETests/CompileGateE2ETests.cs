@@ -361,7 +361,7 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WriteText_CreatingAGatedNewFile_DoesNotLetUndoClaimItRevertedTheCreation()
+    public async Task WriteText_CreatingAGatedNewFile_IsUndoneByDeletingTheFile()
     {
         var created = Path.Combine(BrokenRoot, "src", "Fixture.Broken", "UndoProbe.cs");
         var project = Path.Combine(BrokenRoot, "src", "Fixture.Broken", "Fixture.Broken.csproj");
@@ -378,8 +378,10 @@ public sealed class CompileGateE2ETests : IAsyncLifetime
 
             var undone = await CallAsync("undo_last_change", []);
 
-            Assert.DoesNotContain("reverted the last change", undone, StringComparison.Ordinal);
-            Assert.True(File.Exists(created), "the file is still on disk, so nothing may claim the creation was reverted");
+            Assert.Contains("reverted the last change\ndeleted  ", undone, StringComparison.Ordinal);
+            Assert.False(File.Exists(created), "the answer says the creation was reverted, so the file has to be gone");
+            Assert.Equal(before, await File.ReadAllBytesAsync(project, TestContext.Current.CancellationToken));
+            Assert.DoesNotContain("UndoProbe", await CallAsync("search_symbols", new() { ["query"] = "UndoProbe", ["kind"] = "class" }), StringComparison.Ordinal);
         }
         finally
         {

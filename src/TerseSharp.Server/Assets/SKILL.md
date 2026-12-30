@@ -117,7 +117,7 @@ this table once.
 | **Edit code** | removing several members | `delete_symbol(symbolIds: [...])` — one gated edit; a file left declaring nothing is deleted |
 | **Edit code** | an interface member and every implementation, or an enum value and its use | `add_member(typeSymbolIds: [...], declarations: [...])` — ONE gated edit |
 | **Edit code** | find-and-replace a name | `rename_symbol(symbolId, newName)` — interfaces, overrides, doc crefs and XAML follow; `renameFile: true` renames `Old.cs` too |
-| **Edit code** | reverting an edit you regret | `undo_last_change` |
+| **Edit code** | reverting an edit you regret, a file it created too | `undo_last_change` |
 | **Refactor** | hand-writing an interface from a class | `extract_interface(symbolId)` |
 | **Refactor** | cut-and-paste between files, un-nesting a type | `move_type_to_file` (a file's only type moves the file whole) · `move_type_to_namespace` (a nested type id lifts it to namespace level in its own file) |
 | **Refactor** | editing a signature and every call site by hand | `change_signature(symbolId, …)` |
