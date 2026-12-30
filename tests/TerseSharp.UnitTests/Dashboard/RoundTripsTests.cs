@@ -21,7 +21,7 @@ public sealed class RoundTripsTests
     [InlineData("write_text", """{"files":[{"path":"a","content":""},{"path":"b","content":""},{"path":"a","content":"x"}]}""", 1)]
     [InlineData("resx_set", """{"path":"a.resx","entries":"One=1\n\nTwo=2\nThree=3"}""", 2)]
     [InlineData("resx_set", """{"files":[{"path":"a.resx","entries":"One=1\nTwo=2"},{"path":"b.resx","entries":"One=1"},{"path":"c.resx"}]}""", 2)]
-    [InlineData("run_tests", """{"tests":["A","B"],"projects":["X","Y","Z"]}""", 2)]
+    [InlineData("run_tests", """{"tests":["A","B","C","D"],"projects":["X","Y","Z"]}""", 2)]
     [InlineData("build", """{"projects":["X","Y"],"properties":["A=1","B=2","C=3"]}""", 1)]
     [InlineData("workspace_status", """{"guards":["ls","cat a"]}""", 1)]
     [InlineData("changed_files", """{"paths":["a","b"]}""", 0)]

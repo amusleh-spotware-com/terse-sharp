@@ -34,7 +34,7 @@ internal static class RoundTrips
         ["find_files"] = [new("globs", MostPaths) { Single = "glob" }],
         ["build"] = [Projects],
         ["list_tests"] = [Projects],
-        ["run_tests"] = [Projects, new("tests", MostPaths) { Single = "test" }],
+        ["run_tests"] = [Projects],
         ["write_text"] = [new("files", MostEdits)],
         ["edit_text"] = [new("edits", MostEdits, TargetUnit.Entry), new("rows", MostEdits, TargetUnit.Entry)],
         ["resx_set"] = [new("files", Unit: TargetUnit.Line), new("entries", Unit: TargetUnit.Line)],

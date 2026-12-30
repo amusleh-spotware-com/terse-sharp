@@ -39,6 +39,19 @@ public sealed class ShellTests(DashboardBrowser browser)
         await Expect(site.Find("theme")).ToBeInViewportAsync();
     }
 
+    [Fact]
+    public async Task Logo_IsDrawnInTheMenu_AndIsTheIconOfTheTab()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync();
+
+        await Expect(site.Find("logo")).ToBeVisibleAsync();
+
+        var drawn = await site.Find("logo").EvaluateAsync<string>("image => image.complete && image.naturalWidth > 0 ? image.src : ''");
+
+        Assert.EndsWith("/icon.svg", drawn, StringComparison.Ordinal);
+        Assert.Equal(drawn, await site.Page.EvaluateAsync<string>("document.querySelector('link[rel=icon]').href"));
+    }
+
     [Theory]
     [InlineData(1, "8")]
     [InlineData(7, "8")]

@@ -14,6 +14,7 @@ public sealed partial class TimeSyncTests
         ("dotnet format --include takes several files in one command", ["format.paths", "cleanup.paths"]),
         ("one dotnet build prints the diagnostics of every file", ["analyze.paths", "gate.paths"]),
         ("one Read of the file returns every range", ["read_text.ranges"]),
+        ("one dotnet test --filter takes several tests", ["run_tests.tests"]),
         ("they filter the remembered failures, they are not targets", ["rerun_failed.tests", "rerun_failed.exclude"]),
         ("an option of one command", ["build.properties", "run_tests.properties", "run_tests.runSettings", "rerun_failed.properties", "list_tests.properties"]),
         ("part of the edit it comes with", ["replace_symbol_body.usings", "replace_symbol.usings", "replace_symbol.add", "replace_symbol.fix", "add_member.usings", "write_text.usings", "edit_text.usings"]),

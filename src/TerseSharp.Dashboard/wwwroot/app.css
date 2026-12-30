@@ -137,7 +137,7 @@ button { cursor: pointer; }
 
 .brand:hover { text-decoration: none; }
 
-.brand svg { width: 28px; height: 28px; padding: 6px; border-radius: 8px; background: var(--accent); color: #fff; stroke-width: 2.6; }
+.brand img { display: block; }
 
 .rail nav { display: grid; gap: 2px; flex: 1; align-content: start; }
 
