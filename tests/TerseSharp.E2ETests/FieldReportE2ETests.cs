@@ -236,7 +236,7 @@ public sealed class FieldReportE2ETests(TerseServerFixture server)
             "using Fixture.Trading;\n\nnamespace Fixture.Trading.Tests;\n\ninternal static class PresenterFactory\n{\n    public static Presenter Create() => new Presenter(2, \"b\");\n}\n",
             Token);
 
-        var after = await PollAsync(() => solution.CallAsync("find_usages", new() { ["symbol"] = PresenterId }), text => text.Contains("PresenterFactory.cs", StringComparison.Ordinal));
+        var after = await PollAsync(() => solution.CallAsync("find_usages", new() { ["symbol"] = PresenterId }), text => text.StartsWith("2 usages", StringComparison.Ordinal));
 
         Assert.StartsWith("1 usages in 1 files", before, StringComparison.Ordinal);
         Assert.StartsWith("2 usages in 2 files", after, StringComparison.Ordinal);
