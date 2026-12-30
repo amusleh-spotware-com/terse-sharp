@@ -94,6 +94,37 @@ public sealed class EditGateTimingE2ETests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task EditText_AfterAnEditThatLanded_CarriesTheBaselineOverAndStillCountsWhatTheNextEditBreaks()
+    {
+        var root = Path.Combine(TerseServerFixture.RepositoryRoot, "artifacts", "e2e-carriedbaseline-" + Guid.NewGuid().ToString("N"));
+        TerseTempSolution.Copy(FixtureRoot, root);
+        var isolated = await TerseServerProcess.StartAsync(
+            root,
+            [TerseServerFixture.ServerAssemblyPath(), "serve", "--tools", "all", "--workspace", Path.Combine(root, "FixtureSolution.slnx")],
+            new Dictionary<string, string> { ["TERSE_GATE_TIMING_MS"] = "0" },
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var landed = await isolated.CallAsync("edit_text", Body("return removed;", "return !!removed;", dryRun: false), TestContext.Current.CancellationToken);
+            var next = await isolated.CallAsync("edit_text", Body("return !!removed;", "return absent;", dryRun: true), TestContext.Current.CancellationToken);
+
+            Assert.Contains("OrderBook.cs  changedLines=1", landed, StringComparison.Ordinal);
+            Assert.Contains(" realize=cached ", next, StringComparison.Ordinal);
+            Assert.Contains("errors=1 (+1)", next, StringComparison.Ordinal);
+            Assert.Contains("CS0103 ", next, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await isolated.StopAsync();
+            TerseTempSolution.Delete(root);
+        }
+    }
+
+    private static Dictionary<string, object?> Body(string oldText, string newText, bool dryRun) =>
+        new() { ["path"] = "src/Fixture.Trading/OrderBook.cs", ["oldText"] = oldText, ["newText"] = newText, ["dryRun"] = dryRun };
+
     private static Dictionary<string, object?> Forced(string oldText, string newText) =>
         new() { ["path"] = "src/Selection.Core/Adder.cs", ["oldText"] = oldText, ["newText"] = newText, ["allowErrors"] = true };
 }

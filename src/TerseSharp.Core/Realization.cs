@@ -24,20 +24,4 @@ internal readonly record struct Realization(int Cached, int Realized, int Projec
         { Discard: CompilationDiscard.External } => "external",
         _ => "load",
     };
-
-    public static Realization Measured(Solution solution, IReadOnlyList<ProjectId> projects, CompilationDiscard discard)
-    {
-        var (cached, realized) = (0, 0);
-
-        foreach (var id in projects)
-        {
-            if (solution.GetProject(id) is not { } project || !project.TryGetCompilation(out var compilation))
-                continue;
-
-            realized++;
-            cached += SuppressedDiagnostics.Diagnosed(compilation) ? 1 : 0;
-        }
-
-        return new(cached, realized, projects.Count, discard);
-    }
 }

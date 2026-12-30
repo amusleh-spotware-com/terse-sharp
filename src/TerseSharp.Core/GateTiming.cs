@@ -25,8 +25,8 @@ internal readonly record struct GateTiming(TimeSpan Total, TimeSpan Diff, Analys
 
     public static TimeSpan SlowAfter { get; } = Configured(Environment.GetEnvironmentVariable(Variable));
 
-    public static GateTiming Since(long started, long diffed, long analysed, long policed, AnalysisTiming analysis) =>
-        new(Stopwatch.GetElapsedTime(started), Stopwatch.GetElapsedTime(started, diffed), analysis, Stopwatch.GetElapsedTime(analysed, policed), Stopwatch.GetElapsedTime(policed));
+    public static GateTiming Since(long started, long diffed, long judged, TimeSpan policy, AnalysisTiming analysis) =>
+        new(Stopwatch.GetElapsedTime(started), Stopwatch.GetElapsedTime(started, diffed), analysis, policy, Stopwatch.GetElapsedTime(judged));
 
     public GateTiming Including(AnalysisTiming landed) =>
         landed == default ? this : this with { Total = Total + landed.Total, Analysis = landed };

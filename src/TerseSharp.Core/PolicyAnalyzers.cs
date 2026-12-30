@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using TerseSharp.Core.CodeRules;
+using TerseSharp.Core.Impact;
 
 namespace TerseSharp.Core;
 
@@ -21,7 +22,7 @@ internal static class PolicyAnalyzers
             return new([], [], []);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var run = new AnalyzerRun(wanted, new PolicyAnalyzerFaults(), deadline.Token);
+        var run = new AnalyzerRun(options, wanted, new PolicyAnalyzerFaults(), deadline.Token);
 
         deadline.CancelAfter(budget);
 
@@ -93,24 +94,35 @@ internal static class PolicyAnalyzers
 
         foreach (var document in target.Documents())
         {
-            var path = PositionFormat.Relative(target.Root, document.FilePath);
-
-            foreach (var diagnostic in await DiagnosticsAsync(document, run).ConfigureAwait(false))
-                found.Add(await FindingAsync(diagnostic, path, run.Wanted.Actions[diagnostic.Id], run.Token).ConfigureAwait(false));
+            if (await document.ModelAsync(run.Token).ConfigureAwait(false) is { } model)
+                found.AddRange(await FoundAsync(document, model, PositionFormat.Relative(target.Root, document.FilePath), run).ConfigureAwait(false));
         }
 
         return found;
     }
 
-    private static async Task<IEnumerable<Diagnostic>> DiagnosticsAsync(Document document, AnalyzerRun run)
+    private static async Task<PolicyFinding[]> FoundAsync(Document document, SemanticModel model, string path, AnalyzerRun run)
     {
-        var analyzers = ProjectDiagnostics.Producing(document.Project, run.Wanted.Actions.Keys);
+        if (AnalyzerFindings.TryHeld(model, run.Options, path, out var held))
+            return held;
 
-        if (analyzers.IsEmpty || await document.GetSemanticModelAsync(run.Token).ConfigureAwait(false) is not { } model)
+        List<PolicyFinding> found = [];
+
+        foreach (var diagnostic in await DiagnosticsAsync(document, model, run).ConfigureAwait(false))
+            found.Add(await FindingAsync(diagnostic, path, run.Wanted.Actions[diagnostic.Id], run.Token).ConfigureAwait(false));
+
+        return new AnalyzerFindings(run.Options, path, [.. found]).KeptFor(model);
+    }
+
+    private static async Task<IEnumerable<Diagnostic>> DiagnosticsAsync(Document document, SemanticModel model, AnalyzerRun run)
+    {
+        var analyzers = PolicyAnalyzerSet.For(document.Project, run.Options).Analyzers;
+
+        if (analyzers.IsEmpty)
             return [];
 
         var enabled = run.Wanted.Enabled(model.Compilation);
-        var driver = enabled.WithAnalyzers([.. analyzers, .. ProjectDiagnostics.Suppressing(document.Project, run.Wanted.Actions.Keys)], run.Settings(document.Project));
+        var driver = enabled.WithAnalyzers(analyzers, run.Settings(document.Project));
         var syntax = await driver.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, run.Token).ConfigureAwait(false);
         var semantic = await driver.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(model.SyntaxTree), filterSpan: null, run.Token).ConfigureAwait(false);
         var context = new RuleContext(PolicyOptions.Off, model) { Token = run.Token };
@@ -136,7 +148,7 @@ internal static class PolicyAnalyzers
         };
     }
 
-    private sealed record AnalyzerRun(PolicyAnalyzerIds Wanted, PolicyAnalyzerFaults Faults, CancellationToken Token)
+    private sealed record AnalyzerRun(PolicyOptions Options, PolicyAnalyzerIds Wanted, PolicyAnalyzerFaults Faults, CancellationToken Token)
     {
         public CompilationWithAnalyzersOptions Settings(Project project) =>
             new(project.AnalyzerOptions, onAnalyzerException: (cause, analyzer, _) => Faults.Add(analyzer, cause), concurrentAnalysis: true, logAnalyzerExecutionTime: false);

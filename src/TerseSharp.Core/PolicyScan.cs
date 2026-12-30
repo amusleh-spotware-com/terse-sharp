@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using TerseSharp.Core.CodeRules;
+using TerseSharp.Core.Impact;
 
 namespace TerseSharp.Core;
 
@@ -14,7 +15,7 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
         foreach (var document in target.Documents())
         {
             if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root)
-                found.AddRange(await FoundAsync(document, root, shared with { Path = PositionFormat.Relative(target.Root, document.FilePath), Project = document.Project }).ConfigureAwait(false));
+                found.AddRange(await FoundAsync(document, root, shared with { Path = PositionFormat.Relative(target.Root, document.FilePath), Project = target.Around(document), Edited = document.Project }).ConfigureAwait(false));
         }
 
         return new(found.ToImmutable(), [.. shared.Notes.Keys.Order(StringComparer.Ordinal)], [.. shared.Skipped.Keys.Order(StringComparer.Ordinal)]);
@@ -27,7 +28,7 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
         var context = PolicyService.NeedsModel(root, shared.Path, shared.Options) || CodeRuleScan.NeedsModel(root, scoped.Options, shared.Path)
             ? judged with
             {
-                Model = await document.GetSemanticModelAsync(shared.Token).ConfigureAwait(false),
+                Model = await document.ModelAsync(shared.Token).ConfigureAwait(false),
                 Compilations = await CompilationsAsync(document, shared.Token).ConfigureAwait(false),
             }
             : judged;
@@ -45,7 +46,7 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
 
         foreach (var owner in owners)
         {
-            if (await owner.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
+            if (await owner.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
                 compilations.Add(compilation);
         }
 
@@ -56,6 +57,10 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
 internal readonly record struct PolicyTarget(Solution Solution, IReadOnlyList<DocumentId> Changed, string Root)
 {
     public bool IsRelocation { get; init; }
+
+    public Solution? Held { get; init; }
+
+    public Project Around(Document document) => Held?.GetProject(document.Project.Id) ?? document.Project;
 
     public PolicyFinding[] Introduced(IReadOnlyList<PolicyFinding> held, IReadOnlyList<PolicyFinding> current) =>
         IsRelocation ? [.. PolicyRelocation.Charged(held, current)] : PolicyGate.Introduced(held, current);

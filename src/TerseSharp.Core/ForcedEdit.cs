@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.CodeAnalysis;
+using TerseSharp.Core.Impact;
 
 namespace TerseSharp.Core;
 
@@ -29,10 +30,11 @@ internal static class ForcedEdit
     private static async Task<ForcedDiagnosis> DiagnosedAsync(SolutionChange change, CompilationDiscard discard, CancellationToken cancellationToken)
     {
         var plan = await PlannedAsync(change, discard, cancellationToken).ConfigureAwait(false);
-        var own = await StageAsync(change, plan.Edited, cancellationToken).ConfigureAwait(false);
-        var uncompiled = own.Note.Length > 0 ? plan.Dependents.Length : 0;
-        var outer = uncompiled > 0 ? new Stage(Skipped(uncompiled), TimeSpan.Zero, TimeSpan.Zero) : await StageAsync(change, plan.Dependents, cancellationToken).ConfigureAwait(false);
-        var scope = new GateScope(plan.Narrowed, plan.Edited.Length + plan.Dependents.Length - uncompiled, plan.Realization);
+        var own = await StageAsync(new(plan.Impact.Own, []), change.Root, cancellationToken).ConfigureAwait(false);
+        var dependents = plan.Impact.Reached - plan.Impact.Own.Length;
+        var uncompiled = own.Note.Length > 0 ? dependents : 0;
+        var outer = uncompiled > 0 ? new Stage(Skipped(uncompiled), TimeSpan.Zero, TimeSpan.Zero) : await StageAsync(new([], plan.Impact.Dependents), change.Root, cancellationToken).ConfigureAwait(false);
+        var scope = new GateScope(plan.Impact.Narrowed, plan.Impact.Reached - uncompiled, plan.Realization);
 
         return new(
             own.Note + outer.Note,
@@ -43,24 +45,22 @@ internal static class ForcedEdit
     private static async Task<Plan> PlannedAsync(SolutionChange change, CompilationDiscard discard, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        ProjectId[] edited = [.. change.Changed.Select(static id => id.ProjectId).Distinct()];
-        var narrowed = await EditGate.NarrowedAsync(change.Before, change.After, change.Changed, cancellationToken).ConfigureAwait(false) is not null;
-        var dependents = narrowed ? [] : EditGate.Dependents(change.Before, change.Changed);
-        var realization = Realization.Measured(change.Before, [.. edited, .. dependents], discard);
+        var held = HeldBaselines.Of(change, discard);
+        var impact = await ImpactPlanner.PlanAsync(change, cancellationToken).ConfigureAwait(false);
 
-        return new(edited, dependents, narrowed, realization, Stopwatch.GetElapsedTime(started));
+        return new(impact, held.Over(impact.Projects), Stopwatch.GetElapsedTime(started));
     }
 
-    private static async Task<Stage> StageAsync(SolutionChange change, ProjectId[] projects, CancellationToken cancellationToken)
+    private static async Task<Stage> StageAsync(JudgedImpact judged, string root, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var current = await EditGate.TallyAsync(change.After, projects, change.Root, cancellationToken).ConfigureAwait(false);
+        var current = EditGate.Tallied(await judged.AfterAsync(cancellationToken).ConfigureAwait(false), root);
         var compiled = Stopwatch.GetTimestamp();
 
         if (current.Errors.Count is 0)
             return new(string.Empty, Stopwatch.GetElapsedTime(started, compiled), TimeSpan.Zero);
 
-        var baseline = await EditGate.TallyAsync(change.Before, projects, change.Root, cancellationToken).ConfigureAwait(false);
+        var baseline = EditGate.Tallied(await judged.BeforeAsync(cancellationToken).ConfigureAwait(false), root);
 
         return new(ErrorSites.Introduced(baseline.Errors, current.Errors), Stopwatch.GetElapsedTime(started, compiled), Stopwatch.GetElapsedTime(compiled));
     }
@@ -68,7 +68,7 @@ internal static class ForcedEdit
     private static string Skipped(int dependents) =>
         string.Create(CultureInfo.InvariantCulture, $"\n{dependents} dependent project(s) not compiled - get_diagnostics lists their errors");
 
-    private readonly record struct Plan(ProjectId[] Edited, ProjectId[] Dependents, bool Narrowed, Realization Realization, TimeSpan Shape);
+    private readonly record struct Plan(ImpactPlan Impact, Realization Realization, TimeSpan Shape);
 
     private readonly record struct Stage(string Note, TimeSpan Compile, TimeSpan Realize);
 }

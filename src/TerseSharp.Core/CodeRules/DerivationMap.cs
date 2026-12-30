@@ -1,25 +1,20 @@
-using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core.CodeRules;
 
-internal sealed record DerivationMap(ILookup<string, INamedTypeSymbol> Children, FrozenSet<string> Constraints)
+internal sealed record DerivationMap(ILookup<string, INamedTypeSymbol> Children)
 {
     private static readonly ConditionalWeakTable<Compilation, DerivationMap> Maps = [];
 
     public static DerivationMap For(Compilation compilation) => Maps.GetValue(compilation, Built);
 
-    public bool Extends(string name) => Children.Contains(name) || Constraints.Contains(name);
+    public static IEnumerable<string> Named(INamedTypeSymbol type) => Constraining(type).Prepend(BaseName(type));
 
-    private static DerivationMap Built(Compilation compilation)
-    {
-        INamedTypeSymbol[] types = [.. Types(compilation.Assembly.GlobalNamespace)];
+    private static DerivationMap Built(Compilation compilation) =>
+        new(Types(compilation.Assembly.GlobalNamespace).ToLookup(BaseName, StringComparer.Ordinal));
 
-        return new(types.ToLookup(BaseName, StringComparer.Ordinal), types.SelectMany(Constraining).ToFrozenSet(StringComparer.Ordinal));
-    }
-
-    private static IEnumerable<INamedTypeSymbol> Types(INamespaceOrTypeSymbol scope)
+    internal static IEnumerable<INamedTypeSymbol> Types(INamespaceOrTypeSymbol scope)
     {
         var declared = scope.GetTypeMembers().SelectMany(static type => Types(type).Prepend(type));
 

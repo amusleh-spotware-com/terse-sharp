@@ -19,6 +19,8 @@ public sealed record PolicyVerdict(
 
     public ImmutableArray<PolicyFinding> Relaxed { get; init; } = [];
 
+    internal TimeSpan Took { get; init; }
+
     public PolicyVerdict Joined(PolicyVerdict other) =>
         new([.. Rejected, .. other.Rejected], [.. Warned, .. other.Warned], AllowOverride && other.AllowOverride, Overridden, Notice ?? other.Notice)
         {

@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using TerseSharp.Core.CodeRules;
+using TerseSharp.Core.Impact;
 
 namespace TerseSharp.Core;
 
@@ -39,7 +40,7 @@ internal static class StableNumbers
 
         var source = new NumberSource(root);
 
-        return source.IsComputed ? source with { Model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) } : source;
+        return source.IsComputed ? source with { Model = await document.ModelAsync(cancellationToken).ConfigureAwait(false) } : source;
     }
 
     private static IEnumerable<PolicyFinding> Findings(NumberSource before, NumberSource after, string path, PolicyOptions options)

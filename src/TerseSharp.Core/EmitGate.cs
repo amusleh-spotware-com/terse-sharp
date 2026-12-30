@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using TerseSharp.Core.Impact;
 
 namespace TerseSharp.Core;
 
@@ -19,7 +20,7 @@ internal static class EmitGate
 
         foreach (var projectId in suspending.Select(static member => member.Document.ProjectId).Distinct())
         {
-            if (after.GetProject(projectId) is { } project && await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
+            if (after.GetProject(projectId) is { } project && await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
                 errors.AddRange(await FreshAsync(before.GetProject(projectId), compilation, diagnostic => Introduced(after, suspending, diagnostic) && !reported(diagnostic), cancellationToken).ConfigureAwait(false));
         }
 
@@ -69,7 +70,7 @@ internal static class EmitGate
     private static async Task<IEnumerable<SuspendingMember>> SuspendingAsync(Document? old, Document edited, CancellationToken cancellationToken)
     {
         var root = await edited.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var model = await edited.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        var model = await edited.ModelAsync(cancellationToken).ConfigureAwait(false);
         var text = await edited.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var spans = old is null
             ? [new TextSpan(0, text.Length)]
@@ -95,8 +96,10 @@ internal static class EmitGate
 
     private static async Task<IEnumerable<Diagnostic>> FreshAsync(Project? old, Compilation compilation, Func<Diagnostic, bool> inScope, CancellationToken cancellationToken)
     {
-        var compiled = compilation.GetDiagnostics(cancellationToken).Select(Placed).ToHashSet(StringComparer.Ordinal);
-        Diagnostic[] candidates = [.. compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(diagnostic => inScope(diagnostic) && !compiled.Contains(Placed(diagnostic)))];
+        Diagnostic[] emitted = [.. compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(inScope)];
+        SyntaxTree[] trees = [.. emitted.Select(static diagnostic => diagnostic.Location.SourceTree).OfType<SyntaxTree>().Distinct()];
+        var compiled = TreeDiagnostics.Of(compilation, trees, cancellationToken).Select(Placed).ToHashSet(StringComparer.Ordinal);
+        Diagnostic[] candidates = [.. emitted.Where(diagnostic => !compiled.Contains(Placed(diagnostic)))];
 
         return candidates.Length is 0 || old is null ? candidates : Unmatched(candidates, await EmittedAsync(old, cancellationToken).ConfigureAwait(false));
     }

@@ -27,15 +27,31 @@ internal static class SuppressedDiagnostics
 
     public static async Task<ImmutableArray<Diagnostic>> CompilerAsync(Project project, Compilation compilation, CancellationToken cancellationToken)
     {
+        if (SuppressedByCompilation.TryGetValue(compilation, out var known))
+            return await known.WaitAsync(cancellationToken).ConfigureAwait(false);
+
         var reported = Reported(compilation, cancellationToken);
         var suppressors = Suppressing(project, reported);
-
-        if (suppressors.IsEmpty)
-            return reported;
-
-        var suppressed = SuppressedByCompilation.GetValue(compilation, _ => RunAsync(project, compilation, suppressors));
+        var suppressed = SuppressedByCompilation.GetValue(compilation, _ => suppressors.IsEmpty ? Task.FromResult(reported) : RunAsync(project, compilation, suppressors));
 
         return await suppressed.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static void Carry(Compilation compilation, ImmutableArray<Diagnostic> reported)
+    {
+        SuppressedByCompilation.AddOrUpdate(compilation, Task.FromResult(reported));
+        ReportedByCompilation.AddOrUpdate(compilation, new StrongBox<ImmutableArray<Diagnostic>>(reported));
+    }
+
+    public static bool Suppresses(Project project, ImmutableArray<Diagnostic> reported) => !Suppressing(project, reported).IsEmpty;
+
+    public static ImmutableArray<Diagnostic> Unsuppressed(Project project, ImmutableArray<Diagnostic> reported)
+    {
+        var suppressors = Suppressing(project, reported);
+
+        return suppressors.IsEmpty
+            ? reported
+            : reported.RemoveAll(diagnostic => suppressors.OfType<DiagnosticSuppressor>().Any(suppressor => Suppresses(suppressor, [diagnostic.Id])));
     }
 
     private static async Task<ImmutableArray<Diagnostic>> RunAsync(Project project, Compilation compilation, ImmutableArray<DiagnosticAnalyzer> suppressors)
@@ -61,7 +77,7 @@ internal static class SuppressedDiagnostics
         if (declared.Length is 0)
             return [];
 
-        var ids = new HashSet<string>(reported.Length, StringComparer.Ordinal);
+        HashSet<string> ids = [with(StringComparer.Ordinal)];
 
         foreach (var diagnostic in reported)
             ids.Add(diagnostic.Id);

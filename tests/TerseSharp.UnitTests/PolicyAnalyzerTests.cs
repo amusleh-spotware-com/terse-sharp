@@ -137,6 +137,27 @@ public sealed class PolicyAnalyzerTests
     }
 
     [Fact]
+    public async Task ApplyAsync_AfterThePolicyChanged_JudgesTheSameTextAnew()
+    {
+        const string Declaration = "public int Balance() => 1;";
+        const string Rejecting = """{"policy":{"analyzers":{"CA1822":"reject"}}}""";
+        using var workspace = await OpenAsync(Rejecting);
+
+        Assert.Equal(TerseErrorCode.PolicyViolation, (await AddAsync(workspace, Declaration)).Error?.Code);
+
+        await SetPolicyAsync(workspace, """{"policy":{"analyzers":{"CA1822":"warn"}}}""");
+
+        Assert.Contains("WARNING policy  CA1822", (await AddAsync(workspace, Declaration)).Value!, StringComparison.Ordinal);
+
+        await SetPolicyAsync(workspace, Rejecting);
+
+        var second = await AddAsync(workspace, "public int Total() => 2;");
+
+        Assert.Contains("OrderService.Total", second.Error?.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("OrderService.Balance", second.Error?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task IntroducedAsync_PastItsBudget_SaysHowManyIdsItDidNotJudge()
     {
         using var workspace = await OpenAsync("{}");

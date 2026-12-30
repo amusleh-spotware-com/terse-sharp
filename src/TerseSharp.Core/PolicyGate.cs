@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
+using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.Core;
 
@@ -21,9 +22,8 @@ public static class PolicyGate
             return PolicyVerdict.Clean with { Notice = notice };
 
         var before = new PolicyTarget(workspace.Solution, changed, workspace.Root) { IsRelocation = PolicyRelocation.IsMadeBy(edit.Tool) };
-        var target = before with { Solution = after };
-        var ruled = await IntroducedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
-        var analyzed = await PolicyAnalyzers.IntroducedAsync(before, target, options, PolicyAnalyzers.Budget, cancellationToken).ConfigureAwait(false);
+        var target = before with { Solution = after, Held = InOneProject(after, changed) ? workspace.Solution : null };
+        var (ruled, analyzed) = await RuledAndAnalyzedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
 
         return Verdict([.. ruled.Findings, .. analyzed.Findings, .. await ChangeFindingsAsync(before, target, options, cancellationToken).ConfigureAwait(false)], options, edit.AllowPolicy) with
         {
@@ -35,6 +35,9 @@ public static class PolicyGate
                 : [],
         };
     }
+
+    private static bool InOneProject(Solution solution, IReadOnlyList<DocumentId> changed) =>
+        changed.Select(id => solution.GetProject(id.ProjectId)?.FilePath).Distinct(PathBoundary.Comparer).Count() is 1;
 
     private static async Task<PolicyFinding[]> ChangeFindingsAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken) =>
         [.. await StableNumbers.FindingsAsync(before, after, options, cancellationToken).ConfigureAwait(false), .. await ProtectedPaths.FindingsAsync(before, after, options, cancellationToken).ConfigureAwait(false)];
@@ -115,10 +118,21 @@ public static class PolicyGate
         return true;
     }
 
+    private static async Task<(PolicyScan Ruled, PolicyScan Analyzed)> RuledAndAnalyzedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)
+    {
+        var analyzing = Task.Run(() => PolicyAnalyzers.IntroducedAsync(before, after, options, PolicyAnalyzers.Budget, cancellationToken), cancellationToken);
+        var ruled = await IntroducedAsync(before, after, options, cancellationToken).ConfigureAwait(false);
+
+        return (ruled, await analyzing.ConfigureAwait(false));
+    }
+
     private static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)
     {
-        var baseline = await PolicyScan.OfAsync(before, options, cancellationToken).ConfigureAwait(false);
+        await NamingProjects.ReadAsync(before, options, cancellationToken).ConfigureAwait(false);
+
+        var held = Task.Run(() => PolicyScan.OfAsync(before, options, cancellationToken), cancellationToken);
         var current = await PolicyScan.OfAsync(after, options, cancellationToken).ConfigureAwait(false);
+        var baseline = await held.ConfigureAwait(false);
 
         return current with
         {

@@ -675,7 +675,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    counts, and nothing is written; the response says `dryRun` so it can never be mistaken for a write.
 4. **A successful edit answers in one line per changed file, not a diff.**
    `<workspace-relative path>  changedLines=N` - the lines that actually changed, summed over each
-   change, not the span between the first and the last; a changed tool schema adds
+   change; a changed tool schema adds
    `  schema <tool>=N tokens HEURISTIC`, plus `(cap 1024, left=M)` in terse's own project. `edit_text` and `write_text` print the **file name alone**, because you
    passed the path in; a `write_text` over a file that already had content opens with `overwrote existing  `, so an overwrite you took for a create is visible without the diff. A clean gate prints no counters at all; `errors=`/`warnings=` appear only when
    there is a non-zero count or delta to report. Pass `verbose=true` on any edit, refactor,
@@ -691,12 +691,11 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    gate could not run keep the whole diff, because the result itself carries a caveat.
 
 5. **Every edit reports its diagnostics.** Each `dryRun` carries
-   `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (an applied edit
+   `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (`gate=project`: none can see it; `gate=named documents=N`: the N files naming it; an applied edit
    leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N <id>, ...` - `PHANTOM` if the last green `build` lacked them - or `errors in scope: unchanged (N)` repeating the previous edit's), and
    `info=N introduced` for an info-severity **compiler** diagnostic, named under `verbose=true`.
-   Analyzers are NOT run on an edit, so a `CA`/`IDE` rule still needs `analyze`. A `dryRun` that *would* be rolled back says
-   `WARNING … would be rolled back` and names the errors; a `(+0)` delta alone is **not** proof the
-   edit is safe.
+   Analyzers are NOT run on an edit, so a `CA`/`IDE` rule still needs `analyze`. A `dryRun` that would roll back says
+   `WARNING … would be rolled back` and names the errors; `(+0)` alone is no proof.
 5. **Edits are compile-gated — but the gate is the semantic model, not an emit.** `errors=0 (+0)`
    does **not** cover emit-time or source-generator errors, so `build` is worth one call **before you
    push, not after every edit**; the first *applied* gated edit of a process says so once as
