@@ -173,7 +173,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
     [Fact]
     public async Task ChangedFiles_WithRoot_AnswersAboutThatDirectoryAndTagsItOutsideTheWorkspace()
     {
-        var text = await server.CallAsync("changed_files", new() { ["root"] = TerseServerFixture.RepositoryRoot });
+        var text = await server.CallAsync("changed_files", new() { ["root"] = Path.Combine(TerseServerFixture.RepositoryRoot, "src") });
 
         Assert.Contains("outside-workspace", text, StringComparison.Ordinal);
         Assert.DoesNotContain("ERROR", text, StringComparison.Ordinal);
@@ -229,7 +229,7 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
         var text = await server.CallAsync("diff_text", new()
         {
             ["root"] = TerseServerFixture.RepositoryRoot,
-            ["baseRef"] = "HEAD~1",
+            ["baseRef"] = "HEAD~1..HEAD",
             ["maxLines"] = 1,
         });
 
