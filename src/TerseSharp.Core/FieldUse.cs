@@ -10,6 +10,7 @@ internal enum FieldUse
     None = 0,
     Read = 1,
     Write = 2,
+    Unprovable = 4,
 }
 
 internal static class FieldUses

@@ -1,15 +1,9 @@
-using System.Collections.Frozen;
-using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.CodeRules;
 
 internal static class Derivations
 {
-    private static readonly ConditionalWeakTable<SyntaxNode, FrozenSet<string>> Written = [];
-
     public static IEnumerable<INamedTypeSymbol> ChildrenOf(INamedTypeSymbol type, RuleContext context)
     {
         var name = RuleGuards.FullName(type.OriginalDefinition);
@@ -44,13 +38,5 @@ internal static class Derivations
 
     private static bool IsWrittenBase(Project project, INamedTypeSymbol type) => project.TryGetCompilation(out var compilation)
         ? ExtendedNames.For(compilation).Holds(RuleGuards.FullName(type.OriginalDefinition))
-        : project.Documents.Any(document => document.TryGetSyntaxRoot(out var root) && Written.GetValue(root, Named).Contains(type.Name));
-
-    private static FrozenSet<string> Named(SyntaxNode root) => root
-        .DescendantNodes(static node => node is not (BlockSyntax or ArrowExpressionClauseSyntax or EqualsValueClauseSyntax))
-        .Where(static node => node is BaseListSyntax or TypeConstraintSyntax)
-        .SelectMany(static node => node.DescendantTokens())
-        .Where(static token => token.IsKind(SyntaxKind.IdentifierToken))
-        .Select(static token => token.ValueText)
-        .ToFrozenSet(StringComparer.Ordinal);
+        : WrittenBases.Hold(project, type.Name);
 }

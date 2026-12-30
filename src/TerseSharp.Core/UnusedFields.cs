@@ -39,6 +39,7 @@ internal sealed class UnusedFields
     private static FieldUse Needed(ISymbol symbol, VariableDeclaratorSyntax variable) => symbol switch
     {
         IFieldSymbol { IsConst: true } => FieldUse.None,
+        IFieldSymbol { RefKind: not RefKind.None } => FieldUse.Unprovable,
         IFieldSymbol field => (variable.Initializer is null ? FieldUse.Write : FieldUse.None) | (field.DeclaredAccessibility is Accessibility.Private ? FieldUse.Read : FieldUse.None),
         _ => FieldUse.Read,
     };

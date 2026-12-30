@@ -568,4 +568,25 @@ public sealed class WorkspaceSyncTests
     [InlineData("src/App/.terse.json")]
     public void Classify_ForATerseConfigFile_ReturnsFilesSoAnInPlaceEditMovesTheRunStamp(string path) =>
             Assert.Equal(ChangeKind.Files, WorkspaceSync.Classify(path));
+
+    [Fact]
+    public async Task SyncAsync_ForAnAdditionalFileAnAnalyzerReads_AsksForAFullReload()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var banned = Path.Combine(loaded.Files.ProjectDirectory, "BannedSymbols.txt");
+        var noted = Path.Combine(loaded.Files.ProjectDirectory, "Notes.txt");
+        await File.WriteAllTextAsync(banned, "T:System.Net.WebClient;no\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(loaded.Files.ProjectPath, "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><AdditionalFiles Include=\"BannedSymbols.txt\" /></ItemGroup></Project>", TestContext.Current.CancellationToken);
+        await loaded.ReloadAsync(TestContext.Current.CancellationToken);
+
+        await File.WriteAllTextAsync(noted, "nothing reads this", TestContext.Current.CancellationToken);
+        loaded.Sync.Notice(noted);
+
+        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+
+        await File.WriteAllTextAsync(banned, "T:System.Net.HttpWebRequest;no\n", TestContext.Current.CancellationToken);
+        loaded.Sync.Notice(banned);
+
+        Assert.True(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+    }
 }

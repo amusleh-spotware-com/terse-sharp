@@ -11,6 +11,8 @@ internal static class GlobalAliases
 
     private static readonly ConditionalWeakTable<Project, HashSet<string>> Scanned = [];
 
+    private static ReadOnlySpan<byte> Blank => " \t\r\n\v\f\u001A"u8;
+
     public static async Task<IReadOnlySet<string>?> OfAsync(Project project, CancellationToken cancellationToken)
     {
         if (Scanned.TryGetValue(project, out var known))
@@ -50,7 +52,7 @@ internal static class GlobalAliases
         {
             rest = rest[(at + "global"u8.Length)..];
 
-            if (rest.TrimStart(" \t\r\n"u8) is [(byte)'u' or (byte)'/', ..])
+            if (rest.TrimStart(Blank) is [(byte)'u' or (byte)'/' or (byte)'#' or >= 0x80, ..])
                 return true;
         }
 

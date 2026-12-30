@@ -32,8 +32,10 @@ internal static class FileDiagnostics
     {
         var reported = model.GetDiagnostics(cancellationToken: cancellationToken);
 
-        return reported.Any(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error) || !UnusedFields.AreRuledOut(model, cancellationToken)
-            ? default
-            : reported;
+        return reported.Any(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error)
+            || WholeOnly.MayReport(model, cancellationToken)
+            || !UnusedFields.AreRuledOut(model, cancellationToken)
+                ? default
+                : reported;
     }
 }

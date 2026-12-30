@@ -91,7 +91,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
 
         Interlocked.Increment(ref noticedEvents);
 
-        var kind = Classify(path);
+        var kind = KindOf(path);
 
         if (kind is not (ChangeKind.Code or ChangeKind.Project) && EditPulse.ChangesABuild(path))
             Disturb();
@@ -328,7 +328,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
 
     private void Route(string path, List<string> code, HashSet<ChangeKind> kinds)
     {
-        if (Classify(path) is not { } kind)
+        if (KindOf(path) is not { } kind)
             return;
 
         if (kind is ChangeKind.Code)
@@ -423,7 +423,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         IReadOnlyList<string> changed,
         HashSet<ChangeKind> kinds)
     {
-        foreach (var path in paths.Where(path => Classify(path) is { } kind and not ChangeKind.Code && (kind is not ChangeKind.Project || kinds.Contains(kind))))
+        foreach (var path in paths.Where(path => KindOf(path) is { } kind and not ChangeKind.Code && (kind is not ChangeKind.Project || kinds.Contains(kind))))
             stamps[path] = FileStamp.Of(path);
         workspace.DropSnapshots(changed);
         lock (generationGate)
