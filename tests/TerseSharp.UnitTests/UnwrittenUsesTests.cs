@@ -33,21 +33,44 @@ public sealed class UnwrittenUsesTests
     [InlineData("class A : System.IDisposable { public void Dispose() { } }", "Dispose", "using")]
     [InlineData("ref struct A { public void Dispose() { } }", "Dispose", "using")]
     [InlineData("class A { public System.Threading.Tasks.ValueTask DisposeAsync() => default; }", "DisposeAsync", "using")]
-    public async Task Declared_ForAMemberOnlySomeTypesOfferTheLanguage_AsksTheType(string source, string member, string? expected)
+    [InlineData("class A { public int Add(int left, int right) => left + right; }", "Add", null)]
+    [InlineData("class A { public void Add(int item) { } } class B : A, System.Collections.IEnumerable { public System.Collections.IEnumerator GetEnumerator() => null; }", "Add", "a collection initializer")]
+    [InlineData("class A { public void Dispose() { } } class B : A, System.IDisposable;", "Dispose", "using")]
+    [InlineData("interface I { void Add(int item); } class A : System.Collections.Generic.List<int>, I { void I.Add(int item) { } }", "I.Add", null)]
+    [InlineData("class A : System.IDisposable { void System.IDisposable.Dispose() { } }", "System.IDisposable.Dispose", "using")]
+    public async Task ConfirmedAsync_ForAMemberOnlySomeTypesOfferTheLanguage_AsksTheTypeAndItsDerivedOnes(string source, string member, string? expected)
     {
         var token = TestContext.Current.CancellationToken;
 
         using var loaded = await TemporaryWorkspace.OpenAsync(token);
 
-        var compilation = await Added(loaded.Workspace.Solution.Projects.Single(), "A.cs", source).GetCompilationAsync(token);
-        var symbol = compilation!.GetTypeByMetadataName("A")!.GetMembers(member).Single();
+        var project = Added(loaded.Workspace.Solution.Projects.Single(), "A.cs", source);
+        var symbol = (await project.GetCompilationAsync(token))!.GetTypeByMetadataName("A")!.GetMembers(member).Single();
+        var reach = await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(project.Solution, symbol, null), symbol, project.Solution, token);
 
-        Assert.Equal(expected, UnwrittenSymbols.Declared(symbol).SingleOrDefault());
+        Assert.Equal(expected, reach.Unwritten.SingleOrDefault());
     }
 
-    [Fact]
-    public void Read_ForAnAddOfATypeThatIsNoCollection_NamesNothing() =>
-        Assert.Null(UnwrittenUses.Read(First("class A { public int Add(int left, int right) => left + right; }")));
+    [Theory]
+    [InlineData("Shelf", null)]
+    [InlineData("Bag", "a collection initializer")]
+    public async Task ConfirmedAsync_ForAnEditOfOneTypeOfAFile_JudgesThatTypeAlone(string type, string? expected)
+    {
+        const string Member = " { public void Add(int item) { } }";
+        const string Source = "class Shelf" + Member + " class Bag : System.Collections.Generic.List<string>" + Member;
+        var token = TestContext.Current.CancellationToken;
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(token);
+
+        var before = Added(loaded.Workspace.Solution.Projects.Single(), "Both.cs", Source).Solution;
+        var id = before.Projects.Single().Documents.Single(static document => document.Name is "Both.cs").Id;
+        var at = Source.IndexOf("public void", Source.IndexOf("class " + type, StringComparison.Ordinal), StringComparison.Ordinal);
+        var after = before.WithDocumentText(id, SourceText.From(Source.Remove(at, "public void Add(int item) { }".Length)));
+        var change = new SolutionChange(before, after, [id], loaded.Workspace.Root);
+        var altered = AlteredNames.Between([(await before.GetDocument(id)!.GetSyntaxRootAsync(token))!], [(await after.GetDocument(id)!.GetSyntaxRootAsync(token))!]);
+
+        Assert.Equal(expected, (await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(change, altered), change, altered, token)).Unwritten.SingleOrDefault());
+    }
 
     [Theory]
     [InlineData("class Open;\n", null)]

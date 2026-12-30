@@ -197,6 +197,37 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
     }
 
     [Fact]
+    public async Task ABatchWhoseSecondCSharpFileIsReadOnly_IsRefusedAndLeavesEveryFileAsItWas()
+    {
+        const string Service = "src/Fixture.Blazor/Services/IOrderService.cs";
+        var before = await BothAsync();
+        var refused = string.Empty;
+
+        File.SetAttributes(server.PathOf(Service), FileAttributes.ReadOnly);
+
+        try
+        {
+            refused = await server.CallAsync("edit_text", new()
+            {
+                ["edits"] = new object[]
+                {
+                    new Dictionary<string, object?> { ["path"] = Order, ["oldText"] = "string Symbol", ["newText"] = "string Ticker" },
+                    new Dictionary<string, object?> { ["path"] = Service, ["oldText"] = "public interface", ["newText"] = "public partial interface" },
+                    new Dictionary<string, object?> { ["path"] = Dashboard, ["oldText"] = "@row.Symbol", ["newText"] = "@row.Ticker" },
+                },
+            });
+        }
+        finally
+        {
+            File.SetAttributes(server.PathOf(Service), FileAttributes.Normal);
+        }
+
+        Assert.StartsWith("ERROR ReadOnly", refused, StringComparison.Ordinal);
+        Assert.Contains("IOrderService.cs", refused, StringComparison.Ordinal);
+        Assert.Equal(before, await BothAsync());
+    }
+
+    [Fact]
     public async Task WriteText_RewritingAMemberAndItsUseInMarkup_LandsBothAndUndoRevertsBoth()
     {
         var before = await BothAsync();

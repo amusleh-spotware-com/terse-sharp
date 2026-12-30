@@ -139,7 +139,7 @@ public static class AtomicWrite
         }
     }
 
-    private static void RefuseReadOnly(string path)
+    internal static void RefuseReadOnly(string path)
     {
         if (IsReadOnly(path))
             throw new WriteDeniedException(path, readOnly: true, innerException: null);

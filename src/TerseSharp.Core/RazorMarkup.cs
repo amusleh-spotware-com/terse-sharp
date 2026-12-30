@@ -39,33 +39,13 @@ public static class RazorMarkup
         return element.Span.End;
     }
 
-    private static bool IsSelfClosed(ReadOnlySpan<char> tag)
-    {
-        var quote = '\0';
-
-        for (var index = 0; index < tag.Length; index++)
-        {
-            if (quote is '\0' && tag[index] is '>')
-                return index > 0 && tag[index - 1] is '/';
-
-            quote = (quote, tag[index]) switch
-            {
-                ('\0', '"' or '\'') => tag[index],
-                (not '\0', var character) when character == quote => '\0',
-                _ => quote,
-            };
-        }
-
-        return false;
-    }
-
     private static int Nested(string text, int from, string open, int limit)
     {
         for (var index = text.IndexOf(open, from, StringComparison.Ordinal); index >= 0 && index < limit;)
         {
             var after = index + open.Length;
 
-            if (after >= text.Length || (text[after] is ' ' or '\t' or '\r' or '\n' or '>' or '/' && !IsSelfClosed(text.AsSpan(after))))
+            if (after >= text.Length || (text[after] is ' ' or '\t' or '\r' or '\n' or '>' or '/' && !RazorScanner.IsSelfClosed(text[index..])))
                 return index;
 
             index = text.IndexOf(open, after, StringComparison.Ordinal);

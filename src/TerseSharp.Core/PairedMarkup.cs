@@ -6,6 +6,9 @@ internal static class PairedMarkup
 
     public static async Task<TerseError?> RefusalAsync(LoadedWorkspace workspace, SolutionChange change, EditOptions options, CancellationToken cancellationToken)
     {
+        foreach (var path in change.Changed.Select(change.Before.GetDocument).Select(static document => document?.FilePath).OfType<string>())
+            AtomicWrite.RefuseReadOnly(path);
+
         MarkupRevision[] markup = [.. options.Markup ?? []];
         var committed = await LandedAsync(
             workspace,

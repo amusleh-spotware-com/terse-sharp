@@ -74,7 +74,7 @@ internal static class AlteredNames
         _ => [],
     };
 
-    private static string Path(SyntaxNode? node) => string.Join('.', node?.AncestorsAndSelf().Select(static scope => scope switch
+    internal static string Path(SyntaxNode? node) => string.Join('.', node?.AncestorsAndSelf().Select(static scope => scope switch
     {
         BaseNamespaceDeclarationSyntax space => space.Name.ToString(),
         TypeDeclarationSyntax type => type.Identifier.ValueText + Arity(type.TypeParameterList),

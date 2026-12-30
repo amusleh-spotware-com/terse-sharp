@@ -12,8 +12,10 @@ internal static class ReachedSources
 
 internal static class InactiveReferences
 {
-    public static Task<string?> LookupNoteAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken) =>
-        SearchNoteAsync(workspace, InactiveReach.Of(workspace.Solution, symbol, half), cancellationToken);
+    public static async Task<string?> LookupNoteAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken) => await SearchNoteAsync(
+        workspace,
+        await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(workspace.Solution, symbol, half), symbol, workspace.Solution, cancellationToken).ConfigureAwait(false),
+        cancellationToken).ConfigureAwait(false);
 
     public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
         FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null) with { Shapes = [] }, cancellationToken);
@@ -27,7 +29,7 @@ internal static class InactiveReferences
         if (altered is [])
             return null;
 
-        var altering = await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(change, altered), change, cancellationToken).ConfigureAwait(false);
+        var altering = await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(change, altered), change, altered, cancellationToken).ConfigureAwait(false);
         var reach = tool is "rename_symbol" ? altering with { Shapes = [] } : altering;
         var sites = await FindAsync(workspace, change.After, reach, cancellationToken).ConfigureAwait(false);
 

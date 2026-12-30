@@ -44,7 +44,7 @@ internal static class UnwrittenUses
         ("Dispose" or "DisposeAsync", 0) => "using",
         ("GetAwaiter", 0) => "await",
         ("Deconstruct", > 0) => "a deconstruction",
-        ("Add", > 0) when IsExtension(method) || IsCollection(method.Parent) => "a collection initializer",
+        ("Add", > 0) => "a collection initializer",
         ("Cast", 0) => Query,
         (var name, > 0) when QueryMethods.Contains(name, StringComparer.Ordinal) && TakesLambda(method) => Query,
         _ => null,
@@ -58,9 +58,6 @@ internal static class UnwrittenUses
 
     private static bool IsEnumerator(TypeDeclarationSyntax type) =>
         type.Members.OfType<MethodDeclarationSyntax>().Any(static method => method.Identifier.ValueText is "MoveNext" or "MoveNextAsync");
-
-    private static bool IsCollection(SyntaxNode? parent) =>
-        parent is TypeDeclarationSyntax type && (type.BaseList is not null || type.Modifiers.Any(SyntaxKind.PartialKeyword));
 
     private static bool TakesLambda(MethodDeclarationSyntax method) => method.ParameterList.Parameters
         .SelectMany(static parameter => parameter.Type?.DescendantNodesAndSelf() ?? [])

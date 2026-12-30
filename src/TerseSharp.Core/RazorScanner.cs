@@ -53,6 +53,16 @@ internal sealed class RazorScanner
 
     public static RazorParse Scan(string text) => new RazorScanner(text).Run();
 
+    public static bool IsSelfClosed(string tag)
+    {
+        var scanner = new RazorScanner(tag);
+
+        scanner.index = scanner.TagName(1).Length + 1;
+        scanner.Attributes();
+
+        return scanner.CloseBracket();
+    }
+
     private RazorParse Run()
     {
         while (index < text.Length)
