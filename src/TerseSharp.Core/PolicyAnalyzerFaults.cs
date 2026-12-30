@@ -16,7 +16,7 @@ internal sealed class PolicyAnalyzerFaults
 
     public IEnumerable<string> Told(PolicyTarget target)
     {
-        foreach (var fault in PolicyAnalyzerNotes.ProjectsOf(target).SelectMany(AnalyzerReadings.Unreadable))
+        foreach (var fault in PolicyAnalyzerNotes.ProjectsOf(target).SelectMany(PolicyAnalyzerSet.Unreadable))
             Add(fault.Analyzer, fault.Cause);
 
         return seen.Keys.Order(StringComparer.Ordinal).Where(static text => PrintedOnce.IsDue(MemoKey + text, text));

@@ -872,6 +872,30 @@ public sealed class ChangedTestSelectionE2ETests
     }
 
     [Fact]
+    public async Task AddMember_APublicMemberNoDependentFileNames_CompilesNoneOfThemAndSaysSo()
+    {
+        var server = await StartAsync();
+
+        try
+        {
+            var edit = await CallAsync(server, "add_member", new()
+            {
+                ["typeSymbolId"] = "T:Selection.Core.Adder",
+                ["declaration"] = "public static int Untouched() => 0;",
+                ["dryRun"] = true,
+            });
+
+            Assert.DoesNotContain("ERROR", edit, StringComparison.Ordinal);
+            Assert.Contains("errors=0 (+0)", edit, StringComparison.Ordinal);
+            Assert.Contains("gate=named documents=0", edit, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task ReplaceSymbolBody_ABodyOnlyEditThatBreaksTheEditedProject_IsStillRolledBack()
     {
         var server = await StartAsync();

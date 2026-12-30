@@ -14,13 +14,13 @@ internal static class RuntimeDerivations
 
     public static bool IsMocked(INamedTypeSymbol type, RuleContext context) =>
         context.Project is { } owner
-        && Derivations.Dependents(owner).Append(owner).Where(TestScope.IsTest).Any(project => Mocks(project, type.Name));
+        && Derivations.Dependents(owner).Append(context.Edited ?? owner).Any(project => Mocks(project, type.Name) && TestScope.IsTest(project));
 
     private static bool IsBenchmark(ISymbol member) =>
         member.GetAttributes().Any(static attribute => attribute.AttributeClass is { Name: "BenchmarkAttribute" });
 
     private static bool Mocks(Project project, string name) =>
-        project.Documents.Any(document => document.TryGetSyntaxRoot(out var root) && Mocked.GetValue(root, Named).Contains(name));
+        NamingProjects.CanName(project, name) && project.Documents.Any(document => document.TryGetSyntaxRoot(out var root) && Mocked.GetValue(root, Named).Contains(name));
 
     private static FrozenSet<string> Named(SyntaxNode root) => root
         .DescendantNodes()

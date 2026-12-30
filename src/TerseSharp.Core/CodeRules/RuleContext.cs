@@ -12,6 +12,8 @@ internal sealed record RuleContext(PolicyOptions Options, SemanticModel? Model)
 
     public Project? Project { get; init; }
 
+    public Project? Edited { get; init; }
+
     public ImmutableArray<Compilation> Compilations { get; init; } = [];
 
     public CancellationToken Token { get; init; }

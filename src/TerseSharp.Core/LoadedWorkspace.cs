@@ -684,7 +684,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             if (cancellationToken.IsCancellationRequested || pressured())
                 return;
 
-            await RealizeOneAsync(id, targets.Length > 0, cancellationToken).ConfigureAwait(false);
+            await RealizeOneAsync(id, targets.Length > 0 && warmDiagnoses, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -814,8 +814,9 @@ public sealed partial class LoadedWorkspace : IDisposable
     internal CompilationDiscard LastDiscard { get; private set; }
 
     private ProjectId[] warmTargets = [];
+    private bool warmDiagnoses;
 
-    internal void QueueWarm(ProjectId[] projects)
+    internal void QueueWarm(ProjectId[] projects, bool diagnose = true)
     {
         lock (leaseGate)
         {
@@ -823,6 +824,7 @@ public sealed partial class LoadedWorkspace : IDisposable
                 return;
 
             warmTargets = projects;
+            warmDiagnoses = diagnose;
             warmPending = true;
         }
     }

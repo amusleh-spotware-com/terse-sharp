@@ -21,7 +21,7 @@ internal static class Derivations
     {
         var name = RuleGuards.FullName(type.OriginalDefinition);
 
-        return context.Compilations.Any(compilation => DerivationMap.For(compilation).Extends(name)) || IsExtendedElsewhere(type, context);
+        return context.Compilations.Any(compilation => ExtendedNames.For(compilation).Holds(name)) || IsExtendedElsewhere(type, context);
     }
 
     public static bool IsExtendedElsewhere(INamedTypeSymbol type, RuleContext context) =>
@@ -39,8 +39,11 @@ internal static class Derivations
             .OfType<Project>();
     }
 
-    private static bool Extends(Project project, INamedTypeSymbol type) => project.TryGetCompilation(out var compilation)
-        ? DerivationMap.For(compilation).Extends(RuleGuards.FullName(type.OriginalDefinition))
+    private static bool Extends(Project project, INamedTypeSymbol type) =>
+        NamingProjects.CanName(project, type.Name) && IsWrittenBase(project, type);
+
+    private static bool IsWrittenBase(Project project, INamedTypeSymbol type) => project.TryGetCompilation(out var compilation)
+        ? ExtendedNames.For(compilation).Holds(RuleGuards.FullName(type.OriginalDefinition))
         : project.Documents.Any(document => document.TryGetSyntaxRoot(out var root) && Written.GetValue(root, Named).Contains(type.Name));
 
     private static FrozenSet<string> Named(SyntaxNode root) => root

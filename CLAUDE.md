@@ -255,8 +255,8 @@ alone.
 
 All mutations funnel through `EditGate.ApplyAsync`, which diffs only the changed documents, compares
 error counts before/after, **rolls back any edit that introduces a new compile error** (unless
-`allowErrors: true`, and except a `CS0246`/`CS0234` a newly added file or an already-failing project cannot resolve, which lands reported `UNRESOLVED`) in the changed projects **and, unless every change lies inside member bodies or is a string literal in a member attribute the compiler gives no meaning (`gate=project`), every project that transitively depends on them**,
-and returns the unified diff plus a changed-line count — never file contents. Every mutation and
+`allowErrors: true`, and except a `CS0246`/`CS0234` a newly added file or an already-failing project cannot resolve, which lands reported `UNRESOLVED`) in the changed projects **and wherever else the change can be seen**. `src/TerseSharp.Core/Impact/` compares what a file declares before and after: a change no other project can reach is checked in its own project (`gate=project`), a visible one also in the N dependent files that name it (`gate=named documents=N`), and a change that works without a name - an operator, an indexer, a pattern method, a base list, a delegate, a constant's value - in every project that transitively depends on it. A new way for a change to leak needs its case in `tests/TerseSharp.UnitTests/Impact`: a missed one answers a false `(+0)`. The gate
+returns the unified diff plus a changed-line count — never file contents. Every mutation and
 every `dryRun` also reports `errors=N (+D) warnings=N (+D)`; a `dryRun` that *would* be rolled back
 says so and names the errors, because the delta alone is not a rollback oracle (one error can
 disappear as another appears). `allowErrors: true` skips the gate, not the diagnosis: an edit that
