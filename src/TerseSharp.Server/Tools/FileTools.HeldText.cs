@@ -13,8 +13,8 @@ public sealed partial class FileTools
     }
 
     private Task<string> Retried(HeldRetry retry, CancellationToken cancellationToken) =>
-        retry.Sent is { Length: > 0 } sent && EditTools.Held(retry.Token, "write_text") is { } written
-            ? Reworded(Unusable(retry) is { } refusal ? Result.Fail<RejectedEdit>(refusal) : HeldTexts.Edited(written, sent), retry, cancellationToken)
+        (retry.Sent.Length > 0 || retry.Direct.NewText is not null) && EditTools.Held(retry.Token, "write_text") is { } written
+            ? Reworded(Unusable(retry) is { } refusal ? Result.Fail<RejectedEdit>(refusal) : HeldTexts.Edited(written, retry.Sent), retry, cancellationToken)
             : Reedited(retry.Token, retry.Workspace, retry.Request, (root, held) => HeldEdits.Corrected(root, held, retry.Direct, retry.Edits), cancellationToken);
 
     private Task<string> Reworded(Result<RejectedEdit> edited, HeldRetry retry, CancellationToken cancellationToken)
@@ -39,6 +39,9 @@ public sealed partial class FileTools
         { Edits.Length: > 0, Direct: { OldText.Length: > 0 } or { NewText: not null } or { Section.Length: > 0 } } => Errors.Invalid(
             "edits= was passed together with a top-level oldText, newText or section, and the top-level edit would have been silently dropped",
             "put every edit in edits=, or send the single edit without edits="),
+        { Sent: [] } => Errors.Invalid(
+            "newText= came without oldText=, and this token holds a whole write_text file",
+            "pass the wrong lines as oldText= beside it, or replay the token with write_text content= to replace the whole file"),
         _ => null,
     };
 }

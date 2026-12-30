@@ -68,6 +68,31 @@ public sealed class HeldTextE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddMember_ForTwoMembersOneOfWhichThePolicyRefuses_SaysTheCorrectionReplacesThemAll()
+    {
+        var rejected = await CallAsync("add_member", new() { ["typeSymbolId"] = "HeldSeed", ["declarations"] = new[] { $"public static bool First(string path) => {Banned};", "public static bool Second(string path) => path.Length > 62;" } });
+
+        Assert.Contains("declaration= with every held member, the corrected one among them, because it replaces them all", rejected, StringComparison.Ordinal);
+
+        var landed = await CallAsync("add_member", new() { ["retryWith"] = Token(rejected), ["declarations"] = new[] { "public static bool First(string path) => path.Length > 61;", "public static bool Second(string path) => path.Length > 62;" } });
+        var source = await ReadAsync(SeedPath);
+
+        Assert.False(landed.Contains("ERROR", StringComparison.Ordinal), landed);
+        Assert.Contains("path.Length > 61", source, StringComparison.Ordinal);
+        Assert.Contains("path.Length > 62", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditText_WithNewTextAloneBesideAWriteTextToken_AsksForTheTextItReplaces()
+    {
+        var rejected = await CallAsync("write_text", new() { ["path"] = SamplePath, ["content"] = Sample(Banned) });
+        var refused = await CallAsync("edit_text", new() { ["retryWith"] = Token(rejected), ["newText"] = "path.Length > 1" });
+
+        Assert.StartsWith("ERROR InvalidArgument: newText= came without oldText=", refused, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(root, SamplePath)));
+    }
+
+    [Fact]
     public async Task EditText_WithATokenOfARejectedWriteText_ChangesOneLineOfTheHeldFileAndLandsIt()
     {
         var rejected = await CallAsync("write_text", new() { ["path"] = SamplePath, ["content"] = Sample(Banned) });

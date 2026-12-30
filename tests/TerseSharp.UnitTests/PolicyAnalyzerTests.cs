@@ -168,6 +168,21 @@ public sealed class PolicyAnalyzerTests
         PolicyCache.Forget();
     }
 
+    [Theory]
+    [InlineData("CA1305", "reject", "warning")]
+    [InlineData("CA1305", "warn", "info")]
+    [InlineData("CA1822", "reject", "warning")]
+    public async Task AnalyzeAsync_ForAnIdTheProjectReportsLower_RaisesItToWhatThePolicySays(string id, string action, string severity)
+    {
+        using var workspace = await OpenAsync("{}");
+
+        Assert.True((await AddAsync(workspace, "public string Shown(int value) => value.ToString();")).IsOk);
+
+        await SetPolicyAsync(workspace, "{\"policy\":{\"analyzers\":{\"" + id + "\":\"" + action + "\"}}}");
+
+        Assert.Equal(severity, SeverityOf(await ReportAsync(workspace, []), id));
+    }
+
     private static Task<string> ReportAsync(TemporaryWorkspace workspace, string[] ids) => AnalysisService.AnalyzeAsync(
         workspace.Workspace,
         workspace.Files.OrderServicePath,
@@ -179,10 +194,10 @@ public sealed class PolicyAnalyzerTests
         changed: false,
         cancellationToken: TestContext.Current.CancellationToken);
 
-    private static string? SeverityOf(string answer) => answer switch
+    private static string? SeverityOf(string answer, string id = "CA1002") => answer switch
     {
-        _ when answer.Contains("\nCA1002 warning ", StringComparison.Ordinal) => "warning",
-        _ when answer.Contains("\nCA1002 info ", StringComparison.Ordinal) => "info",
+        _ when answer.Contains("\n" + id + " warning ", StringComparison.Ordinal) => "warning",
+        _ when answer.Contains("\n" + id + " info ", StringComparison.Ordinal) => "info",
         _ => null,
     };
 

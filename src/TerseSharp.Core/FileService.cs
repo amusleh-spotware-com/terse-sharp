@@ -941,7 +941,10 @@ public static partial class FileService
             string After,
             Microsoft.CodeAnalysis.DocumentId? Document,
             bool IsNew,
-            string? Ending = null);
+            string? Ending = null)
+    {
+        public bool Gated { get; init; }
+    }
 
     private static async Task<Result<PendingWrite>> PreparedAsync(
         LoadedWorkspace workspace,
@@ -984,7 +987,7 @@ public static partial class FileService
             ids.AddRange(entry.IsNew ? updated.GetDocumentIdsWithFilePath(entry.Full) : LinkedIds(workspace.Solution, entry.Document!));
         }
 
-        return await EditGate.ApplyAsync(workspace, updated, ids, options, cancellationToken).ConfigureAwait(false);
+        return await EditGate.ApplyAsync(workspace, updated, ids, options with { Markup = Paired(workspace.Solution, pending) }, cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task<Result<string>> WriteTextManyAsync(
@@ -1035,7 +1038,7 @@ public static partial class FileService
 
         foreach (var entry in pending)
         {
-            var line = await PlainAsync(workspace, entry, dryRun, verbose, cancellationToken).ConfigureAwait(false);
+            var line = await PlainAsync(workspace, entry with { Gated = gated is not null }, dryRun, verbose, cancellationToken).ConfigureAwait(false);
             refused += line.StartsWith("ERROR ", StringComparison.Ordinal) ? 1 : 0;
             rendered.Add(line);
         }
@@ -1061,7 +1064,7 @@ public static partial class FileService
 
         var inside = workspace.Contains(entry.Full);
 
-        if (!dryRun && Rewrites(entry, inside) && await StoredIfUnchangedAsync(workspace, entry.Full, entry.Before, entry.After, cancellationToken).ConfigureAwait(false) is { } overtaken)
+        if (!dryRun && Rewrites(entry, inside) && await UnpairedAsync(workspace, entry, cancellationToken).ConfigureAwait(false) is { } overtaken)
             return overtaken.Render();
 
         return Shown(entry, default(TextWrite) with { DryRun = dryRun, Verbose = verbose }, inside);
@@ -2568,7 +2571,7 @@ public static partial class FileService
         if (gatedWrites.Exists(entry => string.Equals(entry.Full, write.Full, StringComparison.Ordinal)))
             return Result.Ok(GatedTally(Label(workspace, write, qualified), tally, request));
 
-        if (tally.Applied > 0 && !request.DryRun && await StoredIfUnchangedAsync(workspace, write.Full, write.Before, write.After, cancellationToken).ConfigureAwait(false) is { } overtaken)
+        if (tally.Applied > 0 && !request.DryRun && await UnpairedAsync(workspace, write with { Gated = gatedWrites.Count > 0 }, cancellationToken).ConfigureAwait(false) is { } overtaken)
             return Result.Fail<string>(overtaken);
 
         return Result.Ok(BatchResponse(write.Path, Label(workspace, write, qualified), write.Before, write.After, tally.Failed, tally.Notes, tally.Applied, tally.Total, request));

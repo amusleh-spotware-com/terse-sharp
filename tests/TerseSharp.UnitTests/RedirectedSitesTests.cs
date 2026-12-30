@@ -34,6 +34,18 @@ public sealed class RedirectedSitesTests
         Assert.StartsWith("NOTE the other configuration was not checked for the lines this edit changed: a project did not evaluate", note, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EditNoteAsync_WhenAProjectDoesNotEvaluate_NamesTheUnchangedLinesToo()
+    {
+        MsBuildBootstrap.Ensure();
+
+        using var workspace = new AdhocWorkspace();
+
+        var note = await RedirectedSites.EditNoteAsync(default, Change(workspace), "change_signature", TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("NOTE the other configuration was not checked for the lines this edit changed and the unchanged lines that name LongStep: a project did not evaluate", note, StringComparison.Ordinal);
+    }
+
     private static SolutionChange Change(AdhocWorkspace workspace)
     {
         var project = workspace.CurrentSolution

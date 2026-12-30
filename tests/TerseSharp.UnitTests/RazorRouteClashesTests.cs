@@ -57,6 +57,8 @@ public sealed class RazorRouteClashesTests
     [InlineData("<ProjectReference Include=\"Pages.csproj;Shop.csproj\" />", false)]
     [InlineData("<ProjectReference Include=\"Widgets.csproj\" Condition=\"false\" />", false)]
     [InlineData("<ProjectReference Include=\"Widgets.csproj\" ReferenceOutputAssembly=\"false\" />", false)]
+    [InlineData("<ProjectReference Include=\"Widgets.csproj\"><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>", false)]
+    [InlineData("<ProjectReference Include=\"Pages.csproj;Widgets.csproj\"><ReferenceOutputAssembly>true</ReferenceOutputAssembly></ProjectReference>", true)]
     public async Task Judge_ForAHostThatAlsoStartsAnApplication_CountsTheLibrariesItsProjectFileNames(string references, bool clash)
     {
         var folder = Directory.CreateTempSubdirectory("terse-routes-").FullName;

@@ -53,6 +53,23 @@ public sealed partial class LoadedWorkspace
         return true;
     }
 
+    internal void Adopt(DocumentId[] markup, SourceText text)
+    {
+        Sync.Disturb();
+
+        lock (historyGate)
+        {
+            foreach (var id in markup)
+            {
+                if (workspace.CurrentSolution.ContainsAdditionalDocument(id))
+                    TakeMarkup(workspace, id, text, PreservationMode.PreserveValue);
+
+                if (Solution.ContainsAdditionalDocument(id))
+                    Solution = Solution.WithAdditionalDocumentText(id, text);
+            }
+        }
+    }
+
     private Solution WithAbsorbed(Solution forked, string[] edited)
     {
         foreach (var id in ChangedIds(Solution, forked))
@@ -76,6 +93,9 @@ public sealed partial class LoadedWorkspace
 
         return texts;
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnAdditionalDocumentTextChanged")]
+    private static extern void TakeMarkup(Workspace workspace, DocumentId id, SourceText text, PreservationMode mode);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnDocumentTextChanged")]
     private static extern void TakeText(Workspace workspace, DocumentId id, SourceText text, PreservationMode mode);

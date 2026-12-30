@@ -168,13 +168,17 @@ public sealed partial class LoadedWorkspace : IDisposable
             .Select(id => after.GetDocument(id)?.FilePath)
             .OfType<string>();
 
-    public async Task<bool> TryApplyAsync(
+    public Task<bool> TryApplyAsync(Solution solution, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken) =>
+        TryApplyAsync(solution, changed, [], cancellationToken);
+
+    internal async Task<bool> TryApplyAsync(
         Solution solution,
         IReadOnlyList<DocumentId> changed,
+        MarkupRevision[] markup,
         CancellationToken cancellationToken)
     {
         var before = workspace.CurrentSolution;
-        var entry = await CaptureAsync(before, changed, cancellationToken).ConfigureAwait(false);
+        var entry = (await CaptureAsync(before, changed, cancellationToken).ConfigureAwait(false)) with { Markup = markup };
         var rebased = await RebasedAsync(solution, changed, cancellationToken).ConfigureAwait(false);
         var added = AddedByProject(before, solution, changed);
         var snapshots = new List<ProjectSnapshot>(added.Count);
@@ -251,21 +255,6 @@ public sealed partial class LoadedWorkspace : IDisposable
             dropped = Describe(history.Count, cause);
             history.Clear();
         }
-    }
-
-    public async Task<string> UndoAsync(CancellationToken cancellationToken)
-    {
-        HistoryEntry entry;
-
-        lock (historyGate)
-        {
-            if (history.Count is 0)
-                return dropped is null ? "nothing to undo" : "nothing to undo - " + dropped;
-
-            entry = history[^1];
-        }
-
-        return await RevertedAsync(entry, cancellationToken).ConfigureAwait(false);
     }
 
     public void Dispose()
@@ -578,8 +567,10 @@ public sealed partial class LoadedWorkspace : IDisposable
 
     internal sealed record HistoryEntry(IReadOnlyList<DocumentRevision> Documents, string[] Paths)
     {
+        public IReadOnlyList<MarkupRevision> Markup { get; init; } = [];
+
         public bool Covers(IReadOnlyList<string> paths) =>
-            Paths.Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
+            Paths.Concat(Markup.Select(static revision => revision.Full)).Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
     }
 
     private string? SourceSample() => Solution

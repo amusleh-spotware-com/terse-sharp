@@ -18,6 +18,7 @@ internal static class PolicyNote
         ("replace_symbol", > 1) => "fix=[\"<index>=<corrected declaration>\"] replaces only the wrong entries",
         ("add_member", > 1) => "declarations=, one entry per held declaration",
         ("replace_symbol_body", _) => "body= with the corrected body",
-        _ => "declaration= with the corrected declaration",
+        ("replace_symbol", _) => "declaration= with the corrected declaration, or fix=[\"add:<index>=<corrected helper>\"] for a held add= entry",
+        _ => "declaration= with every held member, the corrected one among them, because it replaces them all",
     };
 }

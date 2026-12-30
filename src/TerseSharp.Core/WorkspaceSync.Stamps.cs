@@ -2,6 +2,14 @@ namespace TerseSharp.Core;
 
 public sealed partial class WorkspaceSync
 {
+    private bool IsWrittenSinceTheLoad(string full)
+    {
+        var started = Volatile.Read(ref loadStartedTicks);
+        var written = Math.Max(File.GetCreationTimeUtc(full).Ticks, FileStamp.Of(full).Ticks);
+
+        return started > 0 && written >= started && written <= TimeProvider.System.GetUtcNow().UtcTicks;
+    }
+
     private async Task<bool> StampedAsync(LoadedWorkspace workspace, LoadedWorkspace.DocumentRevision document, string path, CancellationToken cancellationToken)
     {
         FileStamp? recorded = stamps.TryGetValue(path, out var known) ? known : null;

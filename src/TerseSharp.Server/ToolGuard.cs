@@ -152,15 +152,15 @@ public static partial class ToolGuard
     private static bool DotNetType(string? type) =>
         type is "cs" or "csharp" or "xaml" or "razor" or "cshtml";
 
-    private static GuardVerdict OnBash(string? command, string? cwd)
+    private static GuardVerdict OnBash(string? command, string? cwd, int depth = 0)
     {
         if (command is null)
             return Allowed;
 
         var sheltered = Sheltered(command);
-        var verdict = Decided(sheltered, cwd);
+        var verdict = Decided(sheltered, cwd, depth);
 
-        return Unsheltered(verdict.Denied ? Relieved(sheltered, cwd) ?? verdict : verdict);
+        return Unsheltered(verdict.Denied ? Relieved(sheltered, cwd, depth) ?? verdict : verdict);
     }
 
     private static string? Replaced(string segment, string? cwd)

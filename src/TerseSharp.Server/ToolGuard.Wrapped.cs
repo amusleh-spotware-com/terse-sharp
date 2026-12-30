@@ -8,37 +8,48 @@ public static partial class ToolGuard
 
     private static readonly SearchValues<string> WrapperMarks = SearchValues.Create(["sh", "env", "command", "builtin"], StringComparison.Ordinal);
 
-    private static GuardVerdict Decided(string command, string? cwd) => Wrapped(command, cwd) ?? Ruled(command, cwd);
+    private const int MaxNesting = 8;
 
-    private static GuardVerdict? Wrapped(string command, string? cwd)
+    private readonly record struct Wrapping(string Text, string? Cwd, int Depth);
+
+    private static GuardVerdict Decided(string command, string? cwd, int depth) => Wrapped(command, cwd, depth) ?? Ruled(command, cwd);
+
+    private static GuardVerdict? Wrapped(string command, string? cwd, int depth)
     {
-        if (!command.AsSpan().ContainsAny(WrapperMarks))
+        if (depth >= MaxNesting || !command.AsSpan().ContainsAny(WrapperMarks))
             return null;
 
-        var stages = Detached(Stages(command));
-        var bodies = Opaque(stages, Embodied(stages, command));
-        var directories = Directories(command, cwd, stages.Length);
+        var joined = Straightened(command);
+        var settled = Resolved(joined, Bodiless(joined)) ?? joined;
+
+        return Passes(settled).Select(text => Unwrapping(new Wrapping(text, cwd, depth))).FirstOrDefault(static refused => refused is not null);
+    }
+
+    private static GuardVerdict? Unwrapping(Wrapping wrapping)
+    {
+        var stages = Detached(Stages(wrapping.Text));
+        var bodies = Opaque(stages, Embodied(stages, wrapping.Text));
+        var directories = Directories(wrapping.Text, wrapping.Cwd, stages.Length);
+        var values = Assignments(wrapping.Text);
 
         for (var index = 0; index < stages.Length; index++)
         {
-            var place = directories is null ? new StageDirectory(cwd, false) : directories[index];
+            var place = directories is null ? new StageDirectory(wrapping.Cwd, false) : directories[index];
+            var inner = bodies[index] || stages[index].Fed ? null : Inner(stages[index].Text, values);
 
-            if (!bodies[index] && Enclosed(stages[index], place, cwd) is { } refused)
+            if (inner is not null && Enclosed(inner, place, wrapping) is { } refused)
                 return Whole(refused, stages[index], stages.Count(static stage => !stage.Fed) > 1);
         }
 
         return null;
     }
 
-    private static GuardVerdict? Enclosed(Stage stage, StageDirectory place, string? cwd)
+    private static GuardVerdict? Enclosed(string inner, StageDirectory place, Wrapping wrapping)
     {
-        var inner = stage.Fed || place.Adrift ? null : Unwrapped(stage.Text);
-
-        if (inner is null)
+        if (place.Adrift || Sited(inner, place.Here, wrapping.Cwd) is not { } sited)
             return null;
 
-        var located = string.Equals(place.Here, cwd, StringComparison.Ordinal) ? inner : "cd '" + place.Here + "'\n" + inner;
-        var verdict = OnBash(located, cwd);
+        var verdict = OnBash(sited, wrapping.Cwd, wrapping.Depth + 1);
 
         return verdict.Denied && !IsNap(verdict) ? verdict : null;
     }

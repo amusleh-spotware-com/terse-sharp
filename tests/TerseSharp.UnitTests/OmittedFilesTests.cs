@@ -65,6 +65,18 @@ public sealed class OmittedFilesTests
         Assert.Null(await OmittedFiles.LookupNoteAsync(await ScopeAsync(loaded), Token));
     }
 
+    [Fact]
+    public async Task LookupNoteAsync_ForAnOmittedFileDatedInTheFuture_NeverAsksForAReload()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(Token);
+
+        await WrittenAsync(loaded, "src/Fixture.Trading/Skewed.cs", "namespace Fixture.Trading;\n\npublic sealed class Skewed { public OrderService? Held { get; init; } }\n");
+        File.SetLastWriteTimeUtc(Path.Combine(loaded.Files.Root, "src", "Fixture.Trading", "Skewed.cs"), new DateTime(2090, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        Assert.StartsWith("HEURISTIC 1 line(s) name OrderService in a file no loaded project compiles: ", await OmittedFiles.LookupNoteAsync(await ScopeAsync(loaded), Token), StringComparison.Ordinal);
+        Assert.False(await loaded.SyncAsync(null, Token));
+    }
+
     private static async Task<TemporaryWorkspace> LinkingAsync(string linking, params (string Path, string Content)[] files)
     {
         var loaded = await TemporaryWorkspace.OpenAsync(Token);

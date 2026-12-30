@@ -18,8 +18,12 @@ internal static class RazorHostReferences
         .SelectMany(static include => include.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private static bool IsCertain(XElement item) =>
-        item.AncestorsAndSelf().All(static part => part.Attribute("Condition") is null)
-        && !item.Attributes("ReferenceOutputAssembly").Any(static output => string.Equals(output.Value, "false", StringComparison.OrdinalIgnoreCase));
+        item.AncestorsAndSelf().Concat(item.Elements()).All(static part => part.Attribute("Condition") is null && part.Name.LocalName is not ("Otherwise" or "Target"))
+        && !References(item).Any(static output => string.Equals(output.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> References(XElement item) => item.Attributes("ReferenceOutputAssembly")
+        .Select(static metadata => metadata.Value)
+        .Concat(item.Elements().Where(static metadata => metadata.Name.LocalName is "ReferenceOutputAssembly").Select(static metadata => metadata.Value));
 
     private static async Task<XDocument?> ReadAsync(string projectPath, CancellationToken cancellationToken)
     {

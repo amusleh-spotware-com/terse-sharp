@@ -42,8 +42,8 @@ public static class EditGate
         if (Blocked(report, policy, options.Tool) is { } failure)
             return Forgotten(workspace.Root, failure);
 
-        if (!await workspace.TryApplyAsync(change.After, change.Changed, cancellationToken).ConfigureAwait(false))
-            return Forgotten(workspace.Root, Rejection(workspace));
+        if (await PairedMarkup.RefusalAsync(workspace, change, options, cancellationToken).ConfigureAwait(false) is { } refused)
+            return Forgotten(workspace.Root, refused);
 
         workspace.Sync.Landed(errorFree: report is { Unresolved.Length: 0, Pending.Length: 0 });
 
@@ -860,7 +860,7 @@ public static class EditGate
             ? string.Create(CultureInfo.InvariantCulture, $"restore=missing - {Path.GetFileName(project.AsSpan())} has no project.assets.json, so its package types and generated global usings do not resolve; build once, then load_workspace reload=true and retry")
             : null;
 
-    private static TerseError Rejection(LoadedWorkspace workspace) =>
+    internal static TerseError Rejection(LoadedWorkspace workspace) =>
         workspace.TakeOvertaken() is { Length: > 0 } overtaken
             ? Errors.Overtaken([.. overtaken.Select(path => PositionFormat.Relative(workspace.Root, path))])
             : Errors.EditConflict("the workspace rejected the change");

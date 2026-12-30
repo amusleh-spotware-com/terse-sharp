@@ -91,10 +91,35 @@ public sealed partial class RetryTokenE2ETests(TerseServerFixture server)
         }
     }
 
+    [Fact]
+    public async Task EditText_WithAnotherEditOfAHeldFile_NamesTheHeldEditItReplaced()
+    {
+        const string Probe = "terse-held-replaced.md";
+        Dictionary<string, object?> passed = new() { ["path"] = Probe, ["oldText"] = "three", ["newText"] = "THREE" };
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "one\ntwo\nthree\n" });
+
+        try
+        {
+            object[] both = [Replaced("one", "ONE"), Replaced("two", "TWO")];
+            object[] correction = [passed];
+            var held = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["dryRun"] = true, ["edits"] = both });
+            var start = held.LastIndexOf('=') + 1;
+            var landed = await server.CallAsync("edit_text", new() { ["retryWith"] = held[start..held.IndexOf(' ', start)], ["edits"] = correction });
+
+            Assert.Contains("NOTE a passed edit replaced held edit 1 of 'terse-held-replaced.md', which is not applied: 'one'", landed, StringComparison.Ordinal);
+            Assert.Equal("one\nTWO\nTHREE", await OnDiskAsync(Probe));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
+        }
+    }
+
     private static Dictionary<string, object?> Created(string path, string text) => new() { ["path"] = path, ["newText"] = text };
 
     private static async Task<string> OnDiskAsync(string path) =>
-        (await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, path), TestContext.Current.CancellationToken)).TrimEnd();
+        (await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, path), TestContext.Current.CancellationToken)).ReplaceLineEndings("\n").TrimEnd();
 
     [GeneratedRegex(@"^retryWith=r\d+( applies this preview)?$")]
     private static partial Regex TokenLine();

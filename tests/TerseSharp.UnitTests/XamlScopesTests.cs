@@ -46,11 +46,19 @@ public sealed class XamlScopesTests
     [InlineData("http://schemas.microsoft.com/dotnet/2021/maui", 2)]
     [InlineData("http://xamarin.com/schemas/2014/forms", 2)]
     [InlineData("http://schemas.microsoft.com/winfx/2006/xaml/presentation", 1)]
-    public void OfName_ForTwoStateGroupsAndTheirStates_IsOneScopeForEachGroupInMauiAlone(string dialect, int expected)
-    {
-        var markup = $"<Grid xmlns=\"{dialect}\"><VisualStateGroup><Part /></VisualStateGroup><VisualStateGroup><Part /></VisualStateGroup></Grid>";
+    public void OfName_ForPartsOfTwoStateGroups_IsOneScopeForEachGroupInMauiAlone(string dialect, int expected) =>
+        Assert.Equal(expected, NameScopes($"<Grid xmlns=\"{dialect}\"><VisualStateGroup><Part /></VisualStateGroup><VisualStateGroup><Part /></VisualStateGroup></Grid>").Distinct().Count());
 
-        Assert.Equal(expected, NameScopes(markup).Distinct().Count());
+    [Theory]
+    [InlineData("http://schemas.microsoft.com/dotnet/2021/maui", 2)]
+    [InlineData("http://xamarin.com/schemas/2014/forms", 2)]
+    [InlineData("http://schemas.microsoft.com/winfx/2006/xaml/presentation", 1)]
+    public void OfName_ForTheStatesAndGroupsOfTwoMauiControls_IsOneScopeForEachControl(string dialect, int expected)
+    {
+        const string List = "<Button><VisualStateManager.VisualStateGroups><VisualStateGroup><VisualState /></VisualStateGroup><VisualStateGroup><VisualState /></VisualStateGroup></VisualStateManager.VisualStateGroups></Button>";
+        var markup = $"<Grid xmlns=\"{dialect}\">{List}{List}</Grid>";
+
+        Assert.Equal(expected, Parts(markup, "VisualState").Select(static state => XamlScopes.OfName(state.Element)).Distinct().Count());
         Assert.Equal(expected, Parts(markup, "VisualStateGroup").Select(static group => XamlScopes.OfName(group.Element)).Distinct().Count());
     }
 

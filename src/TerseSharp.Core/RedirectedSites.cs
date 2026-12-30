@@ -23,9 +23,12 @@ internal static class RedirectedSites
 
         var changed = sites is [] ? null : await WithinBudgetAsync(CheckedAsync(axes, change, sites, budget.Token), EditedLines, cancellationToken).ConfigureAwait(false);
 
-        return names is [] || changed?.StartsWith(Unproven, StringComparison.Ordinal) is true
-            ? changed
-            : NamedLines.Joined(changed, await WithinBudgetAsync(NamedAsync(axes, change, sites, names, budget.Token), Naming(names), cancellationToken).ConfigureAwait(false));
+        return (names, changed) switch
+        {
+            ([], _) => changed,
+            (_, { } note) when note.StartsWith(Unproven, StringComparison.Ordinal) => note.Replace(EditedLines, EditedLines + " and " + Naming(names), StringComparison.Ordinal),
+            _ => NamedLines.Joined(changed, await WithinBudgetAsync(NamedAsync(axes, change, sites, names, budget.Token), Naming(names), cancellationToken).ConfigureAwait(false)),
+        };
     }
 
     internal static Task<string?> CheckedAsync(LoadAxes axes, SolutionChange change, EditedSite[] sites, CancellationToken cancellationToken) =>

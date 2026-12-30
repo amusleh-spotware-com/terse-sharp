@@ -26,6 +26,25 @@ public sealed class UnwrittenUsesTests
     public void Read_ForAMemberTheLanguageCallsItself_NamesTheConstruct(string members, string? expected) =>
         Assert.Equal(expected, UnwrittenUses.Read(First("class A : I { " + members + " }")));
 
+    [Theory]
+    [InlineData("interface I; class A : I { public void Add(int item) { } }", "Add", null)]
+    [InlineData("class A : System.Collections.Generic.List<int> { public void Add(string item) { } }", "Add", "a collection initializer")]
+    [InlineData("interface I; class A : I { public void Dispose() { } }", "Dispose", null)]
+    [InlineData("class A : System.IDisposable { public void Dispose() { } }", "Dispose", "using")]
+    [InlineData("ref struct A { public void Dispose() { } }", "Dispose", "using")]
+    [InlineData("class A { public System.Threading.Tasks.ValueTask DisposeAsync() => default; }", "DisposeAsync", "using")]
+    public async Task Declared_ForAMemberOnlySomeTypesOfferTheLanguage_AsksTheType(string source, string member, string? expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(token);
+
+        var compilation = await Added(loaded.Workspace.Solution.Projects.Single(), "A.cs", source).GetCompilationAsync(token);
+        var symbol = compilation!.GetTypeByMetadataName("A")!.GetMembers(member).Single();
+
+        Assert.Equal(expected, UnwrittenSymbols.Declared(symbol).SingleOrDefault());
+    }
+
     [Fact]
     public void Read_ForAnAddOfATypeThatIsNoCollection_NamesNothing() =>
         Assert.Null(UnwrittenUses.Read(First("class A { public int Add(int left, int right) => left + right; }")));

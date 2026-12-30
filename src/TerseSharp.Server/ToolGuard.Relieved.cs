@@ -7,14 +7,14 @@ public static partial class ToolGuard
     private static readonly SearchValues<char> Unlinkable = SearchValues.Create("<\\(`#");
     private static readonly SearchValues<char> Joints = SearchValues.Create(";&|\n(){}`");
 
-    private static GuardVerdict? Relieved(string command, string? cwd) =>
-        Eased(command, cwd) ?? (Unfolded(command) is { } unfolded ? Passing(unfolded, cwd) ?? Eased(unfolded, cwd) : null);
+    private static GuardVerdict? Relieved(string command, string? cwd, int depth) =>
+        Eased(command, cwd, depth) ?? (Unfolded(command) is { } unfolded ? Passing(unfolded, cwd, depth) ?? Eased(unfolded, cwd, depth) : null);
 
-    private static GuardVerdict? Eased(string command, string? cwd) =>
-        Passing(Unwritten(command), cwd) ?? Passing(Unfed(command), cwd);
+    private static GuardVerdict? Eased(string command, string? cwd, int depth) =>
+        Passing(Unwritten(command), cwd, depth) ?? Passing(Unfed(command), cwd, depth);
 
-    private static GuardVerdict? Passing(string? command, string? cwd) =>
-        command is not null && Decided(command, cwd) is { Denied: false } allowed ? allowed : null;
+    private static GuardVerdict? Passing(string? command, string? cwd, int depth) =>
+        command is not null && Decided(command, cwd, depth) is { Denied: false } allowed ? allowed : null;
 
     private static string? Unfed(string command) =>
         Without(command, Spanning, FeedsData) is var rest && rest.Length < command.Length ? rest : null;

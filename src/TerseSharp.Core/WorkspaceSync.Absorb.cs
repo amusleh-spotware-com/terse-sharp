@@ -12,9 +12,8 @@ public sealed partial class WorkspaceSync
     internal bool NoticeFresh(string path)
     {
         var full = Path.GetFullPath(path);
-        var started = Volatile.Read(ref loadStartedTicks);
 
-        if (started is 0 || stamps.ContainsKey(full) || Math.Max(File.GetCreationTimeUtc(full).Ticks, FileStamp.Of(full).Ticks) < started)
+        if (stamps.ContainsKey(full) || !IsWrittenSinceTheLoad(full))
             return false;
 
         Notice(full);

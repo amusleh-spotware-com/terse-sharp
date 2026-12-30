@@ -18,7 +18,7 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
             ? documents.Where(document => string.Equals(TestScope.Of(document.Project), half, StringComparison.Ordinal))
             : documents;
 
-        return new(NamesOf(symbol), kept) { Confined = confined, Shapes = NamelessShape.Declared(symbol), Unwritten = UnwrittenUses.Declared(symbol) };
+        return new(NamesOf(symbol), kept) { Confined = confined, Shapes = NamelessShape.Declared(symbol), Unwritten = UnwrittenSymbols.Declared(symbol) };
     }
 
     public static InactiveReach Of(SolutionChange change, DeclaredShape[] altered)

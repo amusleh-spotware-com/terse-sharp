@@ -7,15 +7,12 @@ public readonly record struct XamlPosition(int Line, int Column);
 
 internal static class XamlScopes
 {
-    public static XamlPosition OfName(XElement element)
+    public static XamlPosition OfName(XElement element) => element switch
     {
-        var scope = IsMauiGroup(element) ? element : element.Parent;
-
-        while (scope is not null && !OpensNames(scope))
-            scope = scope.Parent;
-
-        return PositionOf(scope);
-    }
+        _ when IsMauiGroup(element) => PositionOf(element.Parent),
+        { Name.LocalName: "VisualState" } when element.Ancestors().FirstOrDefault(IsMauiGroup) is { Parent: { } list } => PositionOf(list.Elements().First(IsMauiGroup)),
+        _ => PositionOf(element.Ancestors().FirstOrDefault(OpensNames)),
+    };
 
     public static XamlPosition OfKey(XElement element) => PositionOf(element.Parent);
 

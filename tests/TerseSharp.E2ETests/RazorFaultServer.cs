@@ -10,6 +10,8 @@ public sealed class RazorFaultServer : IAsyncLifetime
 
     private string SolutionPath => Path.Combine(root, "RazorSolution.slnx");
 
+    public string PathOf(string relative) => Path.Combine(root, relative);
+
     public async ValueTask InitializeAsync()
     {
         TerseTempSolution.Copy(Fixture, root);

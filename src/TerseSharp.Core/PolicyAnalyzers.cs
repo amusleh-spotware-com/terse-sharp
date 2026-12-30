@@ -41,9 +41,11 @@ internal static class PolicyAnalyzers
     {
         var reported = await ProjectDiagnostics.RunAsync(compilation, project, analyzers, cancellationToken).ConfigureAwait(false);
         var asked = await AskedAsync(project, compilation, wanted, cancellationToken).ConfigureAwait(false);
-        var known = reported.Select(static diagnostic => (diagnostic.Id, diagnostic.Location)).ToHashSet();
+        var held = reported.ToLookup(static diagnostic => (diagnostic.Id, diagnostic.Location));
+        var raised = asked.Where(diagnostic => held[(diagnostic.Id, diagnostic.Location)].All(known => known.Severity < diagnostic.Severity)).ToArray();
+        var replaced = raised.Select(static diagnostic => (diagnostic.Id, diagnostic.Location)).ToHashSet();
 
-        return reported.AddRange(asked.Where(diagnostic => !known.Contains((diagnostic.Id, diagnostic.Location))));
+        return [.. reported.Where(diagnostic => !replaced.Contains((diagnostic.Id, diagnostic.Location))), .. raised];
     }
 
     private static async Task<ImmutableArray<Diagnostic>> AskedAsync(Project project, Compilation compilation, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)

@@ -173,6 +173,85 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
     private const string Order = "src/Fixture.Blazor/Models/Order.cs";
     private const string Dashboard = "src/Fixture.Blazor/Components/Dashboard.razor";
 
+    [Theory]
+    [InlineData("edit_text")]
+    [InlineData("write_text")]
+    public async Task ABatchWithAReadOnlyMarkupFile_IsRefusedAndLeavesBothFilesAsTheyWere(string tool)
+    {
+        var before = await BothAsync();
+        var refused = string.Empty;
+
+        File.SetAttributes(server.PathOf(Dashboard), FileAttributes.ReadOnly);
+
+        try
+        {
+            refused = tool is "edit_text" ? await RenamedAsync("Symbol", "Ticker", "Ticker") : await RewrittenAsync();
+        }
+        finally
+        {
+            File.SetAttributes(server.PathOf(Dashboard), FileAttributes.Normal);
+        }
+
+        Assert.StartsWith("ERROR ReadOnly", refused, StringComparison.Ordinal);
+        Assert.Equal(before, await BothAsync());
+    }
+
+    [Fact]
+    public async Task WriteText_RewritingAMemberAndItsUseInMarkup_LandsBothAndUndoRevertsBoth()
+    {
+        var before = await BothAsync();
+        var landed = await RewrittenAsync();
+        var after = await BothAsync();
+        var undone = await server.CallAsync("undo_last_change", []);
+        var errors = await server.CallAsync("get_diagnostics", new() { ["severity"] = "error" });
+
+        Assert.DoesNotContain("ERROR ", landed, StringComparison.Ordinal);
+        Assert.All(before.Zip(after), static pair => Assert.NotEqual(pair.First, pair.Second));
+        Assert.Contains("reverted the last change", undone, StringComparison.Ordinal);
+        Assert.Equal(before, await BothAsync());
+        Assert.DoesNotContain("CS1061", errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("ERROR ", errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UndoLastChange_WhenTheMarkupOfTheBatchWasSavedSince_RefusesAndKeepsBothFiles()
+    {
+        var before = await BothAsync();
+
+        await RenamedAsync("Symbol", "Ticker", "Ticker");
+        await File.AppendAllTextAsync(server.PathOf(Dashboard), "<p>saved outside</p>\n", TestContext.Current.CancellationToken);
+
+        var saved = await BothAsync();
+        var refused = await server.CallAsync("undo_last_change", []);
+        var kept = await BothAsync();
+
+        await RenamedAsync("Ticker", "Symbol", "Symbol");
+        await File.WriteAllBytesAsync(server.PathOf(Dashboard), before[1], TestContext.Current.CancellationToken);
+
+        Assert.Contains("nothing to undo - ", refused, StringComparison.Ordinal);
+        Assert.Contains("Dashboard.razor", refused, StringComparison.Ordinal);
+        Assert.Equal(saved, kept);
+    }
+
+    private async Task<byte[][]> BothAsync() =>
+    [
+        await File.ReadAllBytesAsync(server.PathOf(Order), TestContext.Current.CancellationToken),
+        await File.ReadAllBytesAsync(server.PathOf(Dashboard), TestContext.Current.CancellationToken),
+    ];
+
+    private async Task<string> RewrittenAsync()
+    {
+        object[] files = [await FileAsync(Order, "string Symbol", "string Ticker"), await FileAsync(Dashboard, "@row.Symbol", "@row.Ticker")];
+
+        return await server.CallAsync("write_text", new() { ["files"] = files });
+    }
+
+    private async Task<Dictionary<string, object?>> FileAsync(string path, string from, string to) => new()
+    {
+        ["path"] = path,
+        ["content"] = (await File.ReadAllTextAsync(server.PathOf(path), TestContext.Current.CancellationToken)).Replace(from, to, StringComparison.Ordinal),
+    };
+
     private Task<string> RenamedAsync(string from, string to, string used) => server.CallAsync("edit_text", new()
     {
         ["edits"] = new object[]

@@ -20,7 +20,7 @@ public static class ProjectGlobs
     internal static string? AssetsFile(string projectPath) => Remembered(projectPath)?.AssetsFile;
 
     internal static bool DeclaresTestPackage(string projectPath, string? framework, bool evaluate) =>
-        Known(projectPath) is { Tests: true } || (evaluate && Remembered(projectPath, framework) is { Tests: true });
+        (evaluate ? Remembered(projectPath, framework) : Known(projectPath)) is { Tests: true };
 
     private static ProjectShape? Known(string projectPath) =>
         Stamp(projectPath) is { } key && Shapes.TryGetValue(key, out var known) ? known : null;

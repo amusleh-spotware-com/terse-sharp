@@ -64,8 +64,10 @@ public sealed class UnrestoredProjectsTests
         }
     }
 
-    [Fact]
-    public async Task Of_ForAnUnrestoredProjectWithATestPackageForOneFramework_CallsOnlyThatFrameworkATest()
+    [Theory]
+    [InlineData("'$(TargetFramework)' == 'net11.0'")]
+    [InlineData("'$(TargetFramework)' != 'netstandard2.0'")]
+    public async Task Of_ForAnUnrestoredProjectWithATestPackageForOneFramework_CallsOnlyThatFrameworkATest(string condition)
     {
         var directory = Directory.CreateTempSubdirectory("terse-framework-");
 
@@ -73,7 +75,7 @@ public sealed class UnrestoredProjectsTests
         {
             var path = Path.Combine(directory.FullName, "Checks.csproj");
 
-            await File.WriteAllTextAsync(path, """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net11.0;netstandard2.0</TargetFrameworks></PropertyGroup><ItemGroup Condition="'$(TargetFramework)' == 'net11.0'"><PackageReference Include="xunit.v3" Version="3.0.0" /></ItemGroup></Project>""", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path, $$"""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net11.0;netstandard2.0</TargetFrameworks></PropertyGroup><ItemGroup Condition="{{condition}}"><PackageReference Include="xunit.v3" Version="3.0.0" /></ItemGroup></Project>""", TestContext.Current.CancellationToken);
 
             using var workspace = new AdhocWorkspace();
 

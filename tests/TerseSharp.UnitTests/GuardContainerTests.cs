@@ -18,6 +18,9 @@ public sealed class GuardContainerTests : IDisposable
     [InlineData("podman run --rm img bash -c 'dotnet build && dotnet test'")]
     [InlineData("wsl -d Ubuntu -- bash -c 'dotnet test'")]
     [InlineData("docker run --rm \\\n  -v \"$PWD:/src\" \\\n  img \\\n  dotnet test")]
+    [InlineData("docker run --rm img:1 \\\n  bash -c 'dotnet test' # note")]
+    [InlineData("docker run --rm img:1 \\\n  dotnet test # it's a note")]
+    [InlineData("# note\ndocker run --rm img:1 \\\n  dotnet test")]
     [InlineData("docker run --rm -i img bash <<'EOF'\ncd /src && dotnet test\nEOF")]
     [InlineData("docker run --rm -i \\\n  img bash <<'EOF'\ndotnet test\nEOF")]
     [InlineData("wsl -d Ubuntu -- bash -s <<'EOF'\ndotnet test\nEOF")]
@@ -39,6 +42,8 @@ public sealed class GuardContainerTests : IDisposable
     [InlineData("docker run --rm \\\n  img \\\n  dotnet test\ndotnet build")]
     [InlineData("docker run --rm img npm test && \\\n  dotnet build")]
     [InlineData("# docker run img \\\ndotnet test")]
+    [InlineData("docker run --rm img # note \\\ndotnet build")]
+    [InlineData("docker run --rm \\\n  img true # note\ndotnet build")]
     [InlineData("npm run \\\n  img \\\n  && dotnet test")]
     public void Guard_ForAReplacedCommandBesideAContainer_DeniesItAndRewritesNothing(string template)
     {

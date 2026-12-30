@@ -1560,8 +1560,8 @@ context.RejectWrite() is { } rejection
 
         var edits = corrected(edit.Root, held);
 
-        if (!edits.IsOk)
-            return Task.FromResult(edits.Error!.Render());
+        if (edits is not { IsOk: true, Value: { } merged })
+            return Task.FromResult(edits.Error?.Render() ?? string.Empty);
 
         var replay = request with { Usings = request.Usings ?? edit.Usings };
 
@@ -1569,7 +1569,7 @@ context.RejectWrite() is { } rejection
             workspace,
             edit.Targets[0],
             async loaded => EditTools.Elsewhere(edit.Root, loaded.Root)
-                ?? await EditReplay.ReplayedAsync(loaded.Root, edits.Value!, pending => EditedAsync(loaded, edit.Targets[0], replay, null, pending, null, cancellationToken), cancellationToken).ConfigureAwait(false),
+                ?? HeldReplacement.Noted(await EditReplay.ReplayedAsync(loaded.Root, merged, pending => EditedAsync(loaded, edit.Targets[0], replay, null, pending, null, cancellationToken), cancellationToken).ConfigureAwait(false), held, merged),
             true,
             cancellationToken);
     }

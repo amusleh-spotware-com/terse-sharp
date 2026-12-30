@@ -12,9 +12,6 @@ internal static class UnwrittenUses
 
     private static readonly string[] QueryMethods = ["Select", "SelectMany", "Where", "Join", "GroupJoin", "GroupBy", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending"];
 
-    public static string[] Declared(ISymbol symbol) =>
-        [.. symbol.DeclaringSyntaxReferences.Select(static reference => Read(reference.GetSyntax())).OfType<string>().Distinct(StringComparer.Ordinal)];
-
     public static string? Read(SyntaxNode declaration) => declaration switch
     {
         ConversionOperatorDeclarationSyntax => "a conversion",

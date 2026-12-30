@@ -375,9 +375,9 @@ A number is the limit. *Always* means also without a `policy` section.
 
 - **Blocked in a .NET tree:** built-in reads and edits of `.cs`, `.razor`, `.xaml`, `.resx`, `.csproj`, `.sln` and friends; shell text
   tools (`grep`, `cat`, `sed`, `ls`…); `dotnet build`, `test`, `format`, `clean` and `list package`; `git status`, `diff`, `log`,
-  `ls-files` and tag listings; a `sleep` longer than two seconds.
-- **Allowed:** `dotnet restore`, `pack`, `publish` and `run`, `git blame`, every git command that changes history, and anything
-  outside a .NET tree.
+  `ls-files` and tag listings; a `sleep` longer than two seconds. Also behind `bash -c`, `env` or `command`.
+- **Allowed:** `dotnet restore`, `pack`, `publish` and `run`, `git blame`, every git command that changes history, what runs in
+  `docker`, `podman` or `wsl`, and anything outside a .NET tree.
 - A compound command keeps running without its replaced part when that is provably safe.
 - While no server is connected, built-in tools go through with a note to reconnect with `/mcp`.
 - `terse uninstall` removes the guard. `TERSE_GUARD_LOG=<path>` logs each decision.

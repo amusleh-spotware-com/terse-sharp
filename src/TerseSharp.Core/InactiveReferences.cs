@@ -27,7 +27,7 @@ internal static class InactiveReferences
         if (altered is [])
             return null;
 
-        var altering = InactiveReach.Of(change, altered);
+        var altering = await UnwrittenSymbols.ConfirmedAsync(InactiveReach.Of(change, altered), change, cancellationToken).ConfigureAwait(false);
         var reach = tool is "rename_symbol" ? altering with { Shapes = [] } : altering;
         var sites = await FindAsync(workspace, change.After, reach, cancellationToken).ConfigureAwait(false);
 

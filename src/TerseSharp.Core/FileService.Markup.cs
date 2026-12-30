@@ -9,6 +9,17 @@ public static partial class FileService
 
     private static bool IsMarkup(PendingWrite write) => write.Document is null && RazorDocument.IsRazor(write.Full);
 
+    private static bool IsPaired(Solution solution, PendingWrite write) =>
+        IsMarkup(write) && !string.Equals(write.Before, write.After, StringComparison.Ordinal) && MarkupFork.Holds(solution, write.Full);
+
+    private static MarkupRevision[] Paired(Solution solution, List<PendingWrite> writes) =>
+        [.. writes.Where(write => IsPaired(solution, write)).Select(static write => new MarkupRevision(write.Full, write.Before, write.After))];
+
+    private static async Task<TerseError?> UnpairedAsync(LoadedWorkspace workspace, PendingWrite write, CancellationToken cancellationToken) =>
+        write.Gated && IsPaired(workspace.Solution, write)
+            ? null
+            : await StoredIfUnchangedAsync(workspace, write.Full, write.Before, write.After, cancellationToken).ConfigureAwait(false);
+
     private static async Task<Solution> WithMarkupAsync(Solution solution, List<PendingWrite> writes, CancellationToken cancellationToken)
     {
         var forked = solution;

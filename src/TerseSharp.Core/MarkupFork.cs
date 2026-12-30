@@ -17,23 +17,29 @@ internal static class MarkupFork
         return ids.Aggregate(solution, (forked, id) => forked.WithAdditionalDocumentText(id, source));
     }
 
-    public static async Task AdoptAsync(LoadedWorkspace workspace, string full, string text, CancellationToken cancellationToken)
+    public static bool Holds(Solution solution, string full) => Ids(solution, full).Length > 0;
+
+    public static async Task<bool> AdoptAsync(LoadedWorkspace workspace, string full, string text, CancellationToken cancellationToken)
     {
-        var held = workspace.Solution;
-        var written = await WithAsync(held, full, text, cancellationToken).ConfigureAwait(false);
+        var ids = RazorDocument.IsRazor(full) ? Ids(workspace.Solution, full) : [];
 
-        if (ReferenceEquals(held, written))
-            return;
+        if (ids.Length is 0)
+            return false;
 
-        await workspace.AdoptAsync(written, cancellationToken).ConfigureAwait(false);
+        workspace.Adopt(ids, SourceText.From(text, await EncodedFile.EncodingAsync(full, cancellationToken).ConfigureAwait(false)));
         RazorGeneratedMap.Forget();
+
+        return true;
     }
 
     public static Solution Unwritten(Solution held, Solution forked) => forked
         .GetChanges(held)
         .GetProjectChanges()
         .SelectMany(static change => change.GetChangedAdditionalDocuments())
-        .Aggregate(forked, (current, id) => held.GetAdditionalDocument(id) is { } document && document.TryGetText(out var text) ? current.WithAdditionalDocumentText(id, text) : current);
+        .Aggregate(forked, (current, id) => held.GetAdditionalDocument(id) is { } document && document.TryGetText(out var text) && !Reads(current, id, text) ? current.WithAdditionalDocumentText(id, text) : current);
+
+    private static bool Reads(Solution solution, DocumentId id, SourceText text) =>
+        solution.GetAdditionalDocument(id) is { } document && document.TryGetText(out var held) && held.ContentEquals(text);
 
     private static DocumentId[] Ids(Solution solution, string full) =>
     [

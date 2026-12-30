@@ -6,12 +6,10 @@ namespace TerseSharp.Server;
 public static partial class ToolGuard
 {
     private const string EscapedInQuotes = "\\\uE000";
-    private const string ChangeDirectory = "--chdir=";
 
     private static readonly SearchValues<char> ComputedInQuotes = SearchValues.Create("$`\\");
     private static readonly string[] ScriptShells = ["bash", "sh", "zsh", "dash", "ksh"];
     private static readonly string[] BuiltinPrefixes = ["command ", "builtin "];
-    private static readonly string[] EmptyEnvironment = ["-", "-i", "--ignore-environment"];
 
     private static string? Unwrapped(string segment)
     {
@@ -31,22 +29,6 @@ public static partial class ToolGuard
             _ => null,
         };
     }
-
-    private static string? Enveloped(ReadOnlySpan<string> words) => words switch
-    {
-        ["-C" or "--chdir", var folder, .. var rest] => Moved(folder, rest),
-        ["-u" or "--unset", _, .. var rest] => Enveloped(rest),
-        [var word, .. var rest] when word.StartsWith(ChangeDirectory, StringComparison.Ordinal) => Moved(word[ChangeDirectory.Length..], rest),
-        [var word, .. var rest] when SetsEnvironment(word) => Enveloped(rest),
-        [not ['-', ..], ..] => string.Join(' ', words),
-        _ => null,
-    };
-
-    private static bool SetsEnvironment(string word) =>
-        IsAssignment(Bare(word)) || EmptyEnvironment.Contains(word, StringComparer.Ordinal);
-
-    private static string? Moved(string folder, ReadOnlySpan<string> words) =>
-        Enveloped(words) is { } inner ? "cd " + folder + " && " + inner : null;
 
     private static string? Script(ReadOnlySpan<string> words)
     {
@@ -78,13 +60,23 @@ public static partial class ToolGuard
 
     private static ReadOnlySpan<char> Unprefixed(ReadOnlySpan<char> statement)
     {
+        var rest = statement;
+
+        while (Prefix(rest) is > 0 and var width)
+            rest = rest[width..].TrimStart();
+
+        return rest;
+    }
+
+    private static int Prefix(ReadOnlySpan<char> statement)
+    {
         foreach (var prefix in BuiltinPrefixes)
         {
             if (statement.StartsWith(prefix, StringComparison.Ordinal))
-                return Unprefixed(statement[prefix.Length..].TrimStart());
+                return prefix.Length;
         }
 
-        return statement;
+        return 0;
     }
 
     [GeneratedRegex(@"\$\{?[\d@*#]")]
