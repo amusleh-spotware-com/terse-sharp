@@ -31,6 +31,9 @@ public static class FormatService
             ? await CodeFixService.ApplyAsync(workspace.Solution, documents, request with { Touched = scope.Touched }, cancellationToken).ConfigureAwait(false)
             : new FixOutcome(workspace.Solution, []);
 
+        if (request.Mode is FixMode.Style or FixMode.All)
+            outcome = outcome with { Solution = await SortedImports.InAsync(outcome.Solution, documents, cancellationToken).ConfigureAwait(false) };
+
         var updated = request.Reformats
             ? await RewriteAsync(outcome.Solution, documents, Rewriter(request, scope.Touched), cancellationToken).ConfigureAwait(false)
             : outcome.Solution;
@@ -375,6 +378,9 @@ public static class FormatService
         CancellationToken cancellationToken)
     {
         var styled = await CodeFixService.ApplyAsync(workspace.Solution, documents, request with { Mode = FixMode.Style }, cancellationToken).ConfigureAwait(false);
+
+        styled = styled with { Solution = await SortedImports.InAsync(styled.Solution, documents, cancellationToken).ConfigureAwait(false) };
+
         var fixedUp = await CodeFixService.ApplyAsync(styled.Solution, documents, request with { Mode = FixMode.Analyzers }, cancellationToken).ConfigureAwait(false);
         string[] unfixed = [.. styled.Unfixed, .. fixedUp.Unfixed];
 

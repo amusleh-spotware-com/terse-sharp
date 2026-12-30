@@ -429,9 +429,8 @@ multi-member `add_member` leaves behind never need a shell rewrite. It edits tri
 so a raw string literal is safe. `cleanup fix=all` and `fix=usings` fold too; `fix=style` and
 `fix=analyzers` do not reformat at all.
 
-**`cleanup` removes unused `using` directives; it never reorders the ones already there** - sorting the
-block System-first is a rewrite neither CI command makes. A directive `usings=` adds still lands
-sorted. **And a run that REFORMATTED text where no `.editorconfig` at or above those files sets
+**`cleanup` removes unused `using` directives, and sorts them only where `dotnet format style` does**: `fix=style`, `ci` and
+`all`, when `.editorconfig` sets `dotnet_sort_system_directives_first` or `dotnet_separate_import_directive_groups`. **And a run that REFORMATTED text where no `.editorconfig` at or above those files sets
 `indent_style` says so**: whitespace then follows Roslyn's own defaults, which may not be the repo's
 convention, and a ReSharper `*.sln.DotSettings` is read for indentation and cast spacing only. `fix=style`, `fix=analyzers` and
 `fix=ci` never reformat, so they never say it, and a run that changed nothing says nothing.
