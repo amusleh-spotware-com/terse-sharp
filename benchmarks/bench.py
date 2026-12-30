@@ -5,6 +5,8 @@
 
 A scenario is a list of steps {"tool", "variants": [arguments, ...], "rounds": n}. Every variant runs `rounds` times;
 the first call of a step is its cold figure. Edits must be dry runs: the solution is never written.
+--only "search_text,find_files" keeps the steps whose name starts with one of these. Runs wait for each other machine-wide:
+two at once measure each other, and a large solution takes several gigabytes.
 """
 import argparse, collections, glob, json, os, subprocess, sys, tempfile, time
 
@@ -66,10 +68,49 @@ def median(values):
     return ordered[len(ordered) // 2] if ordered else 0
 
 
+def alone():
+    path = os.path.join(tempfile.gettempdir(), "terse-bench.lock")
+    while True:
+        try:
+            handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR)
+            os.write(handle, str(os.getpid()).encode())
+            os.close(handle)
+            return path
+        except FileExistsError:
+            if not running(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            time.sleep(0.5)
+
+
+def running(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            owner = int(file.read() or 0)
+    except (OSError, ValueError):
+        return os.path.exists(path) and time.time() - os.path.getmtime(path) < 5
+    if os.name == "nt":
+        return str(owner) in subprocess.run(["tasklist", "/fi", f"PID eq {owner}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
+    return os.path.exists(f"/proc/{owner}")
+
+
 def measure(options):
+    lock = alone()
+    try:
+        measured(options)
+    finally:
+        os.remove(lock)
+
+
+def measured(options):
     home = tempfile.mkdtemp(prefix="terse-bench-")
     with open(options.scenario, encoding="utf-8") as file:
         steps = json.load(file)
+    if options.only:
+        wanted = tuple(name.strip() for name in options.only.split(","))
+        steps = [step for step in steps if step.get("name", step["tool"]).startswith(wanted)]
     server = Server(options.terse, options.solution, home)
     labels, failed = ["load"], []
     started = time.perf_counter()
@@ -134,6 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("--solution")
     parser.add_argument("--scenario")
     parser.add_argument("--out")
+    parser.add_argument("--only")
     parser.add_argument("--compare", nargs=2)
     chosen = parser.parse_args()
     compare(chosen.compare) if chosen.compare else measure(chosen)
