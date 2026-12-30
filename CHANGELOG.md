@@ -14,6 +14,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 - **A saving is counted only where the built-in cost is known.** The characters of a file count once per session, up to 100,000: an outline or a member is measured against the whole file, a read of some lines or a clipped read only against what it returned, and a later call on the same file has nothing left to count against and shows as a cost. `build`, `run_tests`, `rerun_failed`, `list_tests` and `clean` count the text `dotnet` printed, up to 30,000 characters. Every other tool is shown as not measured.
 - The dashboard is a Blazor WebAssembly app of 2.4 MB inside the package. It is served on `localhost` by the `terse dashboard` process alone, with a new key for each run, so the MCP server opens no port. Nothing is sent anywhere.
 
+### Changed
+
+- **The README and the NuGet page are short.** Installing comes first, each topic is a few lines, and the reference - every policy rule, the settings, the guard's list, the dashboard's storage, the tool list - is folded in the README. The NuGet page links to it.
+
 ## [0.93.1] - 2026-12-30
 
 ### Fixed
