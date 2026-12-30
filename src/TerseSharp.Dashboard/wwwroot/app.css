@@ -209,11 +209,15 @@ select { max-width: 230px; }
 
 .hero details { margin-top: 12px; font-size: 13.5px; }
 
-.hero details p { max-width: 74ch; margin-top: 8px; }
+.hero details p, .card details p { max-width: 74ch; margin-top: 8px; }
 
 summary { cursor: pointer; color: var(--accent-ink); font-weight: 500; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 14px; margin-bottom: 16px; }
+
+.tiles.quarters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.tile.wide { grid-column: span 2; }
 
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 15px 17px; min-width: 0; }
 
@@ -389,6 +393,8 @@ td small { display: block; }
 
 .scroll { max-height: 330px; overflow: auto; }
 
+.scroll td:first-child { white-space: nowrap; }
+
 .scroll th { position: sticky; top: 0; background: var(--surface); }
 
 .pager { display: flex; align-items: center; gap: 8px; padding: 11px 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
@@ -453,6 +459,8 @@ details pre { margin-top: 8px; }
 
 .card details { padding: 8px 0; border-top: 1px solid var(--line); }
 
+.card .method { margin-top: 12px; font-size: 13.5px; }
+
 .card details summary code { overflow-wrap: anywhere; margin-right: 8px; }
 
 form { display: grid; gap: 14px; }
@@ -507,7 +515,7 @@ form label { display: grid; gap: 5px; font-size: 13.5px; font-weight: 500; }
     .rail span { display: none; }
     .brand { padding: 0; }
     .card, .card.wide, .card.half { grid-column: 1 / -1; }
-    .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tiles, .tiles.quarters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {
@@ -523,7 +531,7 @@ form label { display: grid; gap: 5px; font-size: 13.5px; font-weight: 500; }
     .bar select { flex: 1; min-width: 0; }
     .axis span:nth-child(even) { display: none; }
     .hero { padding: 20px; }
-    .tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tiles, .tiles.quarters { grid-template-columns: 1fr 1fr; gap: 10px; }
     .tile { padding: 12px 13px; }
     .tile strong { font-size: 23px; }
     .plot { height: 210px; margin-left: 40px; }

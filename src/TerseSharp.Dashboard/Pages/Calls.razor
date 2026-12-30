@@ -30,7 +30,7 @@
             <section class="card flush">
                 <table class="rows" data-testid="calls">
                     <thead>
-                        <tr><th>When</th><th>Tool</th><th>Repository</th><th>Outcome</th><th class="number">In</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Time</th></tr>
+                        <tr><th>When</th><th>Tool</th><th>Repository</th><th>Outcome</th><th class="number">In</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Time</th><th class="number">Time saved</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var call in page.Rows)
@@ -54,6 +54,7 @@
                                 <td class="number" data-label="Out">@Charts.Show.Number(call.OutputTokens)</td>
                                 <td class="number" data-label="Saved">@(call.SavedTokens is { } saved ? Charts.Show.Number(saved) : "–")</td>
                                 <td class="number" data-label="Time">@Charts.Show.Duration(call.Milliseconds)</td>
+                                <td class="number" data-label="Time saved">@(call.SavedMilliseconds is { } time ? TimeText.Elapsed(time) : "–")</td>
                             </tr>
                         }
                     </tbody>

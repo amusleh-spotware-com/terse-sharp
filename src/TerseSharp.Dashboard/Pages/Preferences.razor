@@ -20,6 +20,7 @@
                     <label>Use at most, MB<input type="number" min="1" max="@DashboardSettings.MaxMegabytes" data-testid="keep-megabytes" @bind="form.Megabytes" /></label>
                     <label>Text kept from each input and answer, characters<input type="number" min="0" max="@DashboardSettings.MaxCapturedCharacters" data-testid="keep-characters" @bind="form.Characters" /></label>
                     <label>Price per million input tokens, US dollars, optional<input type="number" min="0" max="1000" step="0.01" data-testid="price" @bind="form.Price" /></label>
+                    <label>Seconds per model turn, 0 leaves round trips out of the time saved<input type="number" min="0" max="@DashboardSettings.MaxSecondsPerTurn" data-testid="turn-seconds" @bind="form.Turn" /></label>
                     <p class="note">Text can hold source code and secrets from your files. It stays in your user folder; set it to 0 to keep no input and no answer. Policy findings always keep their file and message.</p>
                     <button type="submit" class="primary" data-testid="save">Save</button>
                     @if (told is { } message)
@@ -80,9 +81,11 @@
 
         public decimal? Price { get; set; }
 
-        public static Draft Of(DashboardSettings settings) =>
-            new() { Days = settings.Days, Megabytes = settings.Megabytes, Characters = settings.CapturedCharacters, Price = settings.PricePerMillion };
+        public int Turn { get; set; }
 
-        public DashboardSettings Settings(bool enabled) => new(enabled, Days, Megabytes, Characters) { PricePerMillion = Price };
+        public static Draft Of(DashboardSettings settings) =>
+            new() { Days = settings.Days, Megabytes = settings.Megabytes, Characters = settings.CapturedCharacters, Price = settings.PricePerMillion, Turn = settings.SecondsPerTurn };
+
+        public DashboardSettings Settings(bool enabled) => new(enabled, Days, Megabytes, Characters) { PricePerMillion = Price, SecondsPerTurn = Turn };
     }
 }

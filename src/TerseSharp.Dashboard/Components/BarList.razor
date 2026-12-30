@@ -27,7 +27,7 @@
 
     [Parameter, EditorRequired] public required IReadOnlyList<Bar> Rows { get; set; }
 
-    protected override void OnParametersSet() => highest = Rows.Select(static row => row.Value).DefaultIfEmpty().Max();
+    protected override void OnParametersSet() => highest = Rows.Select(static row => row.Value).Append(0).Max();
 
     public sealed record Bar(string Name, double Value, string Shown, string Address);
 }

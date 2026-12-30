@@ -102,7 +102,7 @@ In Claude Code, `/terse-policy CLAUDE.md` turns your coding guidelines into poli
 
 ## 📊 Dashboard
 
-See what TerseSharp does for you, live, on your own machine. Off until you turn it on.
+See the tokens and the time TerseSharp saves you, live, on your own machine. Off until you turn it on.
 
 ```bash
 terse dashboard enable    # start recording

@@ -1,0 +1,40 @@
+<ChartCard Name="time" Class="half" Title="Time saved" Subtitle="Runs not repeated, round trips not made">
+    <ChildContent>
+        @if (Time.Tools.Length > 0)
+        {
+            <div class="split" role="img" aria-label="@($"{Runs} by runs not repeated, {Trips} by round trips not made")">
+                <i style="flex:@Part(Time.Total.RunMilliseconds)"></i>
+                <i style="flex:@Part(Time.Total.TurnMilliseconds)"></i>
+            </div>
+            <ul class="legend" data-testid="time-parts">
+                <li><i class="block" style="background:var(--series-1)"></i>Runs not repeated @Runs</li>
+                <li><i class="block" style="background:var(--series-3)"></i>Round trips not made @Trips</li>
+            </ul>
+        }
+        <BarList Rows="Bars" />
+        <details class="method" data-testid="time-method">
+            <summary>How this is counted</summary>
+            <p>A build, test run, load or check that answered UNCHANGED saved the time that run had taken, less the time of the call. A call that named several files, symbols, searches, edits, projects or tests replaced one built-in call for each, and every call left out saved one model turn, taken as @Time.Total.SecondsPerTurn s. <a href="settings">Settings</a> changes that. Whether one call is faster than a built-in tool is not known, so it is not counted.</p>
+        </details>
+    </ChildContent>
+    <Table>
+        <TimeTable Time="Time" />
+    </Table>
+</ChartCard>
+
+@code {
+    [Parameter, EditorRequired] public required TimeReport Time { get; set; }
+
+    private string Runs => TimeText.Elapsed(Time.Total.RunMilliseconds);
+
+    private string Trips => TimeText.Elapsed(Time.Total.TurnMilliseconds);
+
+    private BarList.Bar[] Bars =>
+    [
+        .. Time.Tools
+            .Where(static row => row.Saved.Milliseconds is not 0)
+            .Select(static row => new BarList.Bar(row.Tool, row.Saved.Milliseconds, TimeText.Elapsed(row.Saved.Milliseconds), $"calls?tool={row.Tool}")),
+    ];
+
+    private static string Part(long milliseconds) => Math.Max(0, milliseconds).ToString(CultureInfo.InvariantCulture) + " 0 0";
+}

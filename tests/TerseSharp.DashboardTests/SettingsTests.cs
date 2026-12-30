@@ -31,26 +31,32 @@ public sealed class SettingsTests(DashboardBrowser browser)
         await site.Find("keep-megabytes").FillAsync("128");
         await site.Find("keep-characters").FillAsync("0");
         await site.Find("price").FillAsync("2.5");
+        await Expect(site.Find("turn-seconds")).ToHaveValueAsync("6");
+        await site.Find("turn-seconds").FillAsync("12");
         await site.Find("save").ClickAsync();
         await Expect(site.Find("told")).ToHaveTextAsync("Saved");
-        Assert.Equal(new DashboardSettings(true, 90, 128, 0) { PricePerMillion = 2.5m }, await site.Home.SettingsAsync());
+        Assert.Equal(new DashboardSettings(true, 90, 128, 0) { PricePerMillion = 2.5m, SecondsPerTurn = 12 }, await site.Home.SettingsAsync());
         await Expect(site.Find("size")).ToContainTextAsync("of 128 MB");
 
         await site.Page.ReloadAsync();
         await Expect(site.Find("keep-days")).ToHaveValueAsync("90");
         await Expect(site.Find("price")).ToHaveValueAsync("2.5");
+        await Expect(site.Find("turn-seconds")).ToHaveValueAsync("12");
     }
 
-    [Fact]
-    public async Task Form_WithAValueOutOfRange_SavesNothing()
+    [Theory]
+    [InlineData("keep-days", "0")]
+    [InlineData("turn-seconds", "601")]
+    [InlineData("turn-seconds", "-1")]
+    public async Task Form_WithAValueOutOfRange_SavesNothing(string field, string value)
     {
         await using var site = await (await StartAsync(browser)).OpenAsync("settings");
 
-        await site.Find("keep-days").FillAsync("0");
+        await site.Find(field).FillAsync(value);
         await site.Find("save").ClickAsync();
-        Assert.False(await site.Find("keep-days").EvaluateAsync<bool>("input => input.validity.valid"));
+        Assert.False(await site.Find(field).EvaluateAsync<bool>("input => input.validity.valid"));
         await Expect(site.Find("told")).ToHaveCountAsync(0);
-        Assert.Equal(30, (await site.Home.SettingsAsync()).Days);
+        Assert.Equal(DashboardSettings.Default with { Enabled = true }, await site.Home.SettingsAsync());
     }
 
     [Fact]

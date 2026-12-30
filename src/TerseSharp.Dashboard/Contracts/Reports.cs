@@ -16,6 +16,8 @@ public sealed record OverviewReport(Totals Current, Totals Previous, ImmutableAr
 
     public required ImmutableArray<RepositoryRow> Repositories { get; init; }
 
+    public required TimeReport Time { get; init; }
+
     public decimal? PricePerMillion { get; init; }
 }
 
@@ -30,6 +32,8 @@ public sealed record CallRow(long Id, DateTimeOffset At, string Repository, stri
     public required long OutputTokens { get; init; }
 
     public long? SavedTokens { get; init; }
+
+    public long? SavedMilliseconds { get; init; }
 
     public int Rejected { get; init; }
 
@@ -47,6 +51,8 @@ public sealed record CallDetail(CallRow Call, string Arguments, string Answer, I
     public required bool Clipped { get; init; }
 
     public long? BaselineTokens { get; init; }
+
+    public required TimeSaved Time { get; init; }
 }
 
 public sealed record SessionRow(string Id, string Client, string Version, DateTimeOffset Started, DateTimeOffset Last)

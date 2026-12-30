@@ -21,6 +21,7 @@
             <dt>Tokens in</dt><dd>@Show.Number(shown.Call.InputTokens)</dd>
             <dt>Tokens out</dt><dd>@Show.Number(shown.Call.OutputTokens)</dd>
             <dt>Built-in cost</dt><dd data-testid="baseline">@(shown.BaselineTokens is { } baseline ? $"{Show.Number(baseline)}, saved {Show.Number(baseline - shown.Call.OutputTokens)}" : "not measured")</dd>
+            <dt>Time saved</dt><dd data-testid="time-saved">@(shown.Call.SavedMilliseconds is { } saved ? $"{TimeText.Elapsed(saved)}: {TimeText.Parts(shown.Time)}" : "none counted")</dd>
         </dl>
         @if (shown.Findings.Length > 0)
         {

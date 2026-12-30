@@ -9,6 +9,7 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 {
     private const string Source = "namespace Shop;\n\npublic static class Cart\n{\n    public static int Total(int first, int second) => first + second;\n}\n";
     private const string Outline = "get_file_outline";
+    private const int MostRuns = 5;
 
     private readonly DashboardHome home = new();
 
@@ -51,6 +52,48 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
         Assert.Equal(answer, calls[0].Answer);
         Assert.All(calls, call => Assert.Equal((home.Shop, "dashboard-tests", "ok"), (call.Repository, call.Client, call.Outcome)));
         Assert.Single(calls.Select(static call => call.Session).Distinct(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("build")]
+    [InlineData("get_diagnostics")]
+    public async Task RepeatedRun_IsRecordedWithTheTimeOfTheRunItAnsweredFrom(string tool)
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, "build", []);
+
+        for (var attempt = 0; attempt < MostRuns && !(await CallAsync(client, tool, [])).Contains("UNCHANGED", StringComparison.Ordinal);)
+            attempt++;
+
+        var calls = await RecordedAsync();
+
+        Assert.Contains("UNCHANGED", calls[^1].Answer, StringComparison.Ordinal);
+        Assert.Null(calls[^2].RepeatedRunMilliseconds);
+        Assert.InRange(calls[^1].RepeatedRunMilliseconds ?? -1, 1, calls[^2].Milliseconds);
+    }
+
+    [Fact]
+    public async Task Batch_IsRecordedAsTheRoundTripsItAvoided_ButNotAsAPreviewOrAFailure()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+        object[] edits = [new { path = "notes.md", newText = "a\nb\n" }, new { path = "more.md", newText = "c\n" }];
+
+        await CallAsync(client, Outline, new() { ["paths"] = new[] { "Cart.cs", "Shop.csproj", "Cart.cs" } });
+        await CallAsync(client, "search_text", new() { ["query"] = "Total", ["queries"] = new[] { "Cart", "Shop" } });
+        await CallAsync(client, "edit_text", new() { ["edits"] = edits, ["dryRun"] = true });
+        await CallAsync(client, "edit_text", new() { ["edits"] = edits });
+        await CallAsync(client, "get_symbol_source", new() { ["symbolIds"] = new[] { "Nope.One", "Nope.Two" }, ["ref"] = "main" });
+
+        var calls = await RecordedAsync();
+
+        Assert.Equal(["ok", "ok", "ok", "ok", "InvalidArgument"], calls.Select(static call => call.Outcome));
+        Assert.Equal([1, 2, 0, 1, 0], calls.Select(static call => call.RoundTrips));
+        Assert.All(calls, static call => Assert.Null(call.RepeatedRunMilliseconds));
     }
 
     [Fact]

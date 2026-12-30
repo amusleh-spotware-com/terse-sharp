@@ -6,6 +6,8 @@ internal sealed record UsageQuery(int Days, string? Repository, string? Session,
 {
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
 
+    public int SecondsPerTurn { get; init; }
+
     private DateTimeOffset From => Days is 0 ? DateTimeOffset.MinValue : Now - TimeSpan.FromDays(Days);
 
     private TimeSpan Width => Days switch

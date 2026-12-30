@@ -11,8 +11,9 @@ public sealed class CallsTests(DashboardBrowser browser)
         var rows = site.Find("call");
 
         await Expect(rows).ToHaveCountAsync(8);
-        await Expect(rows.First.Locator("td")).ToContainTextAsync(["", "build", "ledger", "ok", "10", "25", "2,975", "6.0 s"]);
-        await Expect(rows.Nth(2).Locator("td")).ToContainTextAsync(["", "search_text", "shop", "ok", "10", "300", "\u2013", "60 ms"]);
+        await Expect(rows.First.Locator("td")).ToContainTextAsync(["", "build", "ledger", "ok", "10", "25", "2,975", "6.0 s", "3 min"]);
+        await Expect(rows.Nth(2).Locator("td")).ToContainTextAsync(["", "search_text", "shop", "ok", "10", "300", "\u2013", "60 ms", "12 s"]);
+        await Expect(rows.Nth(3).Locator("td").Last).ToHaveTextAsync("\u2013");
         await Expect(rows.Nth(3)).ToContainTextAsync("3 warned");
         await Expect(rows.Nth(4)).ToContainTextAsync("Policy violation");
         await Expect(rows.Nth(4)).ToContainTextAsync("1 rejected");
@@ -83,7 +84,7 @@ public sealed class CallsTests(DashboardBrowser browser)
         var drawer = site.Find("drawer");
 
         await site.Find("call").Last.ClickAsync();
-        await Expect(drawer.Locator("dd")).ToContainTextAsync(["", "shop", DashboardHome.FirstSession, "claude-code", "1.2.3", "10 ms", "10", "100", "1,000, saved 900"]);
+        await Expect(drawer.Locator("dd")).ToContainTextAsync(["", "shop", DashboardHome.FirstSession, "claude-code", "1.2.3", "10 ms", "10", "100", "1,000, saved 900", "none counted"]);
         await Expect(site.Find("arguments")).ToHaveTextAsync("{\n  \"path\": \"src/Pay.cs\"\n}", new() { UseInnerText = true });
         await Expect(site.Find("answer")).ToHaveTextAsync("Pay  class public", new() { UseInnerText = true });
         await Expect(site.Find("clipped")).ToBeVisibleAsync();
