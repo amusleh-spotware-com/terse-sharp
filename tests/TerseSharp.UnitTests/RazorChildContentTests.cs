@@ -58,6 +58,10 @@ public sealed class RazorChildContentTests
     [InlineData("<Panel Name=\"a\"><Footer /><ChildContent>b</ChildContent></Panel>", "")]
     [InlineData("<Panel Name=\"a\"> @* note *@ <!-- note --> </Panel>", "ChildContent,Footer")]
     [InlineData("<Panel Footer=\"@row\"><Name>a</Name></Panel>", "Name")]
+    [InlineData("<Panel @bind-Name=\"a\" Footer=\"@row\">b</Panel>", "")]
+    [InlineData("<Panel @bind-Name:get=\"a\" @bind-Name:set=\"b\" Footer=\"@row\">c</Panel>", "")]
+    [InlineData("<Panel @attributes=\"all\" />", "")]
+    [InlineData("<Panel @bind-Title=\"a\" Footer=\"@row\">b</Panel>", "Name")]
     public void Missing_ForAComponent_CountsChildElementsAndInnerMarkupAsSet(string markup, string expected)
     {
         var content = Content(markup);

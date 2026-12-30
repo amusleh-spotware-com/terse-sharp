@@ -105,7 +105,7 @@ this table once.
 | **Edit text** | `Edit`/`Write` a non-`.cs` file | `edit_text` · `write_text` |
 | **Edit text** | re-reading a file because an anchor copied from `get_symbol_source` did not match | `edit_text` handles it — dedented or blank-stripped anchors match |
 | **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content)` — `force` only outside every project |
-| **Edit text** | re-sending text after a rollback, a `dryRun` (landing or rolled back) or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText: "<corrected>")` — the payload is held |
+| **Edit text** | re-sending text after a rollback, a `dryRun` (landing or rolled back) or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText, newText)` takes both tokens — the payload is held |
 | **Edit text** | rewriting a whole `.cs` file | `write_text(path, content)` — compile-gated, no `force` once a project compiles it; replacing an unrelated file needs `overwrite: true` |
 | **Edit code** | `Edit` a `.cs` file | `replace_symbol_body` · `replace_symbol` · `add_member` · `delete_symbol` |
 | **Edit code** | a new body that calls a private helper you have not written yet | `replace_symbol(symbolId, declaration, add: [...])` |
@@ -208,9 +208,9 @@ too and are covered by the same gate — including later in a compound command
 
 **In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A shell write whose only path is a `.cs` or `.csproj` outside every .NET tree (`cat > /tmp/probe/Probe.cs <<'EOF'`) is allowed; a folder that already holds a project counts as a tree. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
 
-**This is enforced, not advisory, when `terse install --guard` is in place.** The `PreToolUse` hook
-denies the call, names the tool that replaces it, and tells you not to run it in `Bash` or `PowerShell` again, in
-any spelling.
+**`terse install --guard` enforces this.** The hook denies the call and names the tool that
+replaces it: do not run it in `Bash` or `PowerShell` again, nor in `bash -c '...'` or `env -C`. In `docker`,
+`podman` or `wsl` it runs.
 **The denial also hands you the answer**: a system reminder beside the tool result reads
 `Call this instead: <the complete call, with the arguments already filled in from what you tried>`.
 Run that call verbatim; it follows the file kind (`.xaml`: `xaml_outline`, `.resx`: `resx_get`). Nested `CLAUDE.md` rules arrive once per session - named by a listing, with their text on a read (over 6 000 characters: a digest of its rule lines); an edit or `write_text` below unseen ones runs as `dryRun=true` with them - comply, send its `retryWith=`; else denied - resend. A rules file ending `You MUST read the rest` is too big: `read_text` it as text first; writes stay denied.
@@ -299,7 +299,7 @@ what it needs, then warms the rest in the background. While the startup load run
 text, file and git tools already answer. A plain load compiles every target framework, as Debug;
 `load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
 A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`, or `in a file no loaded project compiles` for a file its project leaves out or links; `may use it through [...]`: by shape).
-`rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` - fix by hand; `WARNING N changed line(s) reach another member` is about lines both builds compile. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
+`rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` - fix by hand; `WARNING N [un]changed line(s) reach another member`: lines both builds compile. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
 `the workspace was NOT unloaded`: every named holder is another live process. A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.
@@ -703,10 +703,10 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    `gate=semantic …`.
    An edit introducing a new compile error is rolled back and the error returned. **Exceptions:** an unused field `add_member` adds lands `PENDING`; a `CS0246`/`CS0234` a NEW file cannot resolve lands as `UNRESOLVED`; any other error in a new file is rolled back. `allowErrors: true` lands it, errors counted.
    **A rollback keeps your text**: the error ends `retryWith=r3`; `replace_symbol`,
-   `replace_symbol_body`, `add_member`, `write_text` and `edit_text` take the token to replay what was rejected - after adding the
-   missing callee, or with `allowErrors: true` - and up to 128 are held. A corrected
-   `declaration=`/`body=`/`content=` beside it REPLACES the held text; `write_text files=` replaces the held
-   files it names and adds the others, `edit_text edits=` corrects in held order, `{}` keeps one.
+   `replace_symbol_body`, `add_member`, `write_text` and `edit_text` replay it from the token - after adding the
+   missing callee, or with `allowErrors: true`. A corrected
+   `declaration=`/`body=`/`content=` beside it REPLACES the held text; `write_text files=` replaces the files
+   it names, adds the rest, `edit_text edits=` corrects by path or held order, `{}` keeps one; it edits a `write_text` token's text.
    **One wrong entry of a batch**: `fix=["2=<corrected>"]` replaces the held entry at that 0-based
    index and replays the rest (`fix=["add:1=..."]` for a held `add=` helper; refused beside a replacing
    declaration). **`append: true` ADDS the `symbolIds=`/`declarations=` pairs you pass** - how a

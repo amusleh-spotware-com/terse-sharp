@@ -61,8 +61,8 @@ public static class EditGate
     private static async Task<string[]> NotesAsync(LoadedWorkspace workspace, SolutionChange change, string tool, CancellationToken cancellationToken)
     {
         var invisible = await InvisiblePayload.NoteAsync(change.Before, change.After, change.Changed, change.Root, cancellationToken).ConfigureAwait(false);
-        var inactive = await InactiveReferences.EditNoteAsync(workspace, change, tool, cancellationToken).ConfigureAwait(false);
         var redirected = await RedirectedSites.EditNoteAsync(workspace.Load.Axes, change, tool, cancellationToken).ConfigureAwait(false);
+        var inactive = await InactiveReferences.EditNoteAsync(workspace, change, tool, cancellationToken).ConfigureAwait(false);
 
         return [.. new[] { invisible, inactive, redirected }.OfType<string>()];
     }

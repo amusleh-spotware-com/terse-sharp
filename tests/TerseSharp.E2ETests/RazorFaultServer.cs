@@ -44,7 +44,10 @@ public sealed class RazorFaultServer : IAsyncLifetime
         await WriteAsync("Faults.razor", RazorFaultsE2ETests.Faults);
         await WriteAsync("Routed.razor", RazorFaultsE2ETests.Routed);
         await WriteAsync("Secured.razor", RazorFaultsE2ETests.Secured);
+        await WriteAsync(Path.Combine("..", "Pages", "Other.cshtml"), "@page\n<p>other</p>\n");
         await WriteAsync("Guarded.razor", RazorFaultsE2ETests.Guarded);
+        await WriteAsync("Picker.razor", RazorFaultsE2ETests.Picker);
+        await WriteAsync("Picked.razor", "<Picker TItem=\"string\" Value=\"@(\"a\")\" Bogus=\"1\" />\n");
     }
 
     private async Task AddApplicationAsync(string folder, CancellationToken cancellationToken)

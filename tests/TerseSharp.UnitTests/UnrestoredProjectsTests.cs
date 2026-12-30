@@ -64,14 +64,36 @@ public sealed class UnrestoredProjectsTests
         }
     }
 
-    private static Project Added(AdhocWorkspace workspace, string name) =>
+    [Fact]
+    public async Task Of_ForAnUnrestoredProjectWithATestPackageForOneFramework_CallsOnlyThatFrameworkATest()
+    {
+        var directory = Directory.CreateTempSubdirectory("terse-framework-");
+
+        try
+        {
+            var path = Path.Combine(directory.FullName, "Checks.csproj");
+
+            await File.WriteAllTextAsync(path, """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net11.0;netstandard2.0</TargetFrameworks></PropertyGroup><ItemGroup Condition="'$(TargetFramework)' == 'net11.0'"><PackageReference Include="xunit.v3" Version="3.0.0" /></ItemGroup></Project>""", TestContext.Current.CancellationToken);
+
+            using var workspace = new AdhocWorkspace();
+
+            Assert.Equal("test", TestScope.Of(Added(workspace, "Checks(net11.0)", path)));
+            Assert.Equal("src", TestScope.Of(Added(workspace, "Checks(netstandard2.0)", path)));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static Project Added(AdhocWorkspace workspace, string name, string? path = null) =>
         workspace.AddProject(ProjectInfo.Create(
             ProjectId.CreateNewId(),
             VersionStamp.Default,
             name,
             name,
             LanguageNames.CSharp,
-            filePath: Path.Combine(Path.GetTempPath(), name + ".csproj")));
+            filePath: path ?? Path.Combine(Path.GetTempPath(), name + ".csproj")));
 
     [Theory]
     [InlineData("src/App/obj/Debug/net11.0/App.dll", true)]

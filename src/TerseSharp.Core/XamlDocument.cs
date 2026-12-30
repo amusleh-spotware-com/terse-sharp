@@ -10,7 +10,10 @@ public sealed record XamlElementInfo(XElement Element, string Path, int Line)
 
     public string? Name => Attribute("Name");
 
-    public string? Key => Attribute("Key");
+    public string? Key => Element
+        .Attributes()
+        .FirstOrDefault(static attribute => attribute.Name.LocalName is "Key" && attribute.Name.Namespace != XNamespace.None)
+        ?.Value;
 
     public string? Uid => Attribute("Uid");
 

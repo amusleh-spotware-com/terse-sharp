@@ -18,44 +18,82 @@ public sealed class RazorRouteClashesTests
     [InlineData("Widgets", "AdminPages", false)]
     [InlineData("Shop", "Admin", false)]
     [InlineData("Widgets", "Admin", false)]
-    public void Judge_ForOneRouteInTwoProjects_ReportsItOnlyWhereOneApplicationHoldsBoth(string first, string second, bool clash)
+    public async Task Judge_ForOneRouteInTwoProjects_ReportsItOnlyWhereOneApplicationHoldsBoth(string first, string second, bool clash)
     {
         string[] expected = clash ? [Finding(1, 0)] : [];
 
-        Assert.Equal(expected, Judged([first, second]));
+        Assert.Equal(expected, await JudgedAsync([first, second]));
     }
 
     [Fact]
-    public void Judge_ForARouteTwoApplicationsShare_NamesTheEarlierPageOfTheSameApplication() =>
-        Assert.Equal([Finding(2, 1), Finding(3, 0)], Judged(["Shop", "Admin", "Admin", "Widgets"]));
+    public async Task Judge_ForARouteTwoApplicationsShare_NamesTheEarlierPageOfTheSameApplication() =>
+        Assert.Equal([Finding(2, 1), Finding(3, 0)], await JudgedAsync(["Shop", "Admin", "Admin", "Widgets"]));
 
     [Theory]
     [InlineData("a.razor", "b.razor")]
     [InlineData("b.razor", "a.razor")]
-    public void Judge_ForPagesReadInAnyOrder_NamesTheSamePageAsTheDuplicate(string first, string second)
+    public async Task Judge_ForPagesReadInAnyOrder_NamesTheSamePageAsTheDuplicate(string first, string second)
     {
         using var workspace = new AdhocWorkspace();
         var solution = Applications(workspace.CurrentSolution);
         var shop = solution.Projects.First(static project => project.Name is "Shop");
 
-        var found = Assert.Single(RazorRouteClashes.Judge([new("/", first, shop), new("/", second, shop)], solution));
+        var found = Assert.Single(await RazorRouteClashes.JudgeAsync([new("/", first, shop), new("/", second, shop)], solution, TestContext.Current.CancellationToken));
 
         Assert.StartsWith("RZR006  b.razor:1  /  DUPLICATE_ROUTE  also declared by a.razor", found.Render(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Judge_ForPagesOfNoProject_ReportsNothing()
+    public async Task Judge_ForPagesOfNoProject_ReportsNothing()
     {
         using var workspace = new AdhocWorkspace();
 
-        Assert.Empty(RazorRouteClashes.Judge([new("/", "0.razor", null), new("/", "1.razor", null)], workspace.CurrentSolution));
+        Assert.Empty(await RazorRouteClashes.JudgeAsync([new("/", "0.razor", null), new("/", "1.razor", null)], workspace.CurrentSolution, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("<ProjectReference Include=\"Pages.csproj\" /><ProjectReference Include=\".\\Widgets.csproj\" />", true)]
+    [InlineData("<ProjectReference Include=\"Pages.csproj; Widgets.csproj\" />", true)]
+    [InlineData("<ProjectReference Include=\"Pages.csproj;Shop.csproj\" />", false)]
+    [InlineData("<ProjectReference Include=\"Widgets.csproj\" Condition=\"false\" />", false)]
+    [InlineData("<ProjectReference Include=\"Widgets.csproj\" ReferenceOutputAssembly=\"false\" />", false)]
+    public async Task Judge_ForAHostThatAlsoStartsAnApplication_CountsTheLibrariesItsProjectFileNames(string references, bool clash)
+    {
+        var folder = Directory.CreateTempSubdirectory("terse-routes-").FullName;
+        using var workspace = new AdhocWorkspace();
+        var solution = Hosted(workspace.CurrentSolution, folder);
+        string[] expected = clash ? ["RZR006  Widgets.razor:1  /  DUPLICATE_ROUTE  also declared by Pages.razor - AmbiguousMatchException on navigation"] : [];
+        var routes = solution.Projects
+            .Where(static owner => Path.GetFileName(owner.Name) is "Widgets" or "Pages")
+            .Select(static owner => new RazorRoute("/", Path.GetFileName(owner.Name) + ".razor", owner));
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "Host.csproj"), "<Project><ItemGroup>" + references + "</ItemGroup></Project>", TestContext.Current.CancellationToken);
+
+        var found = await RazorRouteClashes.JudgeAsync(routes, solution, TestContext.Current.CancellationToken);
+
+        Directory.Delete(folder, recursive: true);
+        Assert.Equal(expected, found.Select(static finding => finding.Render()));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("{id:int}", 0)]
+    [InlineData("/orders", 1)]
+    [InlineData("~/orders", 1)]
+    public async Task Judge_ForTwoPagesOfOneProject_ReportsOnlyARouteThatDoesNotStartAtTheFile(string template, int expected)
+    {
+        using var workspace = new AdhocWorkspace();
+        var solution = Applications(workspace.CurrentSolution);
+        var shop = solution.Projects.First(static project => project.Name is "Shop");
+
+        Assert.Equal(expected, (await RazorRouteClashes.JudgeAsync([new(template, "a.cshtml", shop), new(template, "b.cshtml", shop)], solution, TestContext.Current.CancellationToken)).Count);
     }
 
     private static string Finding(int later, int earlier) => string.Create(
         CultureInfo.InvariantCulture,
         $"RZR006  {later}.razor:1  /  DUPLICATE_ROUTE  also declared by {earlier}.razor - AmbiguousMatchException on navigation");
 
-    private static string[] Judged(string[] owners)
+    private static async Task<string[]> JudgedAsync(string[] owners)
     {
         using var workspace = new AdhocWorkspace();
         var solution = Applications(workspace.CurrentSolution);
@@ -64,7 +102,19 @@ public sealed class RazorRouteClashesTests
             string.Create(CultureInfo.InvariantCulture, $"{owner.Index}.razor"),
             solution.Projects.First(project => string.Equals(project.Name, owner.Item, StringComparison.Ordinal))));
 
-        return [.. RazorRouteClashes.Judge(routes, solution).Select(static finding => finding.Render())];
+        return [.. (await RazorRouteClashes.JudgeAsync(routes, solution, TestContext.Current.CancellationToken)).Select(static finding => finding.Render())];
+    }
+
+    private static Solution Hosted(Solution solution, string folder)
+    {
+        var widgets = Add(ref solution, Path.Combine(folder, "Widgets"), []);
+        var pages = Add(ref solution, Path.Combine(folder, "Pages"), []);
+        var shop = Add(ref solution, Path.Combine(folder, "Shop"), [widgets]);
+        var host = Add(ref solution, Path.Combine(folder, "Host"), [widgets, pages, shop], "Settings.json");
+
+        return solution
+            .WithProjectCompilationOptions(shop, new CSharpCompilationOptions(OutputKind.ConsoleApplication))
+            .WithProjectCompilationOptions(host, new CSharpCompilationOptions(OutputKind.ConsoleApplication));
     }
 
     private static Solution Applications(Solution solution)

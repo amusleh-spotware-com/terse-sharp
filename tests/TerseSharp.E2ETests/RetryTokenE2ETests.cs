@@ -26,6 +26,33 @@ public sealed partial class RetryTokenE2ETests(TerseServerFixture server)
         Assert.Equal(Probes.Keys.Order(StringComparer.Ordinal), takers);
     }
 
+    [Fact]
+    public async Task EditText_WithTwentySixCSharpEntriesThatNeedEachOther_LandsThemUnderOneGate()
+    {
+        const string Probe = "src/Fixture.Trading/BatchCapProbe.cs";
+        string[] names = [.. Enumerable.Range(10, 25).Select(static index => "Value" + index.ToString(CultureInfo.InvariantCulture))];
+        var members = string.Concat(names.Select(static name => $"    public static int {name} => Old;\n"));
+
+        await server.CallAsync("write_text", new() { ["path"] = Probe, ["content"] = "namespace Fixture.Trading;\n\ninternal static class BatchCapProbe\n{\n    private const int Old = 1;\n" + members + "}\n", ["force"] = true });
+
+        try
+        {
+            object[] edits = [.. names.Select(static name => Replaced(name + " => Old;", name + " => Latest;")), Replaced("int Old = 1;", "int Latest = 1;")];
+            var landed = await server.CallAsync("edit_text", new() { ["path"] = Probe, ["edits"] = edits });
+            var after = await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, Probe), TestContext.Current.CancellationToken);
+
+            Assert.Contains("BatchCapProbe.cs  changedLines=26", landed, StringComparison.Ordinal);
+            Assert.DoesNotContain("past the 25th", landed, StringComparison.Ordinal);
+            Assert.DoesNotContain("Old", after, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true, ["force"] = true });
+        }
+    }
+
+    private static Dictionary<string, object?> Replaced(string oldText, string newText) => new() { ["oldText"] = oldText, ["newText"] = newText };
+
     [Theory]
     [MemberData(nameof(ProbedTools))]
     public async Task ATokenMintedOnAColdWorkspace_IsTheLastLineOfTheAnswerAloneOnIt(string tool)
@@ -39,6 +66,35 @@ public sealed partial class RetryTokenE2ETests(TerseServerFixture server)
 
         Assert.Matches(TokenLine(), answer.Split('\n')[^1].TrimEnd('\r'));
     }
+
+    [Fact]
+    public async Task EditText_WithACorrectionNamingTheSecondHeldFile_LandsTheFirstAsItWasHeld()
+    {
+        const string First = "terse-held-first.md";
+        const string Second = "terse-held-second.md";
+
+        try
+        {
+            object[] both = [Created(First, "first"), Created(Second, "second")];
+            object[] correction = [Created(Second, "corrected")];
+            var held = await server.CallAsync("edit_text", new() { ["dryRun"] = true, ["edits"] = both });
+            var start = held.LastIndexOf('=') + 1;
+            var landed = await server.CallAsync("edit_text", new() { ["retryWith"] = held[start..held.IndexOf(' ', start)], ["edits"] = correction });
+
+            Assert.DoesNotContain("ERROR", landed, StringComparison.Ordinal);
+            Assert.Equal(("first", "corrected"), (await OnDiskAsync(First), await OnDiskAsync(Second)));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = First, ["delete"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = Second, ["delete"] = true });
+        }
+    }
+
+    private static Dictionary<string, object?> Created(string path, string text) => new() { ["path"] = path, ["newText"] = text };
+
+    private static async Task<string> OnDiskAsync(string path) =>
+        (await File.ReadAllTextAsync(Path.Combine(TerseServerFixture.FixtureRoot, path), TestContext.Current.CancellationToken)).TrimEnd();
 
     [GeneratedRegex(@"^retryWith=r\d+( applies this preview)?$")]
     private static partial Regex TokenLine();

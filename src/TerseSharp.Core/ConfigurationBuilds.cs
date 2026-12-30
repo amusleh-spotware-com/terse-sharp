@@ -28,7 +28,10 @@ internal static class ConfigurationBuilds
         return [new(path, loaded), new(path, other)];
     }
 
-    public static async Task<string[]?> LinkedAsync(List<Project> projects, LoadAxes axes, CancellationToken cancellationToken)
+    public static bool AreKnown(Project project, LoadAxes axes) =>
+        Array.TrueForAll(Both(project, axes), static build => KnownBuilds.Find(build) is not null);
+
+    public static async Task<string[]?> LinkedAsync(List<Project> projects, LoadAxes axes, TimeSpan limit, CancellationToken cancellationToken)
     {
         if (projects is [])
             return [];
@@ -36,7 +39,7 @@ internal static class ConfigurationBuilds
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ProjectBuild[] builds = [.. projects.SelectMany(project => Both(project, axes))];
 
-        budget.CancelAfter(Budget);
+        budget.CancelAfter(limit);
 
         try
         {

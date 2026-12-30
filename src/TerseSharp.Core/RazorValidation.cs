@@ -29,7 +29,7 @@ public static class RazorValidation
         foreach (var target in targets)
             await CollectAsync(run, target, cancellationToken).ConfigureAwait(false);
 
-        run.Findings.AddRange(Routes(run));
+        run.Findings.AddRange(await RoutesAsync(run, cancellationToken).ConfigureAwait(false));
         run.Findings.AddRange(OrphanStyles(workspace, scope));
 
         return Result.Ok(Render(workspace, path, scope, Selected(run.Findings, rules), maxResults));
@@ -119,7 +119,7 @@ public static class RazorValidation
     {
         foreach (var attribute in element.Attributes.Where(attribute => Assignable(attribute.Name)))
         {
-            if (component.Parameter(attribute.Name) is null && !component.Parameters.Any(parameter => parameter.CaptureUnmatched))
+            if (!component.Accepts(attribute.Name))
             {
                 yield return new RazorFinding(
                     "RZR002",
@@ -277,9 +277,10 @@ public static class RazorValidation
         .FirstOrDefault(string.Empty)
         .Split('<')[0];
 
-    private static IEnumerable<RazorFinding> Routes(RazorRun run) => RazorRouteClashes.Judge(
+    private static Task<IReadOnlyList<RazorFinding>> RoutesAsync(RazorRun run, CancellationToken cancellationToken) => RazorRouteClashes.JudgeAsync(
         run.Contexts.SelectMany(static context => context.Document.Routes.Select(route => new RazorRoute(route, context.Relative, context.Project))),
-        run.Workspace.Solution);
+        run.Workspace.Solution,
+        cancellationToken);
 
     private static IEnumerable<RazorFinding> OrphanStyles(LoadedWorkspace workspace, string scope)
     {

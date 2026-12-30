@@ -32,7 +32,7 @@ internal static class GitRunner
 
         try
         {
-            var run = await ChildProcess.RunAsync("git", arguments, workingDirectory, Deadline, cancellationToken, Unattended, Utf8).ConfigureAwait(false);
+            var run = await GitCollision.RetriedAsync(() => ChildProcess.RunAsync("git", arguments, workingDirectory, Deadline, cancellationToken, Unattended, Utf8)).ConfigureAwait(false);
 
             return new GitRead(Answer(run), waited, Stopwatch.GetElapsedTime(started));
         }
@@ -64,6 +64,7 @@ internal static class GitRunner
         { Stopped: true } => Result.Fail<string>(Errors.Cancelled("the request was cancelled before git answered, and the process tree was killed", "re-issue the same call - the arguments were fine, and nothing about the repository is known to be wrong")),
         { Drained: false } => Result.Fail<string>(Errors.Incomplete("git exited but its output stream stayed open, so what was read is incomplete", "the arguments were fine: retry the same call, and if it repeats narrow it with path= or run the command yourself - answering from a partial stream would be a wrong answer, not a short one")),
         { ExitCode: 0 } => Result.Ok(run.StandardOutput),
+        _ when GitCollision.IsShortRead(run) => Result.Fail<string>(GitCollision.Refusal(Head(run.StandardError))),
         _ => Result.Fail<string>(Errors.Invalid(
             "git exited " + run.ExitCode.ToString(CultureInfo.InvariantCulture) + ": " + Head(run.StandardError),
             "check that this workspace is a git repository and that baseRef names a commit that exists")),

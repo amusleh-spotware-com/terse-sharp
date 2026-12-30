@@ -41,6 +41,9 @@ internal static class EditedSites
         return (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))?.GetSymbolInfo(node, cancellationToken).Symbol?.OriginalDefinition;
     }
 
+    internal static int Moved(TextChange[] edits, int end) =>
+        end + edits.Where(edit => edit.Span.Start < end).Sum(static edit => (edit.NewText?.Length ?? 0) - edit.Span.Length);
+
     private static SyntaxNode? NodeEnding(SyntaxNode root, int end)
     {
         if (end < 1 || end > root.FullSpan.End)
@@ -70,7 +73,4 @@ internal static class EditedSites
         ConstructorInitializerSyntax initializer => initializer.ThisOrBaseKeyword.Span.End,
         _ => 0,
     };
-
-    private static int Moved(TextChange[] edits, int end) =>
-        end + edits.Where(edit => edit.Span.Start < end).Sum(static edit => (edit.NewText?.Length ?? 0) - edit.Span.Length);
 }

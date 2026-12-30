@@ -21,6 +21,11 @@ public sealed record RazorComponent(
 
     public RazorParameter? Parameter(string name) => Parameters
         .FirstOrDefault(parameter => string.Equals(parameter.Name, name, StringComparison.Ordinal));
+
+    public bool Accepts(string attribute) =>
+        Parameter(attribute) is not null
+        || Type.TypeParameters.Any(parameter => string.Equals(parameter.Name, attribute, StringComparison.Ordinal))
+        || Parameters.Any(static parameter => parameter.CaptureUnmatched);
 }
 
 public static class RazorSemantics

@@ -43,4 +43,18 @@ public sealed class AlteredNamesTests
         Assert.Equal(confined, Assert.Single(AlteredNames.Between([Root(before)], [Root(before.Replace("Run", "Go", StringComparison.Ordinal))])).Confined);
 
     private static SyntaxNode Root(string source) => CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken).GetRoot(TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData("class Old; class Maker { Old Make(Old from) => from; Old Kept; }", "class New; class Maker { New Make(New from) => from; New Kept; }", "Old")]
+    [InlineData("class Old { Old() { } int Run() => 1; }", "class New { New() { } int Run() => 1; }", "Old")]
+    [InlineData("partial class Old { int Run() => 1; }", "partial class New { int Run() => 1; }", "Old")]
+    [InlineData("class A { int Old(long size) => 1; int Old(int size) => 2; }", "class A { int Fresh(long size) => 1; int Old(int size) => 2; }", "Old")]
+    [InlineData("class A { int Run(int size) => 1; }", "class A { int Run(int width) => 1; }", "Run")]
+    [InlineData("class A<T> { T Run(T item) => item; }", "class A<U> { U Run(U item) => item; }", "")]
+    public void Under_ARename_LeavesOutTheMembersWhoseTypesAloneChanged(string before, string after, string expected) =>
+        Assert.Equal(expected, string.Join(',', AlteredNames.Under("rename_symbol", [Root(before)], [Root(after)]).Select(static altered => altered.Name)));
+
+    [Fact]
+    public void Under_AnotherTool_KeepsAMemberWhoseTypeChanged() =>
+        Assert.Equal("Run", Assert.Single(AlteredNames.Under("replace_symbol", [Root("class A { int Run() => 1; }")], [Root("class A { long Run() => 1; }")])).Name);
 }

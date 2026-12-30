@@ -7,6 +7,10 @@ namespace TerseSharp.Core;
 internal readonly record struct DeclaredShape(string Container, string Name, string Shape, bool Confined)
 {
     public NamelessShape? Nameless { get; init; }
+
+    public string? Unwritten { get; init; }
+
+    public string? Labels { get; init; }
 }
 
 internal static class AlteredNames
@@ -23,7 +27,7 @@ internal static class AlteredNames
         ];
     }
 
-    private static DeclaredShape Identity(DeclaredShape declared) => declared with { Confined = false, Nameless = null };
+    private static DeclaredShape Identity(DeclaredShape declared) => declared with { Confined = false, Nameless = null, Labels = null, Unwritten = null };
 
     private static IEnumerable<string> TypePaths(SyntaxNode root) =>
         Members(root).Where(static member => member is BaseTypeDeclarationSyntax && !IsPartial(member)).Select(static type => Path(type));
@@ -41,9 +45,11 @@ internal static class AlteredNames
         var container = Path(member.Parent);
         var confined = Confined(member);
         var nameless = NamelessShape.Read(member);
+        var labels = Labels(member);
+        var unwritten = UnwrittenUses.Read(member);
 
         return Named(member)
-            .Select(named => new DeclaredShape(container, named.Name, named.Shape, confined) { Nameless = nameless })
+            .Select(named => new DeclaredShape(container, named.Name, named.Shape, confined) { Nameless = nameless, Labels = labels, Unwritten = unwritten })
             .Concat(Positional(member));
     }
 
@@ -60,6 +66,7 @@ internal static class AlteredNames
         ConstructorDeclarationSyntax constructor => [new(constructor.Identifier.ValueText, "constructor" + Parameters(constructor.ParameterList))],
         IndexerDeclarationSyntax indexer => [new(NamelessShape.Indexer, Text(indexer.Type) + Parameters(indexer.ParameterList))],
         OperatorDeclarationSyntax applied => [new(applied.OperatorToken.ValueText, Text(applied.ReturnType) + Parameters(applied.ParameterList))],
+        ConversionOperatorDeclarationSyntax converted => [new("(...)", converted.ImplicitOrExplicitKeyword.ValueText + " " + Text(converted.Type) + Parameters(converted.ParameterList))],
         PropertyDeclarationSyntax property => [new(property.Identifier.ValueText, Text(property.Type))],
         EventDeclarationSyntax declared => [new(declared.Identifier.ValueText, Text(declared.Type))],
         BaseFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => new NamedShape(variable.Identifier.ValueText, Text(field.Declaration.Type))),
@@ -92,4 +99,21 @@ internal static class AlteredNames
         && !member.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.PublicKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword);
 
     private readonly record struct NamedShape(string Name, string Shape);
+
+    public static DeclaredShape[] Under(string tool, IReadOnlyList<SyntaxNode> before, IReadOnlyList<SyntaxNode> after) =>
+        tool is "rename_symbol" ? Renamed(before, after) : Between(before, after);
+
+    private static DeclaredShape[] Renamed(IReadOnlyList<SyntaxNode> before, IReadOnlyList<SyntaxNode> after)
+    {
+        var held = before.SelectMany(Shapes).CountBy(Typeless).ToDictionary();
+        var left = after.SelectMany(Shapes).CountBy(Typeless).ToDictionary();
+
+        return Array.FindAll(Between(before, after), declared => left.GetValueOrDefault(Typeless(declared)) < held[Typeless(declared)]);
+    }
+
+    private static DeclaredShape Typeless(DeclaredShape declared) => declared with { Container = string.Empty, Shape = string.Empty, Confined = false, Nameless = null, Unwritten = null };
+
+    private static string? Labels(MemberDeclarationSyntax member) => member.ChildNodes().OfType<BaseParameterListSyntax>().FirstOrDefault() is { } parameters
+        ? string.Join(',', parameters.Parameters.Select(static parameter => parameter.Identifier.ValueText))
+        : null;
 }

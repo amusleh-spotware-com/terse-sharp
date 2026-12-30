@@ -13,7 +13,7 @@ public sealed class OtherConfigurationTests
         var project = workspace.CurrentSolution.AddProject("One", "One", Microsoft.CodeAnalysis.LanguageNames.CSharp);
         var missing = project.Solution.WithProjectFilePath(project.Id, Path.GetFullPath("NoSuchProject.csproj")).GetProject(project.Id)!;
 
-        Assert.Null(await ConfigurationBuilds.LinkedAsync([missing], default, TestContext.Current.CancellationToken));
+        Assert.Null(await ConfigurationBuilds.LinkedAsync([missing], default, ConfigurationBuilds.Budget, TestContext.Current.CancellationToken));
     }
 
     [Theory]

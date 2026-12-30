@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct OmittedPaths(string[] Paths, bool Unchecked);
+internal readonly record struct OmittedPaths(string[] Paths, bool Unchecked, string[] Unread);
 
 internal static class OmittedCandidates
 {
@@ -17,7 +17,7 @@ internal static class OmittedCandidates
         ];
         var found = Beneath(scope, [.. projects.Select(static project => project.FilePath).OfType<string>()]);
 
-        var linked = await LinkedAsync(projects, scope.Workspace.Load.Axes, cancellationToken).ConfigureAwait(false);
+        var linked = await LinkedAsync(projects, scope, cancellationToken).ConfigureAwait(false);
 
         found.UnionWith(linked.Paths.Where(path => IsOmitted(scope, path)));
 
@@ -26,24 +26,22 @@ internal static class OmittedCandidates
         return linked with { Paths = [.. found.Where(path => !IsEmitted(path, generators))] };
     }
 
-    private static async Task<OmittedPaths> LinkedAsync(Project[] projects, LoadAxes axes, CancellationToken cancellationToken)
+    private static async Task<OmittedPaths> LinkedAsync(Project[] projects, OmittedScope scope, CancellationToken cancellationToken)
     {
-        List<string> sources = [];
-        List<Project> open = [];
+        var axes = scope.Workspace.Load.Axes;
+        List<LinkedFiles> written = [with(projects.Length)];
 
         foreach (var project in projects)
-        {
-            var linked = await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false);
+            written.Add(await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false));
 
-            sources.AddRange(linked.Sources);
+        List<Project> open = [.. projects.Where((project, index) => written[index].Open is not [] || ConfigurationBuilds.AreKnown(project, axes))];
 
-            if (linked.Open is not [])
-                open.Add(project);
-        }
+        var evaluated = await ConfigurationBuilds.LinkedAsync(open, axes, scope.Budget, cancellationToken).ConfigureAwait(false);
 
-        var evaluated = await ConfigurationBuilds.LinkedAsync(open, axes, cancellationToken).ConfigureAwait(false);
-
-        return new([.. sources, .. evaluated ?? []], evaluated is null);
+        return new(
+            [.. written.SelectMany(static linked => linked.Sources), .. evaluated ?? []],
+            evaluated is null,
+            [.. written.SelectMany(static linked => linked.Unread).Distinct(PathBoundary.Comparer)]);
     }
 
     private static HashSet<string> Beneath(OmittedScope scope, string[] projects)

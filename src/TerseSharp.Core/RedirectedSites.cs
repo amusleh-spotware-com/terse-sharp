@@ -7,36 +7,67 @@ internal static class RedirectedSites
 {
     private const int Shown = 5;
     private const string Unevaluated = "a project did not evaluate or a file did not open";
+    private const string EditedLines = "the lines this edit changed";
+    private const string Unproven = "NOTE the other configuration was not checked for ";
 
     public static async Task<string?> EditNoteAsync(LoadAxes axes, SolutionChange change, string tool, CancellationToken cancellationToken)
     {
-        if (tool is not ("rename_symbol" or "change_signature") || await EditedSites.OfAsync(change, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } sites)
+        if (tool is not ("rename_symbol" or "change_signature"))
             return null;
 
+        var sites = await EditedSites.OfAsync(change, cancellationToken).ConfigureAwait(false);
+        var names = await NamedSites.NamesAsync(change, tool, cancellationToken).ConfigureAwait(false);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         budget.CancelAfter(ConfigurationBuilds.Budget);
 
+        var changed = sites is [] ? null : await WithinBudgetAsync(CheckedAsync(axes, change, sites, budget.Token), EditedLines, cancellationToken).ConfigureAwait(false);
+
+        return names is [] || changed?.StartsWith(Unproven, StringComparison.Ordinal) is true
+            ? changed
+            : NamedLines.Joined(changed, await WithinBudgetAsync(NamedAsync(axes, change, sites, names, budget.Token), Naming(names), cancellationToken).ConfigureAwait(false));
+    }
+
+    internal static Task<string?> CheckedAsync(LoadAxes axes, SolutionChange change, EditedSite[] sites, CancellationToken cancellationToken) =>
+        ReportedAsync(axes, change, new("changed", EditedLines, [.. sites.Select(static site => site.Document).Distinct()], (_, _) => Task.FromResult(sites)), cancellationToken);
+
+    private static async Task<string?> NamedAsync(LoadAxes axes, SolutionChange change, EditedSite[] edited, string[] names, CancellationToken cancellationToken)
+    {
+        DocumentId[] documents = [.. change.Changed, .. await NamedSites.HoldersAsync(change, names, cancellationToken).ConfigureAwait(false)];
+
+        return await ReportedAsync(axes, change, new("unchanged", Naming(names), documents, (other, token) => UnchangedAsync(other, documents, names, edited, token)), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<EditedSite[]> UnchangedAsync(SolutionChange other, DocumentId[] documents, string[] names, EditedSite[] edited, CancellationToken cancellationToken)
+    {
+        var touched = edited.Select(static site => (site.Document, site.Before)).ToHashSet();
+        var named = await NamedSites.OfAsync(other, documents, names, cancellationToken).ConfigureAwait(false);
+
+        return Array.FindAll(named, site => !touched.Contains((site.Document, site.Before)));
+    }
+
+    private static string Naming(string[] names) => "the unchanged lines that name " + string.Join(" or ", names.Take(Shown));
+
+    private static async Task<string?> WithinBudgetAsync(Task<string?> check, string lines, CancellationToken cancellationToken)
+    {
         try
         {
-            return await CheckedAsync(axes, change, sites, budget.Token).ConfigureAwait(false);
+            return await check.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Unchecked("it took over 5 s");
+            return Unchecked(lines, "it took over 5 s");
         }
         catch (Exception exception) when (exception is InvalidProjectFileException or IOException or UnauthorizedAccessException)
         {
-            return Unchecked(Unevaluated);
+            return Unchecked(lines, Unevaluated);
         }
     }
 
-    internal static async Task<string?> CheckedAsync(LoadAxes axes, SolutionChange change, EditedSite[] sites, CancellationToken cancellationToken)
+    private static async Task<string?> ReportedAsync(LoadAxes axes, SolutionChange change, LineSet lines, CancellationToken cancellationToken)
     {
-        DocumentId[] documents = [.. sites.Select(static site => site.Document).Distinct()];
-
-        if (await OtherConfiguration.EvaluatedAsync(change.Before, axes, documents, cancellationToken).ConfigureAwait(false) is not { } reached)
-            return Unchecked(Unevaluated);
+        if (await OtherConfiguration.EvaluatedAsync(change.Before, axes, lines.Documents, cancellationToken).ConfigureAwait(false) is not { } reached)
+            return Unchecked(lines.Scope, Unevaluated);
 
         var other = await OtherSources.OfAsync(change.Before, reached, cancellationToken).ConfigureAwait(false);
 
@@ -44,8 +75,9 @@ internal static class RedirectedSites
             return null;
 
         var edited = change with { Before = other, After = await EditedAsync(change, other, cancellationToken).ConfigureAwait(false) };
+        var sites = await lines.SitesAsync(edited, cancellationToken).ConfigureAwait(false);
 
-        return Described([.. await FoundAsync(change, edited, sites, cancellationToken).ConfigureAwait(false)], reached[0].Other.Build.Properties["Configuration"]);
+        return Described(await Redirect.FoundAsync(change, edited, sites, cancellationToken).ConfigureAwait(false), lines.Kind, reached[0].Other.Build.Properties["Configuration"]);
     }
 
     private static async Task<Solution> EditedAsync(SolutionChange change, Solution other, CancellationToken cancellationToken)
@@ -61,51 +93,18 @@ internal static class RedirectedSites
         return edited;
     }
 
-    private static async Task<IEnumerable<Redirect>> FoundAsync(SolutionChange loaded, SolutionChange other, EditedSite[] sites, CancellationToken cancellationToken)
-    {
-        List<Redirect> found = [];
-
-        foreach (var site in sites)
-        {
-            var before = await EditedSites.ReachedAsync(other.Before.GetDocument(site.Document), site.Before, cancellationToken).ConfigureAwait(false);
-            var after = await EditedSites.ReachedAsync(other.After.GetDocument(site.Document), site.After, cancellationToken).ConfigureAwait(false);
-
-            if (before is not (null or IParameterSymbol) && !ReachedMembers.Same(before, after, cancellationToken) && await KeptAsync(loaded, site, cancellationToken).ConfigureAwait(false))
-                found.Add(new(await PlaceAsync(loaded, site, cancellationToken).ConfigureAwait(false), $"{Shape(after)} instead of {Shape(before)}"));
-        }
-
-        return found.DistinctBy(static redirect => redirect.Place, StringComparer.Ordinal);
-    }
-
-    private static async Task<bool> KeptAsync(SolutionChange loaded, EditedSite site, CancellationToken cancellationToken) => ReachedMembers.Same(
-        await EditedSites.ReachedAsync(loaded.Before.GetDocument(site.Document), site.Before, cancellationToken).ConfigureAwait(false),
-        await EditedSites.ReachedAsync(loaded.After.GetDocument(site.Document), site.After, cancellationToken).ConfigureAwait(false),
-        cancellationToken);
-
-    private static async Task<string> PlaceAsync(SolutionChange loaded, EditedSite site, CancellationToken cancellationToken)
-    {
-        if (loaded.After.GetDocument(site.Document) is not { } document)
-            return string.Empty;
-
-        var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-
-        return string.Create(CultureInfo.InvariantCulture, $"{PositionFormat.Relative(loaded.Root, document.FilePath ?? document.Name)}:{text.Lines.GetLinePosition(site.After - 1).Line + 1}");
-    }
-
-    private static string Shape(ISymbol? symbol) => symbol?.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat) ?? "nothing";
-
-    private static string? Described(Redirect[] found, string configuration)
+    private static string? Described(Redirect[] found, string kind, string configuration)
     {
         if (found is [])
             return null;
 
         var more = found.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $", +{found.Length - Shown} more") : string.Empty;
 
-        return string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} changed line(s) reach another member in the {configuration} build: {string.Join(", ", found.Take(Shown).Select(static redirect => redirect.Place + " " + redirect.Members))}{more} - load_workspace configuration={configuration} shows them");
+        return string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} {kind} line(s) reach another member in the {configuration} build: {string.Join(", ", found.Take(Shown).Select(static redirect => redirect.Place + " " + redirect.Members))}{more} - load_workspace configuration={configuration} shows them");
     }
 
-    private static string Unchecked(string reason) =>
-        "NOTE the other configuration was not checked for the lines this edit changed: " + reason + "; load_workspace configuration= loads it";
+    private static string Unchecked(string lines, string reason) =>
+        Unproven + lines + ": " + reason + "; load_workspace configuration= loads it";
 
-    private readonly record struct Redirect(string Place, string Members);
+    private readonly record struct LineSet(string Kind, string Scope, DocumentId[] Documents, Func<SolutionChange, CancellationToken, Task<EditedSite[]>> SitesAsync);
 }

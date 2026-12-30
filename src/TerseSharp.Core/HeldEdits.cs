@@ -6,16 +6,17 @@ public static class HeldEdits
 
     public static FileService.TextEdit Recounted(FileService.TextEdit edit) => edit.Occurrence > 0 ? edit with { Occurrence = Recount } : edit;
 
-    public static Result<FileService.TextEdit[]> Corrected(IReadOnlyList<FileService.TextEdit> held, FileService.TextEdit direct, IReadOnlyList<FileService.TextEdit> edits)
+    public static Result<FileService.TextEdit[]> Corrected(string root, IReadOnlyList<FileService.TextEdit> held, FileService.TextEdit direct, IReadOnlyList<FileService.TextEdit> edits)
     {
         var lone = held.Count is 1 && edits.Count is 0;
 
         if (!lone && Corrects(direct))
             return Refused(string.Create(CultureInfo.InvariantCulture, $"the token holds {held.Count} edit(s), so a top-level correction does not say which one it corrects"));
 
-        return edits.Count > held.Count
-            ? Refused(string.Create(CultureInfo.InvariantCulture, $"edits= carried {edits.Count} corrections and the token holds {held.Count} edit(s)"))
-            : Countable(Merged(held, lone ? [direct] : edits));
+        var passed = lone ? [direct] : edits;
+        var slots = HeldSlots.Matched(root, held, passed);
+
+        return HeldSlots.Stray(held.Count, passed, slots) is { } stray ? Refused(stray) : Countable(Merged(held, passed, slots));
     }
 
     private static Result<FileService.TextEdit[]> Countable(FileService.TextEdit[] edits) =>
@@ -25,13 +26,23 @@ public static class HeldEdits
 
     private static Result<FileService.TextEdit[]> Refused(string message) => Result.Fail<FileService.TextEdit[]>(Errors.Invalid(
         message,
-        "pass edits=[{oldText or occurrence}, ...] beside retryWith=, one entry per held edit in the order it was held; {} keeps one as it is"));
+        "pass edits=[{oldText or occurrence}, ...] beside retryWith=, one entry per held edit in the order it was held, or path= to name its file; {} keeps one as it is"));
 
     private static bool Corrects(FileService.TextEdit edit) =>
         edit is { OldText.Length: > 0 } or { NewText: not null } or { Section.Length: > 0 } or { Place.Length: > 0 } or { Occurrence: > 0 } or { ReplaceAll: true };
 
-    private static FileService.TextEdit[] Merged(IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> corrections) =>
-        [.. held.Select((edit, index) => index < corrections.Count ? Merged(edit, corrections[index]) : edit)];
+    private static FileService.TextEdit[] Merged(IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> passed, int[] slots)
+    {
+        FileService.TextEdit[] merged = [.. held, .. passed.Where((_, index) => slots[index] < 0)];
+
+        for (var index = 0; index < slots.Length; index++)
+        {
+            if (slots[index] is var slot and >= 0)
+                merged[slot] = Merged(held[slot], passed[index]);
+        }
+
+        return merged;
+    }
 
     private static FileService.TextEdit Merged(FileService.TextEdit held, FileService.TextEdit correction) => Addressed(held, correction) with
     {

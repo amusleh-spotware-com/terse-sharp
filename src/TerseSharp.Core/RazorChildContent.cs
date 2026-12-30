@@ -13,7 +13,7 @@ internal sealed record RazorChildContent(RazorTags Tags)
     public static RazorChildContent Within(RazorContext context) => new(new RazorTags(context.Document, context.Compilation, context.Scopes));
 
     public IEnumerable<RazorParameter> Missing(RazorElement element, RazorComponent component) => component.Parameters
-        .Where(parameter => parameter.Required && element.Attribute(parameter.Name) is null && !IsNested(element, component.Type, parameter.Name));
+        .Where(parameter => parameter.Required && !RazorGivenParameters.Holds(element, parameter.Name) && !IsNested(element, component.Type, parameter.Name));
 
     private bool IsParameterOfParent(RazorElement element) =>
         Tags.Document.Elements.FirstOrDefault(candidate => IsChild(element, candidate)) is { } parent

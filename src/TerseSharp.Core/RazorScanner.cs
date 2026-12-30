@@ -263,6 +263,8 @@ internal sealed class RazorScanner
             SkipPast(">");
         else if (Starts("</"))
             CloseTag();
+        else if (RazorTypeArguments.EndOf(text, index) is { } end)
+            index = end;
         else
             OpenTag();
     }

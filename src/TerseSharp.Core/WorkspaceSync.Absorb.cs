@@ -7,6 +7,21 @@ public sealed partial class WorkspaceSync
 {
     private readonly ConcurrentDictionary<string, byte> absorbing = new(StringComparer.OrdinalIgnoreCase);
 
+    private long loadStartedTicks;
+
+    internal bool NoticeFresh(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var started = Volatile.Read(ref loadStartedTicks);
+
+        if (started is 0 || stamps.ContainsKey(full) || Math.Max(File.GetCreationTimeUtc(full).Ticks, FileStamp.Of(full).Ticks) < started)
+            return false;
+
+        Notice(full);
+
+        return Reloading || pending.ContainsKey(full);
+    }
+
     internal bool SavedOutside(string path)
     {
         var full = Path.GetFullPath(path);
@@ -18,25 +33,16 @@ public sealed partial class WorkspaceSync
         return saved;
     }
 
-    internal async Task StampUnseenAsync(IReadOnlyList<LoadedWorkspace.DocumentRevision> documents, CancellationToken cancellationToken)
+    internal async Task StampUnseenAsync(LoadedWorkspace workspace, IReadOnlyList<LoadedWorkspace.DocumentRevision> documents, CancellationToken cancellationToken)
     {
         foreach (var document in documents)
         {
             var full = Path.GetFullPath(document.FilePath);
-            var stamp = FileStamp.Of(full);
 
-            if (stamps.ContainsKey(full))
-                continue;
-
-            if (stamp != FileStamp.Missing && await IsHeldAsync(full, document, cancellationToken).ConfigureAwait(false))
-                stamps.TryAdd(full, stamp);
-            else
+            if (!await StampedAsync(workspace, document, full, cancellationToken).ConfigureAwait(false))
                 pending[full] = 0;
         }
     }
-
-    private static async Task<bool> IsHeldAsync(string path, LoadedWorkspace.DocumentRevision document, CancellationToken cancellationToken) =>
-        string.Equals(await EncodedFile.TextAsync(path, cancellationToken).ConfigureAwait(false), document.Text.ToString(), StringComparison.Ordinal);
 
     private bool HasMoved(string path) =>
         stamps.TryGetValue(path, out var known) ? known != FileStamp.Of(path) : pending.ContainsKey(path);

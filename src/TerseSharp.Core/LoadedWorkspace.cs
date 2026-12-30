@@ -184,7 +184,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, solution, added, cancellationToken).ConfigureAwait(false);
-            await Sync.StampUnseenAsync(entry.Documents, cancellationToken).ConfigureAwait(false);
+            await Sync.StampUnseenAsync(this, entry.Documents, cancellationToken).ConfigureAwait(false);
 
             return Landed(before, solution, rebased, entry, changed);
         }
@@ -798,24 +798,6 @@ public sealed partial class LoadedWorkspace : IDisposable
         }
 
         return realized;
-    }
-
-    private bool Applied(Solution rebased)
-    {
-        var applied = false;
-
-        try
-        {
-            lock (ProjectGlobs.EvaluationGate)
-                applied = workspace.TryApplyChanges(rebased);
-        }
-        finally
-        {
-            if (!applied)
-                Interrupted();
-        }
-
-        return applied;
     }
 
     public async Task<bool> AdoptAsync(Solution solution, CancellationToken cancellationToken)

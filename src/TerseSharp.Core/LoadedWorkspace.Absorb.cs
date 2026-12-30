@@ -61,7 +61,7 @@ public sealed partial class LoadedWorkspace
                 forked = forked.WithDocumentText(id, text);
         }
 
-        return forked;
+        return MarkupFork.Unwritten(Solution, forked);
     }
 
     private static IEnumerable<DocumentId> ChangedIds(Solution before, Solution after) =>

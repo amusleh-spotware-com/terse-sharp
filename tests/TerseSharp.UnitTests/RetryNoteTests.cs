@@ -123,6 +123,7 @@ public sealed partial class RetryNoteTests
         Assert.Equal(["usings", "content", "files"], Named(note));
         Assert.All(Named(note), named => Assert.Contains(named, Advertised()["write_text"]));
         Assert.DoesNotContain("replace_symbol", note, StringComparison.Ordinal);
+        Assert.Contains("edit_text takes this token too", note, StringComparison.Ordinal);
         Assert.Equal(RetryNote.RolledBack, RetryNote.Previewed("edit_text"));
     }
 

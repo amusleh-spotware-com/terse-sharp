@@ -1,0 +1,60 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+using TerseSharp.Core;
+
+namespace TerseSharp.UnitTests;
+
+public sealed class UnwrittenUsesTests
+{
+    [Theory]
+    [InlineData("public static implicit operator int(A a) => 1;", "a conversion")]
+    [InlineData("public B GetEnumerator() => null;", "foreach")]
+    [InlineData("public int Current => 1; public bool MoveNext() => false;", "foreach")]
+    [InlineData("public int Current => 1;", null)]
+    [InlineData("public void Dispose() { }", "using")]
+    [InlineData("protected virtual void Dispose(bool disposing) { }", null)]
+    [InlineData("public static void Dispose() { }", null)]
+    [InlineData("public B GetAwaiter() => null;", "await")]
+    [InlineData("public void Deconstruct(out int b, out int c) { }", "a deconstruction")]
+    [InlineData("public static void Deconstruct(this B b, out int c) { }", "a deconstruction")]
+    [InlineData("public void Add(int item) { }", "a collection initializer")]
+    [InlineData("public A Select(System.Func<int, int> pick) => this;", "a query")]
+    [InlineData("public void Select(int index) { }", null)]
+    [InlineData("public void Open() { }", null)]
+    public void Read_ForAMemberTheLanguageCallsItself_NamesTheConstruct(string members, string? expected) =>
+        Assert.Equal(expected, UnwrittenUses.Read(First("class A : I { " + members + " }")));
+
+    [Fact]
+    public void Read_ForAnAddOfATypeThatIsNoCollection_NamesNothing() =>
+        Assert.Null(UnwrittenUses.Read(First("class A { public int Add(int left, int right) => left + right; }")));
+
+    [Theory]
+    [InlineData("class Open;\n", null)]
+    [InlineData("#if NEVER\nclass Hidden;\n#endif\n", "NOTE using can use it without writing its name, which is not looked for in the code this load does not compile - load_workspace configuration= or targetFramework= loads the build that compiles it")]
+    public async Task NotedAsync_OfAMemberUsedWithoutItsName_SaysSoOnlyWhereCodeIsHidden(string other, string? expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(token);
+
+        var project = loaded.Workspace.Solution.Projects.Single();
+        var chest = Added(project, "Chest.cs", "public sealed class Chest : System.IDisposable { public void Dispose() { } }");
+        var edited = Added(chest, "Other.cs", other);
+        var compilation = await edited.GetCompilationAsync(token);
+        var dispose = compilation!.GetTypeByMetadataName("Chest")!.GetMembers("Dispose").Single();
+
+        Assert.Equal(expected, await UnwrittenUses.NotedAsync(null, new(loaded.Workspace, edited.Solution, InactiveReach.Of(edited.Solution, dispose, null)), token));
+    }
+
+    private static Project Added(Project project, string name, string source) =>
+        project.AddDocument(name, SourceText.From(source), filePath: Path.Combine(Path.GetDirectoryName(project.FilePath)!, name)).Project;
+
+    private static MemberDeclarationSyntax First(string source) =>
+        CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)
+            .GetRoot(TestContext.Current.CancellationToken)
+            .DescendantNodes()
+            .OfType<MemberDeclarationSyntax>()
+            .ElementAt(1);
+}

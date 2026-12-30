@@ -397,7 +397,7 @@ public sealed class EditTools(ToolContext context)
     private static string Previewed(string preview, Carry carry, string root) => carry switch
     {
         { Preview: true, Tool: { Length: > 0 } tool } when Worth(carry) && FileTools.Lands(preview) => preview + "\nretryWith=" + Remember(tool, carry, root) + " applies this preview",
-        { Tool: { } held } when RolledBack(preview, carry) => preview + "\n" + RetryNote.Previewed(held) + "\nretryWith=" + Remember(held, carry, root),
+        { Tool: { } held } when RolledBack(preview, carry) => preview + "\n" + PolicyNote.Previewed(held, preview, carry.Payloads?.Length ?? 0) + "\nretryWith=" + Remember(held, carry, root),
         _ => preview,
     };
 
@@ -859,7 +859,7 @@ public sealed class EditTools(ToolContext context)
     private static bool RolledBack(string preview, Carry carry) =>
         carry is { Preview: true, Tool.Length: > 0, Targets: [{ Length: > 0 }, ..] }
         && Worth(carry)
-        && RollbackLine.Compiled(preview);
+        && RollbackLine.Any(preview);
 
     private static bool Misplaced(Carry carry, TerseError error) =>
         carry is { Tool: "add_member", Placement: not null } && SymbolEditService.IsMisplaced(error);

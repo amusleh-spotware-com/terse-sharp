@@ -291,6 +291,7 @@ public static partial class FileService
         await AtomicWrite.TextAsync(full, content, cancellationToken).ConfigureAwait(false);
         workspace.Sync.Notice(full);
         workspace.Indexes.Noticed(full);
+        await MarkupFork.AdoptAsync(workspace, full, content, cancellationToken).ConfigureAwait(false);
     }
 
     private static string DiffResponse(
@@ -886,7 +887,7 @@ public static partial class FileService
         if (!policy.IsOk)
             return Result.Fail<BatchAnswer>(policy.Error!);
 
-        var gated = await CompileGatedAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false);
+        var gated = await CompileGatedAsync(workspace, pending, Markup(rewrites), request, cancellationToken).ConfigureAwait(false);
 
         if (gated is { IsOk: false, Error: { } rejected })
             return Result.Fail<BatchAnswer>(rejected);
@@ -974,7 +975,7 @@ public static partial class FileService
         if (documents.Count is 0)
             return null;
 
-        var updated = workspace.Solution;
+        var updated = await WithMarkupAsync(workspace.Solution, pending, cancellationToken).ConfigureAwait(false);
         var ids = new List<Microsoft.CodeAnalysis.DocumentId>(documents.Count);
 
         foreach (var entry in documents)
@@ -2526,13 +2527,16 @@ public static partial class FileService
     }
 
     private static async Task<Result<string>?> CompileGatedAsync(LoadedWorkspace workspace, List<PendingWrite> pending, EditRequest request, CancellationToken cancellationToken) =>
+        await CompileGatedAsync(workspace, pending, [], request, cancellationToken).ConfigureAwait(false);
+
+    private static async Task<Result<string>?> CompileGatedAsync(LoadedWorkspace workspace, List<PendingWrite> pending, List<PendingWrite> markup, EditRequest request, CancellationToken cancellationToken) =>
         request is { AllowErrors: true, DryRun: true } || pending.Count is 0
             ? null
             : await LandedWrites.GuardedAsync(
                 workspace.Root,
                 [.. pending.Select(write => new FileWrite(write.Path, write.After))],
                 request.DryRun,
-                () => GatedEditsAsync(workspace, pending, request, cancellationToken),
+                () => GatedEditsAsync(workspace, [.. pending, .. markup], request, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
 
     private static Result<string> Annotated(Result<string> gated, IReadOnlyList<string> notes, string before, string after, int context)

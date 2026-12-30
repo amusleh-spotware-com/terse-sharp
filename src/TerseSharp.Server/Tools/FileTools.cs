@@ -243,7 +243,7 @@ bool verbose) =>
         [Description("Return the full diff, not one line.")] bool verbose = false,
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("1-based index of the match to replace when it repeats - the oldText match, or beside section= that heading. Default 0 requires one.")] int occurrence = 0,
-        [Description("Replace EVERY occurrence of oldText in one pass. Refused beside occurrence= or section=. Default false.")] bool replaceAll = false,
+        [Description("Replace EVERY occurrence of oldText in one pass. Refused beside occurrence= or section=.")] bool replaceAll = false,
         [Description("With section=, lowercase: append writes after its last non-blank line, prepend under its heading. Empty replaces it.")] string? place = null,
         [Description("Markdown only, with section=, row= or rows=: an EXISTING file to MOVE them into.")] string? toPath = null,
         [Description("With toPath=: ONE table row to move, matched on its first cell, e.g. I286.")] string? row = null,
@@ -251,7 +251,7 @@ bool verbose) =>
         [Description("With toPath=: up to 25 rows, each {row, newText?}.")] FileService.TextRow[]? rows = null,
         [Description("Return the N lines around each change in POST-edit state, numbered. 1-10; 0 adds nothing.")] int context = 0,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token an answer printed; replays its edits. edits= corrects them in held order, {} keeps one.")] string? retryWith = null,
+        [Description("Token an answer printed; replays its edits. edits= corrects them by path=, else in held order; {} keeps one.")] string? retryWith = null,
         [Description("Namespaces added to each edited .cs file, as for a CS0246 rollback.")] string[]? usings = null,
         [Description("Override a policy reject.")] bool allowPolicy = false,
         CancellationToken cancellationToken = default)
@@ -260,11 +260,13 @@ bool verbose) =>
         {
             return (Bounded(context) ?? Unreplayable(path, ifUnchangedSince)) is { } bounded
                 ? Task.FromResult(bounded.Render())
-                : Reedited(
-                    token,
-                    workspace,
-                    new FileService.EditRequest(string.Empty, string.Empty, null, dryRun, force, verbose, Context: context, AllowErrors: allowErrors, Usings: usings, AllowPolicy: allowPolicy),
-                    held => HeldEdits.Corrected(held, new FileService.TextEdit(oldText, newText, section, occurrence, Place: place, ReplaceAll: replaceAll), edits ?? []),
+                : Retried(
+                    new HeldRetry(
+                        token,
+                        workspace,
+                        new FileService.EditRequest(string.Empty, string.Empty, null, dryRun, force, verbose, Context: context, AllowErrors: allowErrors, Usings: usings, AllowPolicy: allowPolicy),
+                        new FileService.TextEdit(oldText, newText, section, occurrence, Place: place, ReplaceAll: replaceAll),
+                        edits ?? []),
                     cancellationToken);
         }
 
@@ -723,7 +725,8 @@ context.RejectWrite() is { } rejection
 
     private static async Task<string> EditedBatchAsync(LoadedWorkspace loaded, string path, FileService.EditRequest request, FileService.TextEdit[] edits, CancellationToken cancellationToken)
     {
-        var grouped = Grouped(loaded.Root, path, edits[..Math.Min(edits.Length, MaxBatchedFiles)]);
+        var taken = Taken(path, edits);
+        var grouped = Grouped(loaded.Root, path, edits[..taken]);
 
         if (!grouped.IsOk)
             return grouped.Error!.Render();
@@ -732,7 +735,7 @@ context.RejectWrite() is { } rejection
         var answer = Answered(result, loaded.Root, path, request, edits);
 
         return result is { IsOk: true, Value: { } batch } && !answer.StartsWith("ERROR", StringComparison.Ordinal)
-            ? Remaining(answer, Math.Max(0, edits.Length - MaxBatchedFiles), batch.Missed, request.DryRun, held => EditTools.Remember("edit_text", EditCarry(path, request, [.. held, .. edits.Skip(MaxBatchedFiles).Select(HeldEdits.Recounted)]), loaded.Root))
+            ? Remaining(answer, edits.Length - taken, batch.Missed, request.DryRun, held => EditTools.Remember("edit_text", EditCarry(path, request, [.. held, .. edits.Skip(taken).Select(HeldEdits.Recounted)]), loaded.Root))
             : answer;
     }
 
@@ -899,6 +902,9 @@ context.RejectWrite() is { } rejection
 
         list.Add(edit);
     }
+
+    private static int Taken(string path, FileService.TextEdit[] edits) =>
+        TouchesCSharp(path, edits) ? edits.Length : Math.Min(edits.Length, MaxBatchedFiles);
 
     private static bool TouchesCSharp(string path, FileService.TextEdit[]? edits) =>
     SourceFile.IsCSharp(path) || (edits ?? []).Any(edit => edit.Path is { Length: > 0 } target && SourceFile.IsCSharp(target));
@@ -1546,13 +1552,13 @@ context.RejectWrite() is { } rejection
         string token,
         string? workspace,
         FileService.EditRequest request,
-        Func<IReadOnlyList<FileService.TextEdit>, Result<FileService.TextEdit[]>> corrected,
+        Func<string, IReadOnlyList<FileService.TextEdit>, Result<FileService.TextEdit[]>> corrected,
         CancellationToken cancellationToken)
     {
         if (EditTools.Held(token, "edit_text") is not { Edits: { Count: > 0 } held } edit)
             return Task.FromResult(EditTools.Unknown(token, "edit_text"));
 
-        var edits = corrected(held);
+        var edits = corrected(edit.Root, held);
 
         if (!edits.IsOk)
             return Task.FromResult(edits.Error!.Render());

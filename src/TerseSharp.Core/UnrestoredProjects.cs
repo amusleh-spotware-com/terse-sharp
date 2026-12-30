@@ -33,7 +33,7 @@ public static class UnrestoredProjects
 
         MsBuildBootstrap.Ensure();
 
-        return ProjectGlobs.DeclaresTestPackage(path, evaluate: !RestoredInPlace(path, project.CompilationOutputInfo.AssemblyPath));
+        return ProjectGlobs.DeclaresTestPackage(path, OtherConfiguration.Framework(project.Name, path), evaluate: !RestoredInPlace(path, project.CompilationOutputInfo.AssemblyPath));
     }
 
     private static string? EvaluatedAssets(string projectPath)

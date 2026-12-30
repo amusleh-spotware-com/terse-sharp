@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct LinkedFiles(string[] Sources, string[] Open);
+internal readonly record struct LinkedFiles(string[] Sources, string[] Open, string[] Unread);
 
 internal static class LinkedSources
 {
@@ -29,7 +29,10 @@ internal static class LinkedSources
             next = [.. held.SelectMany(file => Imported(file, properties)).DistinctBy(static import => import.Path, PathBoundary.Comparer).Where(import => !held.Exists(file => PathBoundary.Comparer.Equals(file.Paths.HoldingFile, import.Path)))];
         }
 
-        return new([.. held.SelectMany(file => file.Written.Sources.SelectMany(source => file.Sources(source, properties)).SelectMany(file.Paths.Sources))], [.. held.SelectMany(file => Unresolved(file, properties))]);
+        return new(
+            [.. held.SelectMany(file => file.Written.Sources.SelectMany(source => file.Sources(source, properties)).SelectMany(file.Paths.Sources))],
+            [.. held.SelectMany(file => Unresolved(file, properties))],
+            [.. held.Where(static file => file.Written.IsUnread).Select(static file => file.Paths.HoldingFile)]);
     }
 
     private static async Task<HeldFile> HeldAsync(WrittenImport import, string directory, CancellationToken cancellationToken) =>
@@ -82,7 +85,7 @@ internal static class LinkedSources
             return known.Items;
 
         if (await ReadAsync(file, cancellationToken).ConfigureAwait(false) is not { } items)
-            return new([], [], []);
+            return new([], [], []) { IsUnread = true };
 
         if (Known.Count >= MaxRemembered)
             Known.Clear();
@@ -118,7 +121,10 @@ internal static class LinkedSources
 
     private readonly record struct WrittenImport(string Path, bool IsFixed);
 
-    private readonly record struct WrittenItems(string[] Sources, WrittenImport[] Imports, WrittenProperty[] Properties);
+    private readonly record struct WrittenItems(string[] Sources, WrittenImport[] Imports, WrittenProperty[] Properties)
+    {
+        public bool IsUnread { get; init; }
+    }
 
     private readonly record struct HeldFile(ItemPaths Paths, WrittenItems Written, bool IsFixed)
     {

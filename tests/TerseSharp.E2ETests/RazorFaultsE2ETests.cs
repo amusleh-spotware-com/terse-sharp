@@ -51,6 +51,20 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         }
         """;
 
+    internal const string Picker = """
+        @using System.Collections.Generic
+        @typeparam TItem
+        @if (Value is not null)
+        {
+            var same = EqualityComparer<TItem>.Default.Equals(Value, Value);
+            <p>@same</p>
+        }
+        @code {
+            [Parameter]
+            public TItem? Value { get; set; }
+        }
+        """;
+
     internal const string Secured = """
         @attribute [Microsoft.AspNetCore.Authorization.Authorize]
         <p>secret</p>
@@ -101,6 +115,17 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
     }
 
     [Fact]
+    public async Task RazorValidate_OverAGenericComponentAndItsUse_ReportsOnlyTheAttributeNothingDeclares()
+    {
+        var declared = await LinesAsync("Picker.razor");
+        var used = await LinesAsync("Picked.razor");
+        var found = Assert.Single(used, static line => line.StartsWith("RZR", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(declared, static line => line.StartsWith("RZR", StringComparison.Ordinal));
+        Assert.True(IsAt(found, "RZR002", "Picked.razor", 1) && found.Contains("Picker.Bogus  UNKNOWN_PARAMETER", StringComparison.Ordinal), found);
+    }
+
+    [Fact]
     public async Task RazorValidate_OverASecuredComponentWithoutARoute_SaysTheAttributeDoesNothing() =>
         Assert.Contains(await LinesAsync("Secured.razor"), static found => IsAt(found, "RZR019", "Secured.razor", 1) && found.Contains("[Authorize] on Secured has no effect", StringComparison.Ordinal));
 
@@ -120,6 +145,42 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         Assert.True(IsAt(found, "RZR006", "Legacy.razor", 1), found);
         Assert.Contains("/order/{Id:int}  DUPLICATE_ROUTE  also declared by src/Fixture.Blazor/Components/Detail.razor", found, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task EditText_RenamingAMemberAndItsUseInMarkup_IsGatedOnTheMarkupOfTheBatchAndKeepsIt()
+    {
+        var renamed = await RenamedAsync("Symbol", "Ticker", "Ticker");
+        var later = await server.CallAsync("edit_text", new() { ["path"] = Order, ["oldText"] = "string Ticker", ["newText"] = "string Broken", ["dryRun"] = true });
+        var restored = await RenamedAsync("Ticker", "Symbol", "Symbol");
+
+        Assert.Contains("Order.cs  changedLines=1", renamed, StringComparison.Ordinal);
+        Assert.Contains("Dashboard.razor  changedLines=1  edits=1/1", renamed, StringComparison.Ordinal);
+        Assert.Contains("does not contain a definition for 'Ticker'", later, StringComparison.Ordinal);
+        Assert.Contains("Order.cs  changedLines=1", restored, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditText_WhoseMarkupUsesAMemberNothingDeclares_RollsBackBothFiles()
+    {
+        var refused = await RenamedAsync("Symbol", "Ticker", "Missing");
+        var kept = await server.CallAsync("search_text", new() { ["queries"] = new[] { "@row.Symbol", "string Symbol" }, ["paths"] = new[] { Order, Dashboard } });
+
+        Assert.StartsWith("ERROR CompileRegression", refused, StringComparison.Ordinal);
+        Assert.Contains("does not contain a definition for 'Missing'", refused, StringComparison.Ordinal);
+        Assert.StartsWith("2 matches", kept, StringComparison.Ordinal);
+    }
+
+    private const string Order = "src/Fixture.Blazor/Models/Order.cs";
+    private const string Dashboard = "src/Fixture.Blazor/Components/Dashboard.razor";
+
+    private Task<string> RenamedAsync(string from, string to, string used) => server.CallAsync("edit_text", new()
+    {
+        ["edits"] = new object[]
+        {
+            new Dictionary<string, object?> { ["path"] = Order, ["oldText"] = "string " + from, ["newText"] = "string " + to },
+            new Dictionary<string, object?> { ["path"] = Dashboard, ["oldText"] = "@row." + from, ["newText"] = "@row." + used },
+        },
+    });
 
     private async Task<string[]> LinesAsync(string file) =>
         (await server.CallAsync("razor_validate", new() { ["path"] = "src/Fixture.Blazor/Components/" + file })).Replace('\\', '/').Split('\n');

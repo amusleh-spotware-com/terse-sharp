@@ -3,15 +3,17 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
+internal static class ReachedSources
+{
+    public static IEnumerable<Document> Under(string root, InactiveReach reach) => reach.Documents
+        .Where(document => document is { FilePath.Length: > 0, Project.Language: LanguageNames.CSharp } && !GeneratedCode.IsBuildOutput(root, document))
+        .DistinctBy(static document => document.FilePath, PathBoundary.Comparer);
+}
+
 internal static class InactiveReferences
 {
-    public static async Task<string?> LookupNoteAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken)
-    {
-        var reach = InactiveReach.Of(workspace.Solution, symbol, half);
-        var sites = await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false);
-
-        return NamedLines.Joined(InactiveSite.LookupNote(sites), await OmittedFiles.LookupNoteAsync(new(workspace, workspace.Solution, reach), cancellationToken).ConfigureAwait(false));
-    }
+    public static Task<string?> LookupNoteAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken) =>
+        SearchNoteAsync(workspace, InactiveReach.Of(workspace.Solution, symbol, half), cancellationToken);
 
     public static Task<InactiveSite[]> SitesAsync(LoadedWorkspace workspace, Solution solution, ISymbol symbol, CancellationToken cancellationToken) =>
         FindAsync(workspace, solution, InactiveReach.Of(solution, symbol, null) with { Shapes = [] }, cancellationToken);
@@ -20,7 +22,7 @@ internal static class InactiveReferences
     {
         var before = await RootsAsync(change.Before, change.Changed, cancellationToken).ConfigureAwait(false);
         var after = await RootsAsync(change.After, change.Changed, cancellationToken).ConfigureAwait(false);
-        var altered = AlteredNames.Between(before, after);
+        var altered = AlteredNames.Under(tool, before, after);
 
         if (altered is [])
             return null;
@@ -31,13 +33,20 @@ internal static class InactiveReferences
 
         var warning = InactiveSite.EditWarning(await UntouchedAsync(change, sites, cancellationToken).ConfigureAwait(false));
 
-        return NamedLines.Joined(warning, await OmittedFiles.EditNoteAsync(new(workspace, change.After, reach), cancellationToken).ConfigureAwait(false));
+        return await UnwrittenUses.NotedAsync(
+            NamedLines.Joined(warning, await OmittedFiles.EditNoteAsync(new(workspace, change.After, reach), cancellationToken).ConfigureAwait(false)),
+            new(workspace, change.After, reach),
+            cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task<string?> SearchNoteAsync(LoadedWorkspace workspace, InactiveReach reach, CancellationToken cancellationToken) =>
-        NamedLines.Joined(
-            InactiveSite.LookupNote(await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false)),
-            await OmittedFiles.LookupNoteAsync(new(workspace, workspace.Solution, reach), cancellationToken).ConfigureAwait(false));
+    public static async Task<string?> SearchNoteAsync(LoadedWorkspace workspace, InactiveReach reach, CancellationToken cancellationToken)
+    {
+        var scope = new OmittedScope(workspace, workspace.Solution, reach);
+        var hidden = InactiveSite.LookupNote(await FindAsync(workspace, workspace.Solution, reach, cancellationToken).ConfigureAwait(false));
+        var omitted = await OmittedFiles.LookupNoteAsync(scope, cancellationToken).ConfigureAwait(false);
+
+        return await UnwrittenUses.NotedAsync(NamedLines.Joined(hidden, omitted), scope, cancellationToken).ConfigureAwait(false);
+    }
 
     private static async Task<SyntaxNode[]> RootsAsync(Solution solution, IReadOnlyList<DocumentId> documents, CancellationToken cancellationToken)
     {
@@ -82,12 +91,9 @@ internal static class InactiveReferences
             return [];
 
         var found = new ConcurrentBag<InactiveSite>();
-        var documents = reach.Documents
-            .Where(document => document is { FilePath.Length: > 0, Project.Language: LanguageNames.CSharp } && !GeneratedCode.IsBuildOutput(workspace.Root, document))
-            .DistinctBy(static document => document.FilePath, PathBoundary.Comparer);
 
         await Parallel.ForEachAsync(
-            documents,
+            ReachedSources.Under(workspace.Root, reach),
             ParallelWork.Options(cancellationToken),
             async (document, token) =>
             {
@@ -105,7 +111,7 @@ internal static class InactiveReferences
         ];
     }
 
-    private static async Task<InactiveName[]> InactiveEverywhereAsync(InactiveIndex index, Solution solution, Document document, InactiveReach reach, CancellationToken cancellationToken)
+    internal static async Task<InactiveName[]> InactiveEverywhereAsync(InactiveIndex index, Solution solution, Document document, InactiveReach reach, CancellationToken cancellationToken)
     {
         InactiveName[] names = [.. (await index.NamesAsync(document, cancellationToken).ConfigureAwait(false)).Where(reach.Holds)];
 

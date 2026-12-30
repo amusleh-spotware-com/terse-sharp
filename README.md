@@ -200,7 +200,7 @@ Rules warn until you say `reject`, in `.terse.json`:
 |---|---|
 | `groups` | Sets a whole topic: `reject`, `warn` or `off`. |
 | `rules` | Sets one rule and its limit. Beats the group. |
-| `analyzers` | Judges the edit with any analyzer id your projects reference. |
+| `analyzers` | Judges edits, `analyze` and `gate` with any analyzer id your projects reference. |
 | `bans` | APIs, constructs and text your team does not use, and files nobody edits by hand. Reads `BannedSymbols.txt` too. |
 | `overrides` | Changes rules for part of the tree. The most specific path wins. |
 

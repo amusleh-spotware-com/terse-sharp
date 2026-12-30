@@ -354,6 +354,7 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
         var changed = await server.CallAsync("change_signature", new() { ["symbol"] = "Route.Long", ["parameters"] = "long distance, bool scenic", ["arguments"] = "scenic: false" });
 
         Assert.Contains("WARNING 1 " + Redirected + Path.Combine("src", "Conditional.App", "Errands.cs:9 Route.Long(int, bool) instead of Route.Long(long)"), changed, StringComparison.Ordinal);
+        Assert.DoesNotContain("un" + Redirected, changed, StringComparison.Ordinal);
         Assert.Contains("Haul() => new Route().Long(1, false);", await server.SourceAsync("Conditional.App", "Errands.cs"), StringComparison.Ordinal);
     }
 
@@ -430,6 +431,22 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     }
 
     [Theory]
+    [InlineData("public static implicit operator int(Vector vector) => 1;", "M:Conditional.App.Vector.op_Implicit(Conditional.App.Vector)~System.Int32", "a conversion")]
+    [InlineData("public void Deconstruct(out int first, out int second) => first = second = 1;", "Vector.Deconstruct", "a deconstruction")]
+    public async Task LookupAndDelete_OfAMemberUsedWithoutItsName_SayTheHiddenCodeWasNotSearched(string declaration, string symbol, string construct)
+    {
+        await server.LoadedAsync();
+        await server.CallAsync("edit_text", new() { ["path"] = "src/Conditional.App/Vector.cs", ["oldText"] = "    public int this[", ["newText"] = "    " + declaration + "\n    public int this[" });
+
+        var usages = await server.CallAsync("find_usages", new() { ["symbol"] = symbol });
+        var deleted = await server.CallAsync("delete_symbol", new() { ["symbol"] = symbol, ["dryRun"] = true });
+        var note = "NOTE " + construct + " can use it without writing its name";
+
+        Assert.StartsWith("0 usages in 0 files", usages, StringComparison.Ordinal);
+        Assert.All([usages, deleted], text => Assert.Contains(note, text, StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Ledger.Idle")]
     [InlineData("M:Conditional.App.Vector.op_Subtraction(Conditional.App.Vector,Conditional.App.Vector)")]
     public async Task LookupAndDelete_OfAMemberNoBuildUses_AddNoNote(string symbol)
@@ -471,5 +488,40 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
 
         Assert.StartsWith("ERROR DocumentNotFound: '" + path + "'", refused, StringComparison.Ordinal);
         Assert.StartsWith("0 diagnostics", answered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_OfATypeHiddenLinesNeverName_AddsNoWarningAboutTheMembersThatReturnIt()
+    {
+        await EvaluatedAsync();
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "T:Conditional.App.Vector", ["newName"] = "Arrow", ["dryRun"] = true });
+
+        Assert.Contains("public static Arrow Make() => new Arrow(1);", renamed, StringComparison.Ordinal);
+        Assert.DoesNotContain("WARNING", renamed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_ToANameAnUnchangedReleaseCallUses_NamesTheCallTheRenamedOverloadWins()
+    {
+        await EvaluatedAsync();
+
+        var trail = Path.Combine("src", "Conditional.Core", "Trail.cs");
+        var walks = Path.Combine("src", "Conditional.App", "Walks.cs");
+
+        await server.CallAsync("write_text", new() { ["path"] = trail, ["content"] = "namespace Conditional.Core;\n\npublic class Trail\n{\n    public string Old(int size) => \"int\";\n#if !DEBUG\n    public string Fresh(long size) => \"long\";\n#endif\n}\n" });
+        await server.CallAsync("write_text", new() { ["path"] = walks, ["content"] = "using Conditional.Core;\n\nnamespace Conditional.App;\n\npublic static class Walks\n{\n#if !DEBUG\n    public static string Short() => new Trail().Fresh(5);\n    public static string Wide() => new Trail().Fresh(5L);\n#endif\n}\n" });
+
+        try
+        {
+            var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Trail.Old", ["newName"] = "Fresh", ["dryRun"] = true });
+
+            Assert.Contains("WARNING 1 un" + Redirected + walks + ":8 Trail.Fresh(int) instead of Trail.Fresh(long) - load_workspace configuration=Release", renamed, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = walks, ["delete"] = true, ["force"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = trail, ["delete"] = true, ["force"] = true });
+        }
     }
 }

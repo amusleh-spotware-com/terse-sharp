@@ -18,7 +18,7 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
             ? documents.Where(document => string.Equals(TestScope.Of(document.Project), half, StringComparison.Ordinal))
             : documents;
 
-        return new(NamesOf(symbol), kept) { Confined = confined, Shapes = NamelessShape.Declared(symbol) };
+        return new(NamesOf(symbol), kept) { Confined = confined, Shapes = NamelessShape.Declared(symbol), Unwritten = UnwrittenUses.Declared(symbol) };
     }
 
     public static InactiveReach Of(SolutionChange change, DeclaredShape[] altered)
@@ -37,6 +37,7 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
         {
             Confined = confined,
             Shapes = [.. altered.Select(static declared => declared.Nameless).OfType<NamelessShape>().Distinct()],
+            Unwritten = [.. altered.Select(static declared => declared.Unwritten).OfType<string>().Distinct(StringComparer.Ordinal)],
         };
     }
 
@@ -48,7 +49,9 @@ internal readonly record struct InactiveReach(string[] Names, IEnumerable<Docume
 
     public NamelessShape[] Shapes { get; init; } = [];
 
-    public bool IsEmpty => Names is [] && Shapes is [];
+    public string[] Unwritten { get; init; } = [];
+
+    public bool IsEmpty => Names is [] && Shapes is [] && Unwritten is [];
 
     public bool Holds(InactiveName name) => NamelessUses.IsNameless(name.Name)
         ? Array.Exists(Shapes, shape => shape.Fits(name))

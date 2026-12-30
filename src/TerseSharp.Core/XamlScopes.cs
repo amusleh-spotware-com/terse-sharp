@@ -9,15 +9,20 @@ internal static class XamlScopes
 {
     public static XamlPosition OfName(XElement element)
     {
-        var scope = element.Parent;
+        var scope = IsMauiGroup(element) ? element : element.Parent;
 
-        while (scope is not null && !OpensNames(scope.Name.LocalName))
+        while (scope is not null && !OpensNames(scope))
             scope = scope.Parent;
 
         return PositionOf(scope);
     }
 
     public static XamlPosition OfKey(XElement element) => PositionOf(element.Parent);
+
+    private static bool OpensNames(XElement element) => IsMauiGroup(element) || OpensNames(element.Name.LocalName);
+
+    private static bool IsMauiGroup(XElement element) => element.Name.LocalName is "VisualStateGroup"
+        && element.Name.NamespaceName is "http://schemas.microsoft.com/dotnet/2021/maui" or "http://schemas.microsoft.com/dotnet/maui/global" or "http://xamarin.com/schemas/2014/forms";
 
     private static bool OpensNames(string typeName) =>
         typeName is "Style" or "ControlTheme"

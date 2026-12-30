@@ -114,6 +114,8 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
 
     internal void Baseline(IEnumerable<string> projectFiles, DateTime loadStartedUtc)
     {
+        Volatile.Write(ref loadStartedTicks, loadStartedUtc.Ticks);
+
         foreach (var path in projectFiles.Select(Path.GetFullPath))
         {
             if (FileStamp.Of(path) is var stamp && stamp != FileStamp.Missing && stamp.Ticks < loadStartedUtc.Ticks)

@@ -27,6 +27,7 @@ public sealed class XamlScopesE2ETests
             </Grid.Resources>
             <Border x:Name="Frame" />
           </Grid>
+          <UserControl.InputBindings><KeyBinding Key="F5" /><KeyBinding Key="F5" Modifiers="Control" /></UserControl.InputBindings>
         </UserControl>
         """;
 

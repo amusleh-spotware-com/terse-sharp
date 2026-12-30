@@ -7,6 +7,7 @@ namespace TerseSharp.Core;
 public static class ProjectGlobs
 {
     private const int MaxRememberedProjects = 256;
+    private const string FrameworkProperty = "TargetFramework";
     private const string SharedProperties = "Directory.Build.props";
     private static readonly ConcurrentDictionary<ShapeKey, ProjectShape> Shapes = new();
 
@@ -18,17 +19,17 @@ public static class ProjectGlobs
 
     internal static string? AssetsFile(string projectPath) => Remembered(projectPath)?.AssetsFile;
 
-    internal static bool DeclaresTestPackage(string projectPath, bool evaluate) =>
-        (Known(projectPath) ?? (evaluate ? Remembered(projectPath) : null)) is { Tests: true };
+    internal static bool DeclaresTestPackage(string projectPath, string? framework, bool evaluate) =>
+        Known(projectPath) is { Tests: true } || (evaluate && Remembered(projectPath, framework) is { Tests: true });
 
     private static ProjectShape? Known(string projectPath) =>
         Stamp(projectPath) is { } key && Shapes.TryGetValue(key, out var known) ? known : null;
 
-    private static ProjectShape? Shape(string projectPath)
+    private static ProjectShape? Shape(string projectPath, string? framework = null)
     {
         try
         {
-            return Evaluated(projectPath);
+            return Evaluated(projectPath, framework);
         }
         catch (Exception exception) when (exception is InvalidProjectFileException or IOException or UnauthorizedAccessException)
         {
@@ -36,12 +37,14 @@ public static class ProjectGlobs
         }
     }
 
-    private static ProjectShape Evaluated(string projectPath)
+    private static ProjectShape Evaluated(string projectPath, string? framework)
     {
+        var chosen = framework is null ? null : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [FrameworkProperty] = framework };
+
         lock (EvaluationGate)
         {
             using var collection = new ProjectCollection();
-            var project = collection.LoadProject(projectPath);
+            var project = collection.LoadProject(projectPath, chosen, null);
 
             try
             {
@@ -66,15 +69,17 @@ public static class ProjectGlobs
     private static bool Enabled(Project project, string property) =>
         !string.Equals(project.GetPropertyValue(property), "false", StringComparison.OrdinalIgnoreCase);
 
-    private static ProjectShape? Remembered(string projectPath)
+    private static ProjectShape? Remembered(string projectPath, string? framework = null)
     {
-        if (Stamp(projectPath) is not { } key)
+        if (Stamp(projectPath) is not { } stamped)
             return null;
+
+        var key = stamped with { Framework = framework };
 
         if (Shapes.TryGetValue(key, out var known))
             return known;
 
-        var shape = Shape(projectPath) ?? default;
+        var shape = Shape(projectPath, framework) ?? default;
 
         if (Shapes.Count >= MaxRememberedProjects)
             Shapes.Clear();
@@ -113,5 +118,8 @@ public static class ProjectGlobs
 
     private readonly record struct ProjectShape(bool Globs, string? AssetsFile, bool Tests);
 
-    private readonly record struct ShapeKey(string Path, DateTime LastWriteUtc, long Length, DateTime SharedWriteUtc);
+    private readonly record struct ShapeKey(string Path, DateTime LastWriteUtc, long Length, DateTime SharedWriteUtc)
+    {
+        public string? Framework { get; init; }
+    }
 }

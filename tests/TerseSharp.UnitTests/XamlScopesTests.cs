@@ -42,12 +42,29 @@ public sealed class XamlScopesTests
         Assert.NotEqual(scopes[0], scopes[2]);
     }
 
+    [Theory]
+    [InlineData("http://schemas.microsoft.com/dotnet/2021/maui", 2)]
+    [InlineData("http://xamarin.com/schemas/2014/forms", 2)]
+    [InlineData("http://schemas.microsoft.com/winfx/2006/xaml/presentation", 1)]
+    public void OfName_ForTwoStateGroupsAndTheirStates_IsOneScopeForEachGroupInMauiAlone(string dialect, int expected)
+    {
+        var markup = $"<Grid xmlns=\"{dialect}\"><VisualStateGroup><Part /></VisualStateGroup><VisualStateGroup><Part /></VisualStateGroup></Grid>";
+
+        Assert.Equal(expected, NameScopes(markup).Distinct().Count());
+        Assert.Equal(expected, Parts(markup, "VisualStateGroup").Select(static group => XamlScopes.OfName(group.Element)).Distinct().Count());
+    }
+
+    [Fact]
+    public void Key_IsTheDirectiveAndNotAPropertyNamedKey() => Assert.Equal(
+        [null, "Flat"],
+        Parts("<Part Key=\"F5\" /><Part xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" x:Key=\"Flat\" />").Select(static part => part.Key));
+
     private static XamlPosition[] NameScopes(string markup) =>
         [.. Parts(markup).Select(static part => XamlScopes.OfName(part.Element))];
 
-    private static IEnumerable<XamlElementInfo> Parts(string markup) => XamlDocument
+    private static IEnumerable<XamlElementInfo> Parts(string markup, string type = "Part") => XamlDocument
         .Parse("View.xaml", "<Root>" + markup + "</Root>")
         .Value!
         .Elements()
-        .Where(static element => element.TypeName is "Part");
+        .Where(element => string.Equals(element.TypeName, type, StringComparison.Ordinal));
 }
