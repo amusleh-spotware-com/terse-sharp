@@ -25,11 +25,10 @@ internal static class UsageReports
     public static OverviewReport Overview(UsageSnapshot all, UsageQuery query)
     {
         var current = query.Current(all);
-        var previous = query.Previous(all);
 
         return new(
             UsageFigures.Totals(current.Calls, current.Blocks),
-            UsageFigures.Totals(previous.Calls, previous.Blocks),
+            query.Before(all) is { } before ? UsageFigures.Totals(before.Calls, before.Blocks) : null,
             ReportParts.Timeline(current, query),
             Tools(current))
         {
@@ -60,7 +59,7 @@ internal static class UsageReports
         Client = whole.Client,
         Version = whole.Version,
         Clipped = whole.Arguments.Length < whole.InputCharacters || whole.Answer.Length < whole.OutputCharacters,
-        BaselineTokens = whole.BaselineCharacters is { } baseline ? UsageFigures.Estimated(baseline) : null,
+        BaselineTokens = CallTokens.Baseline(whole),
         Time = TimeFigures.One(whole, query.SecondsPerTurn),
     };
 
@@ -81,7 +80,7 @@ internal static class UsageReports
             UsageFigures.Totals(current.Calls, current.Blocks),
             ReportParts.Timeline(current, query),
             [.. PolicyRulesInUse.Seen(findings)],
-            [.. findings.Take(LatestFindings)])
+            [.. findings.Take(LatestFindings), .. findings.Skip(LatestFindings).Where(static row => row.Security).Take(LatestFindings)])
         {
             Replacements = ReportParts.Counted(current.Blocks.Select(static block => block.Replacement)),
             Blocks = [.. current.Blocks.Reverse().Take(LatestFindings).Select(block => new BlockRow(query.Local(block.At), RepositoryIdentity.Name(block.Repository), block.Tool, block.Replacement, block.Text))],
@@ -93,7 +92,7 @@ internal static class UsageReports
         new(id, calls[^1].Call.Client, calls[^1].Call.Version, query.Local(calls[0].Call.At), query.Local(calls[^1].Call.At))
         {
             Live = live,
-            Repositories = [.. calls.Select(static entry => RepositoryIdentity.Name(entry.Call.Repository)).Distinct(StringComparer.Ordinal)],
+            Repositories = [.. calls.Select(static entry => entry.Call.Repository).DistinctBy(RepositoryIdentity.Key, StringComparer.Ordinal).Select(RepositoryIdentity.Name)],
             Totals = UsageFigures.Totals(calls, []),
             SurfaceTokens = calls.Max(static entry => entry.Call.SurfaceTokens),
         };

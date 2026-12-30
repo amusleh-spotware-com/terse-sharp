@@ -84,6 +84,51 @@ public sealed class ShellTests(DashboardBrowser browser)
     }
 
     [Fact]
+    public async Task Repository_WithoutACallInTheNewPeriod_StaysChosenByName()
+    {
+        await using var site = await (await StartAsync(browser, static async home =>
+        {
+            await home.AppendAsync(home.Call(home.Shop, DashboardHome.FirstSession, "build", 4, 4, 1));
+            await home.AppendAsync(home.Call(home.Ledger, DashboardHome.SecondSession, "build", 4, 4, 3 * 24 * 60));
+        })).OpenAsync();
+
+        await site.Find("repository").SelectOptionAsync(new SelectOptionValue { Label = "ledger" });
+        await site.Find("days-1").ClickAsync();
+        await Expect(site.Find("no-calls")).ToBeVisibleAsync();
+        await Expect(site.Find("repository").Locator("option:checked")).ToHaveTextAsync("ledger");
+        await site.Find("repository").SelectOptionAsync(string.Empty);
+        await Expect(site.Tile("tile-calls")).ToHaveTextAsync("1");
+    }
+
+    [Fact]
+    public async Task PeriodThatStartsBeforeTheFirstRecord_SaysSinceWhen()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync();
+        var first = TimeZoneInfo.ConvertTime(site.Home.Now.AddDays(-10), TimeZoneInfo.Local);
+
+        await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
+        await Expect(site.Find("since")).ToHaveCountAsync(0);
+        await site.Find("days-30").ClickAsync();
+        await Expect(site.Find("since")).ToHaveTextAsync("Recorded since " + first.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task PageLeftOpen_AsksAgainEveryMinute_SoThePeriodEndsNow()
+    {
+        await using var site = await StartAsync(browser);
+
+        await site.Page.Clock.InstallAsync();
+        await site.OpenAsync();
+        await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
+
+        var asked = site.Page.WaitForRequestAsync("**/api/overview*");
+
+        await site.Page.RouteAsync("**/api/changes*", static route => route.FulfillAsync(new() { ContentType = "application/json", Body = """{"version":1,"recording":true}""" }), new() { Times = 1 });
+        await site.Page.Clock.FastForwardAsync(61_000);
+        await asked;
+    }
+
+    [Fact]
     public async Task NewCalls_AppearByThemselves_UnlessPaused()
     {
         await using var site = await (await StartAsync(browser)).OpenAsync();

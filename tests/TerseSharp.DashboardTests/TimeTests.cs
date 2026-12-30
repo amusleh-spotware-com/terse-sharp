@@ -14,7 +14,7 @@ public sealed class TimeTests(DashboardBrowser browser)
         await Expect(tile).ToContainTextAsync("1 run not repeated, 6 round trips not made at 6 s each");
 
         await site.Find("days-30").ClickAsync();
-        await Expect(site.Tile("tile-time")).ToHaveTextAsync("13 min");
+        await Expect(site.Tile("tile-time")).ToHaveTextAsync("14 min");
         await Expect(tile).ToContainTextAsync("1 run not repeated, 106 round trips not made at 6 s each");
 
         await site.Find("days-7").ClickAsync();

@@ -1,0 +1,14 @@
+<details class="definitions" data-testid="definitions">
+    <summary>What these numbers mean</summary>
+    <dl>
+        @foreach (var entry in Entries)
+        {
+            <dt>@entry.Figure</dt>
+            <dd>@entry.Meaning</dd>
+        }
+    </dl>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<Definition> Entries { get; set; }
+}

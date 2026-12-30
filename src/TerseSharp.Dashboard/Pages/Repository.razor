@@ -22,11 +22,12 @@
             <p class="banner serious" role="alert">@told</p>
         }
         <div class="tiles">
-            <StatTile Name="saved" Label="Tokens saved" Value="@Show.Number(totals.Tokens.Saved)" Note="@($"{Show.Number(totals.MeasuredCalls)} measured calls")" />
-            <StatTile Name="calls" Label="Calls" Value="@Show.Number(totals.Calls)" Note="@($"{Show.Number(totals.Sessions)} sessions")" />
+            <StatTile Name="saved" Label="Tokens saved" Value="@Show.Number(totals.Tokens.Saved)" Exact="totals.Tokens.Saved" Note="@Show.Count(totals.MeasuredCalls, "measured call", "measured calls")" />
+            <StatTile Name="calls" Label="Calls" Value="@Show.Number(totals.Calls)" Exact="totals.Calls" Note="@Show.Count(totals.Sessions, "session", "sessions")" />
             <StatTile Name="rejections" Label="Edits rejected by policy" Value="@Show.Number(totals.Protection.PolicyRejections)" Note="nothing landed" />
             <StatTile Name="warnings" Label="Policy warnings" Value="@Show.Number(totals.Protection.PolicyWarnings)" Note="landed with a warning" />
         </div>
+        <HowCounted Entries="Definitions.OneRepository" />
 
         <div class="grid">
             <section class="card half" data-testid="card-policy">

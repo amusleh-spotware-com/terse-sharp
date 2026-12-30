@@ -16,8 +16,8 @@ internal static class UsageFigures
         Speed(calls))
     {
         Sessions = calls.Select(static entry => entry.Call.Session).Distinct(StringComparer.Ordinal).Count(),
-        Repositories = calls.Select(static entry => entry.Call.Repository).Concat(blocks.Select(static block => block.Repository)).Distinct(StringComparer.Ordinal).Count(),
-        MeasuredCalls = calls.Count(static entry => entry.Call.BaselineCharacters is not null),
+        Repositories = calls.Select(static entry => entry.Call.Repository).Concat(blocks.Select(static block => block.Repository)).Select(RepositoryIdentity.Key).Distinct(StringComparer.Ordinal).Count(),
+        MeasuredCalls = calls.Count(static entry => CallTokens.Baseline(entry.Call) is not null),
     };
 
     public static bool Failed(CallEvent call) => call.Outcome is not CallOutcome.Succeeded;
@@ -28,13 +28,14 @@ internal static class UsageFigures
 
         foreach (var call in calls.Select(static entry => entry.Call))
         {
-            var output = Estimated(call.OutputCharacters);
+            var output = CallTokens.Output(call);
+            var baseline = CallTokens.Baseline(call);
 
             flow = new(
-                flow.Input + Estimated(call.InputCharacters),
+                flow.Input + CallTokens.Input(call),
                 flow.Output + output,
-                flow.Baseline + Estimated(call.BaselineCharacters ?? 0),
-                flow.Measured + (call.BaselineCharacters is null ? 0 : output));
+                flow.Baseline + (baseline ?? 0),
+                flow.Measured + (baseline is null ? 0 : output));
         }
 
         return flow;
@@ -61,8 +62,6 @@ internal static class UsageFigures
 
         return new(Ranked(ordered, MedianShare), Ranked(ordered, SlowShare));
     }
-
-    public static long Estimated(long characters) => (characters + 3) / 4;
 
     public static bool Refused(string outcome) => outcome
         is nameof(TerseErrorCode.AmbiguousSymbol)

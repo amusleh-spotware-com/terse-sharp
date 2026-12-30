@@ -1,4 +1,5 @@
 using System.Globalization;
+using TerseSharp.Dashboard.Contracts;
 
 namespace TerseSharp.Dashboard.Charts;
 
@@ -8,49 +9,74 @@ public static class Show
     private const double Million = 1_000_000;
     private const double Billion = 1_000_000_000;
     private const double Kilobyte = 1024;
+    private const double RoundsUpToOne = 0.99995;
+    private const double Second = 1_000;
+    private const double Minute = 60 * Second;
+    private const double Hour = 60 * Minute;
+    private const double Day = 24 * Hour;
+    private const double HalfOfATenth = 0.05;
+    private const double HalfAPercent = 0.005;
 
     public static string Number(double value) => Math.Abs(value) switch
     {
-        >= Billion => Scaled(value / Billion, "B"),
-        >= Million => Scaled(value / Million, "M"),
+        >= Billion * RoundsUpToOne => Scaled(value / Billion, "B"),
+        >= Million * RoundsUpToOne => Scaled(value / Million, "M"),
         >= 10 * Thousand => Scaled(value / Thousand, "K"),
         _ => value.ToString("#,0", CultureInfo.InvariantCulture),
     };
 
     public static string Difference(double value) => value > 0 ? "+" + Number(value) : Number(value);
 
-    public static string Percent(double share) => share.ToString("0%", CultureInfo.InvariantCulture);
+    public static string Count(long count, string one, string many) => Number(count) + " " + (count is 1 ? one : many);
+
+    public static string Percent(double share) => share switch
+    {
+        > 0 and < HalfAPercent => "Under 1%",
+        >= 1 - HalfAPercent and < 1 => "Over 99%",
+        _ => share.ToString("0%", CultureInfo.InvariantCulture),
+    };
 
     public static string Duration(double milliseconds) => milliseconds switch
     {
-        >= 172_800_000 => (milliseconds / 86_400_000).ToString("0.0", CultureInfo.InvariantCulture) + " days",
-        >= 3_600_000 => (milliseconds / 3_600_000).ToString("0.0", CultureInfo.InvariantCulture) + " h",
-        >= 60_000 => (milliseconds / 60_000).ToString("0.0", CultureInfo.InvariantCulture) + " min",
-        >= 1_000 => (milliseconds / 1_000).ToString("0.0", CultureInfo.InvariantCulture) + " s",
+        >= (2 * Day) - (HalfOfATenth * Hour) => Tenths(milliseconds / Day, " days"),
+        >= Hour - (HalfOfATenth * Minute) => Tenths(milliseconds / Hour, " h"),
+        >= Minute - (HalfOfATenth * Second) => Tenths(milliseconds / Minute, " min"),
+        >= Second => Tenths(milliseconds / Second, " s"),
         _ => milliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms",
     };
 
     public static string Bytes(double bytes) => bytes switch
     {
-        >= Kilobyte * Kilobyte => (bytes / (Kilobyte * Kilobyte)).ToString("0.0", CultureInfo.InvariantCulture) + " MB",
+        >= (Kilobyte - 0.5) * Kilobyte => Tenths(bytes / (Kilobyte * Kilobyte), " MB"),
         >= Kilobyte => (bytes / Kilobyte).ToString("0", CultureInfo.InvariantCulture) + " KB",
         _ => bytes.ToString("0", CultureInfo.InvariantCulture) + " B",
     };
 
     public static string Time(DateTimeOffset at) => at.ToString("MMM d, HH:mm:ss", CultureInfo.InvariantCulture);
 
+    public static string Since(DateTimeOffset at) => at.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture);
+
     public static string Money(decimal value) => value.ToString("$#,0.00", CultureInfo.InvariantCulture);
 
-    public static string Bucket(DateTimeOffset start, int days) => start.ToString(days switch
+    public static string Bucket(TimeBucket bucket, int days) => bucket.Start.ToString(days switch
     {
-        1 => "HH:mm",
-        > 1 and <= 7 => "ddd HH:mm",
+        1 => "ddd HH:mm",
+        > 1 and <= 7 => "ddd d, HH:mm",
         _ => "MMM d",
-    }, CultureInfo.InvariantCulture);
+    }, CultureInfo.InvariantCulture) + (bucket.Partial ? " (part)" : string.Empty);
+
+    public static string Per(int days) => days switch
+    {
+        1 => "per hour",
+        > 1 and <= 7 => "per 6 hours",
+        _ => "per day",
+    };
 
     public static string Words(string outcome) => string.Concat(outcome.Select(static (letter, index) => index > 0 && char.IsAsciiLetterUpper(letter)
         ? " " + char.ToLowerInvariant(letter)
         : letter.ToString()));
+
+    private static string Tenths(double value, string unit) => value.ToString("0.0", CultureInfo.InvariantCulture) + unit;
 
     private static string Scaled(double value, string unit) => value.ToString("0.#", CultureInfo.InvariantCulture) + unit;
 }

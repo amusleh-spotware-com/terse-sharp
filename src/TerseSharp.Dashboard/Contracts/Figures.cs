@@ -18,7 +18,7 @@ public sealed record Protection(int BrokenEdits, int PolicyRejections, int Polic
     public int Prevented => BrokenEdits + PolicyRejections + BlockedTools + RefusedGuesses;
 }
 
-public sealed record Speed(long Median, long Slowest5Percent);
+public sealed record Speed(long Median, long Within95Percent);
 
 public sealed record Totals(int Calls, int Errors, TokenFlow Tokens, Protection Protection, Speed Speed)
 {

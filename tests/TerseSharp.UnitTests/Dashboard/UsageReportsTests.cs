@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using TerseSharp.Dashboard.Contracts;
 using TerseSharp.Server.Dashboard;
 
@@ -45,56 +43,14 @@ public sealed class UsageReportsTests
         Assert.Equal(1, totals.MeasuredCalls);
     }
 
-    [Theory]
-    [InlineData("build", 90_000, 30_000L)]
-    [InlineData("build", 120, 120L)]
-    [InlineData("build", 0, null)]
-    [InlineData("find_usages", 120, null)]
-    public void Printed_CapsDotnetsOutputAtWhatTheShellWouldHaveKept(string tool, long characters, long? expected) =>
-        Assert.Equal(expected, SavingsLedger.Printed(tool, characters));
-
     [Fact]
-    public async Task Baseline_CreditsAFileOnceAndCapsIt()
+    public void Totals_TakeTheRecordedTokens_AndFourCharactersForAnOlderEvent()
     {
-        var file = new FileInfo(Path.Combine(Fixtures.RepositoryRoot, "CHANGELOG.md"));
-        var ledger = new SavingsLedger();
-        var arguments = Arguments("paths", "[\"CHANGELOG.md\", \"./CHANGELOG.md\", \"missing.md\"]");
+        var totals = UsageReports.Overview(Snapshot(
+            Call(Now) with { InputCharacters = 400, InputTokens = 130, OutputCharacters = 800, OutputTokens = 190, BaselineCharacters = 4_000, BaselineTokens = 900 },
+            Call(Now) with { InputCharacters = 401, OutputCharacters = 800, BaselineCharacters = 4_000 }), Query(1)).Current;
 
-        Assert.True(file.Length > SavingsLedger.MaxReadCharacters);
-        Assert.Equal(SavingsLedger.MaxReadCharacters, await BaselineAsync(ledger, arguments, string.Empty));
-        Assert.Equal(0, await BaselineAsync(ledger, arguments, string.Empty));
-        Assert.Null(await BaselineAsync(new SavingsLedger(), new(arguments) { ["ref"] = JsonElement.Parse("\"main\"") }, string.Empty));
-        Assert.Null(await BaselineAsync(new SavingsLedger(), Arguments("path", "\"missing.md\""), string.Empty));
-    }
-
-    [Theory]
-    [InlineData("lines")]
-    [InlineData("section")]
-    [InlineData(null)]
-    public async Task Baseline_OfAPartialOrClippedRead_IsWhatItReturned_AndLeavesTheRest(string? partial)
-    {
-        var ledger = new SavingsLedger();
-        var whole = Arguments("path", "\"CHANGELOG.md\"");
-        var part = partial is null ? whole : new(whole) { [partial] = JsonElement.Parse("\"1-2\"") };
-        var answer = new string('x', 984) + "next: startLine=";
-
-        Assert.Equal(1_000, await BaselineAsync(ledger, part, answer));
-        Assert.Equal(SavingsLedger.MaxReadCharacters - 1_000, await BaselineAsync(ledger, whole, string.Empty));
-        Assert.Equal(0, await BaselineAsync(ledger, part, answer));
-    }
-
-    [Theory]
-    [InlineData("README.md:3-5\nx", null)]
-    [InlineData("src/TerseSharp.Core/Result.cs:3-5\npublic", "src/TerseSharp.Core/Result.cs")]
-    [InlineData("M:X\nat src/TerseSharp.Core/Result.cs:3:5 in N", "src/TerseSharp.Core/Result.cs")]
-    [InlineData("see src/TerseSharp.Core/Result.cs:3", null)]
-    public async Task Baseline_ForASymbol_IsTheFileThatDeclaresIt(string answer, string? file)
-    {
-        long? expected = file is null
-            ? null
-            : Encoding.UTF8.GetCharCount(await File.ReadAllBytesAsync(Path.Combine(Fixtures.RepositoryRoot, file), TestContext.Current.CancellationToken));
-
-        Assert.Equal(expected, await new SavingsLedger().BaselineAsync("get_symbol_source", new Dictionary<string, JsonElement>(), answer, Fixtures.RepositoryRoot, TestContext.Current.CancellationToken));
+        Assert.Equal(new TokenFlow(130 + 101, 190 + 200, 900 + 1_000, 190 + 200), totals.Tokens);
     }
 
     [Fact]
@@ -119,11 +75,6 @@ public sealed class UsageReportsTests
             Directory.Delete(root, recursive: true);
         }
     }
-
-    private static Dictionary<string, JsonElement> Arguments(string name, string json) => new() { [name] = JsonElement.Parse(json) };
-
-    private static Task<long?> BaselineAsync(SavingsLedger ledger, Dictionary<string, JsonElement> arguments, string answer) =>
-        ledger.BaselineAsync("read_text", arguments, answer, Fixtures.RepositoryRoot, TestContext.Current.CancellationToken);
 
     private static UsageQuery Query(int days) => new(days, null, null, Now, Ahead);
 

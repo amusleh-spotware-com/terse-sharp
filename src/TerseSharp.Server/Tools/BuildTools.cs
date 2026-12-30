@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using ModelContextProtocol.Server;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server.Tools;
 
@@ -420,6 +421,8 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
 
         if (!context.Registry.Unload(target.SolutionPath, reclaim: false))
             return first.Response;
+
+        ShellMeter.Forget();
 
         try
         {

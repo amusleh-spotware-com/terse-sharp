@@ -15,7 +15,7 @@ internal static class EventStorage
         return root.Exists ? [.. root.EnumerateFiles(EventLog.Pattern, Whole)] : [];
     }
 
-    public static StorageUse Measured(string home)
+    public static StorageUse Measured(string home, UsageSnapshot held, TimeProvider clock)
     {
         var files = Files(home);
 
@@ -23,7 +23,11 @@ internal static class EventStorage
             DashboardFolder.Root(home),
             files.Length,
             files.Sum(static file => file.Length),
-            files is [] ? null : new DateTimeOffset(files.Min(static file => file.LastWriteTimeUtc)));
+            held.First is { } first ? TimeZoneInfo.ConvertTime(first, clock.LocalTimeZone) : null)
+        {
+            Unreadable = held.Unreadable,
+            Ahead = held.After(clock.GetUtcNow()),
+        };
     }
 
     public static ClearResult Limited(string home, DashboardSettings settings, DateTimeOffset now) =>

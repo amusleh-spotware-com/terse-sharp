@@ -115,6 +115,9 @@ Pages: **Overview**, **Calls**, **Sessions**, **Repositories**, **Protection** a
 sent anywhere. It keeps up to 30 days, with the first 2,000 characters of each input and answer, which can hold source code;
 change both in Settings.
 
+A call counts as a saving only when the built-in cost is known. Tokens and time saved are estimates: the token count is 4% off on
+average against a public tokenizer (`o200k_base`), and Claude's own count can differ by more. Each page explains its numbers.
+
 `terse dashboard disable` stops recording and `terse dashboard clear` deletes what was recorded. `--port` picks the port,
 `--no-browser` only prints the address.
 

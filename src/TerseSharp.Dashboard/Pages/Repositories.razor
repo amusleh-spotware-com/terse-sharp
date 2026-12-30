@@ -8,6 +8,10 @@
         {
             <EmptyState Name="no-repositories" Title="No repositories in this period" Text="A repository appears with its first recorded call." />
         }
+        else
+        {
+            <HowCounted Entries="Definitions.Repositories" />
+        }
         <div class="cards">
             @foreach (var row in list.Rows)
             {

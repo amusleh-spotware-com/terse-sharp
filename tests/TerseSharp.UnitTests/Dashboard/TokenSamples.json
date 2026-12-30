@@ -1,0 +1,217 @@
+[
+ {
+  "kind": "C# source",
+  "tokens": 267,
+  "text": "internal static class SwallowedCallShape\n{\n    public static ImmutableArray<CodeRule> Rules { get; } =\n    [\n        new(PolicyRule.ExceptionFlow, [SyntaxKind.CatchClause], Swallowed),\n    ];\n\n    private static ImmutableArray<RuleHit> Swallowed(SyntaxNode node, RuleContext context)\n    {\n        if (node is not CatchClauseSyntax { Filter: null, Parent: TryStatementSyntax guard, Block.Statements: [ReturnStatementSyntax { Expression: { } answer }] } clause)\n            return [];\n\n        if (!IsFixed(answer) || !ExceptionSyntax.CatchesAll(clause, context) || OnlyCall(guard.Block) is not { } call)\n            return [];\n\n        if (clause.Block.ContainsDirectives || IsCallback(call, context) || !TryFormShape.Parsed(call, context).IsEmpty)\n            return [];\n\n        var called = RuleGuards.Shown(call.Expression);\n\n        return [new(\"answers \" + RuleGuards.Shown(answer) + \" for every failure of \" + called, \"catch only the exceptions \" + called + \" is expected to throw, and let a bug through\")];\n    }\n\n    private static bool IsFixed(ExpressionSyntax answer) => answer is LiteralExpressionSyntax\n        or DefaultExpressionSyntax\n        or PrefixUnaryEx"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 277,
+  "text": "    [InlineData(\"Stop-Process -Id 5; Start-Sleep 60\")]\n    [InlineData(\"Start-Sleep 60; Get-Content src/TerseSharp.Core/EditGate.cs\")]\n    public async Task Judged_ForALongStartSleepInABatchWhileNoServerIsConnected_StillDeniesIt(string command)\n    {\n        await AnnounceAsync(Here with { StartedUtc = Here.StartedUtc.AddDays(-1) });\n\n        var verdict = await JudgedAsync(command, \"PowerShell\");\n\n        Assert.True(verdict.Denied, command);\n        Assert.Contains(\"Start-Sleep of more than 2 s\", verdict.Reason, StringComparison.Ordinal);\n    }\n\n    [Fact]\n    public async Task Announce_BesideAHalfWrittenRecord_RecordsItselfAndLeavesTheOtherAlone()\n    {\n        Directory.CreateDirectory(LiveFolder);\n        var other = Path.Combine(LiveFolder, \"4242.json\");\n        await File.WriteAllTextAsync(other, \"{\\\"Pid\\\":4242,\", TestContext.Current.CancellationToken);\n\n        Assert.True(await ServerPresence.AnnounceAsync(home.FullName, Here, [], TestContext.Current.CancellationToken));\n\n        Assert.True(File.Exists(other));\n        Assert.Equal(Environment.ProcessId, Assert.Single(await LiveAsync()).Pid);\n    }\n\n    [Fact]\n    public async Task Judged_WhenThe"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 262,
+  "text": "namespace TerseSharp.Core.CodeRules;\n\ninternal static class TokenReach\n{\n    public static string? From(SyntaxNode node, RuleContext context) => Nearest(node, context)?.Expression;\n\n    public static bool HasAny(SyntaxNode node, RuleContext context) => Near(node, context) is not [];\n\n    public static ReachableToken? Nearest(SyntaxNode node, RuleContext context) => Near(node, context) switch\n    {\n        [] => null,\n        [var first, var second, ..] when first.Nearness >= TokenNearness.Carrier && first.Nearness == second.Nearness => null,\n        [var first, ..] => first,\n    };\n\n    private static ReachableToken[] Near(SyntaxNode node, RuleContext context) =>\n    [\n        .. TokenScope.Visible(node, context)\n            .Select(TokenHolder.Read)\n            .OfType<ReachableToken>()\n            .Where(found => !IsCancelled(found.Expression, node))\n            .OrderBy(static found => found.Nearness)\n            .ThenByDescending(static found => found.Position),\n    ];\n\n    private static bool IsCancelled(string expression, SyntaxNode node) => node.FirstAncestorOrSelf<MemberDeclarationSyntax>()?\n        .DescendantNodes()\n        .OfType<MemberAccessE"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 266,
+  "text": "\n    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.LibraryMisuse, [SyntaxKind.InvocationExpression], Blocked)];\n\n    private static ImmutableArray<RuleHit> Blocked(SyntaxNode node, RuleContext context)\n    {\n        if (node is not InvocationExpressionSyntax { ArgumentList.Arguments: [var checkedValue], Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: \"Validate\" or \"ValidateAndThrow\" } access } call)\n            return [];\n\n        if (context.Model is null)\n            return ExceptionSyntax.Candidate;\n\n        if (!LibraryNames.IsIn(context.SymbolOf(call), Library) || LibraryNames.IsIn(context.TypeOf(checkedValue.Expression), Library))\n            return [];\n\n        var validator = context.TypeOf(access.Expression);\n\n        return AsyncRuleOf(validator, context) is { } rule\n            ? [new(validator?.Name + \" has an async rule (\" + rule + \"), so \" + access.Name + \" throws\", AsyncScope.AwaitFix(call, RuleGuards.Shown(access) + \"Async(\" + RuleGuards.Shown(checkedValue) + \")\", context))]\n            : [];\n    }\n\n    private static string? AsyncRuleOf(ITypeSymbol? validator, RuleContext context) => RuleGuards.Is"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 260,
+  "text": "\n            Assert.True(verdict.Denied, verdict.Reason);\n            Assert.Contains(\"read_text\", verdict.Routing ?? string.Empty, StringComparison.Ordinal);\n        }\n        finally\n        {\n            tree.Delete(true);\n        }\n    }\n\n    [Fact]\n    public async Task Inspect_ForAPowerShellGetContentOfAFileOutsideTheTree_AllowsIt()\n    {\n        var tree = await TreeAsync();\n        var outside = Directory.CreateTempSubdirectory(\"terse-ps-outside\");\n\n        try\n        {\n            var verdict = PowerShell(\"Get-Content \" + Path.Combine(outside.FullName, \"scan.log\") + \" -Tail 5\", tree.FullName);\n\n            Assert.False(verdict.Denied, verdict.Reason);\n        }\n        finally\n        {\n            tree.Delete(true);\n            outside.Delete(true);\n        }\n    }\n\n    [Fact]\n    public async Task Inspect_ForAPowerShellListingInADotNetTree_DeniesItNamingFindFiles()\n    {\n        var tree = await TreeAsync();\n\n        try\n        {\n            var verdict = PowerShell(\"Get-ChildItem src -Recurse\", tree.FullName);\n\n            Assert.True(verdict.Denied, verdict.Reason);\n            Assert.Contains(\"find_files\", verdict.Routing ?? st"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 267,
+  "text": "            ? [new(access.Name.Identifier.ValueText + \" gets \" + given + \" as a delegate, so every row of \" + RuleGuards.Shown(root) + \" is read into memory first\", Expressed(given.Expression, item, context))]\n            : [];\n    }\n\n    private static ImmutableArray<RuleHit> Widened(SyntaxNode node, RuleContext context)\n    {\n        if (node is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax held } access, ArgumentList.Arguments: [{ Expression: LambdaExpressionSyntax test }] } call || !EfOperators.IsTest(access.Name.Identifier.ValueText))\n            return [];\n\n        if (context.Model is null)\n            return ExceptionSyntax.Candidate;\n\n        return LinqCalls.IsLinq(call, context) && WidenedItem(held, context) is { } item && TranslatedTests.IsOne(test, context)\n            ? [new(held + \" is an IEnumerable<\" + item.Name + \">, so \" + access.Name.Identifier.ValueText + \" filters in memory after the database sent every row\", \"declare \" + held + \" as IQueryable<\" + item.Name + \">\")]\n            : [];\n    }\n\n    private static ITypeSymbol? ItemOf(ExpressionSyntax test, RuleContext context) =>\n     "
+ },
+ {
+  "kind": "C# source",
+  "tokens": 236,
+  "text": "using Microsoft.CodeAnalysis;\n\nnamespace TerseSharp.Core.CodeRules;\n\ninternal static class AspNetTypes\n{\n    public const string HttpContext = \"Microsoft.AspNetCore.Http.HttpContext\";\n\n    public const string HttpRequest = \"Microsoft.AspNetCore.Http.HttpRequest\";\n\n    public const string HttpResponse = \"Microsoft.AspNetCore.Http.HttpResponse\";\n\n    public const string RequestDelegate = \"Microsoft.AspNetCore.Http.RequestDelegate\";\n\n    public const string ControllerBase = \"Microsoft.AspNetCore.Mvc.ControllerBase\";\n\n    public const string HostedService = \"Microsoft.Extensions.Hosting.IHostedService\";\n\n    public const string Builders = \"Microsoft.AspNetCore.Builder\";\n\n    public const string Services = \"Microsoft.Extensions.DependencyInjection\";\n\n    public static bool IsAny(ITypeSymbol? type, params ReadOnlySpan<string> names)\n    {\n        foreach (var name in names)\n        {\n            if (RuleGuards.IsOrDerivesFrom(type, name))\n                return true;\n        }\n\n        return false;\n    }\n\n    public static bool IsResult(ITypeSymbol? type) =>\n        IsAny(type, \"Microsoft.AspNetCore.Http.IResult\", \"Microsoft.AspNetCore.Mvc.IActionResult"
+ },
+ {
+  "kind": "C# source",
+  "tokens": 247,
+  "text": "using Microsoft.CodeAnalysis.CSharp.Syntax;\n\nnamespace TerseSharp.Core.CodeRules;\n\ninternal static class StreamCopyShapes\n{\n    public static CodeRule Rule { get; } = new(PolicyRule.ExtraCopy, [SyntaxKind.ObjectCreationExpression], Judge);\n\n    private static ImmutableArray<RuleHit> Judge(SyntaxNode node, RuleContext context)\n    {\n        if (node is not ObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments: [{ Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax copy } bytes }] } stream || !IsMemoryStream(stream.Type))\n            return [];\n\n        if (context.Model is null)\n            return [CallSyntax.Candidate];\n\n        return StreamUse.IsOnlyRead(stream, context) && HitOf(copy, bytes, context) is { } hit ? [hit with { Advisory = true }] : [];\n    }\n\n    private static bool IsMemoryStream(TypeSyntax type) => type switch\n    {\n        SimpleNameSyntax name => name.Identifier.ValueText is nameof(MemoryStream),\n        QualifiedNameSyntax name => IsMemoryStream(name.Right),\n        _ => false,\n    };\n\n    private static RuleHit? HitOf(MemberAccessExpressionSyntax copy, InvocationExpressionSyntax byte"
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 301,
+  "text": "src\\TerseSharp.Dashboard\\Contracts\\Time.cs:5:68  EXACT P:TerseSharp.Dashboard.Contracts.TimeSaved.RoundTrips  property int RoundTrips\nsrc\\TerseSharp.Server\\Dashboard\\UsageEvent.cs:31:16  EXACT P:TerseSharp.Server.Dashboard.CallEvent.RoundTrips  property int RoundTrips\nsrc\\TerseSharp.Server\\Dashboard\\RoundTrips.cs:6:23  EXACT T:TerseSharp.Server.Dashboard.RoundTrips  class\nsrc\\TerseSharp.Dashboard\\obj\\Debug\\net11.0\\System.Text.Json.SourceGeneration\\System.Text.Json.SourceGeneration.JsonSourceGenerator\\DashboardJson.PropertyNames.g.cs:111:74  EXACT F:TerseSharp.Dashboard.Contracts.DashboardJson.PropName_roundTrips  field JsonEncodedText PropName_roundTrips\nsrc\\TerseSharp.Server\\obj\\Debug\\net11.0\\System.Text.Json.SourceGeneration\\System.Text.Json.SourceGeneration.JsonSourceGenerator\\UsageJson.PropertyNames.g.cs:32:74  EXACT F:TerseSharp.Server.Dashboard.UsageJson.PropName_roundTrips  field JsonEncodedText PropName_roundTrips\nsrc\\TerseSharp.Dashboard\\obj\\Debug\\net11.0\\System.Text.Json.SourceGeneration\\System.Text.Json.SourceGeneration.JsonSourceGenerator\\DashboardJson.TimeSaved.g.cs:246:36  EXACT M:TerseSharp.Dashboard.Contracts.DashboardJson.__set_TimeSaved_RoundTrips(TerseSharp.Dashb"
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 250,
+  "text": "    }\n\n    private static bool IsCalledFromOutside(MethodDeclarationSyntax method) =>\n30:         method.AttributeLists.Count > 0 || method.ExplicitInterfaceSpecifier is not null || method.Identifier.ValueText is \"Main\";\n\n    private static bool FixesSignature(SyntaxToken modifier) => modifier.Kind()\n        is SyntaxKind.VirtualKeyword\n        or SyntaxKind.OverrideKeyword\n        or SyntaxKind.AbstractKeyword\n        or SyntaxKind.AsyncKeyword\n        or SyntaxKind.PartialKeyword\n        or SyntaxKind.ExternKeyword;\n\n40:     private static bool OnlyReads(MethodDeclarationSyntax method, string name)\n    {\n        if (((SyntaxNode?)method.Body ?? method.ExpressionBody) is not { } body || body.DescendantNodes().OfType<YieldStatementSyntax>().Any())\n            return false;\n\n        var uses = body.DescendantNodes()\n            .OfType<IdentifierNameSyntax>()\n            .Where(found => string.Equals(found.Identifier.ValueText, name, StringComparison.Ordinal))\n            .ToArray();\n\n50:         return uses.Length > 0 && uses.All(use => IsRead(use) && !SpanUses.IsCaptured(use, method));\n    }\n\n    private static bool IsRead(IdentifierNameSyntax use) => use.Parent switch\n    {\n     "
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 254,
+  "text": "using System.Net.Http.Headers;\nusing System.Text;\n\nnamespace TerseSharp.DashboardTests;\n\npublic sealed class HostTests : IAsyncLifetime\n{\n    private const long MaxPayload = 3 * 1024 * 1024;\n10: \n    private readonly DashboardHome home = new();\n    private readonly HttpClient http = new();\n\n    private DashboardProcess? process;\n\n    private DashboardProcess Started => process ?? throw new InvalidOperationException(\"the dashboard is not running\");\n\n    public async ValueTask InitializeAsync()\n    {\n20:         await home.EnableAsync();\n        await home.SeedAsync();\n        process = await DashboardProcess.StartAsync(home.Path);\n    }\n\n    public ValueTask DisposeAsync()\n    {\n        http.Dispose();\n        process?.Dispose();\n\n30:         return home.DisposeAsync();\n    }\n\n    [Theory]\n    [InlineData(null)]\n    [InlineData(\"wrong\")]\n    public async Task Api_WithoutTheKey_AnswersNothingButTheRefusal(string? key)\n    {\n        using var response = await SentAsync(HttpMethod.Get, \"/api/overview\", request => request.Headers.Authorization = key is null ? null : new AuthenticationHeaderValue(\"Bearer\", key));\n\n40:         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode)"
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 291,
+  "text": "src\\TerseSharp.Core\\PolicyReport.cs:11  public static IEnumerable<string> Lines(string label, IReadOnlyList<PolicyFinding> findings, bool fixes = true)\nsrc\\TerseSharp.Core\\PolicyReport.cs:27  public static IEnumerable<string> Explained(IReadOnlyList<PolicyFinding> findings) => Groups(findings)\nsrc\\TerseSharp.Core\\PolicyReport.cs:30  private static IEnumerable<string> Unseen(PolicyFinding[] group) => group\nsrc\\TerseSharp.Core\\PolicyReport.cs:35  private static PolicyFinding[][] Groups(IReadOnlyList<PolicyFinding> findings) =>\nsrc\\TerseSharp.Core\\PolicyReport.cs:43  private static string Rest(string label, PolicyFinding[][] hidden) => string.Create(\nsrc\\TerseSharp.Core\\PolicyReport.cs:47  private static string Line(PolicyFinding[] group) => group is [var single]\nsrc\\TerseSharp.Core\\PolicyScan.cs:7  internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, ImmutableArray<string> Notes, ImmutableArray<string> Skipped)\nsrc\\TerseSharp.Core\\PolicyScan.cs:11  var found = ImmutableArray.CreateBuilder<PolicyFinding>();\nsrc\\TerseSharp.Core\\PolicyScan.cs:23  private static async Task<IReadOnlyList<PolicyFinding>> FoundAsync(Document document, SyntaxNode root, RuleContext shared)"
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 304,
+  "text": "CHANGELOG.md:9  ## [Unreleased]\nCHANGELOG.md:17  - **Speed and memory are measured and guarded.** The call log holds the exact time and the allocations of each call. `benchmarks/` measures a build on any solution, and one tool with BenchmarkDotNet a... (+518 chars)\nCHANGELOG.md:33  - **`rename_symbol` and `change_signature` also warn about lines they do not change (I1169).** A renamed overload can win an existing call in the other of Debug and Release: with `Fresh(long)` only in... (+684 chars)\nCHANGELOG.md:53  - **0.93.0 was tagged but never published: its release run stopped at the test step, on a defect it introduced. This release holds everything listed under 0.93.0 and the fix.** `razor_validate` named ... (+297 chars)\nCHANGELOG.md:74  - **`rename_symbol` and `change_signature` warn when a line both builds compile would reach another member in the other of Debug and Release (#37, I1156).** The new name could be an overload in a file... (+1264 chars)\nCHANGELOG.md:75  - **Response format: a lookup or an edit no longer misses uses in generated files, linked files, operators, indexers and `new(...)` that this load does not compile (#36).** The two notes for such code... (+1618 cha"
+ },
+ {
+  "kind": "terse answers",
+  "tokens": 224,
+  "text": "3 matches\nHEURISTIC text match\nCHANGELOG.md:117  - **New policy rule `perCallFactory` (`TERSE147`): objects meant to be built once that are built on every call.** It finds `SearchValues.Create`, `CompositeFormat.Parse`, `ToFrozenDictionary`, `ToFroz... (+787 chars)\nIMPROVEMENTS-ARCHIVE.md:714  | **I655** [unanswerable] the one-shot probe cannot measure a per-call cost: `terse call find_implementations` took 11.8 s before and 6.9 s after I605 while the no-usages control moved 12.9 s to 6.7 s... (+1031 chars)\nIMPROVEMENTS-ARCHIVE.md:1180  | **I1116** [performance] objects meant to be built once are built per call: `new Regex` or a static `Regex` call 19 times in all in 30 days, and no SDK rule sees a cached factory called in a method |... (+1060 chars)"
+ },
+ {
+  "kind": "JSON arguments",
+  "tokens": 16,
+  "text": "{\"path\":\"src/TerseSharp.Server/Tools/UnresolvedWorkspace.cs\"}"
+ },
+ {
+  "kind": "JSON arguments",
+  "tokens": 20,
+  "text": "{\"path\":\"tests/TerseSharp.E2ETests/SessionReportE2ETests.cs\"}"
+ },
+ {
+  "kind": "JSON arguments",
+  "tokens": 59,
+  "text": "{\"paths\":[\"tests/TerseSharp.UnitTests/WorkspaceRegistryConcurrencyTests.cs\",\"src/TerseSharp.Server/Tools/BuildTools.cs\",\"src/TerseSharp.Core/RazorSymbolEdit.cs\",\"src/TerseSharp.Core/CodeRules/AspNetCoreRule.cs\"],\"verbose\":true}"
+ },
+ {
+  "kind": "JSON arguments",
+  "tokens": 54,
+  "text": "{\"paths\":[\"src/TerseSharp.Core/FileService.Imports.cs\",\"src/TerseSharp.Server/Dashboard/UsageQuery.cs\",\"src/TerseSharp.Core/RegistrationIndex.cs\",\"src/TerseSharp.Core/CodeRules/EfDefaults.cs\"],\"verbose\":true}"
+ },
+ {
+  "kind": "JSON edit arguments",
+  "tokens": 351,
+  "text": "{\"path\":\"tests/TerseSharp.UnitTests/Reports/IssueDraftTests.cs\",\"content\":\"using TerseSharp.Server.Reports;\\r\\n\\r\\nnamespace TerseSharp.UnitTests.Reports;\\r\\n\\r\\npublic sealed class IssueDraftTests\\r\\n{\\r\\n    internal const string Good = \\\"# find_usages misses a caller\\\\n\\\\n### Reproduction\\\\nOne file, `Demo.cs`.\\\\n\\\\n### Actual\\\\n0 usages\\\\n\\\\n### Expected\\\\n1 usage\\\\n\\\";\\r\\n\\r\\n    [Fact]\\r\\n    public void Parse_OfAGoodDraft_KeepsTheTitleAndBodyAndHasNoProblem()\\r\\n    {\\r\\n        var draft = IssueDraft.Parse(\\\"\\\\r\\\\n\\\" + Good.Replace(\\\"\\\\n\\\", \\\"\\\\r\\\\n\\\", StringComparison.Ordinal));\\r\\n\\r\\n        Assert.Equal(\\\"find_usages misses a caller\\\", draft.Title);\\r\\n        Assert.StartsWith(\\\"### Reproduction\\\", draft.Body, StringComparison.Ordinal);\\r\\n        Assert.Equal(\\\"find_usages\\\", draft.Tool);\\r\\n        Assert.Empty(draft.Problems());\\r\\n    }\\r\\n\\r\\n    [Theory]\\r\\n    [InlineData(\\\"C:\\\\\\\\Users\\\\\\\\ann\\\\\\\\app\\\\\\\\Pay.cs\\\", \\\"user folder\\\")]\\r\\n    [InlineData(\\\"c:/users/ann/app\\\", \\\"user folder\\\")]\\r\\n    [InlineData(\\\"/home/ann/app\\\", \\\"user folder\\\")]\\r\\n    [InlineData(\\\"/c/Users/ann\\\", \\\"user folder\\\")]\\r\\n    [InlineData(\\\"file:///home/ann/x\\\", \\\"user folder\\\")]\\r\\n  "
+ },
+ {
+  "kind": "JSON edit arguments",
+  "tokens": 329,
+  "text": "{\"path\":\"tests/TerseSharp.UnitTests/PolicyDelegateRuleTests.cs\",\"content\":\"using System.Collections.Frozen;\\r\\nusing Microsoft.CodeAnalysis;\\r\\nusing Microsoft.CodeAnalysis.CSharp;\\r\\nusing TerseSharp.Core;\\r\\n\\r\\nnamespace TerseSharp.UnitTests;\\r\\n\\r\\npublic sealed class PolicyDelegateRuleTests\\r\\n{\\r\\n    private const string SamplePath = \\\"Sample.cs\\\";\\r\\n\\r\\n    [Theory]\\r\\n    [InlineData(\\\"Func<string> Get(bool on) { if (on) return on ? static () => First : static () => Second; return Named; }\\\", \\\"Func<string>\\\")]\\r\\n    [InlineData(\\\"Action Get() => () => Run();\\\", \\\"Action\\\")]\\r\\n    [InlineData(\\\"System.Func<int, int> Get(int left) => right => left + right;\\\", \\\"System.Func<int, int>\\\")]\\r\\n    [InlineData(\\\"Func<string>? Get(int kind) => kind switch { 1 => delegate { return Name(); }, _ => null };\\\", \\\"Func<string>?\\\")]\\r\\n    [InlineData(\\\"Func<int> Get() => cached ?? (() => Load());\\\", \\\"Func<int>\\\")]\\r\\n    [InlineData(\\\"Func<int> Get() => cached ??= () => Load();\\\", \\\"Func<int>\\\")]\\r\\n    public void Inspect_ForAMethodReturningALambdaAsADelegate_ReportsDelegateReturn(string method, string type)\\r\\n    {\\r\\n        var finding = Assert.Single(Findings(PolicyRule.Deleg"
+ },
+ {
+  "kind": "JSON edit arguments",
+  "tokens": 322,
+  "text": "{\"path\":\"src/TerseSharp.Core/CodeRules/EfMigrationSteps.cs\",\"content\":\"using System.Collections.Immutable;\\r\\nusing Microsoft.CodeAnalysis;\\r\\nusing Microsoft.CodeAnalysis.CSharp;\\r\\nusing Microsoft.CodeAnalysis.CSharp.Syntax;\\r\\n\\r\\nnamespace TerseSharp.Core.CodeRules;\\r\\n\\r\\ninternal static class EfMigrationSteps\\r\\n{\\r\\n    private const string Table = \\\"table\\\";\\r\\n\\r\\n    private const string Column = \\\"name\\\";\\r\\n\\r\\n    public static ImmutableArray<CodeRule> Rules { get; } =\\r\\n    [\\r\\n        new(PolicyRule.EfCore, [SyntaxKind.InvocationExpression], Dropped),\\r\\n        new(PolicyRule.EfCore, [SyntaxKind.InvocationExpression], Narrowed),\\r\\n    ];\\r\\n\\r\\n    private static ImmutableArray<RuleHit> Dropped(SyntaxNode node, RuleContext context)\\r\\n    {\\r\\n        if (StepOf(node, \\\"DropColumn\\\") is not { } drop || AddedFor(drop) is not { } added)\\r\\n            return [];\\r\\n\\r\\n        if (context.Model is null)\\r\\n            return ExceptionSyntax.Candidate;\\r\\n\\r\\n        var (column, table, other) = (EfColumns.Text(drop, Column, 0), EfColumns.Text(drop, Table, 1), EfColumns.Text(added, Column, 0));\\r\\n\\r\\n        return FileOrigin.IsMigration(node.AncestorsAndSelf().Las"
+ },
+ {
+  "kind": "diffs",
+  "tokens": 334,
+  "text": "+    [InlineData(\"git stash show --include-untracked --name-only stash@{0}; dotnet build\", \"git stash show --include-untracked --name-only stash@{0}\")]\n+    [InlineData(\"git rev-parse HEAD@{1}; dotnet build\", \"git rev-parse HEAD@{1}\")]\n+    [InlineData(\"git rev-parse @{u}; dotnet build\", \"git rev-parse @{u}\")]\n     public void Guard_ForAGitRevisionCarryingABrace_TreatsItAsOneOpaqueWordAndStripsOnlyTheReplacedPart(string command, string rewrite)\n     {\n         var verdict = ToolGuard.Inspect(\"Bash\", new JsonObject { [\"command\"] = command }, Fixtures.RepositoryRoot);\n@@ -1365,9 +1364,9 @@ public sealed class ToolGuardTests\n     }\n \n     [Theory]\n-    [InlineData(\"git status --short && git stash push -u -m \\\"msg\\\" -- src/a.cs\")]\n+    [InlineData(\"dotnet build && git stash push -u -m \\\"msg\\\" -- src/a.cs\")]\n     [InlineData(\"dotnet test && git push\")]\n-    [InlineData(\"git fetch && git status --short && git pull\")]\n+    [InlineData(\"git fetch && dotnet build && git pull\")]\n     public void Guard_ForAnAndChainCarryingAReplacedLink_DeniesItWholeInsteadOfUngatingTheRest(string command)\n     {\n         var verdict = ToolGuard.Inspect(\"Bash\", new JsonObject { [\"command\"] = command }, Fixtur"
+ },
+ {
+  "kind": "diffs",
+  "tokens": 308,
+  "text": "index 9a1b08c..4d6d15d 100644\n--- a/src/TerseSharp.Core/CodeRules/DroppedCall.cs\n+++ b/src/TerseSharp.Core/CodeRules/DroppedCall.cs\n@@ -27,6 +27,8 @@ internal static class DroppedCall\n         _ => null,\n     };\n \n+    public static bool IsUnused(ExpressionSyntax value) => value.Parent is { } user && ValueOf(user) == value;\n+\n     private static bool ReturnsNothing(SyntaxNode member) => member switch\n     {\n         ConstructorDeclarationSyntax or DestructorDeclarationSyntax => true,\ndiff --git a/src/TerseSharp.Core/CodeRules/WebHosting.cs b/src/TerseSharp.Core/CodeRules/WebHosting.cs\nindex 7008f27..74cbb4e 100644\n--- a/src/TerseSharp.Core/CodeRules/WebHosting.cs\n+++ b/src/TerseSharp.Core/CodeRules/WebHosting.cs\n@@ -44,7 +44,7 @@ internal static class WebKeyStores\n         if (node is not InvocationExpressionSyntax call || !CallSyntax.NameOf(call.Expression).StartsWith(\"PersistKeysTo\", StringComparison.Ordinal))\n             return [];\n \n-        if (Outermost(call).Parent is not ExpressionStatementSyntax || IsProtected(WebGuards.ScopeOf(call)))\n+        if (!DroppedCall.IsUnused(Outermost(call)) || IsProtected(WebGuards.ScopeOf(call)))\n             return [];\n \n         return con"
+ },
+ {
+  "kind": "diffs",
+  "tokens": 280,
+  "text": " \n public sealed record SolutionChange(Solution Before, Solution After, IReadOnlyList<DocumentId> Changed, string Root);\n \n-public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null, string? Path = null, bool Restored = false);\n+public sealed record EditOptions(string Tool, bool DryRun, bool AllowErrors, bool Verbose = false, System.Collections.Immutable.ImmutableArray<string> Usings = default, System.Collections.Immutable.ImmutableArray<string> Add = default, string? AddTo = null, bool Rename = false, bool AllowPolicy = false, MemberPlacement? Placement = null, string? Path = null, bool Restored = false, IReadOnlyList<MarkupRevision>? Markup = null);\ndiff --git a/src/TerseSharp.Core/EditGate.cs b/src/TerseSharp.Core/EditGate.cs\nindex ccac0bc..aca925f 100644\n--- a/src/TerseSharp.Core/EditGate.cs\n+++ b/src/TerseSharp.Core/EditGate.cs\n@@ -42,8 +42,8 @@ public static class EditGate\n         if (Blocked(report"
+ },
+ {
+  "kind": "diffs",
+  "tokens": 261,
+  "text": "+    }\n+\n+    private static async Task<bool> KeptAsync(SolutionChange loaded, EditedSite site, CancellationToken cancellationToken) => ReachedMembers.Same(\n+        await EditedSites.ReachedAsync(loaded.Before.GetDocument(site.Document), site.Before, cancellationToken).ConfigureAwait(false),\n+        await EditedSites.ReachedAsync(loaded.After.GetDocument(site.Document), site.After, cancellationToken).ConfigureAwait(false),\n+        cancellationToken);\n+\n+    private static async Task<string> PlaceAsync(SolutionChange other, EditedSite site, CancellationToken cancellationToken)\n+    {\n+        if (other.After.GetDocument(site.Document) is not { } document)\n+            return string.Empty;\n+\n+        var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);\n+\n+        return string.Create(CultureInfo.InvariantCulture, $\"{PositionFormat.Relative(other.Root, document.FilePath ?? document.Name)}:{text.Lines.GetLinePosition(site.After - 1).Line + 1}\");\n+    }\n+\n+    private static string Shape(ISymbol? symbol) => symbol?.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat) ?? \"nothing\";\n+}\ndiff --git a/src/TerseSharp.Core/RedirectedSites.cs b/src/T"
+ },
+ {
+  "kind": "dotnet output",
+  "tokens": 295,
+  "text": " CodeRules\\CoreDeclarations.cs CodeRules\\CoreWrites.cs CodeRules\\CountedSource.cs CodeRules\\CrossedMembers.cs CodeRules\\CultureDefaultRule.cs CodeRules\\CultureFolds.cs CodeRules\\CultureSortedTypes.cs CodeRules\\CultureSorts.cs CodeRules\\CultureTextCalls.cs CodeRules\\DataClasses.cs CodeRules\\DateClock.cs CodeRules\\DateCreations.cs CodeRules\\DateDistance.cs CodeRules\\DateEdges.cs CodeRules\\DateEqualityRule.cs CodeRules\\DateFormat.cs CodeRules\\DateFormatFaults.cs CodeRules\\DateFormatHits.cs CodeRules\\DateFormatRepair.cs CodeRules\\DateFormats.cs CodeRules\\DateFormatSite.cs CodeRules\\DateFormatSites.cs CodeRules\\DateHits.cs CodeRules\\DateNumbers.cs CodeRules\\DateParseArguments.cs CodeRules\\DateParses.cs CodeRules\\DateParseStyles.cs CodeRules\\DateReads.cs CodeRules\\DateScope.cs CodeRules\\DateTextRule.cs CodeRules\\DayDivisions.cs CodeRules\\DayEnds.cs CodeRules\\DeadBanIds.cs CodeRules\\DerivationMap.cs CodeRules\\Derivations.cs CodeRules\\DigitTestShape.cs CodeRules\\DisposeFinallyShape.cs CodeRules\\DroppedCall.cs CodeRules\\DroppedResults.cs CodeRules\\DroppedTaskShapes.cs CodeRules\\EagerLoopShapes.cs CodeRules\\EarlyScriptCalls.cs CodeRules\\EfChains.cs CodeRules\\EfColumns.cs CodeRules\\EfConverte"
+ },
+ {
+  "kind": "dotnet output",
+  "tokens": 326,
+  "text": "  Passed TerseSharp.UnitTests.Dashboard.EventStorageTests.Settings_HoldTheSecondsOfAModelTurn_AndAFileFromBeforeThemKeepsItsValues(text: \"{\\\"enabled\\\":true,\\\"days\\\":30,\\\"megabytes\\\":64,\\\"c\"···, enabled: False, seconds: 6) [9 ms]\n  Passed TerseSharp.UnitTests.Dashboard.EventStorageTests.Settings_HoldTheSecondsOfAModelTurn_AndAFileFromBeforeThemKeepsItsValues(text: \"{\\\"enabled\\\":true,\\\"days\\\":30,\\\"megabytes\\\":64,\\\"c\"···, enabled: False, seconds: 6) [9 ms]\n  Passed TerseSharp.UnitTests.Dashboard.EventStorageTests.Settings_HoldTheSecondsOfAModelTurn_AndAFileFromBeforeThemKeepsItsValues(text: \"{\\\"enabled\\\":true,\\\"days\\\":30,\\\"megabytes\\\":64,\\\"c\"···, enabled: True, seconds: 6) [9 ms]\n  Passed TerseSharp.UnitTests.Dashboard.EventStorageTests.Limited_DropsWhatIsTooOldAndThenTheOldestPastTheSize_ButNeverTheNewest [17 ms]\n  Passed TerseSharp.UnitTests.Dashboard.DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand(document: \"NUGET_README.md\") [83 ms]\n  Passed TerseSharp.UnitTests.Dashboard.DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand(document: \"README.md\") [< 1 ms]\n  Passed TerseSharp.UnitTests.Dashboard.EventStorageTests.AppendAsync_FromManyWritersOfOneFi"
+ },
+ {
+  "kind": "dotnet output",
+  "tokens": 331,
+  "text": "    TerseSharp.UnitTests.BatchNudgeTests.Classify_ForAnythingButOneTerseReadCall_IsInNeitherArmAndInjectsNothing(payload: \"\")\n    TerseSharp.UnitTests.BatchNudgeTests.Classify_ForABatchWithNoUsableSessionId_IsInNeitherArm(payload: \"{\\\"tool_calls\\\":[{\\\"tool_name\\\":\\\"mcp__terse-sharp\"···)\n    TerseSharp.UnitTests.BatchNudgeTests.Classify_ForABatchWithNoUsableSessionId_IsInNeitherArm(payload: \"{\\\"session_id\\\":\\\"\\\",\\\"tool_calls\\\":[{\\\"tool_name\\\"···)\n    TerseSharp.UnitTests.BatchNudgeTests.Classify_ForABatchWithNoUsableSessionId_IsInNeitherArm(payload: \"{\\\"session_id\\\":\\\"a b\\\",\\\"tool_calls\\\":[{\\\"tool_na\"···)\n    TerseSharp.UnitTests.BatchNudgeTests.Classify_ForABatchWithNoUsableSessionId_IsInNeitherArm(payload: \"{\\\"session_id\\\":7,\\\"tool_calls\\\":[{\\\"tool_name\\\":\\\"···)\n    TerseSharp.UnitTests.BatchNudgeTests.IsHeldOut_IsAFirstSha256ByteOfTheSessionIdBelow26(sessionId: \"d\", held: True)\n    TerseSharp.UnitTests.BatchNudgeTests.IsHeldOut_IsAFirstSha256ByteOfTheSessionIdBelow26(sessionId: \"9\", held: True)\n    TerseSharp.UnitTests.BatchNudgeTests.IsHeldOut_IsAFirstSha256ByteOfTheSessionIdBelow26(sessionId: \"test\", held: False)\n    TerseSharp.UnitTests.BatchNudgeTests.IsHeldOut_IsAFir"
+ },
+ {
+  "kind": "dotnet output",
+  "tokens": 345,
+  "text": "    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAnInnocentLookAlike_IsSilent(bans: \" \\\"apis\\\":{\\\"T:System.Random\\\":\\\"use RandomNumberG\"···, member: \"void Run() { var source = Make(); } Mine.Random Ma\"···)\n    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAnInnocentLookAlike_IsSilent(bans: \"\\\"apis\\\":{\\\"T:System.Collections.Queue\\\":true}\", member: \"Queue<int> held = new Queue<int>();\")\n    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAnInnocentLookAlike_IsSilent(bans: \"\\\"apis\\\":{\\\"T:Mine.Legacy\\\":true,\\\"M:Mine.Legacy.R\"···, member: \"\")\n    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAnInnocentLookAlike_IsSilent(bans: \"\\\"apis\\\":{\\\"N:Mine\\\":true}\", member: \"\")\n    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAnInnocentLookAlike_IsSilent(bans: \"\\\"presets\\\":{\\\"weakCrypto\\\":true},\\\"apis\\\":{\\\"T:Sy\"···, member: \"byte[] Run(byte[] data) => System.Security.Cryptog\"···)\n    TerseSharp.UnitTests.BannedApisRuleTests.Findings_ForAPreset_NamesTheUseAndTheReplacement(preset: \"syncOverAsync\", member: \"int Run(Task<int> work) => work.GetAwaiter().GetRe\"···, measured: \"uses TaskAwaiter.GetResult, which bans.presets.syn\"···, fix: \"await the task\")\n    Ters"
+ },
+ {
+  "kind": "dotnet output",
+  "tokens": 250,
+  "text": "           CACHE https://api.nuget.org/v3-vulnerabilities/2026.12.30.09.35.52/2026.12.30.09.35.52/vulnerability.update.json\n         Generating MSBuild file C:\\work\\corpus\\src\\TerseSharp.Core\\obj\\TerseSharp.Core.csproj.nuget.g.props.\n         Generating MSBuild file C:\\work\\corpus\\src\\TerseSharp.Core\\obj\\TerseSharp.Core.csproj.nuget.g.targets.\n         Writing assets file to disk. Path: C:\\work\\corpus\\src\\TerseSharp.Core\\obj\\project.assets.json\n         Restored C:\\work\\corpus\\src\\TerseSharp.Core\\TerseSharp.Core.csproj (in 264 ms).\n         \n         NuGet Config files used:\n             C:\\work\\corpus\\NuGet.Config\n             C:\\Users\\user\\AppData\\Roaming\\NuGet\\NuGet.Config\n         \n         Feeds used:\n             https://api.nuget.org/v3/index.json\n             https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-tools/nuget/v3/"
+ },
+ {
+  "kind": "markdown",
+  "tokens": 305,
+  "text": "- **Tool descriptions: the `targetFramework` parameter descriptions of `build`, `run_tests`, `list_tests`, `project_create` and `load_workspace` give `net11.0` as their example** instead of `net10.0`.\n- **.NET 11's two new child-process switches were tried on every child the server spawns (`dotnet build`, `dotnet test`, `git`) and both withdrawn; `ChildProcess.StartInfo` is unchanged.** `KillOnParentExit` (a Windows job object, Linux `PR_SET_PDEATHSIG`) would stop a crashed server's `dotnet test` from keeping its test host, locked `bin/` outputs and memory; with it, the windows CI leg went red in 2 of 2 runs on `TestingPlatformE2ETests.RunTests_OnATestingPlatformSolutionWithATestSelector_RunsOnlyThatClass` - `dotnet test`'s output stayed open past the 2 s drain grace, so `run_tests` answered the full report instead of its one line - a test that had passed every windows run since August. `StartInfo_LeavesTheChildLifetimeToTheRuntime` keeps it unset. `InheritedHandles = []` was withdrawn first: with it, an add-document edit (`write_text` of a new `.cs` file, `rename_symbol renameFile=true`) answered `ERROR Transient: RemoteInvocationException` from MSBuild's BuildHost on every full "
+ },
+ {
+  "kind": "markdown",
+  "tokens": 261,
+  "text": "- **Response format: a build error without a code is listed as an error (I1096).** `NuGet.targets(200,5): error : The file ... already exists` was answered with `0 diagnostics` and the end of the build output. Covered by `Diagnostics_ForAnErrorWithoutACode_ListsIt`, `Diagnostics_ForOrdinaryOutputNamingAnError_ListsNothing` and `RenderBuild_ForAnErrorWithoutACode_CountsItAndDropsTheOutputTail`.\n- **`gate` and `analyze baseRef=` no longer report a whole-type count that did not grow (I1088).** Changing only a type's header line, for example adding `partial`, listed its method, field, dependency and repeated-text counts as new, so `gate` answered `FAILED`. Covered by `Gate_ForATypeHeaderChangedAlone_CountsItsUnchangedCountsPreExistingAndReportsAGrownOne`, `Held_KeepsOnlyWhatIsNoWorseThanBefore` and `Held_ForTwoPartsOfOneType_ComparesWithTheSmallerSoAGrownPartIsNeverHidden`.\n- **Response format: a `write_text` dry run that would be rolled back now prints its `retryWith` token (I1087).** The remedy "
+ },
+ {
+  "kind": "markdown",
+  "tokens": 349,
+  "text": "|  | `TERSE157` `blazor` | Renders asked for from the wrong thread, `Dispose` nobody calls | on |\n|  | `TERSE158` `aspNetCore` | Middleware in the wrong order, results nobody returns | on |\n|  | `TERSE159` `efCore` | Queries that throw, leak a tenant or read the whole table | on |\n|  | `TERSE160` `unity` | Unity calls too early, off the main thread or on every frame | on |\n|  | `TERSE161` `aotSafety` | Code a native AOT or trimmed publish breaks | on |\n|  | `TERSE166` `testStrength` | Tests that cannot fail | on |\n|  | `TERSE167` `libraryMisuse` | Polly, FluentValidation, Orleans and gRPC calls without effect | on |\n|  | `TERSE170` `uiCode` | Thread and property rules of WPF, WinForms, Avalonia and MAUI | on |\n|  | `TERSE171` `xamlRules` | XAML that builds and then throws, stays empty or ignores a value | on |\n| `generators` | `TERSE162` `sourceGenerator` | Values that never compare equal, colliding output names | on |\n| `functional` | `TERSE153` `immutableData` | Data that can change after construction | off |\n|  | `TERSE154` `functionalCore` | Files, clocks and other side effects in the folders you name | off |\n|  | `TERSE155` `errorsAsResults` | Your own exceptions t"
+ },
+ {
+  "kind": "XML and project files",
+  "tokens": 325,
+  "text": "    <PackageVersion Include=\"Microsoft.AspNetCore.Components.WebAssembly\" Version=\"11.0.0\" />\n    <PackageVersion Include=\"Microsoft.CodeAnalysis.BannedApiAnalyzers\" Version=\"5.0.0\" />\n    <PackageVersion Include=\"Microsoft.Build.Framework\" Version=\"18.12.2\" />\n    <PackageVersion Include=\"Microsoft.Build.Locator\" Version=\"1.11.2\" />\n    <PackageVersion Include=\"Microsoft.NET.StringTools\" Version=\"18.12.2\" />\n    <PackageVersion Include=\"Microsoft.CodeAnalysis.CSharp.Features\" Version=\"5.12.0-1.26529.118\" />\n    <PackageVersion Include=\"Microsoft.CodeAnalysis.CSharp.Workspaces\" Version=\"5.12.0-1.26529.118\" />\n    <PackageVersion Include=\"Microsoft.CodeAnalysis.Workspaces.MSBuild\" Version=\"5.12.0-1.26529.118\" />\n    <PackageVersion Include=\"Microsoft.Extensions.Hosting\" Version=\"11.0.0\" />\n    <PackageVersion Include=\"ModelContextProtocol\" Version=\"2.0.0\" />\n    <PackageVersion Include=\"System.CommandLine\" Version=\"2.0.10\" />\n    <PackageVersion Include=\"System.Management\" Version=\"11.0.0\" />\n  </ItemGroup>\n  <ItemGroup>\n    <PackageVersion Include=\"BenchmarkDotNet\" Version=\"0.16.0-preview.2\" />\n    <PackageVersion Include=\"Microsoft.NET.Test.Sdk\" Version=\"18.8.1\" />\r"
+ },
+ {
+  "kind": "XML and project files",
+  "tokens": 187,
+  "text": "<Project Sdk=\"Microsoft.NET.Sdk\">\n\n  <ItemGroup>\n    <PackageReference Include=\"Microsoft.Build\" ExcludeAssets=\"runtime\" PrivateAssets=\"all\" />\n    <PackageReference Include=\"Microsoft.Build.Framework\" ExcludeAssets=\"runtime\" PrivateAssets=\"all\" />\n    <PackageReference Include=\"Microsoft.Build.Locator\" />\n    <PackageReference Include=\"Microsoft.NET.StringTools\" ExcludeAssets=\"runtime\" PrivateAssets=\"all\" />\n    <PackageReference Include=\"Microsoft.CodeAnalysis.CSharp.Features\" />\n    <PackageReference Include=\"Microsoft.CodeAnalysis.CSharp.Workspaces\" />\n    <PackageReference Include=\"Microsoft.CodeAnalysis.Workspaces.MSBuild\" />\n  </ItemGroup>\n\n  <ItemGroup>\n    <InternalsVisibleTo Include=\"TerseSharp.UnitTests\" />\n    <InternalsVisibleTo Include=\"TerseSharp.E2ETests\" />\n  </ItemGroup>\n\n</Project>\n"
+ },
+ {
+  "kind": "XML and project files",
+  "tokens": 204,
+  "text": "<Project Sdk=\"Microsoft.NET.Sdk\">\n\n  <PropertyGroup>\n    <IsPackable>false</IsPackable>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n\n  <ItemGroup>\n    <Content Include=\"xunit.runner.json\" CopyToOutputDirectory=\"PreserveNewest\" />\n  </ItemGroup>\n\n  <ItemGroup>\n    <PackageReference Include=\"Microsoft.NET.Test.Sdk\" />\n    <PackageReference Include=\"xunit.v3\" />\n    <PackageReference Include=\"xunit.runner.visualstudio\" />\n  </ItemGroup>\n\n  <ItemGroup>\n    <ProjectReference Include=\"../../src/TerseSharp.Core/TerseSharp.Core.csproj\" />\n    <ProjectReference Include=\"../../src/TerseSharp.Server/TerseSharp.Server.csproj\" />\n  </ItemGroup>\n\n  <ItemGroup>\n    <ProjectReference Include=\"../../src/TerseSharp.Server/TerseSharp.Server.csproj\" ReferenceOutputAssembly=\"true\" />\n  </ItemGroup>\n\n</Project>\n"
+ },
+ {
+  "kind": "Russian text",
+  "tokens": 33,
+  "text": "Сервер отвечает на вопросы о коде и не читает файлы целиком. Панель показывает, сколько токенов было сэкономлено за неделю."
+ },
+ {
+  "kind": "Japanese text",
+  "tokens": 33,
+  "text": "サーバーはコードについての質問に答えます。ダッシュボードは一週間で節約したトークンの数を表示します。"
+ },
+ {
+  "kind": "Chinese text",
+  "tokens": 25,
+  "text": "服务器回答有关代码的问题，而不读取整个文件。仪表板显示一周内节省了多少令牌。"
+ },
+ {
+  "kind": "Korean text",
+  "tokens": 37,
+  "text": "서버는 전체 파일을 읽지 않고 코드에 대한 질문에 답합니다. 대시보드는 일주일 동안 절약한 토큰 수를 보여 줍니다."
+ },
+ {
+  "kind": "German text",
+  "tokens": 28,
+  "text": "Der Server beantwortet Fragen zum Code, ohne ganze Dateien zu lesen. Die Übersicht zeigt, wie viele Token in einer Woche gespart wurden."
+ },
+ {
+  "kind": "French text",
+  "tokens": 29,
+  "text": "Le serveur répond aux questions sur le code sans lire les fichiers entiers. Le tableau montre combien de jetons ont été économisés cette semaine."
+ },
+ {
+  "kind": "Persian text",
+  "tokens": 42,
+  "text": "سرور به پرسش‌ها درباره کد پاسخ می‌دهد و کل پرونده را نمی‌خواند. داشبورد نشان می‌دهد در یک هفته چند توکن صرفه‌جویی شده است."
+ }
+]

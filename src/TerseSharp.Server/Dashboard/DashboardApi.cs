@@ -23,7 +23,7 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
         (Get, "/api/calls") => CallsAsync(request, cancellationToken),
         (Get, "/api/call") => DetailAsync(request, cancellationToken),
         (Get, "/api/sessions") => SessionsAsync(request, cancellationToken),
-        (Get, "/api/repositories") => ReportedAsync(all => ApiAnswer.Success(new RepositoryList(Repositories(all, request)), DashboardJson.Default.RepositoryList), cancellationToken),
+        (Get, "/api/repositories") => ReportedAsync(all => ApiAnswer.Success(Repositories(all, request), DashboardJson.Default.RepositoryList), cancellationToken),
         (Get, "/api/repository") => RepositoryAsync(request, cancellationToken),
         (Get, "/api/protection") => ReportedAsync(all => ApiAnswer.Success(UsageReports.Protection(all, request.Usage(clock)), DashboardJson.Default.ProtectionReport), cancellationToken),
         (Get, "/api/settings") => SettingsAsync(cancellationToken),
@@ -35,11 +35,11 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
     public async Task LimitAsync(CancellationToken cancellationToken) =>
         EventStorage.Limited(home, await settings.CurrentAsync(cancellationToken).ConfigureAwait(false), clock.GetUtcNow());
 
-    private System.Collections.Immutable.ImmutableArray<RepositoryRow> Repositories(UsageSnapshot all, ApiRequest request)
+    private RepositoryList Repositories(UsageSnapshot all, ApiRequest request)
     {
         var query = request.Usage(clock) with { Repository = null };
 
-        return ReportParts.Repositories(query.Current(all), query);
+        return new(ReportParts.Repositories(query.Current(all), query)) { RecordedSince = query.RecordedSince(all) };
     }
 
     private async Task<ApiAnswer> ReportedAsync(Func<UsageSnapshot, ApiAnswer> report, CancellationToken cancellationToken) =>
@@ -70,9 +70,12 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
         return ApiAnswer.Success(report with { PricePerMillion = chosen.PricePerMillion }, DashboardJson.Default.OverviewReport);
     }
 
-    private async Task<ApiAnswer> CallsAsync(ApiRequest request, CancellationToken cancellationToken) => ApiAnswer.Success(
-        UsageReports.Calls(await index.RefreshedAsync(cancellationToken).ConfigureAwait(false), await TimedAsync(request, cancellationToken).ConfigureAwait(false), request.Filter()),
-        DashboardJson.Default.CallPage);
+    private async Task<ApiAnswer> CallsAsync(ApiRequest request, CancellationToken cancellationToken)
+    {
+        var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
+
+        return ApiAnswer.Success(UsageReports.Calls(all, await TimedAsync(request, cancellationToken).ConfigureAwait(false), request.Filter()), DashboardJson.Default.CallPage);
+    }
 
     private async Task<UsageQuery> TimedAsync(ApiRequest request, CancellationToken cancellationToken) =>
         request.Usage(clock) with { SecondsPerTurn = (await settings.CurrentAsync(cancellationToken).ConfigureAwait(false)).SecondsPerTurn };
@@ -105,9 +108,13 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
             : ApiAnswer.Fault(404, "this repository has no recorded activity");
     }
 
-    private async Task<ApiAnswer> SettingsAsync(CancellationToken cancellationToken) => ApiAnswer.Success(
-        new SettingsReport(await settings.CurrentAsync(cancellationToken).ConfigureAwait(false), EventStorage.Measured(home), UpdateSettings.Version()),
-        DashboardJson.Default.SettingsReport);
+    private async Task<ApiAnswer> SettingsAsync(CancellationToken cancellationToken)
+    {
+        var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
+        var chosen = await settings.CurrentAsync(cancellationToken).ConfigureAwait(false);
+
+        return ApiAnswer.Success(new SettingsReport(chosen, EventStorage.Measured(home, all, clock), UpdateSettings.Version()), DashboardJson.Default.SettingsReport);
+    }
 
     private async Task<ApiAnswer> SavedAsync(ApiRequest request, CancellationToken cancellationToken)
     {

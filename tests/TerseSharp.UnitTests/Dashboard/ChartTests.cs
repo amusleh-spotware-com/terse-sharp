@@ -33,6 +33,10 @@ public sealed class ChartTests
     [InlineData(20_000, "20K")]
     [InlineData(-12_345, "-12.3K")]
     [InlineData(4_560_000, "4.6M")]
+    [InlineData(999_949, "999.9K")]
+    [InlineData(999_950, "1M")]
+    [InlineData(-999_950, "-1M")]
+    [InlineData(999_950_000, "1B")]
     public void Number_IsCompactAndNeverHidesASign(double value, string expected) => Assert.Equal(expected, Show.Number(value));
 
     [Theory]
@@ -41,7 +45,33 @@ public sealed class ChartTests
     [InlineData(90_000, "1.5 min")]
     [InlineData(5_400_000, "1.5 h")]
     [InlineData(216_000_000, "2.5 days")]
+    [InlineData(999, "999 ms")]
+    [InlineData(59_949, "59.9 s")]
+    [InlineData(59_950, "1.0 min")]
+    [InlineData(3_597_000, "1.0 h")]
+    [InlineData(172_620_000, "2.0 days")]
     public void Duration_TakesTheUnitAPersonWouldSay(double milliseconds, string expected) => Assert.Equal(expected, Show.Duration(milliseconds));
+
+    [Theory]
+    [InlineData(0, "0%")]
+    [InlineData(0.004, "Under 1%")]
+    [InlineData(0.945, "95%")]
+    [InlineData(0.996, "Over 99%")]
+    [InlineData(1, "100%")]
+    public void Percent_NeverRoundsAPartUpToTheWholeOrDownToNothing(double share, string expected) => Assert.Equal(expected, Show.Percent(share));
+
+    [Theory]
+    [InlineData(1_023, "1023 B")]
+    [InlineData(1_536, "2 KB")]
+    [InlineData(1_048_063, "1023 KB")]
+    [InlineData(1_048_064, "1.0 MB")]
+    public void Bytes_StepToTheNextUnitBeforeTheyRoundToIt(double bytes, string expected) => Assert.Equal(expected, Show.Bytes(bytes));
+
+    [Theory]
+    [InlineData(0, "0 calls")]
+    [InlineData(1, "1 call")]
+    [InlineData(12_345, "12.3K calls")]
+    public void Count_AgreesWithItsNumber(long count, string expected) => Assert.Equal(expected, Show.Count(count, "call", "calls"));
 
     [Theory]
     [InlineData("CompileRegression", "Compile regression")]

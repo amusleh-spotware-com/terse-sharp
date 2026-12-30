@@ -1,13 +1,13 @@
 <div class="tile @(Wide ? "wide" : null)" data-testid="@($"tile-{Name}")">
     <span class="label">@Label</span>
-    <strong title="@Value">@Value</strong>
+    <strong title="@(Exact is { } exact ? exact.ToString("#,0", CultureInfo.InvariantCulture) : Value)">@Value</strong>
+    @if (Note.Length > 0)
+    {
+        <span class="note">@Note</span>
+    }
     @if (Delta is { } delta)
     {
         <span class="delta">@Show.Difference(delta) vs period before</span>
-    }
-    else if (Note.Length > 0)
-    {
-        <span class="note">@Note</span>
     }
 </div>
 
@@ -17,6 +17,8 @@
     [Parameter, EditorRequired] public required string Label { get; set; }
 
     [Parameter, EditorRequired] public required string Value { get; set; }
+
+    [Parameter] public long? Exact { get; set; }
 
     [Parameter] public string Note { get; set; } = string.Empty;
 

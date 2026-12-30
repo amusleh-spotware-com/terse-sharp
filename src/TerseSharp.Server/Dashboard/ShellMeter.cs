@@ -1,16 +1,45 @@
-using System.Runtime.CompilerServices;
-
 namespace TerseSharp.Server.Dashboard;
 
-internal static class ShellMeter
+internal sealed class ShellMeter
 {
-    private static readonly AsyncLocal<StrongBox<long>?> Current = new();
+    private static readonly AsyncLocal<ShellMeter?> Current = new();
 
-    public static StrongBox<long> Begin() => Current.Value = new StrongBox<long>();
+    private readonly Lock gate = new();
 
-    public static void Add(int characters)
+    private TextSize printed;
+    private bool failed;
+
+    public TextSize? Shown
+    {
+        get
+        {
+            lock (gate)
+                return printed.Characters is 0 ? null : BuiltInShell.Shown(printed, failed);
+        }
+    }
+
+    public static ShellMeter Begin() => Current.Value = new();
+
+    public static void Add(string output, bool broken)
     {
         if (Current.Value is { } meter)
-            Interlocked.Add(ref meter.Value, characters);
+            meter.Counted(BuiltInShell.Printed(output), broken);
+    }
+
+    public static void Forget() => Current.Value?.Emptied();
+
+    private void Emptied()
+    {
+        lock (gate)
+            (printed, failed) = (default, false);
+    }
+
+    private void Counted(TextSize size, bool broken)
+    {
+        lock (gate)
+        {
+            printed += size;
+            failed |= broken;
+        }
     }
 }

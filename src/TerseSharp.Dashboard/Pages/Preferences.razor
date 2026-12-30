@@ -37,6 +37,7 @@
                     <dt>Size</dt><dd data-testid="size">@Show.Bytes(report.Storage.Bytes) of @report.Settings.Megabytes MB</dd>
                     <dt>Files</dt><dd data-testid="files">@report.Storage.Files</dd>
                     <dt>Oldest</dt><dd>@(report.Storage.Oldest is { } oldest ? Show.Time(oldest) : "–")</dd>
+                    <dt>Left out</dt><dd data-testid="left-out">@LeftOut(report.Storage)</dd>
                     <dt>terse</dt><dd>@report.Version</dd>
                 </dl>
                 <p class="note">Past either limit the oldest data goes first. Nothing is ever sent anywhere.</p>
@@ -65,9 +66,24 @@
     {
         var answer = await Api.PostAsync("api/clear", new ClearRequest(null), DashboardJson.Default.ClearRequest, DashboardJson.Default.ClearResult, CancellationToken.None);
 
-        Tell(answer.Value is { } result ? $"Deleted {result.Deleted} files" : answer.Message, answer.Value is null);
+        Tell(answer.Value is { } result ? Deleted(result) : answer.Message, answer.Value is null);
         revision++;
     }
+
+    private static string Deleted(ClearResult result) =>
+        "Deleted " + Show.Count(result.Deleted, "file", "files") + (result.Kept > 0 ? $", {result.Kept} still in use" : string.Empty);
+
+    private static string LeftOut(StorageUse storage) => (storage.Unreadable, storage.Ahead) switch
+    {
+        (0, 0) => "nothing",
+        (_, 0) => Lines(storage),
+        (0, _) => Early(storage),
+        _ => $"{Lines(storage)}, {Early(storage)}",
+    };
+
+    private static string Lines(StorageUse storage) => Show.Count(storage.Unreadable, "line that cannot be read", "lines that cannot be read");
+
+    private static string Early(StorageUse storage) => Show.Count(storage.Ahead, "event dated later than now", "events dated later than now");
 
     private void Tell(string message, bool bad) => (told, failed) = (message, bad);
 

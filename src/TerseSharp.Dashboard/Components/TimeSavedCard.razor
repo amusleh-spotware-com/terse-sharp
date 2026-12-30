@@ -14,7 +14,7 @@
         <BarList Rows="Bars" />
         <details class="method" data-testid="time-method">
             <summary>How this is counted</summary>
-            <p>A build, test run, load or check that answered UNCHANGED saved the time that run had taken, less the time of the call. A call that named several files, symbols, searches, edits or projects replaced one built-in call for each, and every call left out saved one model turn, taken as @Time.Total.SecondsPerTurn s. <a href="settings">Settings</a> changes that. Whether one call is faster than a built-in tool is not known, so it is not counted.</p>
+            <p>This is an estimate. A build, test run, load or check that answered UNCHANGED saved the time that run had taken, less the time of the call; a second build of unchanged code can be quicker than the first, so it saved that much at most. A call that named several files, symbols, searches, edits or projects replaced one built-in call for each, and every call left out saved one model turn, taken as @Time.Total.SecondsPerTurn s; built-in calls sent together in one message would have saved less. <a href="settings">Settings</a> changes that. Whether one call is faster than a built-in tool is not known, so it is not counted.</p>
         </details>
     </ChildContent>
     <Table>

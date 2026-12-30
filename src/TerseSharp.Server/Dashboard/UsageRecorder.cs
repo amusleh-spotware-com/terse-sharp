@@ -36,20 +36,37 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
         if (!current.Enabled)
             return await next(request, cancellationToken).ConfigureAwait(false);
 
-        var meter = ShellMeter.Begin();
+        var sent = Sent(request.Params?.Arguments);
+        var shell = ShellMeter.Begin();
         var run = RunMeter.Begin();
         var started = clock.GetTimestamp();
         var result = await next(request, cancellationToken).ConfigureAwait(false);
         var served = new Served(CallOutcome.Tool(request.Params?.Name), request.Params?.Arguments ?? NoArguments, Answered(result), clock.GetElapsedTime(started))
         {
             Client = request.Server.ClientInfo?.Name ?? CallOutcome.UnknownTool,
-            ShellCharacters = Interlocked.Read(ref meter.Value),
+            Sent = sent,
+            Shown = shell.Shown,
             RepeatedRun = run.Answered,
         };
 
         await KeptAsync(served, current, cancellationToken).ConfigureAwait(false);
 
         return result;
+    }
+
+    internal static string Sent(IDictionary<string, JsonElement>? arguments)
+    {
+        if (arguments is not { Count: > 0 })
+            return string.Empty;
+
+        try
+        {
+            return JsonSerializer.Serialize(arguments, AsSent);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return "{" + string.Join(',', arguments.Select(static argument => "\"" + argument.Key + "\":" + argument.Value.GetRawText())) + "}";
+        }
     }
 
     private static string Answered(CallToolResult result) => result.Content switch
@@ -77,31 +94,38 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
 
     private async Task<CallEvent> DescribedAsync(Served served, DashboardSettings current, CancellationToken cancellationToken)
     {
-        var arguments = served.Arguments.Count is 0 ? string.Empty : JsonSerializer.Serialize(served.Arguments, AsSent);
         var root = Root(served.Arguments);
         var outcome = CallOutcome.Parse(served.Answer);
+        var landed = outcome is CallOutcome.Succeeded;
+        var preview = IsPreview(served.Arguments);
+        var baseline = landed ? await BaselineAsync(served, root, cancellationToken).ConfigureAwait(false) : null;
         var repository = await RepositoryIdentity.FindAsync(root, cancellationToken).ConfigureAwait(false);
 
         return new(clock.GetUtcNow(), repository, session, served.Tool, outcome)
         {
             Client = served.Client,
             Version = UpdateSettings.Version(),
-            Milliseconds = (long)served.Elapsed.TotalMilliseconds,
-            InputCharacters = arguments.Length,
+            Milliseconds = Whole(served.Elapsed),
+            InputCharacters = served.Sent.Length,
+            InputTokens = TextSize.Of(served.Sent).Tokens,
             OutputCharacters = served.Answer.Length,
-            BaselineCharacters = outcome is CallOutcome.Succeeded ? await BaselineAsync(served, root, cancellationToken).ConfigureAwait(false) : null,
+            OutputTokens = TextSize.Of(served.Answer).Tokens,
+            BaselineCharacters = baseline?.Characters,
+            BaselineTokens = baseline?.Tokens,
             SurfaceTokens = AdvertisedCost.SurfaceTokens(),
-            RepeatedRunMilliseconds = (long?)served.RepeatedRun?.TotalMilliseconds,
-            RoundTrips = outcome is CallOutcome.Succeeded && !IsPreview(served.Arguments) ? RoundTrips.Avoided(served.Tool, served.Arguments) : 0,
-            Findings = Writers.Contains(served.Tool) && !IsPreview(served.Arguments) ? PolicyLines.Read(served.Answer) : [],
-            Arguments = Clipped(arguments, current.CapturedCharacters),
+            RepeatedRunMilliseconds = served.RepeatedRun is { } took ? Whole(took) : null,
+            RoundTrips = landed && !preview ? RoundTrips.Avoided(served.Tool, served.Arguments) : 0,
+            Findings = Writers.Contains(served.Tool) && !preview ? PolicyLines.Read(served.Answer) : [],
+            Arguments = Clipped(served.Sent, current.CapturedCharacters),
             Answer = Clipped(served.Answer, current.CapturedCharacters),
         };
     }
 
-    private async Task<long?> BaselineAsync(Served served, string root, CancellationToken cancellationToken) =>
-        SavingsLedger.Printed(served.Tool, served.ShellCharacters)
+    private async Task<TextSize?> BaselineAsync(Served served, string root, CancellationToken cancellationToken) =>
+        SavingsLedger.Printed(served.Tool, served.Shown)
             ?? await savings.BaselineAsync(served.Tool, served.Arguments, served.Answer, root, cancellationToken).ConfigureAwait(false);
+
+    private static long Whole(TimeSpan time) => (long)Math.Round(time.TotalMilliseconds, MidpointRounding.AwayFromZero);
 
     private static bool IsPreview(IDictionary<string, JsonElement> arguments) => arguments.TryGetValue("dryRun", out var preview) && preview.ValueKind is JsonValueKind.True;
 
@@ -127,7 +151,9 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
     {
         public required string Client { get; init; }
 
-        public required long ShellCharacters { get; init; }
+        public required string Sent { get; init; }
+
+        public required TextSize? Shown { get; init; }
 
         public required TimeSpan? RepeatedRun { get; init; }
     }

@@ -2,13 +2,16 @@ using System.Collections.Immutable;
 
 namespace TerseSharp.Dashboard.Contracts;
 
-public sealed record TimeBucket(DateTimeOffset Start, int Calls, int Errors, TokenFlow Tokens, Protection Protection);
+public sealed record TimeBucket(DateTimeOffset Start, int Calls, int Errors, TokenFlow Tokens, Protection Protection)
+{
+    public bool Partial { get; init; }
+}
 
 public sealed record ToolUsage(string Tool, int Calls, int Errors, TokenFlow Tokens, Speed Speed);
 
 public sealed record HourLoad(DayOfWeek Day, int Hour, int Calls);
 
-public sealed record OverviewReport(Totals Current, Totals Previous, ImmutableArray<TimeBucket> Timeline, ImmutableArray<ToolUsage> Tools)
+public sealed record OverviewReport(Totals Current, Totals? Previous, ImmutableArray<TimeBucket> Timeline, ImmutableArray<ToolUsage> Tools)
 {
     public required ImmutableArray<HourLoad> Hours { get; init; }
 
@@ -73,7 +76,10 @@ public sealed record RepositoryRow(string Key, string Name, string Path, DateTim
     public required bool Exists { get; init; }
 }
 
-public sealed record RepositoryList(ImmutableArray<RepositoryRow> Rows);
+public sealed record RepositoryList(ImmutableArray<RepositoryRow> Rows)
+{
+    public DateTimeOffset? RecordedSince { get; init; }
+}
 
 public sealed record RepositoryDetail(RepositoryRow Repository, PolicyState Policy, ImmutableArray<ConfigFile> Files, ImmutableArray<RuleUsage> Rules);
 

@@ -1,6 +1,6 @@
 <table data-testid="tool-table">
     <thead>
-        <tr><th>Tool</th><th class="number">Calls</th><th class="number">Failed</th><th class="number">In</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Median</th><th class="number">Slowest 5%</th></tr>
+        <tr><th>Tool</th><th class="number">Calls</th><th class="number">Failed</th><th class="number">In</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Median</th><th class="number">95% within</th></tr>
     </thead>
     <tbody>
         @foreach (var tool in Tools)
@@ -13,7 +13,7 @@
                 <td class="number">@Show.Number(tool.Tokens.Output)</td>
                 <td class="number">@(tool.Tokens is { Baseline: 0, Measured: 0 } ? "not measured" : Show.Number(tool.Tokens.Saved))</td>
                 <td class="number">@Show.Duration(tool.Speed.Median)</td>
-                <td class="number">@Show.Duration(tool.Speed.Slowest5Percent)</td>
+                <td class="number">@Show.Duration(tool.Speed.Within95Percent)</td>
             </tr>
         }
     </tbody>

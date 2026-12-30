@@ -414,19 +414,22 @@ terse dashboard           # open it in your browser
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png"/>
-    <img src="docs/dashboard-light.png" alt="The dashboard overview with sample data: tokens saved, tokens in and out, calls, mistakes prevented, and the cost of the same work with and without TerseSharp" width="100%"/>
+    <img src="docs/dashboard-light.png" alt="The dashboard overview with sample data: tokens saved, time saved, tokens in and out, calls, mistakes prevented, sessions and the median call" width="100%"/>
   </picture>
 </p>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-graphs-dark.png"/>
-    <img src="docs/dashboard-graphs-light.png" alt="Dashboard graphs with sample data: tokens in and out, calls answered and refused, tools ranked by calls, and a heat map of calls by weekday and hour" width="100%"/>
+    <img src="docs/dashboard-graphs-light.png" alt="Dashboard graphs with sample data: tokens in and out, calls answered and refused, tools ranked by calls, and time saved by tool" width="100%"/>
   </picture>
   <br/><sub>Sample data</sub>
 </p>
 
 It listens on `localhost` only, and nothing is ever sent anywhere. A call counts as a saving only when the built-in cost is known.
 Time saved counts two things: runs that were not repeated, and round trips that were not made.
+
+Tokens and time saved are estimates. The token count is 4% off on average, and at most 12% off for 95 of 100 texts, against a public
+tokenizer (`o200k_base`). Claude's own tokenizer is not public, so its count can differ by more. Each page explains its numbers.
 
 <details>
 <summary>Pages, commands and what is stored</summary>

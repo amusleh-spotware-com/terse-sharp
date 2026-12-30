@@ -10,7 +10,7 @@ internal static class ReportParts
         var calls = current.Calls.ToLookup(entry => query.BucketOf(entry.Call.At));
         var blocks = current.Blocks.ToLookup(block => query.BucketOf(block.At));
 
-        return [.. query.Buckets(current).Select(start => Bucket(query.Placed(start), [.. calls[start]], [.. blocks[start]]))];
+        return [.. query.Buckets(current).Select(start => Bucket(start, [.. calls[start]], [.. blocks[start]]) with { Partial = query.IsPartial(start) })];
     }
 
     public static CallRow Row(IndexedCall entry, UsageQuery query)
@@ -21,9 +21,9 @@ internal static class ReportParts
         {
             Session = call.Session,
             Milliseconds = call.Milliseconds,
-            InputTokens = UsageFigures.Estimated(call.InputCharacters),
-            OutputTokens = UsageFigures.Estimated(call.OutputCharacters),
-            SavedTokens = Saved(call),
+            InputTokens = CallTokens.Input(call),
+            OutputTokens = CallTokens.Output(call),
+            SavedTokens = CallTokens.Saved(call),
             SavedMilliseconds = TimeFigures.Saved(call, query.SecondsPerTurn),
             Rejected = Counted(call, FindingVerdict.Rejected),
             Warned = Counted(call, FindingVerdict.Warned),
@@ -71,10 +71,6 @@ internal static class ReportParts
 
     private static TimeBucket Bucket(DateTimeOffset start, ImmutableArray<IndexedCall> calls, ImmutableArray<BlockEvent> blocks) =>
         new(start, calls.Length, calls.Count(static entry => UsageFigures.Failed(entry.Call)), UsageFigures.Tokens(calls), UsageFigures.Protection(calls, blocks));
-
-    private static long? Saved(CallEvent call) => call.BaselineCharacters is { } baseline
-        ? UsageFigures.Estimated(baseline) - UsageFigures.Estimated(call.OutputCharacters)
-        : null;
 
     private static int Counted(CallEvent call, FindingVerdict verdict) =>
         call.Findings.Where(finding => finding.Verdict == verdict).Sum(static finding => finding.Count);

@@ -65,6 +65,7 @@
                     <button type="button" class="ghost" data-testid="next" disabled="@(From + page.Rows.Length >= page.Total)" @onclick="() => Show(page: Page + 1)">Older</button>
                 </footer>
             </section>
+            <HowCounted Entries="Definitions.CallList" />
         }
     </ChildContent>
 </LiveView>

@@ -7,7 +7,7 @@
     <ChildContent Context="report">
         @{
             var guarded = report.Current.Protection;
-            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket.Start, Live.Days))];
+            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket, Live.Days))];
             IReadOnlyList<ChartSeries> prevented =
             [
                 new("Built-in tool blocked", "var(--series-1)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.BlockedTools)]),
@@ -15,19 +15,21 @@
                 new("Rejected by policy", "var(--series-3)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.PolicyRejections)]),
                 new("Unsafe call refused", "var(--series-4)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.RefusedGuesses)]),
             ];
-            var findings = report.Findings.Where(row => !securityOnly || row.Security).Take(shownFindings).ToArray();
+            FindingRow[] wanted = [.. report.Findings.Where(row => !securityOnly || row.Security)];
+            FindingRow[] findings = [.. wanted.Take(shownFindings)];
         }
         <div class="tiles">
             <StatTile Name="broken" Label="Edits rolled back" Value="@Show.Number(guarded.BrokenEdits)" Note="they would not have compiled" />
             <StatTile Name="rejected" Label="Edits rejected by policy" Value="@Show.Number(guarded.PolicyRejections)" Note="nothing landed" />
             <StatTile Name="warned" Label="Policy warnings" Value="@Show.Number(guarded.PolicyWarnings)" Note="landed with a warning" />
             <StatTile Name="security" Label="Security findings" Value="@Show.Number(guarded.SecurityFindings)" Note="rejected or warned" />
-            <StatTile Name="blocked" Label="Built-in tools blocked" Value="@Show.Number(guarded.BlockedTools)" Note="the guard named a terse tool instead" />
+            <StatTile Name="blocked" Label="Built-in tools blocked" Value="@Show.Number(guarded.BlockedTools)" Note="refused, or run without the replaced part" />
             <StatTile Name="refused" Label="Unsafe calls refused" Value="@Show.Number(guarded.RefusedGuesses)" Note="ambiguous, outside the repository or stale" />
         </div>
+        <HowCounted Entries="Definitions.Protection" />
 
         <div class="grid">
-            <ChartCard Name="prevented" Class="full" Title="Mistakes prevented" Subtitle="By what stopped them">
+            <ChartCard Name="prevented" Class="full" Title="Mistakes prevented" Subtitle="@($"By what stopped them, {Show.Per(Live.Days)}")">
                 <ChildContent>
                     <TimeChart Label="Mistakes prevented" Labels="labels" Series="prevented" Stacked />
                 </ChildContent>
@@ -37,7 +39,7 @@
             </ChartCard>
 
             <section class="card" data-testid="card-caught">
-                <header><div><h2>Rules that caught something</h2><p>Rejected, warned and overridden</p></div></header>
+                <header><div><h2>Rules that caught something</h2><p>Findings rejected, warned and overridden</p></div></header>
                 <BarList Rows="Caught(report)" />
             </section>
 
@@ -47,13 +49,13 @@
             </section>
 
             <section class="card" data-testid="card-replacements">
-                <header><div><h2>What the guard pointed to</h2><p>The terse tool named instead</p></div></header>
+                <header><div><h2>What the guard pointed to</h2><p>The first terse tool named instead; other stands for a wait, such as sleep</p></div></header>
                 <BarList Rows="Replacements(report)" />
             </section>
 
             <section class="card full flush" data-testid="card-findings">
                 <header>
-                    <div><h2>Policy findings</h2><p>Newest first, 200 at most</p></div>
+                    <div><h2>Policy findings</h2><p>Newest first: the last 200, and up to 200 older security findings</p></div>
                     <label class="switch"><input type="checkbox" data-testid="security-only" checked="@securityOnly" @onchange="change => securityOnly = change.Value is true" /><i></i>Security only</label>
                 </header>
                 @if (findings.Length is 0)
@@ -77,7 +79,7 @@
                             }
                         </tbody>
                     </table>
-                    @if (report.Findings.Length > shownFindings)
+                    @if (wanted.Length > shownFindings)
                     {
                         <footer class="pager"><button type="button" class="ghost" data-testid="more-findings" @onclick="() => shownFindings = int.MaxValue">Show all</button></footer>
                     }
@@ -85,7 +87,7 @@
             </section>
 
             <section class="card full flush" data-testid="card-blocks">
-                <header><div><h2>Blocked built-in tools</h2><p>What the agent tried before it was sent to terse</p></div></header>
+                <header><div><h2>Blocked built-in tools</h2><p>What the agent tried before it was sent to terse, the last 50</p></div></header>
                 @if (report.Blocks.IsEmpty)
                 {
                     <p class="none" data-testid="no-blocks">None in this period. The guard is installed with 'terse install --guard'.</p>
