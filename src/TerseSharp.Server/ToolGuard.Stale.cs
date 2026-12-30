@@ -6,18 +6,18 @@ public static partial class ToolGuard
 {
     private static List<Judgement>? Fresh(List<Judgement> judged)
     {
-        List<string> files = [];
+        List<Product> removed = [];
         List<Judgement> fresh = [with(judged.Count)];
 
         foreach (var entry in judged)
         {
-            var stale = !entry.Verdict.Denied && files.Exists(file => Touches(entry.Pipeline.Text, file));
+            var stale = !entry.Verdict.Denied && removed.Exists(product => Feeds(product, entry.Pipeline.Text, entry.Raw.Denied));
 
             if (stale && !entry.Raw.Denied)
                 return null;
 
             fresh.Add(stale ? entry with { Verdict = entry.Raw } : entry);
-            files.AddRange(fresh[^1].Verdict.Denied ? WrittenBy(entry.Pipeline.Text) : []);
+            removed.AddRange(fresh[^1].Verdict.Denied ? [Produced(entry.Pipeline.Text)] : []);
         }
 
         return fresh;

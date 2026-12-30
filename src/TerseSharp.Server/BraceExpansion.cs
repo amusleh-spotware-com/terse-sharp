@@ -10,15 +10,15 @@ internal static class BraceExpansion
     {
         var budget = MaxAlternatives;
 
-        Alternated(token, operands, ref budget);
+        Alternated(token, operands, 0, ref budget);
     }
 
     public static string Climbed(string path) =>
         path.Contains("/..", StringComparison.Ordinal) ? Path.GetFullPath(path)[2..].Replace('\\', '/') : path;
 
-    private static void Alternated(string token, List<string> operands, ref int budget)
+    private static void Alternated(string token, List<string> operands, int depth, ref int budget)
     {
-        var open = budget > 0 ? BraceOpen(token) : -1;
+        var open = budget > 0 && depth < MaxAlternatives ? BraceOpen(token) : -1;
 
         if (open < 0)
         {
@@ -34,7 +34,7 @@ internal static class BraceExpansion
         {
             var comma = NextComma(token, from, close);
 
-            Alternated(string.Concat(token.AsSpan(0, open), token.AsSpan(from, comma - from), token.AsSpan(close + 1)), operands, ref budget);
+            Alternated(string.Concat(token.AsSpan(0, open), token.AsSpan(from, comma - from), token.AsSpan(close + 1)), operands, depth + 1, ref budget);
             from = comma + 1;
         }
     }

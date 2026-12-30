@@ -38,6 +38,11 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("npm ci && git log $(git describe --tags --abbrev=0)..HEAD")]
     [InlineData("npm ci && sed -n '5,+3p;10q' README.md")]
     [InlineData("npm ci && awk '$1 > 5 {print $2}' README.md")]
+    [InlineData("npm ci && awk '{print $1 \"|\" $2}' README.md")]
+    [InlineData("npm ci && awk '{print $1 \" > \\\"|\" $2}' README.md")]
+    [InlineData("npm ci && sed -n '/^## /{p;q}' README.md")]
+    [InlineData("npm ci && cat README.md | sort -o out.txt")]
+    [InlineData("npm ci 2>&1 && cat README.md")]
     [InlineData("npm ci && cat README.md | xargs -n1 npx eslint")]
     [InlineData("timeout 60 npm test && git status --short")]
     [InlineData("git status --short && git commit -m \"fix dotnet build\"")]
@@ -102,6 +107,10 @@ public sealed class GuardBatchTests : IDisposable
     [Theory]
     [InlineData("npm test; git status --short; cat src/A.cs", "npm test; git status --short")]
     [InlineData("npm test; git log --oneline -3; dotnet build", "npm test; git log --oneline -3")]
+    [InlineData("dotnet build -o out; npm run a > out.txt; git log -3", "npm run a > out.txt; git log -3")]
+    [InlineData("dotnet build; .venv/bin/python x.py; ls docs", ".venv/bin/python x.py; ls docs")]
+    [InlineData("! dotnet test; git push; cat src/A.cs", "git push")]
+    [InlineData("dotnet build; git commit -m 'clean bin and obj'; git push", "git commit -m 'clean bin and obj'; git push")]
     [InlineData("grep -c Failed test.log; git add a; dotnet test > test.log", "grep -c Failed test.log; git add a")]
     [InlineData("npm ci && git log \"$(cat $(dotnet build))\"", "npm ci")]
     public void Guard_ForABatchItCanRewrite_KeepsTheCheapReadAndTakesOutTheRest(string command, string rewrite) =>
@@ -114,6 +123,21 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("dotnet test &> test.log; npm run lint; wc -l *.log", "npm run lint")]
     [InlineData("dotnet test >| test.log; npm run lint; tail -3 test.log", "npm run lint")]
     [InlineData("dotnet test >> \"my logs/test.log\"; npm run lint; tail -3 \"my logs/test.log\"", "npm run lint")]
+    [InlineData("dotnet test --logger trx; npm run a; cat TestResults/*.trx", "npm run a")]
+    [InlineData("dotnet test --logger 'trx;LogFileName=r.trx' --results-directory out; npm run a; cat out/r.trx", "npm run a")]
+    [InlineData("dotnet test --logger \"html;LogFileName=r.html\"; npm run a; cat r.html", "npm run a")]
+    [InlineData("dotnet test --results-directory ./out/; npm run a; ls out", "npm run a")]
+    [InlineData("dotnet test --results-directory \"my out\"; npm run a; ls \"my out\"", "npm run a")]
+    [InlineData("dotnet test --collect 'XPlat Code Coverage'; npm run a; head -5 cov/coverage.cobertura.xml", "npm run a")]
+    [InlineData("dotnet build -bl:msbuild.binlog; npm run a; ls -la msbuild.binlog", "npm run a")]
+    [InlineData("dotnet build -bl; npm run a; ls -la *.binlog", "npm run a")]
+    [InlineData("dotnet build -o out; npm run a; ls out", "npm run a")]
+    [InlineData("dotnet build --output=out; npm run a; ls out/net11.0", "npm run a")]
+    [InlineData("dotnet build; npm run a; ls src/App/bin/Debug", "npm run a")]
+    [InlineData("dotnet build; npm run a; ls src/App/obj", "npm run a")]
+    [InlineData("dotnet build; npm run a; find . -name '*.dll'", "npm run a")]
+    [InlineData("dotnet test >& test.log; npm run a; tail -3 test.log", "npm run a")]
+    [InlineData("dotnet build; npm run a; cp src/App/bin/Release/App.dll dist", null)]
     [InlineData("dotnet test > test.log; npm run lint; python parse.py test.log", null)]
     [InlineData("dotnet test | tee test.log; npm run lint; grep -c Failed test.log", null)]
     public void Guard_ForAReadOfALogWhoseProducerItTakesOut_NeverRunsThatRead(string command, string? rewrite)
@@ -148,6 +172,18 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("cat README.md > \"src/My File.cs\"")]
     [InlineData("cat README.md >| src/A.cs")]
     [InlineData("npm ci && cat README.md >| src/A.cs")]
+    [InlineData("cat README.md >& src/A.cs")]
+    [InlineData("cat README.md >&src/A.cs")]
+    [InlineData("npm ci && cat README.md >& src/A.cs")]
+    [InlineData("npm ci && cat README.md | sort -o src/A.cs")]
+    [InlineData("npm ci && cat README.md | sort -k2 -uosrc/A.cs")]
+    [InlineData("npm ci && cat README.md | sort --output=src/A.cs")]
+    [InlineData("npm ci && cat README.md | sort --output src/A.cs")]
+    [InlineData("npm ci && cat README.md | sponge src/A.cs")]
+    [InlineData("npm ci && awk '{print \"a|b\" | \"sh\"}' README.md")]
+    [InlineData("npm ci && awk '/\"/ {print \"x\" | \"sh\"}' README.md")]
+    [InlineData("npm ci && sed -n '/^## /{p;w src/A.cs' -e '}' README.md")]
+    [InlineData("npm ci && sed -n '/^## /{p;w src/A.cs}' README.md")]
     [InlineData("cat README.md > out.txt > src/A.cs")]
     [InlineData("cat README.md > src/A.{cs,txt}")]
     [InlineData("cat README.md > src/A.c\"s\"")]
@@ -218,6 +254,7 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("echo x | tee notes.json")]
     [InlineData("cat > \"my notes/a b.md\" <<'EOF'\nhi\nEOF")]
     [InlineData("cat README.md >| copy.md")]
+    [InlineData("cat README.md >& copy.md")]
     [InlineData("cat README.md > \"$OUT/copy.md\"")]
     [InlineData("npm ci && cat README.md>copy.md")]
     public void Guard_ForAShellWriteToAFileThatIsNoSource_RunsItAsWritten(string command)
@@ -300,6 +337,21 @@ public sealed class GuardBatchTests : IDisposable
 
         Assert.True(Bash(command).Denied, command);
     }
+
+    [Fact]
+    public void Into_ForThousandsOfGroupsInOneWord_StopsAtTheLimitAndEndsWithTheFence()
+    {
+        List<string> operands = [];
+
+        BraceExpansion.Into(string.Concat(Enumerable.Repeat("{a,b}", 100_000)), operands);
+
+        Assert.Equal(BraceExpansion.MaxAlternatives + 1, operands.Count);
+        Assert.Equal(".", operands[^1]);
+    }
+
+    [Fact]
+    public void Guard_ForAWordOfTwentyThousandBraceGroups_AnswersInsteadOfEndingTheHook() =>
+        Assert.True(Bash("cat " + string.Concat(Enumerable.Repeat("{a,b}", 20_000))).Denied);
 
     private static (bool Denied, string? Rewrite) Refusal(string command) => (Bash(command).Denied, Bash(command).Rewrite);
 

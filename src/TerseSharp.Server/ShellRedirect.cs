@@ -54,7 +54,7 @@ internal readonly record struct ShellRedirect(string Target, bool Stdout)
 
     private static int Opening(ReadOnlySpan<char> rest)
     {
-        var width = rest is ['>' or '|' or ToolGuard.Clobber or '&', ..] ? 1 : 0;
+        var width = rest is ['>' or '|' or '&' or ToolGuard.Clobber or ToolGuard.BothStreams, ..] ? 1 : 0;
 
         if (rest is ['(', ..] or ['&', (>= '0' and <= '9') or '-', ..])
             return -1;

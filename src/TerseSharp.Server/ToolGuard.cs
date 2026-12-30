@@ -1664,7 +1664,7 @@ public static partial class ToolGuard
         return token[offset] switch
         {
             '<' => offset + Repeated(token[offset..], '<', 3),
-            '>' when offset + 1 < token.Length && token[offset + 1] is '>' or '|' => offset + 2,
+            '>' when offset + 1 < token.Length && token[offset + 1] is '>' or '|' or Clobber or BothStreams => offset + 2,
             '>' => offset + 1,
             _ => 0,
         };

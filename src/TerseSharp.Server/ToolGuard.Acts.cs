@@ -24,6 +24,6 @@ public static partial class ToolGuard
 
     private static string WithoutRedirects(string stage) => PlainRedirect().Replace(stage, string.Empty);
 
-    [GeneratedRegex(@"(?<=\s)(?:\d*|&)(?:>>|>\||>)\s*[^\s(]\S*")]
+    [GeneratedRegex(@"(?<=\s)(?:\d*|&)(?:>>|>[|\uE004\uE005]|>)\s*[^\s(]\S*")]
     private static partial Regex PlainRedirect();
 }
