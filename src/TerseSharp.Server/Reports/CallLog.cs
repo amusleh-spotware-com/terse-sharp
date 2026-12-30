@@ -5,7 +5,7 @@ using ModelContextProtocol.Server;
 
 namespace TerseSharp.Server.Reports;
 
-internal sealed record LoggedCall(DateTimeOffset At, string Version, string Tool, string Outcome, long Milliseconds);
+internal sealed record LoggedCall(DateTimeOffset At, string Version, string Tool, string Outcome, long Milliseconds, double Exact = 0, long AllocatedKb = 0);
 
 internal static class CallLog
 {
@@ -24,8 +24,11 @@ internal static class CallLog
 
     public static McpRequestFilter<CallToolRequestParams, CallToolResult> Filter(string home) => next => async (request, cancellationToken) =>
     {
+        var allocated = GC.GetTotalAllocatedBytes();
         var started = Stopwatch.GetTimestamp();
         var result = await next(request, cancellationToken).ConfigureAwait(false);
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        var spent = GC.GetTotalAllocatedBytes() - allocated;
         var answer = result.Content is [TextContentBlock { Text: var text }, ..] ? text : string.Empty;
 
         await AppendAsync(home, new(
@@ -33,7 +36,9 @@ internal static class CallLog
             UpdateSettings.Version(),
             CallOutcome.Tool(request.Params?.Name),
             CallOutcome.Parse(answer),
-            (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds)).ConfigureAwait(false);
+            (long)elapsed.TotalMilliseconds,
+            Math.Round(elapsed.TotalMilliseconds, 3),
+            spent / 1024)).ConfigureAwait(false);
 
         return result;
     };
