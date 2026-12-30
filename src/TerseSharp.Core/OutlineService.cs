@@ -27,7 +27,7 @@ public static class OutlineService
             return refusal;
 
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var model = await ColdOutline.ModelAsync(document, ids, cancellationToken).ConfigureAwait(false);
+        var model = await ColdOutline.ModelAsync(workspace, document, ids, areFieldsShown: contains is { Length: > 0 }, cancellationToken).ConfigureAwait(false);
 
         if (root is null || model is null)
             return Result.Fail<string>(Errors.DocumentNotFound(path));

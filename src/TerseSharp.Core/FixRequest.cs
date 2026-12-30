@@ -33,6 +33,8 @@ public sealed record FixRequest(FixMode Mode, IReadOnlyList<string> Ids, Diagnos
         && InMode(diagnostic.Id)
         && (Touched?.Covers(diagnostic) ?? true);
 
+    public bool Covers(string id) => InMode(id) && (Ids.Count is 0 || DiagnosticIds.MatchesAny(id, Ids));
+
     private bool InMode(string id) => Mode switch
     {
         FixMode.Style => IsStyle(id),

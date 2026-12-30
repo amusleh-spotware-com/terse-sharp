@@ -37,40 +37,7 @@ internal static class PolicyAnalyzers
         }
     }
 
-    public static async Task<ImmutableArray<Diagnostic>> ReportedAsync(Project project, Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
-    {
-        var reported = await ProjectDiagnostics.RunAsync(compilation, project, analyzers, cancellationToken).ConfigureAwait(false);
-        var asked = await AskedAsync(project, compilation, wanted, cancellationToken).ConfigureAwait(false);
-        var held = reported.ToLookup(static diagnostic => (diagnostic.Id, diagnostic.Location));
-        var raised = asked.Where(diagnostic => held[(diagnostic.Id, diagnostic.Location)].All(known => known.Severity < diagnostic.Severity)).ToArray();
-        var replaced = raised.Select(static diagnostic => (diagnostic.Id, diagnostic.Location)).ToHashSet();
-
-        return [.. reported.Where(diagnostic => !replaced.Contains((diagnostic.Id, diagnostic.Location))), .. raised];
-    }
-
-    private static async Task<ImmutableArray<Diagnostic>> AskedAsync(Project project, Compilation compilation, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
-    {
-        var analyzers = wanted.IsEmpty ? [] : ProjectDiagnostics.Producing(project, wanted.Actions.Keys);
-
-        if (analyzers.IsEmpty)
-            return [];
-
-        var found = await ProjectDiagnostics
-            .RunAsync(wanted.Enabled(compilation), project, [.. analyzers, .. ProjectDiagnostics.Suppressing(project, wanted.Actions.Keys)], cancellationToken)
-            .ConfigureAwait(false);
-
-        var declared = DeclaredSeverities.Of(project, compilation);
-
-        return
-        [
-            .. found
-                .Where(diagnostic => wanted.Judges(diagnostic, declared, cancellationToken))
-                .GroupBy(static diagnostic => diagnostic.Location.SourceTree)
-                .SelectMany(inFile => OutsideQueries(inFile, compilation, cancellationToken)),
-        ];
-    }
-
-    private static IEnumerable<Diagnostic> OutsideQueries(IGrouping<SyntaxTree?, Diagnostic> inFile, Compilation compilation, CancellationToken cancellationToken)
+    internal static IEnumerable<Diagnostic> OutsideQueries(IGrouping<SyntaxTree?, Diagnostic> inFile, Compilation compilation, CancellationToken cancellationToken)
     {
         if (inFile.Key is not { } tree || !inFile.Any(static diagnostic => QueryIds.Contains(diagnostic.Id)))
             return inFile;

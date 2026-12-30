@@ -280,7 +280,7 @@ A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_
 
 **Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
 solution holding the server's own directory goes last. A call naming an evicted one loads it again and says so. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
-loaded 148-project tree costs roughly 3 GB.
+148-project tree costs 3 GB.
 **The advertised surface is derived from what the solution holds** — no `.xaml`/`.axaml` hides the 13
 `xaml_*` tools, no `.razor`/`.cshtml` the 10 `razor_*`, no `.resx`/`.resw` the 8 `resx_*`: 55 tools instead of 86 on a plain C# solution. Loading a
 second solution that does hold them adds those families through
@@ -295,8 +295,8 @@ agent calls only what its client lists. `workspace_status` prints `tools=core - 
 **Compilations are given back once the server has served no call for 60 minutes** (`--idle-minutes`,
 `TERSE_IDLE_MINUTES`, `.terse.json` `workspace.idleMinutes`; `0` off; `load_workspace` says so), and under memory pressure so does every OTHER workspace idle a minute; an active session keeps its compilations, but the sweep hands its garbage back;
 `workspace_status` then says `idle=<n>m compilations=dropped` and the next semantic call re-realizes
-what it needs, then warms the rest in the background. While the startup load runs, the
-text, file and git tools already answer. A plain load compiles every target framework, as Debug;
+what it needs, then warms the rest in the background. Text, file and git
+tools answer during the startup load and for an evicted solution. A plain load compiles every target framework, as Debug;
 `load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
 A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`, or `in a file no loaded project compiles` for a file its project leaves out or links; `may use it through [...]`: by shape).
 `rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` - fix by hand; `WARNING N [un]changed line(s) reach another member`: lines both builds compile. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.

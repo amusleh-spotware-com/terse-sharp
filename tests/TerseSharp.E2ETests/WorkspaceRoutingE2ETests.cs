@@ -80,6 +80,19 @@ public sealed partial class WorkspaceRoutingE2ETests : IAsyncLifetime
     });
 
     [Fact]
+    public Task AFileListingOfAnEvictedSolution_AnswersFromItsRootWithoutLoadingItAgain() => ServedAsync(Directory.CreateDirectory(Path.Combine(root, "elsewhere")).FullName, 2, async server =>
+    {
+        await LoadAsync(server, First, Second);
+        var listed = await server.CallAsync("find_files", new() { ["glob"] = "Demo/*.cs", ["workspace"] = "Demo" }, Token);
+        var searched = await server.CallAsync("search_text", new() { ["query"] = "Run() => 1;", ["workspace"] = "Demo" }, Token);
+
+        Assert.Contains("Class1.cs", listed, StringComparison.Ordinal);
+        Assert.Contains("Class1.cs:", searched, StringComparison.Ordinal);
+        Assert.DoesNotContain("was loaded again", listed + searched, StringComparison.Ordinal);
+        Assert.DoesNotContain("Demo.slnx", await server.CallAsync("list_workspaces", [], Token), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task ANameSharedByALoadedAndAnEvictedSolution_IsNeverAnsweredFromTheLoadedOne() => ServedAsync(Directory.CreateDirectory(Path.Combine(root, "elsewhere")).FullName, 2, async server =>
     {
         await LoadAsync(server, Other, First);

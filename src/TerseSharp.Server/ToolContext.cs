@@ -661,7 +661,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         || Path.GetFileName(pending.Root.AsSpan()).Equals(workspace, StringComparison.OrdinalIgnoreCase);
 
     public Task<string> WithRootAsync(string? workspace, Func<string, Task<string>> early, Func<Task<string>> otherwise) =>
-        LoadingRoot(workspace) is { } root ? ToolBoundary.RunAsync(() => early(root)) : otherwise();
+        (LoadingRoot(workspace) ?? Path.GetDirectoryName(Registry.Evicted(workspace))) is { } root ? ToolBoundary.RunAsync(() => early(root)) : otherwise();
 
     private const double QueuedNoteMilliseconds = 2000;
 

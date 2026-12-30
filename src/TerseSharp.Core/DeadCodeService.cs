@@ -37,14 +37,14 @@ public static class DeadCodeService
         if (compilation is null)
             return;
 
-        var hinted = compilation
-            .GetDiagnostics(cancellationToken)
+        var files = await FileScope.OfAsync(project, compilation, scope.Files, cancellationToken).ConfigureAwait(false);
+        var hinted = SuppressedDiagnostics.Reported(files, cancellationToken)
             .Where(diagnostic => Hinted(diagnostic) && scope.Includes(diagnostic.Location));
 
         foreach (var diagnostic in hinted)
             findings.Add(Describe(scope.Root, diagnostic));
 
-        await ScanMembersAsync(workspace, compilation, scope, findings, cancellationToken).ConfigureAwait(false);
+        await ScanMembersAsync(workspace, files, scope, findings, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool Hinted(Diagnostic diagnostic) =>
@@ -54,16 +54,28 @@ public static class DeadCodeService
         CultureInfo.InvariantCulture,
         $"{diagnostic.Id} info DeadCode {PositionFormat.Describe(root, diagnostic.Location)}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
 
-    private static Task ScanMembersAsync(
+    private static async Task ScanMembersAsync(
         LoadedWorkspace workspace,
-        Compilation compilation,
+        FileScope files,
         DiagnosticScope scope,
         ConcurrentBag<string> findings,
-        CancellationToken cancellationToken) =>
-        Parallel.ForEachAsync(
-            Candidates(compilation, scope),
+        CancellationToken cancellationToken)
+    {
+        var unproven = new ConcurrentDictionary<ISymbol, byte>(SymbolEqualityComparer.Default);
+
+        await Parallel.ForEachAsync(files.Trees, ParallelWork.Options(cancellationToken), (tree, token) =>
+        {
+            foreach (var member in UnprovenMembers.In(files.Compilation.GetSemanticModel(tree), member => IsCandidate(member) && InScope(member, scope), token))
+                unproven[member] = 0;
+
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+
+        await Parallel.ForEachAsync(
+            unproven.Keys,
             ParallelWork.Options(cancellationToken),
-            (symbol, token) => InspectAsync(workspace, symbol, scope, findings, token));
+            (symbol, token) => InspectAsync(workspace, symbol, scope, findings, token)).ConfigureAwait(false);
+    }
 
     private static async ValueTask InspectAsync(
         LoadedWorkspace workspace,
@@ -99,11 +111,6 @@ public static class DeadCodeService
         CultureInfo.InvariantCulture,
         $"{RuleId} info DeadCode {SymbolFormat.Location(root, symbol)}: '{symbol.Name}' is never referenced ({SymbolId.From(symbol)})");
 
-    private static IEnumerable<ISymbol> Candidates(Compilation compilation, DiagnosticScope scope) =>
-        Types(compilation.Assembly.GlobalNamespace)
-            .SelectMany(type => type.GetMembers())
-            .Where(member => IsCandidate(member) && InScope(member, scope));
-
     private static bool InScope(ISymbol member, DiagnosticScope scope) =>
         member.Locations.Any(location => scope.Includes(location));
 
@@ -113,32 +120,6 @@ public static class DeadCodeService
         && member.Locations.Any(location => location.IsInSource)
         && member.Kind is SymbolKind.Method or SymbolKind.Property or SymbolKind.Field
         && member is not IMethodSymbol { MethodKind: not MethodKind.Ordinary };
-
-    private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol root)
-    {
-        foreach (var type in root.GetTypeMembers())
-        {
-            foreach (var nested in Nested(type))
-                yield return nested;
-        }
-
-        foreach (var child in root.GetNamespaceMembers())
-        {
-            foreach (var type in Types(child))
-                yield return type;
-        }
-    }
-
-    private static IEnumerable<INamedTypeSymbol> Nested(INamedTypeSymbol type)
-    {
-        yield return type;
-
-        foreach (var nested in type.GetTypeMembers())
-        {
-            foreach (var deeper in Nested(nested))
-                yield return deeper;
-        }
-    }
 
     public const string RuleId = "TERSE001";
 }

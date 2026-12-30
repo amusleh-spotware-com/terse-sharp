@@ -473,12 +473,28 @@ public sealed class WorkspaceSyncE2ETests
         await using var solution = await StartAsync(watch: false);
 
         var loaded = await solution.CallAsync("load_workspace", new() { ["reload"] = true });
-        var first = await solution.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderService.cs" });
+        var first = await solution.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "src/Fixture.Trading/OrderService.cs" });
         var second = await solution.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderBook.cs" });
 
         Assert.Contains("compilations=cold", loaded, StringComparison.Ordinal);
         Assert.Contains("compilations=realized in ", first, StringComparison.Ordinal);
         Assert.DoesNotContain("compilations=", second, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetFileOutline_RightAfterALoad_AnswersFromTheFileAndTheSameTextOnceTheProjectIsCompiled()
+    {
+        await using var solution = await StartAsync(watch: false);
+
+        await solution.CallAsync("load_workspace", new() { ["reload"] = true });
+        var cold = await solution.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderService.cs" });
+        await solution.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "src/Fixture.Trading/OrderService.cs" });
+        var warm = await solution.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderService.cs" });
+
+        Assert.Contains("OrderService.Submit", cold, StringComparison.Ordinal);
+        Assert.DoesNotContain("compilations=", cold, StringComparison.Ordinal);
+        Assert.DoesNotContain("HEURISTIC", cold, StringComparison.Ordinal);
+        Assert.Equal(warm, cold);
     }
 
     [Fact]
@@ -493,7 +509,7 @@ public sealed class WorkspaceSyncE2ETests
             TestContext.Current.CancellationToken));
 
         await solution.CallAsync("load_workspace", new() { ["reload"] = true });
-        var first = await solution.CallAsync("get_file_outline", new() { ["path"] = "src/Fixture.Trading/OrderService.cs" });
+        var first = await solution.CallAsync("search_symbols", new() { ["query"] = "OrderService", ["path"] = "src/Fixture.Trading/OrderService.cs" });
         var reaching = await solution.CallAsync("search_symbols", new() { ["query"] = "DeliberateOutcomesTests", ["path"] = "tests/Fixture.Trading.Tests/DeliberateOutcomesTests.cs" });
         var again = await solution.CallAsync("search_symbols", new() { ["query"] = "DeliberateOutcomesTests", ["path"] = "tests/Fixture.Trading.Tests/DeliberateOutcomesTests.cs" });
 

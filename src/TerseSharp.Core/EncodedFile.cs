@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.CodeAnalysis.Text;
@@ -26,11 +27,36 @@ internal static class EncodedFile
 
     public static async Task<string> TextAsync(Stream stream, CancellationToken cancellationToken)
     {
-        using var copy = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(stream.CanSeek ? checked((int)stream.Length + 1) : MinimumBuffer);
 
-        await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var filled = 0;
 
-        return Text(copy.GetBuffer().AsSpan(0, (int)copy.Length));
+            while (await stream.ReadAsync(buffer.AsMemory(filled), cancellationToken).ConfigureAwait(false) is var read and > 0)
+            {
+                filled += read;
+                buffer = filled == buffer.Length ? Grown(buffer) : buffer;
+            }
+
+            return Text(buffer.AsSpan(0, filled));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private const int MinimumBuffer = 16 * 1024;
+
+    private static byte[] Grown(byte[] buffer)
+    {
+        var larger = ArrayPool<byte>.Shared.Rent(checked(buffer.Length * 2));
+
+        buffer.CopyTo(larger, 0);
+        ArrayPool<byte>.Shared.Return(buffer);
+
+        return larger;
     }
 
     public static async Task<SourceText> SourceAsync(string path, CancellationToken cancellationToken)

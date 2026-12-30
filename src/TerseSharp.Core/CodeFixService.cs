@@ -30,10 +30,12 @@ public static class CodeFixService
     }
 
     private static HashSet<string> Scoped(Solution solution, IReadOnlyList<DocumentId> documents, ProjectId projectId) =>
-        [.. documents
+        documents
             .Where(document => document.ProjectId == projectId)
             .Select(document => solution.GetDocument(document)?.FilePath)
-            .OfType<string>()];
+            .OfType<string>()
+            .Select(Path.GetFullPath)
+            .ToHashSet(PathBoundary.Comparer);
 
     private static async Task<Solution> FixProjectAsync(
             Solution solution,
@@ -84,7 +86,7 @@ public static class CodeFixService
         if (project is null)
             return [];
 
-        var diagnostics = await ProjectDiagnostics.OfProjectAsync(project, request.Ids, cancellationToken).ConfigureAwait(false);
+        var diagnostics = await ProjectDiagnostics.InFilesAsync(project, scope, id => request.Covers(id) && !attempted.Contains(id), cancellationToken).ConfigureAwait(false);
 
         var candidates = diagnostics
             .Where(diagnostic => !attempted.Contains(diagnostic.Id) && request.Wants(diagnostic) && InScope(scope, diagnostic))
@@ -232,7 +234,7 @@ public static class CodeFixService
         if (project is null)
             return 0;
 
-        var diagnostics = await ProjectDiagnostics.OfProjectAsync(project, [identifier], cancellationToken).ConfigureAwait(false);
+        var diagnostics = await ProjectDiagnostics.InFilesAsync(project, scope, id => DiagnosticIds.MatchesAny(id, [identifier]), cancellationToken).ConfigureAwait(false);
 
         return diagnostics.Count(diagnostic =>
             string.Equals(diagnostic.Id, identifier, StringComparison.Ordinal)

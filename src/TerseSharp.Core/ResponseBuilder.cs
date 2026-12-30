@@ -69,7 +69,10 @@ public sealed class ResponseBuilder(string tool, string argument)
             text.Append(Rendered(entry, verbatim: false)).Append('\n');
         }
 
-        return text.ToString().TrimEnd('\n');
+        while (text is [.., '\n'])
+            text.Length--;
+
+        return text.ToString();
     }
 
     private string Full(Counted count)

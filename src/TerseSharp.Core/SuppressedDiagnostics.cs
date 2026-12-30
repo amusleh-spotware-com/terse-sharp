@@ -25,6 +25,16 @@ internal static class SuppressedDiagnostics
         return reported;
     }
 
+    public static ImmutableArray<Diagnostic> Reported(FileScope scope, CancellationToken cancellationToken) =>
+        scope.IsWhole || Diagnosed(scope.Compilation) || FileDiagnostics.Of(scope, cancellationToken) is not { IsDefault: false } inFiles
+            ? Reported(scope.Compilation, cancellationToken)
+            : UnawaitedCalls.AsABuildReports(scope.Compilation, inFiles, cancellationToken);
+
+    public static async Task<ImmutableArray<Diagnostic>> CompilerAsync(FileScope scope, CancellationToken cancellationToken) =>
+        Reported(scope, cancellationToken) is var reported && Suppressing(scope.Project, reported).IsEmpty
+            ? reported
+            : await CompilerAsync(scope.Project, scope.Compilation, cancellationToken).ConfigureAwait(false);
+
     public static async Task<ImmutableArray<Diagnostic>> CompilerAsync(Project project, Compilation compilation, CancellationToken cancellationToken)
     {
         var reported = Reported(compilation, cancellationToken);
