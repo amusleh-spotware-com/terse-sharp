@@ -44,33 +44,27 @@ internal static class NamedReferences
 
     private static async Task<ImmutableHashSet<Document>> NamingAsync(WorkspaceIndexes indexes, Solution solution, ISymbol symbol, CancellationToken cancellationToken)
     {
-        var words = await indexes.Words.OfAsync(solution, cancellationToken).ConfigureAwait(false);
-        var projects = LinkedSymbols.Dependents(solution, symbol) is { Length: > 0 } dependents ? dependents : [.. solution.Projects];
-        var generated = await GeneratedAsync(indexes, projects, words, cancellationToken).ConfigureAwait(false);
-        var names = await NamesAsync(symbol, projects, words, cancellationToken).ConfigureAwait(false);
-        var wanted = words.Table.Named(names);
-        var based = symbol is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: false, IsStatic: false } ? words.Table.Named("base") : WordSet.Empty;
-        var parts = words.Table.Named("partial");
+        var projects = LinkedSymbols.Reached(solution, symbol);
+        var documents = await indexes.Generated.ReadAsync(solution, projects, cancellationToken).ConfigureAwait(false);
+        var names = await NamesAsync(symbol, projects, documents, cancellationToken).ConfigureAwait(false);
+        var wanted = new Naming(
+            documents.Table.Named(names),
+            symbol is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: false, IsStatic: false } ? documents.Table.Named("base") : WordSet.Empty,
+            documents.Table.Named("partial"));
 
-        return
-        [
-            .. projects.SelectMany(project => words.Selected(project.Id, (wanted, based, parts), static (file, sets) => file.MayHold(sets.wanted) || (sets.based.Meets(file.Ids) && sets.parts.Meets(file.Ids)))
-                .Select(project.GetDocument)
-                .OfType<Document>()),
-            .. generated.Where(entry => entry.Words.MayHold(wanted)).Select(static entry => entry.Document),
-        ];
+        return [.. projects.SelectMany(project => documents.Selected(project, wanted, static (file, naming) => naming.MayBeIn(file)))];
     }
 
-    private static async Task<string[]> NamesAsync(ISymbol symbol, Project[] projects, SolutionWords words, CancellationToken cancellationToken)
+    private static async Task<string[]> NamesAsync(ISymbol symbol, Project[] projects, NamedDocuments documents, CancellationToken cancellationToken)
     {
         var name = Simple(symbol.Name);
 
         if (symbol is not INamedTypeSymbol)
-            return [name];
+            return symbol is IPropertySymbol ? [name, "get_" + name, "set_" + name] : [name];
 
         HashSet<string> names = [with(StringComparer.Ordinal), name];
 
-        foreach (var document in projects.SelectMany(project => words.Aliasing(project.Id, name).Select(project.GetDocument)).OfType<Document>())
+        foreach (var document in projects.SelectMany(project => documents.Aliasing(project, name)))
         {
             if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is CompilationUnitSyntax unit)
                 names.UnionWith(unit.Usings.Where(static directive => directive is { Alias: not null, GlobalKeyword.RawKind: not 0 }).Select(static directive => directive.Alias?.Name.Identifier.ValueText).OfType<string>());
@@ -82,18 +76,8 @@ internal static class NamedReferences
     private static string[] Spellings(string name) =>
         name.Length > AttributeSuffix.Length && name.EndsWith(AttributeSuffix, StringComparison.Ordinal) ? [name, name[..^AttributeSuffix.Length]] : [name];
 
-    private static async Task<GeneratedWords[]> GeneratedAsync(WorkspaceIndexes indexes, Project[] projects, SolutionWords words, CancellationToken cancellationToken)
+    private readonly record struct Naming(WordSet Names, WordSet Bases, WordSet Parts)
     {
-        var prompts = words.Table.Named(GeneratorPrompt.Words);
-        var found = new GeneratedWords[projects.Length][];
-
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, projects.Length),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) => found[index] = await indexes.Names.GeneratesAsync(projects[index], words.Holding(projects[index].Id, prompts), token).ConfigureAwait(false)
-                ? await indexes.Words.GeneratedAsync(projects[index], token).ConfigureAwait(false)
-                : []).ConfigureAwait(false);
-
-        return [.. found.SelectMany(static entries => entries)];
+        public bool MayBeIn(FileWords file) => file.MayHold(Names) || (Bases.Meets(file.Ids) && Parts.Meets(file.Ids));
     }
 }

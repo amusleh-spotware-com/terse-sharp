@@ -2,16 +2,16 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-internal sealed class ExactName(WrittenNames written, SolutionWords words, string name)
+internal sealed class ExactName(WrittenNames written, NamedDocuments documents, params string[] names)
 {
-    private readonly WordSet wanted = words.Table.Named(name);
+    private readonly WordSet wanted = documents.Table.Named(names);
 
     public async ValueTask<bool> IsInAsync(Project project, CancellationToken cancellationToken)
     {
         if (project.Language is not LanguageNames.CSharp)
             return true;
 
-        foreach (var document in words.Holding(project.Id, wanted).Select(project.GetDocument).OfType<Document>())
+        foreach (var document in documents.Holding(project, wanted))
         {
             if (IsAmong((await written.OfAsync(document, cancellationToken).ConfigureAwait(false)).Ids))
                 return true;
@@ -20,5 +20,5 @@ internal sealed class ExactName(WrittenNames written, SolutionWords words, strin
         return false;
     }
 
-    private bool IsAmong(int[] names) => wanted.Meets(names) || (wanted.IsEmpty && Array.Exists(names, id => string.Equals(words.Table[id], name, StringComparison.Ordinal)));
+    private bool IsAmong(int[] declared) => wanted.Meets(declared) || Array.Exists(declared, id => !wanted.Knows(id) && names.Contains(documents.Table[id], StringComparer.Ordinal));
 }

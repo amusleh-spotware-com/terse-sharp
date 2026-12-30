@@ -30,6 +30,16 @@ internal static class LinkedSymbols
         return solution.Projects.Where(project => sharing.Contains(project.Id) || SameProjectFile(project, declaring));
     }
 
+    public static Project[] Reached(Solution solution, ISymbol symbol) =>
+        !SymbolDerivation.IsJoined(symbol) && Dependents(solution, symbol) is { Length: > 0 } dependents ? dependents : [.. solution.Projects];
+
+    public static Project[] Calling(Solution solution, ISymbol symbol)
+    {
+        Project[][] calling = [.. MemberContracts.Of(symbol).Prepend(symbol).Select(called => Dependents(solution, called))];
+
+        return Array.Exists(calling, static projects => projects is []) ? [.. solution.Projects] : [.. calling.SelectMany(static projects => projects).Distinct()];
+    }
+
     public static Project[] Dependents(Solution solution, ISymbol symbol)
     {
         if (solution.GetProject(symbol.ContainingAssembly) is not { } declaring)

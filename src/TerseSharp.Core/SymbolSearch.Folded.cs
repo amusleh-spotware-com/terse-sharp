@@ -10,7 +10,7 @@ public static partial class SymbolSearch
     {
         var request = asked.Request;
 
-        if (!request.IsPlain || !asked.AreCovered || asked.Located.Sum(static located => located.Written.Length + located.Generated.Length) <= request.Ceiling)
+        if (!request.IsPlain || !asked.AreCovered || asked.Located.Sum(static located => located.Found.Length) <= request.Ceiling)
             return null;
 
         var written = new WrittenCount[asked.Projects.Length];
@@ -75,7 +75,7 @@ public static partial class SymbolSearch
         if (!project.TryGetCompilation(out var compilation))
             return (await DeclaredAsync(asked, index, cancellationToken).ConfigureAwait(false)).Length;
 
-        var hidden = await asked.Search.ExplicitAsync(project, compilation, null, cancellationToken).ConfigureAwait(false);
+        var hidden = await asked.Search.ExplicitAsync(project, compilation, cancellationToken).ConfigureAwait(false);
         var unclear = counted.Unclear;
 
         return counted.Least - unclear.Length

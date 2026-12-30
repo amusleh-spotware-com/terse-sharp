@@ -13,6 +13,8 @@ public sealed record SymbolSearchRequest(string Query, string? Kind, string? Sco
 
     public bool Indexed { get; init; }
 
+    public bool WrittenOnly { get; init; }
+
     public int Ceiling => Math.Max(Math.Min(MaxResults, 1024) * 8, 256);
 
     public bool FoldsTests => FoldTests && Scope is not { Length: > 0 };
@@ -24,17 +26,48 @@ public static partial class SymbolSearch
 {
     public static async Task<SymbolMatches> FindAsync(LoadedWorkspace workspace, SymbolSearchRequest request, CancellationToken cancellationToken)
     {
-        var words = await workspace.Indexes.Words.OfAsync(workspace.Solution, cancellationToken).ConfigureAwait(false);
-        var search = new DeclarationSearch(workspace.Indexes.Words.Written, words, new NamePattern(request.Query));
         var projects = Scoped(workspace, request.Scope);
-        var asked = new AskedProjects(search, projects, await WrittenLookup.EachAsync(search, projects, cancellationToken).ConfigureAwait(false), request);
+
+        if (!request.Indexed && !request.WrittenOnly)
+            return (await FoundAsync(workspace, request, projects, cancellationToken).ConfigureAwait(false)).Matches;
+
+        var written = await LocatedAsync(workspace, request, Compiled(projects), cancellationToken).ConfigureAwait(false);
+
+        if (request.WrittenOnly)
+            return (await FoundAsync(workspace, request, Compiled(projects), cancellationToken).ConfigureAwait(false)).Matches;
+
+        Project[] matched = [.. written.Matched];
+
+        await workspace.Indexes.Generated.ReadAsync(workspace.Solution, matched, cancellationToken).ConfigureAwait(false);
+
+        var found = await FoundAsync(workspace, request, matched.Union(Compiled(projects)), cancellationToken).ConfigureAwait(false);
+
+        return found.Matches.Total + found.Matches.Withheld > 0
+            ? found.Matches with { Ungenerated = await workspace.Indexes.Generated.UnreadAsync(found.Read, projects, cancellationToken).ConfigureAwait(false) }
+            : (await FoundAsync(workspace, request, projects, cancellationToken).ConfigureAwait(false)).Matches;
+    }
+
+    private static Project[] Compiled(Project[] projects) => Array.FindAll(projects, static project => project.TryGetCompilation(out _));
+
+    private static async Task<FoundMatches> FoundAsync(LoadedWorkspace workspace, SymbolSearchRequest request, IEnumerable<Project> read, CancellationToken cancellationToken)
+    {
+        var asked = await LocatedAsync(workspace, request, read, cancellationToken).ConfigureAwait(false);
         var matches = await BroadAsync(asked, cancellationToken).ConfigureAwait(false)
-            ?? (await UngeneratedAsync(workspace.Indexes.Names, words, asked.Matched.Where(TestScope.IsTest), cancellationToken).ConfigureAwait(false) is 0 ? await FoldedAsync(asked, cancellationToken).ConfigureAwait(false) : null)
+            ?? await FoldedAsync(asked, cancellationToken).ConfigureAwait(false)
             ?? await WholeAsync(asked, cancellationToken).ConfigureAwait(false);
 
-        return request.Indexed && matches.Total + matches.Withheld > 0
-            ? matches with { Ungenerated = await UngeneratedAsync(workspace.Indexes.Names, words, asked.Unmatched, cancellationToken).ConfigureAwait(false) }
-            : matches;
+        return new(matches, asked.Documents);
+    }
+
+    private readonly record struct FoundMatches(SymbolMatches Matches, NamedDocuments Read);
+
+    private static async Task<AskedProjects> LocatedAsync(LoadedWorkspace workspace, SymbolSearchRequest request, IEnumerable<Project> read, CancellationToken cancellationToken)
+    {
+        var projects = Scoped(workspace, request.Scope);
+        var documents = await workspace.Indexes.Generated.ReadAsync(workspace.Solution, read.Distinct(), cancellationToken).ConfigureAwait(false);
+        var search = new DeclarationSearch(workspace.Indexes.Words.Written, documents, new NamePattern(request.Query));
+
+        return new(search, projects, await WrittenLookup.EachAsync(search, projects, cancellationToken).ConfigureAwait(false), request) { Documents = documents };
     }
 
     public static string? UngeneratedNote(int projects) => projects is 0
@@ -93,17 +126,6 @@ public static partial class SymbolSearch
         return asked.Located[index].IsMatched
             ? Kept(asked.Projects[index], await asked.Search.OrderedAsync(asked.Projects[index], cancellationToken).ConfigureAwait(false), asked.Request.Kind)
             : [];
-    }
-
-    private static async Task<int> UngeneratedAsync(DocumentIndex index, SolutionWords words, IEnumerable<Project> skipped, CancellationToken cancellationToken)
-    {
-        var prompts = words.Table.Named(GeneratorPrompt.Words);
-        var ungenerated = 0;
-
-        foreach (var project in skipped.Where(static project => project.Language is LanguageNames.CSharp && !project.TryGetCompilation(out _)))
-            ungenerated += await index.GeneratesAsync(project, words.Holding(project.Id, prompts), cancellationToken).ConfigureAwait(false) ? 1 : 0;
-
-        return ungenerated;
     }
 
     private static Declaration[] Kept(Project project, IEnumerable<ISymbol> found, string? kind)

@@ -7,6 +7,11 @@ namespace TerseSharp.UnitTests;
 public sealed class RoslynIndexTests
 {
     [Fact]
+    public void NamePattern_WithTheRoslynThisServerShips_StillReachesItsMatcher() => Assert.True(
+        NamePattern.IsKnown,
+        "This Roslyn moved PatternMatcher, so every name search took the slow path of SymbolFinder: point the constants and accessors of NamePattern at the new members");
+
+    [Fact]
     public async Task FillAsync_WithTheRoslynThisServerShips_ReadsEveryDocument()
     {
         using var workspace = new AdhocWorkspace();

@@ -25,10 +25,4 @@ internal sealed class SolutionWords(Solution solution, WordTable table, FrozenDi
 
     public DocumentId[] Conditional(ProjectId project, WordSet? wanted) =>
         Selected(project, wanted, static (file, words) => file.HasCondition && (words is null || file.MayHold(words)));
-
-    public DocumentId[] Explicit(ProjectId project) => Selected(project, 0, static (file, _) => file.HasExplicitName);
-
-    public DocumentId[] Aliasing(ProjectId project, string type) => table.Named("global", "using", type) is { Ids.Length: 3 } wanted
-        ? Selected(project, wanted, static (file, words) => file.IsOpaque || words.All(file.Ids))
-        : [];
 }

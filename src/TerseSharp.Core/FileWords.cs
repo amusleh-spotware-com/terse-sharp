@@ -29,10 +29,13 @@ internal sealed record FileWords(int[] Ids, VersionStamp Version)
             seen.Add(table.Id(Joined(name)));
         }
 
+        if (text.Contains('~'))
+            seen.Add(table.Id(WellKnownMemberNames.DestructorName));
+
         int[] ids = [.. seen];
         Array.Sort(ids);
 
-        return new(ids, version) { HasCondition = InactiveIndex.HasCondition(text), HasExplicitName = hasExplicitName, IsOpaque = reader.IsOpaque };
+        return new(ids, version) { HasCondition = InactiveIndex.HasCondition(text), HasExplicitName = hasExplicitName, IsOpaque = reader.IsOpaque || CharacterReferences.HideALetter(text) };
     }
 
     private static ReadOnlySpan<char> Joined(ReadOnlySpan<char> name) =>

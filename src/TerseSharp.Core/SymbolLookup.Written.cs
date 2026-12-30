@@ -30,11 +30,11 @@ public static partial class SymbolLookup
     private static List<WrittenDeclaration> Members(SyntaxNode type, string name) =>
         DeclarationWalk.Within(type, declared => string.Equals(declared, name, StringComparison.Ordinal));
 
-    private static async Task<Project[]> DeclaringAsync(LoadedWorkspace workspace, string name, CancellationToken cancellationToken)
+    private static async Task<Project[]> DeclaringAsync(LoadedWorkspace workspace, string[] names, CancellationToken cancellationToken)
     {
-        var words = await workspace.Indexes.Words.OfAsync(workspace.Solution, cancellationToken).ConfigureAwait(false);
-        var naming = new ExactName(workspace.Indexes.Words.Written, words, name);
         Project[] projects = [.. workspace.Solution.Projects];
+        var documents = await workspace.Indexes.Generated.ReadAsync(workspace.Solution, projects, cancellationToken).ConfigureAwait(false);
+        var naming = new ExactName(workspace.Indexes.Words.Written, documents, names);
         var isDeclaring = new bool[projects.Length];
 
         await Parallel.ForEachAsync(

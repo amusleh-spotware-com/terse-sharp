@@ -23,11 +23,17 @@ internal sealed class DocumentIndex
         return false;
     }
 
-    public async ValueTask<BaseLink[]> LinksAsync(Project project, DocumentId[] naming, CancellationToken cancellationToken)
+    public void Keep(Solution solution)
+    {
+        foreach (var document in entries.Keys.Where(document => !solution.ContainsDocument(document)))
+            entries.TryRemove(document, out _);
+    }
+
+    public async ValueTask<BaseLink[]> LinksAsync(IEnumerable<Document> naming, CancellationToken cancellationToken)
     {
         List<BaseLink> links = [];
 
-        foreach (var document in naming.Select(project.GetDocument).OfType<Document>())
+        foreach (var document in naming)
             links.AddRange((await FactsAsync(document, cancellationToken).ConfigureAwait(false)).Links);
 
         return [.. links];

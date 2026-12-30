@@ -91,6 +91,7 @@ internal sealed class DeclarationWalk(Predicate<string> isWanted)
         EventDeclarationSyntax declared => declared.Identifier.ValueText,
         DelegateDeclarationSyntax type => type.Identifier.ValueText,
         IndexerDeclarationSyntax => WrittenDeclaration.Indexer,
+        DestructorDeclarationSyntax => WellKnownMemberNames.DestructorName,
         _ => null,
     };
 

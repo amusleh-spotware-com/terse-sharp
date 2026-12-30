@@ -7,17 +7,15 @@ internal readonly record struct Located(Document Document, WrittenDeclaration De
     public bool IsNamed(string name) => string.Equals(Declaration.Name, name, StringComparison.Ordinal);
 }
 
-internal sealed record LocatedMatches(Located[] Written, Located[] Generated, WrittenDeclaration[] Explicit)
+internal sealed record LocatedMatches(Located[] Found)
 {
-    public static readonly LocatedMatches None = new([], [], []);
+    public static readonly LocatedMatches None = new([]);
 
     public bool IsMatched { get; init; }
 
     public int Hidden { get; init; }
 
     public bool IsUncertain { get; init; }
-
-    public IEnumerable<Located> Found => Written.Concat(Generated);
 
     public HashSet<string> Keys(string? kind) =>
         [with(StringComparer.Ordinal), .. OfKind(kind).Select(static match => WrittenKey.Of(match.Declaration))];
@@ -64,8 +62,8 @@ internal static class WrittenLookup
     public static async Task<NamedDeclarations?> OfAsync(LoadedWorkspace workspace, QualifiedName asked, LookupBounds bounds, CancellationToken cancellationToken)
     {
         Project[] projects = [.. workspace.Solution.Projects];
-        var words = await workspace.Indexes.Words.OfAsync(workspace.Solution, cancellationToken).ConfigureAwait(false);
-        var search = new DeclarationSearch(workspace.Indexes.Words.Written, words, new NamePattern(asked.Name));
+        var documents = await workspace.Indexes.Generated.ReadAsync(workspace.Solution, projects, cancellationToken).ConfigureAwait(false);
+        var search = new DeclarationSearch(workspace.Indexes.Words.Written, documents, new NamePattern(asked.Name));
 
         if (!Array.TrueForAll(projects, search.Covers))
             return null;

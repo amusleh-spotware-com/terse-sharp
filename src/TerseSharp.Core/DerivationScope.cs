@@ -5,23 +5,19 @@ namespace TerseSharp.Core;
 
 internal static class DerivationScope
 {
-    public static async Task<ImmutableHashSet<Project>?> ProjectsAsync(DocumentIndex index, SolutionWords words, Solution solution, ISymbol symbol, CancellationToken cancellationToken)
+    public static async Task<ImmutableHashSet<Project>?> ProjectsAsync(GeneratedIndex index, Solution solution, ISymbol symbol, CancellationToken cancellationToken)
     {
         if (Root(symbol) is not { } root || Uncompiled(solution, root, cancellationToken) is not { } reachable)
             return null;
 
-        var prompts = words.Table.Named(GeneratorPrompt.Words);
-        var generated = await GeneratedAsync(project => index.GeneratesAsync(project, words.Holding(project.Id, prompts), cancellationToken), reachable, cancellationToken).ConfigureAwait(false);
-        var byBase = generated
-            .SelectMany(static entry => entry.Link.Bases, static (entry, name) => (Base: name, entry.Project, Derived: entry.Link.Name))
-            .ToLookup(static entry => entry.Base, static entry => new Derived(entry.Project, entry.Derived), StringComparer.Ordinal);
+        var documents = await index.ReadAsync(solution, reachable, cancellationToken).ConfigureAwait(false);
 
-        return [.. await DerivingAsync(root.Name, async name => [.. byBase[name], .. await WrittenAsync(index, words, reachable, name, cancellationToken).ConfigureAwait(false)]).ConfigureAwait(false)];
+        return [.. await DerivingAsync(root.Name, name => BasedOnAsync(index.Facts, documents, reachable, name, cancellationToken)).ConfigureAwait(false)];
     }
 
-    private static async Task<Derived[]> WrittenAsync(DocumentIndex index, SolutionWords words, Project[] reachable, string name, CancellationToken cancellationToken)
+    private static async Task<Derived[]> BasedOnAsync(DocumentIndex facts, NamedDocuments documents, Project[] reachable, string name, CancellationToken cancellationToken)
     {
-        var wanted = words.Table.Named(name);
+        var wanted = documents.Table.Named(name);
         var found = new Derived[reachable.Length][];
 
         await Parallel.ForEachAsync(
@@ -29,7 +25,7 @@ internal static class DerivationScope
             ParallelWork.Options(cancellationToken),
             async (at, token) => found[at] =
             [
-                .. (await index.LinksAsync(reachable[at], words.Holding(reachable[at].Id, wanted), token).ConfigureAwait(false))
+                .. (await facts.LinksAsync(documents.Holding(reachable[at], wanted), token).ConfigureAwait(false))
                     .Where(link => link.Bases.Contains(name, StringComparer.Ordinal))
                     .Select(link => new Derived(reachable[at], link.Name)),
             ]).ConfigureAwait(false);
@@ -67,31 +63,6 @@ internal static class DerivationScope
                 : null;
     }
 
-    private static async Task<ProjectLink[]> GeneratedAsync(Func<Project, ValueTask<bool>> isGenerating, Project[] projects, CancellationToken cancellationToken)
-    {
-        var links = new ProjectLink[projects.Length][];
-
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, projects.Length),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) => links[index] = await isGenerating(projects[index]).ConfigureAwait(false) ? await GeneratedAsync(projects[index], token).ConfigureAwait(false) : []).ConfigureAwait(false);
-
-        return [.. links.SelectMany(static found => found)];
-    }
-
-    private static async Task<ProjectLink[]> GeneratedAsync(Project project, CancellationToken cancellationToken)
-    {
-        List<ProjectLink> links = [];
-
-        foreach (var document in await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root)
-                links.AddRange(DocumentFacts.From(root).Links.Select(link => new ProjectLink(project, link)));
-        }
-
-        return [.. links];
-    }
-
     private static async Task<HashSet<Project>> DerivingAsync(string root, Func<string, Task<Derived[]>> basedOn)
     {
         HashSet<string> names = [with(StringComparer.Ordinal), root];
@@ -113,6 +84,4 @@ internal static class DerivationScope
     }
 
     private readonly record struct Derived(Project Project, string Name);
-
-    private readonly record struct ProjectLink(Project Project, BaseLink Link);
 }

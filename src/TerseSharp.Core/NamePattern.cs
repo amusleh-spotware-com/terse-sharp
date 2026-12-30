@@ -17,9 +17,11 @@ internal sealed class NamePattern
 
     private static readonly SearchValues<char> Plain = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
 
+    public static readonly bool IsKnown = IsReached();
+
     private readonly string ordered;
     private readonly bool isCased;
-    private readonly object name;
+    private readonly object? name;
     private readonly object? container;
 
     public NamePattern(string query)
@@ -27,8 +29,8 @@ internal sealed class NamePattern
         var dot = query.LastIndexOf('.');
 
         Text = query[(dot + 1)..];
-        name = Created(Text, null, includeMatchedSpans: false);
-        container = dot < 0 ? null : Contained(null, query[..dot], includeMatchedSpans: false, null);
+        name = IsKnown ? Created(Text, null, includeMatchedSpans: false) : null;
+        container = dot < 0 || !IsKnown ? null : Contained(null, query[..dot], includeMatchedSpans: false, null);
         Mask = DeclaredNameMask.Pattern(query);
         ordered = Text.AsSpan().ContainsAnyExcept(Plain) ? string.Empty : Text.ToLowerInvariant();
         isCased = ordered.Length > 0 && Text.AsSpan().ContainsAnyInRange('A', 'Z');
@@ -38,7 +40,7 @@ internal sealed class NamePattern
 
     public ulong Mask { get; }
 
-    public bool Matches(string candidate) => MayMatch(candidate) && (IsSpelledIn(candidate) || IsMatch(null, name, candidate));
+    public bool Matches(string candidate) => MayMatch(candidate) && (IsSpelledIn(candidate) || (name is { } matcher && IsMatch(null, matcher, candidate)));
 
     private bool IsSpelledIn(string candidate) => ordered.Length > 0
         && (candidate.StartsWith(Text, StringComparison.OrdinalIgnoreCase) || (isCased && candidate.Contains(Text, StringComparison.Ordinal)));
@@ -60,6 +62,18 @@ internal sealed class NamePattern
 
     public bool Within(ISymbol symbol) =>
         container is null || IsMatch(null, container, symbol.ContainingSymbol?.ToDisplayString(Dotted));
+
+    private static bool IsReached()
+    {
+        try
+        {
+            return IsMatch(null, Created("Name", null, includeMatchedSpans: false), "Name") && Contained(null, "Space", includeMatchedSpans: false, null) is not null;
+        }
+        catch (Exception moved) when (moved is MissingMemberException or TypeLoadException or NotSupportedException)
+        {
+            return false;
+        }
+    }
 
     [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
     [return: UnsafeAccessorType(SimpleMatcher)]

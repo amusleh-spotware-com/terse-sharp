@@ -3,14 +3,14 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-internal sealed record LocatedKey(SolutionWords Words, string Query, Project[] Projects)
+internal sealed record LocatedKey(NamedDocuments Documents, string Query, Project[] Projects)
 {
-    private readonly bool[] isCompiled = Array.ConvertAll(Projects, static project => project.TryGetCompilation(out _));
+    private readonly (bool IsCompiled, bool IsRead)[] states = Array.ConvertAll(Projects, project => (project.TryGetCompilation(out _), Documents.IsRead(project)));
 
-    public bool Answers(LocatedKey asked) => ReferenceEquals(Words, asked.Words)
+    public bool Answers(LocatedKey asked) => ReferenceEquals(Documents.Words, asked.Documents.Words)
         && string.Equals(Query, asked.Query, StringComparison.Ordinal)
         && Projects.AsSpan().SequenceEqual(asked.Projects)
-        && isCompiled.AsSpan().SequenceEqual(asked.isCompiled);
+        && states.AsSpan().SequenceEqual(asked.states);
 }
 
 internal static class LocatedMemo

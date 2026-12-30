@@ -84,6 +84,15 @@ public static partial class SymbolLookup
         CancellationToken cancellationToken)
     {
         var candidates = await CandidatesAsync(workspace, symbolId, cancellationToken).ConfigureAwait(false);
+        var found = await DeclaredInAsync(candidates, symbolId, cancellationToken).ConfigureAwait(false);
+
+        return found is [] && candidates.Count < workspace.Solution.ProjectIds.Count
+            ? await DeclaredInAsync([.. workspace.Solution.Projects], symbolId, cancellationToken).ConfigureAwait(false)
+            : found;
+    }
+
+    private static async Task<ISymbol[]> DeclaredInAsync(IReadOnlyList<Project> candidates, string symbolId, CancellationToken cancellationToken)
+    {
         var perProject = new ISymbol[candidates.Count][];
 
         await Parallel.ForEachAsync(
@@ -106,10 +115,8 @@ public static partial class SymbolLookup
         string symbolId,
         CancellationToken cancellationToken)
     {
-        var declaring = await DeclaringAsync(workspace, LastSegment(symbolId), cancellationToken).ConfigureAwait(false);
-
-        if (declaring is [] && Container(symbolId) is { Length: > 0 } container)
-            declaring = await DeclaringAsync(workspace, LastSegment(container), cancellationToken).ConfigureAwait(false);
+        string[] names = symbolId is ['T' or 'N', ..] || Container(symbolId) is not { Length: > 0 } container ? [LastSegment(symbolId)] : [LastSegment(symbolId), LastSegment(container)];
+        var declaring = await DeclaringAsync(workspace, names, cancellationToken).ConfigureAwait(false);
 
         return declaring is [] ? [.. workspace.Solution.Projects] : declaring;
     }
@@ -122,7 +129,7 @@ public static partial class SymbolLookup
         var name = LastSegment(symbolId);
         var container = Container(symbolId);
         var family = await FamilyMembersAsync(workspace, container, name, cancellationToken).ConfigureAwait(false);
-        var found = await SymbolSearch.FindAsync(workspace, name, null, null, NearestPool, cancellationToken).ConfigureAwait(false);
+        var found = await SymbolSearch.FindAsync(workspace, new SymbolSearchRequest(name, null, null, NearestPool) { WrittenOnly = true }, cancellationToken).ConfigureAwait(false);
         var strangers = found.Ranked.OrderByDescending(symbol => SharedNamespace(symbol, container));
 
         return [.. family.Concat(strangers).Select(symbol => SymbolId.From(symbol).Value).Distinct(StringComparer.Ordinal).Take(NearestShown)];
