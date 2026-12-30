@@ -112,4 +112,18 @@ public sealed class ConfinedBodyTests
     }
 
     private static string[] Trees(ImpactVerdict verdict) => verdict.Trees;
+
+    [Theory]
+    [InlineData("public partial class T { public T() { } }", "public partial class T { public string Name = null; public int Get() { return 0; } }", "public partial class T { public string Name = null; public int Get() { return 1; } }")]
+    [InlineData("public partial class T { public T() { } }", "public partial class T { public System.Func<int> Name = () => 1; public int Get() { return 0; } }", "public partial class T { public System.Func<int> Name = () => { int at; return at; }; public int Get() { return 0; } }")]
+    [InlineData("public class Other { static void Main() { } }", "public class T { static void Main(int count) { } public int Get() { return 0; } }", "public class T { static void Main(int count) { } public int Get() { return 1; } }")]
+    [InlineData("[assembly: System.CLSCompliant(true)] public class Order { }", "public class order { public int Get() { return 0; } }", "public class order { public int Get() { return 1; } }")]
+    public async Task ABodyEditInAFileThatIsJudgedWithOthers_AnswersWhatAFullCompileAnswers(string beside, string before, string after)
+    {
+        using var probe = new ImpactProbe().Runnable().Core("T.cs", before).Core("Beside.cs", beside).Core("Far.cs", "public class Far { }");
+
+        var verdict = await probe.EditedAsync("T.cs", after);
+
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+    }
 }

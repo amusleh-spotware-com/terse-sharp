@@ -35,6 +35,8 @@ public sealed class ScopedAnalysisTests
     [InlineData("edited")]
     [InlineData("settings")]
     [InlineData("dependency")]
+    [InlineData("exe")]
+    [InlineData("generated")]
     public async Task FindAsync_ForEachFile_AnswersWhatAWholePassAnswersThere(string change)
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(Token);
@@ -45,11 +47,33 @@ public sealed class ScopedAnalysisTests
         var changed = Trading(Changed(project, change));
         var fresh = FileScope.Whole(changed, (await CompilationAsync(changed)).Clone());
         var whole = await FoundAsync(fresh);
+        var reported = SuppressedDiagnostics.Reported(fresh, Token);
 
-        foreach (var document in changed.Documents)
-            Assert.Equal(In(document, whole), In(document, await FoundAsync(await ScopeAsync(changed, document.Name))));
+        foreach (var document in changed.Documents.Concat(await changed.GetSourceGeneratedDocumentsAsync(Token)))
+        {
+            var scope = await PathScopeAsync(changed, document.FilePath!);
+
+            Assert.Equal(In(document, whole), In(document, await FoundAsync(scope)));
+            Assert.Equal(In(document, reported), In(document, SuppressedDiagnostics.Reported(scope, Token)));
+        }
 
         Assert.NotEmpty(whole);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InFilesAsync_ForAnIdASuppressorAnswers_LeavesNothingForACleanupToFix(bool isSuppressed)
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(Token);
+        var project = Trading(loaded.Workspace.Solution);
+        var analyzer = new MethodAnalyzer(new(MethodSuppressor.Suppressed, "title", "message", "category", DiagnosticSeverity.Warning, isEnabledByDefault: true));
+        AnalyzerImageReference reference = new(isSuppressed ? [analyzer, new MethodSuppressor()] : [analyzer]);
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { loaded.Document("OrderService.cs").FilePath! };
+
+        var pending = await ProjectDiagnostics.InFilesAsync(Trading(project.Solution.WithProjectAnalyzerReferences(project.Id, [reference])), files, static id => id is MethodSuppressor.Suppressed, Token);
+
+        Assert.Equal(isSuppressed, pending.IsEmpty);
     }
 
     [Fact]
@@ -158,6 +182,9 @@ public sealed class ScopedAnalysisTests
         project.Documents.Where(document => IsNamed(document, name)).Select(static document => document.FilePath!).ToHashSet(StringComparer.OrdinalIgnoreCase),
         Token);
 
+    private static async Task<FileScope> PathScopeAsync(Project project, string path) =>
+        await FileScope.OfAsync(project, await CompilationAsync(project), new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(path) }, Token);
+
     private static bool IsNamed(Document document, string name) => string.Equals(document.Name, name, StringComparison.Ordinal);
 
     private static async Task<Compilation> CompilationAsync(Project project) =>
@@ -169,6 +196,8 @@ public sealed class ScopedAnalysisTests
     {
         "edited" => WithText(project, "OrderService.cs", Flawed),
         "dependency" => WithText(project, "OrderSide.cs", "namespace Fixture.Trading; public enum OrderSide { Buy, Sell, Sell_Short } internal class Unsealed { public int Value() => 1; }"),
+        "exe" => WithText(project.WithCompilationOptions(project.CompilationOptions!.WithOutputKind(OutputKind.ConsoleApplication)), "OrderSide.cs", "namespace Fixture.Trading; public enum OrderSide { Buy, Sell } internal class First { static async void Main() => await System.Threading.Tasks.Task.Yield(); } internal class Second { static void Main() { } static void Main(int count) { } }"),
+        "generated" => project.AddAnalyzerReference(new Impact.GeneratorReference(new TextGenerator("namespace Fixture.Trading; internal class Made { private int unused; public int Value() => 1; }").AsSourceGenerator())).Solution,
         "settings" => project.Solution.AddAnalyzerConfigDocument(
             DocumentId.CreateNewId(project.Id),
             ".editorconfig",

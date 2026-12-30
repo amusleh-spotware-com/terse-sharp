@@ -32,7 +32,9 @@ internal static class WorkspaceLoader
         var result = Describe(full, solution, stopwatch.ElapsedMilliseconds, reported, seed.Axes) with { ConfigurationMismatches = mapping.Warnings, SeverityRemaps = mapping.Remaps };
 
         var loaded = new LoadedWorkspace(workspace, result, GitContext.Detect(full), seed);
-        loaded.Sync.Baseline([.. Loaded(solution), .. StampSweep.Documents(solution, loaded.Root)], started);
+        string[] inputs = [.. WorkspaceSync.InputsOf(solution, loaded.Root)];
+        loaded.Sync.Feed(inputs);
+        loaded.Sync.Baseline([.. Loaded(solution), .. inputs, .. StampSweep.Documents(solution, loaded.Root)], started);
         await warmed.ConfigureAwait(false);
 
         return loaded;

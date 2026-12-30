@@ -1,16 +1,20 @@
-using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
 internal sealed class CompilationVariants
 {
-    private readonly ConcurrentDictionary<string, Compilation> enabled = new(StringComparer.Ordinal);
+    private Variant? enabled;
 
     public WidenedCompilation? Widened { get; private set; }
 
-    public Compilation Enabled(PolicyAnalyzerIds wanted, Compilation compilation) =>
-        enabled.GetOrAdd(wanted.Signature(), static (_, state) => state.wanted.Enabled(state.compilation), (wanted, compilation));
+    public Compilation Enabled(PolicyAnalyzerIds wanted, Compilation compilation)
+    {
+        var signature = wanted.Signature();
+        var known = enabled is { } last && string.Equals(last.Signature, signature, StringComparison.Ordinal) ? last : enabled = new(signature, wanted.Enabled(compilation));
+
+        return known.Compilation;
+    }
 
     public WidenedCompilation Widen(FileScope scope, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
     {
@@ -20,4 +24,6 @@ internal sealed class CompilationVariants
             ? known
             : Widened = WidenedCompilation.From(scope, wanted, signature, cancellationToken);
     }
+
+    private sealed record Variant(string Signature, Compilation Compilation);
 }

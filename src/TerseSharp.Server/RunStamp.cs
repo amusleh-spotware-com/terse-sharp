@@ -28,6 +28,9 @@ public static class RunStamp
                 .Append(workspace.LoadedUtc.ToString("O", CultureInfo.InvariantCulture))
                 .Append('=')
                 .Append(sync.Generations.ToString());
+
+            if (sync.Reloading)
+                stamp.Append(CultureInfo.InvariantCulture, $"/reload@{sync.Events}");
         }
 
         unavailable = null;

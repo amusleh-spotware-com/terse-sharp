@@ -46,6 +46,7 @@ internal static class ColdOutline
     internal static async Task<SemanticModel?> WrittenModelAsync(Document document, bool areFieldsShown, CancellationToken cancellationToken)
     {
         if (document.Project.CompilationOptions is not CSharpCompilationOptions options
+            || ForeignGenerators.AreIn(document.Project)
             || await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is not { } tree
             || await GlobalAliases.OfAsync(document.Project, cancellationToken).ConfigureAwait(false) is not { } shared)
         {

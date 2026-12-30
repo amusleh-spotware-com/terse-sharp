@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core;
+using TerseSharp.UnitTests.Impact;
 
 namespace TerseSharp.UnitTests;
 
@@ -113,5 +114,25 @@ public sealed class ColdOutlineTests
 
         Assert.Equal(isProven, written is not null);
         Assert.Equal(warm.Value, cold.Value);
+    }
+
+    [Theory]
+    [InlineData("global using Cents = System.Int64;", "public class Sample { public Cents Paid() => 1; }", "long")]
+    [InlineData("global using static Fixture.Trading.Nesting; namespace Fixture.Trading { public static class Nesting { public class Slot; } }", "public class Sample { public void Put(Slot slot) { } public void Put(int id) { } }", "Nesting.Slot")]
+    public async Task FileAsync_WhereAGeneratorMayAddAGlobalUsing_WaitsForTheCompilation(string made, string text, string shown)
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var document = loaded.Document("OrderSide.cs");
+        var generator = new GeneratorReference(new TextGenerator(made).AsSourceGenerator());
+        SetSolution(loaded.Workspace, loaded.Workspace.Solution.WithDocumentText(document.Id, SourceText.From("namespace Fixture.Trading;\n" + text)).AddAnalyzerReference(document.Project.Id, generator));
+        var changed = loaded.Document("OrderSide.cs");
+
+        var cold = await OutlineService.FileAsync(loaded.Workspace, document.FilePath!, true, "short", false, TestContext.Current.CancellationToken);
+        await changed.Project.GetCompilationAsync(TestContext.Current.CancellationToken);
+        var warm = await OutlineService.FileAsync(loaded.Workspace, document.FilePath!, true, "short", false, TestContext.Current.CancellationToken);
+
+        Assert.Contains(shown, warm.Value!, StringComparison.Ordinal);
+        Assert.Equal(warm.Value, cold.Value);
+        Assert.Null(await ColdOutline.WrittenModelAsync(changed, areFieldsShown: false, TestContext.Current.CancellationToken));
     }
 }

@@ -598,4 +598,25 @@ public sealed class WorkspaceSyncE2ETests
                 $"namespace Fixture.Trading;\n\npublic sealed class Concurrent{index}\n{{\n    public int Value() => {index};\n}}\n"),
             ["force"] = true,
         });
+
+    [Theory]
+    [InlineData(".editorconfig", "[*.cs]\ndotnet_diagnostic.CS0169.severity = error\n", "CS0169 error", "CS0169 warning")]
+    [InlineData("src/Fixture.Trading/Fixture.Trading.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><NoWarn>$(NoWarn);CS0169</NoWarn></PropertyGroup></Project>", "0 diagnostics", "CS0169")]
+    public async Task ExternalEdit_OfAFileThatDecidesTheDiagnostics_IsNeverAnsweredFromMemory(string file, string text, string expected, string gone)
+    {
+        await using var solution = await TerseTempSolution.StartAsync(
+            watch: true,
+            TestContext.Current.CancellationToken,
+            static root => File.WriteAllTextAsync(Path.Combine(root, "src", "Fixture.Trading", "Unused.cs"), "namespace Fixture.Trading;\npublic class Unused { private int left; }\n"));
+        Dictionary<string, object?> asked = new() { ["path"] = "src/Fixture.Trading/Unused.cs" };
+        var before = await solution.CallAsync("get_diagnostics", asked);
+
+        Assert.Contains(gone, before, StringComparison.Ordinal);
+        Assert.Contains("UNCHANGED", await solution.CallAsync("get_diagnostics", asked), StringComparison.Ordinal);
+
+        await File.WriteAllTextAsync(Path.Combine(solution.Root, file), text, TestContext.Current.CancellationToken);
+
+        Assert.True(await PollAsync(() => solution.CallAsync("get_diagnostics", asked), expected));
+        Assert.DoesNotContain(gone, await solution.CallAsync("get_diagnostics", asked), StringComparison.Ordinal);
+    }
 }

@@ -131,4 +131,11 @@ internal sealed class ImpactProbe : IDisposable
         compilationOptions: Options,
         parseOptions: new CSharpParseOptions(LanguageVersion.Preview),
         metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+
+    public ImpactProbe Runnable()
+    {
+        solution = solution.WithProjectCompilationOptions(core, Options.WithOutputKind(OutputKind.ConsoleApplication));
+
+        return this;
+    }
 }

@@ -23,7 +23,9 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
         if (await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return [];
 
-        if (impact.Trees is { } trees)
+        whole = impact.Trees is { After: var judged } && Array.Exists(judged, tree => WholeOnly.MayReport(compilation.GetSemanticModel(tree), cancellationToken));
+
+        if (!whole && impact.Trees is { } trees)
         {
             var found = TreeDiagnostics.Of(compilation, trees.After, cancellationToken);
 
