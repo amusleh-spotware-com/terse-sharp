@@ -3,7 +3,7 @@ namespace TerseSharp.Core;
 internal static class PathSweep
 {
     private const int Chunk = 1024;
-    private const int Workers = 8;
+    private const int Workers = 12;
 
     public static T[] Parts<T>(int count, Func<int, T> made, CancellationToken cancellationToken)
     {
