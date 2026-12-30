@@ -158,7 +158,7 @@ public static partial class ToolGuard
             return Allowed;
 
         var sheltered = Sheltered(command);
-        var verdict = Ruled(sheltered, cwd);
+        var verdict = Decided(sheltered, cwd);
 
         return Unsheltered(verdict.Denied ? Relieved(sheltered, cwd) ?? verdict : verdict);
     }
@@ -2211,7 +2211,7 @@ public static partial class ToolGuard
 
     private static StageDirectory Entered(string statement, StageDirectory current, string? origin)
     {
-        var trimmed = statement.AsSpan().Trim();
+        var trimmed = Unprefixed(statement.AsSpan().Trim());
         var gap = trimmed.IndexOfAny(' ', '\t');
         var verb = gap < 0 ? trimmed : trimmed[..gap];
         var operand = gap < 0 ? "~" : Destination(trimmed[gap..]);
@@ -2637,7 +2637,7 @@ public static partial class ToolGuard
 
     private static bool Moving(string pipeline)
     {
-        var text = pipeline.AsSpan().TrimStart();
+        var text = Unprefixed(pipeline.AsSpan().TrimStart());
         var end = text.IndexOfAny(' ', '\t');
 
         return (end < 0 ? text : text[..end]) is "cd" or "pushd";
@@ -3176,6 +3176,7 @@ public static partial class ToolGuard
 
     private static bool Launches(string stage) => Command(Unkeyworded(stage)) switch
     {
+        _ when Containerized(Unkeyworded(stage)) => false,
         [var program, ..] when program.Contains('$') || program.AsSpan().ContainsAny(PathMarks) || Launchers.Contains(program, StringComparer.Ordinal) => true,
         _ => Shelled(stage),
     };

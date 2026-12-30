@@ -8,13 +8,16 @@ public static partial class ToolGuard
     private static readonly SearchValues<char> Joints = SearchValues.Create(";&|\n(){}`");
 
     private static GuardVerdict? Relieved(string command, string? cwd) =>
+        Eased(command, cwd) ?? (Unfolded(command) is { } unfolded ? Passing(unfolded, cwd) ?? Eased(unfolded, cwd) : null);
+
+    private static GuardVerdict? Eased(string command, string? cwd) =>
         Passing(Unwritten(command), cwd) ?? Passing(Unfed(command), cwd);
 
     private static GuardVerdict? Passing(string? command, string? cwd) =>
-        command is not null && Ruled(command, cwd) is { Denied: false } allowed ? allowed : null;
+        command is not null && Decided(command, cwd) is { Denied: false } allowed ? allowed : null;
 
     private static string? Unfed(string command) =>
-        Without(command, Spanning, GitReads) is var rest && rest.Length < command.Length ? rest : null;
+        Without(command, Spanning, FeedsData) is var rest && rest.Length < command.Length ? rest : null;
 
     private static string Without(string command, Func<string, int, Heredoc?> opening, Func<string, int, Heredoc, bool> drops)
     {
@@ -37,7 +40,7 @@ public static partial class ToolGuard
             ? Sealable(command, index)
             : null;
 
-    private static bool GitReads(string command, int index, Heredoc heredoc)
+    private static bool FeedsData(string command, int index, Heredoc heredoc)
     {
         var tail = command[heredoc.Delimited..heredoc.Lined];
         var owner = Owner(command, index);
@@ -45,7 +48,7 @@ public static partial class ToolGuard
         if (tail.AsSpan().ContainsAny(Unlinkable) || Closed('\0', tail) is not '\0')
             return false;
 
-        return Command(owner) is ["git", ..] && !Shelled(owner) && !Shelled(Piped(tail));
+        return ReadsBodyAsData(owner) && !Shelled(Piped(tail));
     }
 
     private static string Owner(string command, int index)
