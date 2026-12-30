@@ -64,7 +64,13 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
     private readonly IndexSlot<PathIndex> paths = new();
 
     public PathIndex Paths() =>
-        paths.Get(new IndexKey(sync.Generation(ChangeKind.Files), Watching), _ => PathIndex.Build(root));
+        paths.Get(new IndexKey(sync.Generation(ChangeKind.Files), Watching), Walked);
+
+    internal bool ProvesContent => Watching;
+
+    private PathIndex Walked(PathIndex? previous) => sync.State is WatchState.Active
+        ? sync.Contents.Follow(PathIndex.Rebuild(root, previous))
+        : PathIndex.Build(root);
 
     public void Noticed(string fullPath)
     {

@@ -1,5 +1,6 @@
 using System.Buffers;
 using Microsoft.CodeAnalysis;
+using Microsoft.Win32.SafeHandles;
 
 namespace TerseSharp.Core;
 
@@ -9,18 +10,19 @@ public static partial class TextSearchService
 
     private const long MaxStreamedBytes = 2L * 1024 * 1024 * 1024;
 
-    private static async Task<FileHits> InChunksAsync(FileStream stream, FileScan scan, CancellationToken cancellationToken)
+    private static async Task<FileHits> InChunksAsync(SafeFileHandle handle, FileScan scan, CancellationToken cancellationToken)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(StreamedChunk);
 
         try
         {
-            var filled = await FillAsync(stream, buffer.AsMemory(0, StreamedChunk), cancellationToken).ConfigureAwait(false);
+            var filled = await FillAsync(handle, buffer.AsMemory(0, StreamedChunk), 0, cancellationToken).ConfigureAwait(false);
+            var position = (long)filled;
 
-            if (IsWideText(buffer.AsSpan(0, filled)))
+            if (TextEncodingMark.IsWide(buffer.AsSpan(0, filled)))
                 return FileHits.Oversized;
 
-            if (LooksBinary(buffer.AsSpan(0, Math.Min(filled, BinaryProbe))))
+            if (LooksBinary(buffer.AsSpan(0, filled)))
                 return FileHits.None;
 
             while (filled == StreamedChunk)
@@ -28,7 +30,8 @@ public static partial class TextSearchService
                 var held = filled - Chunk(buffer.AsSpan(0, filled), scan);
 
                 buffer.AsSpan(filled - held, held).CopyTo(buffer);
-                filled = held + await FillAsync(stream, buffer.AsMemory(held, StreamedChunk - held), cancellationToken).ConfigureAwait(false);
+                filled = held + await FillAsync(handle, buffer.AsMemory(held, StreamedChunk - held), position, cancellationToken).ConfigureAwait(false);
+                position += filled - held;
             }
 
             Scanned(buffer.AsSpan(0, filled), scan);
@@ -53,7 +56,11 @@ public static partial class TextSearchService
     private static void Scanned(ReadOnlySpan<byte> content, FileScan scan)
     {
         if (scan.Matcher.MayContain(content))
-            Collected(Decode(content), scan);
+        {
+            using var text = DecodedText.Of(content);
+
+            Collected(text.Span, scan);
+        }
 
         var lines = content.Count((byte)'\n');
 
@@ -61,9 +68,8 @@ public static partial class TextSearchService
         scan.OpenLineReported &= lines is 0;
     }
 
-    private static void Collected(string text, FileScan scan)
+    private static void Collected(ReadOnlySpan<char> span, FileScan scan)
     {
-        var span = text.AsSpan();
         var request = scan.Request;
         var tracker = new LineTracker(scan.LinesBefore);
         var oneLine = !span.Contains('\n');
@@ -90,7 +96,7 @@ public static partial class TextSearchService
             }
             else if (scan.Found.Count < request.MaxResults)
             {
-                root ??= Rooted(scan.RelativePath, text, request);
+                root ??= Rooted(scan.RelativePath, span, request);
                 scan.Found.Add(Format(scan.RelativePath, span, match, ref tracker, new HitContext(request, scan.Matcher, root)));
             }
         }

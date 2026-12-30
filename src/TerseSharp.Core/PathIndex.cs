@@ -1,81 +1,56 @@
-﻿using System.IO.Enumeration;
+﻿namespace TerseSharp.Core;
 
-namespace TerseSharp.Core;
-
-public readonly record struct WorkspacePath(string FullPath, string RelativePath);
+public readonly record struct WorkspacePath(string FullPath, string RelativePath)
+{
+    internal ContentSlot? Slot { get; init; }
+}
 
 public sealed class PathIndex
 {
-    private static readonly EnumerationOptions Shallow = new() { IgnoreInaccessible = false, AttributesToSkip = 0 };
     private readonly WorkspacePath[] paths;
-    private readonly HashSet<string> lookup;
+    private readonly Dictionary<string, ContentSlot?> slots;
 
-    private PathIndex(WorkspacePath[] paths)
+    private PathIndex(WorkspacePath[] paths, Dictionary<string, ContentSlot?> slots)
     {
         this.paths = paths;
-        lookup = new HashSet<string>(paths.Length, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var path in paths)
-            lookup.Add(path.FullPath);
+        this.slots = slots;
     }
 
     public int Count => paths.Length;
 
     public ReadOnlySpan<WorkspacePath> Paths => paths;
 
-    public bool Contains(string fullPath) => lookup.Contains(fullPath);
+    internal ReadOnlyMemory<WorkspacePath> Listed => paths;
 
-    public static PathIndex Build(string root)
+    public bool Contains(string fullPath) => slots.ContainsKey(fullPath);
+
+    public static PathIndex Build(string root) => Indexed(root, static _ => null);
+
+    internal static PathIndex Rebuild(string root, PathIndex? previous) => Indexed(root, file => previous?.Slot(file) ?? new ContentSlot());
+
+    internal void Forget(string fullPath) => Slot(fullPath)?.Forget();
+
+    internal void Forget()
     {
-        var prefix = root.Length + (Path.EndsInDirectorySeparator(root) ? 0 : 1);
-        var built = new List<WorkspacePath>(4096);
-
-        foreach (var file in Walk(root))
-            built.Add(new WorkspacePath(file, file[prefix..]));
-
-        return new PathIndex([.. built]);
+        foreach (var path in paths)
+            path.Slot?.Forget();
     }
 
-    private static IEnumerable<string> Walk(string root)
+    private ContentSlot? Slot(string fullPath) => slots.GetValueOrDefault(fullPath);
+
+    private static PathIndex Indexed(string root, Func<string, ContentSlot?> slotOf)
     {
-        var pending = new Stack<string>([root]);
-        var files = new List<string>();
+        WorkspacePath[] paths = [.. PathWalk.Under(root)];
+        Dictionary<string, ContentSlot?> slots = [with(paths.Length, StringComparer.OrdinalIgnoreCase)];
 
-        while (pending.TryPop(out var directory))
+        foreach (ref var path in paths.AsSpan())
         {
-            Read(directory, pending, files);
+            var slot = slotOf(path.FullPath);
 
-            if (WorkspaceFiles.HoldsSessionState(directory) && !directory.Equals(root, StringComparison.Ordinal))
-                continue;
-
-            foreach (var file in files)
-                yield return file;
+            if (slots.TryAdd(path.FullPath, slot))
+                path = path with { Slot = slot };
         }
+
+        return new PathIndex(paths, slots);
     }
-
-    private static void Read(string directory, Stack<string> pending, List<string> files)
-    {
-        files.Clear();
-
-        try
-        {
-            foreach (var (path, isDirectory) in Entries(directory))
-            {
-                if (isDirectory)
-                    pending.Push(path);
-                else
-                    files.Add(path);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            files.Clear();
-        }
-    }
-
-    private static FileSystemEnumerable<(string Path, bool IsDirectory)> Entries(string directory) =>
-        new(directory, static (ref entry) => (entry.ToSpecifiedFullPath(), entry.IsDirectory), Shallow)
-        {
-            ShouldIncludePredicate = static (ref entry) => !entry.IsDirectory || WorkspaceFiles.Traversable(ref entry),
-        };
 }

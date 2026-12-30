@@ -77,8 +77,12 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
             : null;
     }
 
+    internal ContentLedger Contents { get; } = new();
+
     public void Notice(string path)
     {
+        Contents.Changed(path);
+
         if (!WorkspaceFiles.IsGitPath(path, root))
             Interlocked.Increment(ref stirredEvents);
 
@@ -110,6 +114,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         var full = Path.GetFullPath(path);
 
         stamps[full] = FileStamp.Of(full);
+        Contents.Changed(full);
     }
 
     internal void Baseline(IEnumerable<string> projectFiles, DateTime loadStartedUtc)
@@ -476,6 +481,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         if (WorkspaceFiles.IsTemporary(path) || WorkspaceFiles.IsExcluded(path, root))
             return;
 
+        Contents.Appeared(path);
         Bumped(ChangeKind.Files);
     }
 
