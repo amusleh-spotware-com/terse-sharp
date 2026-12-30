@@ -24,4 +24,17 @@ public static partial class ToolGuard
 
         return unfolded.Length < command.Length ? unfolded : null;
     }
+
+    private static GuardVerdict Unstripped(string unfolded, string? cwd, int depth)
+    {
+        var verdict = OnBash(unfolded, cwd, depth);
+
+        if (verdict.Rewrite is null)
+            return verdict;
+
+        var sheltered = Sheltered(unfolded);
+        var whole = Blocking(Stages(sheltered), sheltered, cwd);
+
+        return whole.Denied || verdict.Weight is not GuardWeight.Firm ? Unsheltered(whole) : verdict with { Reason = PartlyReplaced, Rewrite = null };
+    }
 }

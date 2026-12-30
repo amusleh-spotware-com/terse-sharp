@@ -11,7 +11,7 @@ public static partial class ToolGuard
     private static readonly string[] ScriptShells = ["bash", "sh", "zsh", "dash", "ksh"];
     private static readonly string[] BuiltinPrefixes = ["command ", "builtin "];
 
-    private static string? Unwrapped(string segment)
+    private static Core? Unwrapped(string segment)
     {
         var words = Words(Unkeyworded(segment.Trim()));
         var start = Array.FindIndex(words, static word => Bare(word) is { Length: > 0 } bare && !IsAssignment(bare));
@@ -23,10 +23,11 @@ public static partial class ToolGuard
 
         return Driver(Bare(words[start])) switch
         {
-            "env" => Enveloped(rest),
-            "command" or "builtin" when rest is [not ['-', ..], ..] => string.Join(' ', rest),
-            var shell when ScriptShells.Contains(shell, StringComparer.OrdinalIgnoreCase) => Script(rest),
-            _ => null,
+            "env" => Fully(Enveloped(rest)),
+            "command" or "builtin" when rest is [not ['-', ..], ..] => Fully(string.Join(' ', rest)),
+            var shell when ScriptShells.Contains(shell, StringComparer.OrdinalIgnoreCase) => Fully(Script(rest)),
+            var loop when loop.Equals("foreach-object", StringComparison.OrdinalIgnoreCase) || loop is "%" => Firmly(Block(segment)),
+            var launcher => Firmly(Launched(launcher, rest)),
         };
     }
 

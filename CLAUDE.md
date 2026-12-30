@@ -428,7 +428,11 @@ If yes, all four hold, in the same commit:
    source or patch text and a `Firm` row (a build, a write to source) are STRIPPED: the guard returns
    `updatedInput` with the remainder — `Denied` stays `true` on the verdict, `Render` chooses the
    shape. Where that is not sound, a `Read` beside work runs with a note naming the call, and only a
-   `Firm` row, or a command made only of replaced reads, refuses the whole. A new CLI row is `Firm`
+   `Firm` row, or a command made only of replaced reads, refuses the whole. **A part is lightened only when it
+   is positively known to be harmless**: a redirect target, a `sed`/`awk` script or a `$( )` the guard cannot
+   read stays `Firm`, and one part it cannot vouch for (`IsHazard`) keeps every verdict of the batch. Read a
+   redirect through `ShellRedirect`, a launcher (`xargs`, `time`) through `Unwrapped`, never by splitting on
+   spaces, and run a labelled random batch against the last release before you call it done. A new CLI row is `Firm`
    unless `ToolGuard.Weight` says otherwise; decide it in the same commit. These rules turn a strip or a
    refusal into "run as written" and never touch the rewrite: **never make the rewrite path wider
    without a fence**. `Fenced` is the whole safety argument: a false negative there hands the user a

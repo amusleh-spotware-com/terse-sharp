@@ -5,7 +5,7 @@ namespace TerseSharp.Server;
 public static partial class ToolGuard
 {
     private const string SedAddress = """(?:\d+|\$|/(?:\\.|[^/\\\n])*/)""";
-    private const string SedPrint = "(?:" + SedAddress + "(?:," + SedAddress + ")?)?!?[pdqP=]";
+    private const string SedPrint = "(?:" + SedAddress + "(?:,(?:" + SedAddress + "|[+~]\\d+))?)?!?[pdqP=]";
     private const string SedSubstitute = """s(?<mark>[/|#,:])(?:\\.|(?!\k<mark>)[^\\\n])*\k<mark>(?:\\.|(?!\k<mark>)[^\\\n])*\k<mark>[gpIi0-9]*""";
     private const string SedCommand = "(?:" + SedPrint + "|" + SedSubstitute + ")";
 

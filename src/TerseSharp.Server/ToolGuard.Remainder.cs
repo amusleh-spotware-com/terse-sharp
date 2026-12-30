@@ -4,7 +4,7 @@ public static partial class ToolGuard
 {
     private const int MaxReissued = 240;
 
-    private static GuardVerdict[] Verdicts(Stage[] judged, string command, string? cwd)
+    private static Scene Staged(Stage[] judged, string command, string? cwd)
     {
         var bodies = Opaque(judged, Embodied(judged, command));
         var compound = judged.Length > 1;
@@ -22,7 +22,7 @@ public static partial class ToolGuard
                 : Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = directory.Adrift, Origin = cwd }, directory.Here, compound, unfenceable);
         }
 
-        return Marked(judged, bodies, verdicts);
+        return new(judged, verdicts, Embodied(judged, command), cwd);
     }
 
     private static List<Placement> Remaining(Stage[] judged, Placement[] placed, bool[] replaced)

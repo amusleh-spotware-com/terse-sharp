@@ -8,9 +8,6 @@ public static partial class ToolGuard
     private static readonly SearchValues<char> Joints = SearchValues.Create(";&|\n(){}`");
 
     private static GuardVerdict? Relieved(string command, string? cwd, int depth) =>
-        Eased(command, cwd, depth) ?? (Unfolded(command) is { } unfolded ? Passing(unfolded, cwd, depth) ?? Eased(unfolded, cwd, depth) : null);
-
-    private static GuardVerdict? Eased(string command, string? cwd, int depth) =>
         Passing(Unwritten(command), cwd, depth) ?? Passing(Unfed(command), cwd, depth) ?? Passing(Unstored(command), cwd, depth);
 
     private static GuardVerdict? Passing(string? command, string? cwd, int depth) =>

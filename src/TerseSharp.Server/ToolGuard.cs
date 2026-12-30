@@ -12,8 +12,6 @@ public sealed record GuardVerdict(bool Denied, string Reason, string? Routing = 
 
     internal GuardWeight Weight { get; init; }
 
-    internal bool Works { get; init; }
-
     internal bool Advised { get; init; }
 }
 
@@ -181,6 +179,10 @@ public static partial class ToolGuard
             return Allowed;
 
         var sheltered = Sheltered(command);
+
+        if (Unfolded(sheltered) is { } unfolded)
+            return Unstripped(unfolded, cwd, depth);
+
         var verdict = Decided(sheltered, cwd, depth);
 
         return Unsheltered(verdict.Denied ? Relieved(sheltered, cwd, depth) ?? verdict : verdict);
@@ -877,18 +879,18 @@ public static partial class ToolGuard
 
     private static bool Rewrites(string name, string[] command) =>
         name.Equals("sed", StringComparison.OrdinalIgnoreCase)
-            && Array.Exists(command, token => token.StartsWith("-i", StringComparison.Ordinal) || token.StartsWith("--in-place", StringComparison.Ordinal));
+            && Array.Exists(command, EditsInPlace);
 
     private static GuardVerdict Denial(Stage stage, string? cwd, bool compound, string unfenceable = "")
     {
         var direct = Direct(stage, cwd, compound, unfenceable);
 
         if (direct.Denied || !stage.Text.Contains("$(", StringComparison.Ordinal) || Unresolved(stage.Text))
-            return Weighed(direct, stage.Text);
+            return Weighed(direct, stage.Text, stage.Text, cwd);
 
         var inner = stage with { Text = stage.Text.Replace("$(", " ", StringComparison.Ordinal), Fed = false };
 
-        return Weighed(Direct(inner, cwd, compound, unfenceable), inner.Text);
+        return Weighed(Direct(inner, cwd, compound, unfenceable), inner.Text, stage.Text, cwd);
     }
 
     private static readonly string[] SleepCommands = ["sleep", "start-sleep"];
@@ -923,7 +925,7 @@ public static partial class ToolGuard
 
     private readonly record struct Pipeline(string Lead, string Text);
 
-    private readonly record struct Judgement(Pipeline Pipeline, GuardVerdict Verdict);
+    private readonly record struct Judgement(Pipeline Pipeline, GuardVerdict Verdict, GuardVerdict Raw);
 
     private static readonly SearchValues<char> Hazards = SearchValues.Create("(){}`<>$#");
     private static readonly string[] ShellKeywords =
@@ -990,13 +992,6 @@ public static partial class ToolGuard
         return pipelines;
     }
 
-    private static GuardVerdict Judged(string pipeline, StageDirectory place, string? origin)
-    {
-        var stages = Stages(pipeline);
-
-        return Combined(stages, Array.ConvertAll(stages, stage => Denial(stage with { Adrift = place.Adrift, Origin = origin }, place.Here, false)));
-    }
-
     private static string Rejoined(List<Pipeline> kept)
     {
         var capacity = 0;
@@ -1028,7 +1023,9 @@ public static partial class ToolGuard
         if (!Uniform(pipelines))
             return null;
 
-        var judged = Judging(pipelines.FindAll(static pipeline => !pipeline.Text.AsSpan().IsWhiteSpace()), command, cwd);
+        if (Fresh(Judging(pipelines.FindAll(static pipeline => !pipeline.Text.AsSpan().IsWhiteSpace()), command, cwd)) is not { } judged)
+            return null;
+
         var kept = judged.FindAll(entry => !entry.Verdict.Denied);
         var dropped = judged.FindAll(entry => entry.Verdict.Denied);
 
@@ -1047,12 +1044,13 @@ public static partial class ToolGuard
     private static GuardVerdict Blocking(Stage[] stages, string command, string? cwd, string? origin = null)
     {
         var judged = Detached(stages);
-        var verdicts = Verdicts(judged, command, cwd);
+        var outcome = Weighing(Staged(judged, command, cwd));
+        var verdicts = outcome.Verdicts;
 
         if (Array.Find(verdicts, static verdict => verdict.Denied) is not { } refused)
             return Unreplaced(Array.Find(verdicts, static verdict => verdict.Allowance is not null)?.Allowance);
 
-        if (Tolerated(judged, verdicts) is { } tolerated)
+        if (Tolerated(judged, outcome) is { } tolerated)
             return tolerated;
 
         var (text, placed) = Placing(judged, command, origin);
@@ -1411,12 +1409,10 @@ public static partial class ToolGuard
         if (Swapped(stage, site, compound, unfenceable) is { } swapped)
             return swapped;
 
-        var scratched = Scratched(segment, cwd);
-
-        if (!scratched && EditedSource(segment, cwd) is { } edited)
+        if ((EditedSource(segment, cwd) ?? CmdletSource(segment, cwd)) is { } edited)
             return ShellEdit(segment.Trim(), site.Write(edited), compound, unfenceable);
 
-        if (scratched || WritesPlainFile(segment) || !Denies(segment, cwd, stage.Fed, stage.Adrift))
+        if (!Denies(segment, cwd, stage.Fed, stage.Adrift))
             return Allowance(segment, cwd) is { } allowance ? Allowed with { Allowance = allowance } : Allowed;
 
         return Refusal(segment, site, compound, unfenceable);
@@ -1701,25 +1697,6 @@ public static partial class ToolGuard
         var length = RedirectOperatorLength(token);
 
         return length > 0 && token[..length].Contains('>') ? length : 0;
-    }
-
-    private static string RedirectTarget(string segment)
-    {
-        var tokens = segment.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        for (var index = 0; index < tokens.Length; index++)
-        {
-            var length = Written(tokens[index].AsSpan());
-
-            if (length is 0)
-                continue;
-
-            return Bare(tokens[index].Length > length
-                ? tokens[index][length..]
-                : index + 1 < tokens.Length ? tokens[index + 1] : string.Empty);
-        }
-
-        return string.Empty;
     }
 
     private static string? WriteTarget(string segment) =>
@@ -2042,24 +2019,6 @@ public static partial class ToolGuard
             || after.Zip(before).Any(pair => NamesSource(pair.First.Text) && !NamesSource(pair.Second.Text));
     }
 
-    private static string? StdoutFile(string segment)
-    {
-        var tokens = segment.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var quote = '\0';
-
-        for (var index = 0; index < tokens.Length; index++)
-        {
-            var opened = quote;
-
-            quote = Closed(quote, tokens[index]);
-
-            if (opened is '\0' && StdoutWidth(tokens[index]) is > 0 and var width && StdoutTarget(tokens, index, width) is { } target)
-                return target;
-        }
-
-        return null;
-    }
-
     private static bool WritesSource(string target, string? cwd) =>
         IsDotNet(target) && TreeRoot(cwd) is { } root && Inside(root, target);
 
@@ -2072,20 +2031,6 @@ public static partial class ToolGuard
             quote = Quote(quote, character);
 
         return quote;
-    }
-
-    private static string? StdoutTarget(string[] tokens, int index, int width)
-    {
-        var target = Bare(tokens[index].Length > width ? tokens[index][width..] : index + 1 < tokens.Length ? tokens[index + 1] : string.Empty);
-
-        return target.Length > 0 && target[0] is not '&' && !Sinks.Contains(target, StringComparer.OrdinalIgnoreCase) ? target : null;
-    }
-
-    private static int StdoutWidth(ReadOnlySpan<char> token)
-    {
-        var length = RedirectOperatorLength(token);
-
-        return length > 0 && token[..length] is ">" or ">>" or "1>" or "1>>" or "&>" or "&>>" ? length : 0;
     }
 
     private static bool Unserved(string[] tokens) =>
@@ -2143,21 +2088,6 @@ public static partial class ToolGuard
     private static readonly SearchValues<char> BareUnliteral = SearchValues.Create("$`\\\"'*?[ \t{}");
     private static readonly SearchValues<char> Unsealable = SearchValues.Create("<'\"\\;&|");
     private static readonly string[] ShellHosts = ["bash", "sh", "zsh", "dash", "ksh", "pwsh", "powershell", "cmd", "source", "eval"];
-
-    private static List<Judgement> Judging(List<Pipeline> written, string command, string? cwd)
-    {
-        var directories = Directories(command, cwd, written.Count);
-        var judged = new List<Judgement>(written.Count);
-
-        for (var index = 0; index < written.Count; index++)
-        {
-            var directory = directories is null ? new StageDirectory(cwd, false) : directories[index];
-
-            judged.Add(new Judgement(written[index], Judged(written[index].Text, directory, cwd)));
-        }
-
-        return Lightened(judged);
-    }
 
     private static bool Unsplittable(List<Judgement> kept, List<Judgement> dropped) =>
         dropped.Count is 0
@@ -2956,7 +2886,7 @@ public static partial class ToolGuard
         var command = Command(segment);
 
         return command.Length > 0
-            && Path.GetFileNameWithoutExtension(command[0].AsSpan()).Equals("tee", StringComparison.OrdinalIgnoreCase)
+            && (Driver(command[0]) is "tee" || WriterCmdlets.Contains(Driver(command[0]), StringComparer.OrdinalIgnoreCase))
             && !Array.Exists(command, token => token is "-a" or "--append");
     }
 

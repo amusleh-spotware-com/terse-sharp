@@ -25,6 +25,15 @@ public sealed class GuardReissueTests
         Assert.Equal(Build + "  |  '" + pipeline + "'" + Pipeline + remainder, verdict.Routing);
     }
 
+    [Fact]
+    public void Routing_ForAPartWrittenOverTwoLines_ListsItAsOneLine()
+    {
+        var verdict = Bash("dotnet build; npm run a \\\n --flag");
+
+        Assert.Null(verdict.Rewrite);
+        Assert.Equal(Build + Listed + "npm run a  --flag", verdict.Routing);
+    }
+
     [Theory]
     [InlineData("sort -o snap.txt")]
     [InlineData("sort | tee out.txt")]
@@ -75,7 +84,6 @@ public sealed class GuardReissueTests
     [InlineData("while npm run a; do dotnet build; done", "dotnet build", "")]
     [InlineData("npm test; for f in a b; do npm run $f && dotnet build; done", "dotnet build", ", and keep each && and || condition on it")]
     [InlineData("if dotnet build; then npm run a; fi", "dotnet build", ", and keep the if, while or until condition on it")]
-    [InlineData("dotnet build; npm run a \\\n  --flag", "dotnet build", "")]
     public void Routing_ForAScriptTooLongOrTooEntangledToList_NamesOnlyWhatToLeaveOut(string command, string replaced, string condition)
     {
         var verdict = Bash(command);

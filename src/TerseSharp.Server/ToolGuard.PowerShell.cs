@@ -43,24 +43,23 @@ public static partial class ToolGuard
     private static List<GuardVerdict> EachStatement(List<string> parts, string command, string? cwd)
     {
         var place = new StageDirectory(cwd, false);
-        List<GuardVerdict> verdicts = [with(parts.Count)];
+        List<Part> placed = [with(parts.Count)];
 
         foreach (var part in parts)
         {
-            var text = Sheltered(part);
-            var judged = Judged(text, place, cwd);
-
-            verdicts.Add((judged.Denied, Sleeping(text)) switch
-            {
-                (true, _) => Unsheltered(judged),
-                (_, true) => PowerShellNap(command),
-                _ => judged,
-            });
-            place = Moving(text) ? Entered(text, place, cwd) : place;
+            placed.Add(new(Sheltered(part), place));
+            place = Moving(placed[^1].Text) ? Entered(placed[^1].Text, place, cwd) : place;
         }
 
-        return verdicts.Exists(static verdict => verdict.Works) ? verdicts.ConvertAll(Lightened) : verdicts;
+        return [.. Assessed([.. placed], string.Empty, cwd).Index().Select(entry => Uttered(entry.Item.Settled, placed[entry.Index].Text, command))];
     }
+
+    private static GuardVerdict Uttered(GuardVerdict judged, string text, string command) => (judged.Denied, Sleeping(text)) switch
+    {
+        (true, _) => Unsheltered(judged),
+        (_, true) => PowerShellNap(command),
+        _ => judged,
+    };
 
     private static GuardVerdict Batched(List<GuardVerdict> verdicts, List<string> shown, int first)
     {

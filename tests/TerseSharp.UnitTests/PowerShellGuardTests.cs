@@ -114,6 +114,29 @@ public sealed class PowerShellGuardTests
         Assert.Contains("npm install", verdict.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Get-ChildItem *.csproj | ForEach-Object { dotnet build $_ }")]
+    [InlineData("npm ci; Get-ChildItem *.csproj | % { dotnet build $_ }")]
+    [InlineData("npm ci; Get-Content README.md | Set-Content src/A.cs")]
+    [InlineData("npm ci; Get-Content README.md | Out-File -Encoding utf8 src/A.cs")]
+    [InlineData("npm ci; Get-Content README.md | Add-Content -Path src/A.cs")]
+    [InlineData("npm ci; Get-Content README.md | Tee-Object src/A.cs")]
+    [InlineData("npm ci; (Get-Content src/A.cs) -replace 'a','b' | Set-Content src/A.cs")]
+    public void Inspect_ForAPowerShellReadThatFeedsABuildOrASourceWrite_DeniesIt(string command) =>
+        Assert.True(PowerShell(command, Fixtures.RepositoryRoot).Denied, command);
+
+    [Theory]
+    [InlineData("npm ci; Get-Content README.md | Set-Content out.txt")]
+    [InlineData("npm ci; Get-Content src/A.cs | Set-Content out.txt")]
+    [InlineData("Get-ChildItem | ForEach-Object { npx eslint $_ }")]
+    [InlineData("Set-Content -Path out.txt -Value src/A.cs")]
+    public void Inspect_ForAPowerShellReadThatFeedsAPlainFileOrOtherWork_AllowsIt(string command)
+    {
+        var verdict = PowerShell(command, Fixtures.RepositoryRoot);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
+
     [Fact]
     public void Guarded_RegistersThePreToolUseGuardOnThePowerShellTool()
     {

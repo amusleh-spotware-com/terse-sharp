@@ -5,4 +5,5 @@ internal enum GuardWeight
     Firm,
     Read,
     Cheap,
+    Plain,
 }

@@ -13,7 +13,7 @@ public static partial class ToolGuard
 
     private static bool Scratched(string segment, string? cwd)
     {
-        if (!IsTextRead(segment) || Unbound(segment))
+        if (!IsTextRead(segment) || Unbound(segment) || !Files(segment).TrueForAll(file => InScratch(file.Target, cwd)))
             return false;
 
         return PathOperands(segment) is { Count: > 0 } operands
