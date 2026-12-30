@@ -36,6 +36,9 @@ internal static class ConfigurationBuilds
         if (projects is [])
             return [];
 
+        if (limit <= TimeSpan.Zero && !projects.TrueForAll(project => AreKnown(project, axes)))
+            return null;
+
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ProjectBuild[] builds = [.. projects.SelectMany(project => Both(project, axes))];
 
