@@ -35,7 +35,7 @@ internal static class AspNetOptions
 
         var names = AspNetChains.Links(outer).Select(static link => CallSyntax.NameOf(link.Expression)).ToArray();
 
-        return outer.Parent is ExpressionStatementSyntax && names.Contains("AddOptions") && !names.Contains("ValidateOnStart");
+        return DroppedCall.IsUnused(outer) && names.Contains("AddOptions") && !names.Contains("ValidateOnStart");
     }
 
     private static ImmutableArray<RuleHit> Misplaced(SyntaxNode node, RuleContext context)

@@ -12,8 +12,12 @@ internal sealed record PolicyAnalyzerIds(FrozenDictionary<string, PolicyAction> 
     public static PolicyAnalyzerIds From(PolicyOptions options) =>
         new(options.AnalyzerActions(), options.Analyzers.Keys.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
 
-    public static PolicyAnalyzerIds Asked(PolicyOptions options, IReadOnlyList<string> ids) =>
-        options.Active && ids.Count > 0 ? From(options).Among(ids) : None;
+    public static PolicyAnalyzerIds Asked(PolicyOptions options, IReadOnlyList<string> ids) => (options.Active, ids) switch
+    {
+        (false, _) => None,
+        (true, []) => From(options),
+        _ => From(options).Among(ids),
+    };
 
     public Compilation Enabled(Compilation compilation) => compilation.WithOptions(compilation.Options
         .WithSyntaxTreeOptionsProvider(null)

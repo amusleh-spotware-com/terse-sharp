@@ -27,6 +27,8 @@ internal static class DroppedCall
         _ => null,
     };
 
+    public static bool IsUnused(ExpressionSyntax value) => value.Parent is { } user && ValueOf(user) == value;
+
     private static bool ReturnsNothing(SyntaxNode member) => member switch
     {
         ConstructorDeclarationSyntax or DestructorDeclarationSyntax => true,

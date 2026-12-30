@@ -94,19 +94,46 @@ public sealed class PolicyAnalyzerTests
         using var workspace = await OpenAsync(policy);
 
         var edit = await AddAsync(workspace, "public static System.Collections.Generic.List<int> Totals() => [];");
-        var report = await AnalysisService.AnalyzeAsync(
-            workspace.Workspace,
-            workspace.Files.OrderServicePath,
-            Microsoft.CodeAnalysis.DiagnosticSeverity.Info,
-            ["CA1002"],
-            includeDeadCode: false,
-            maxResults: 200,
-            sinceLast: false,
-            changed: false,
-            cancellationToken: TestContext.Current.CancellationToken);
+        var report = await ReportAsync(workspace, ["CA1002"]);
 
         Assert.Equal(isFound, edit.Value!.Contains("WARNING policy  CA1002", StringComparison.Ordinal));
         Assert.Equal(isFound, report.Contains("CA1002 info", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"policy":{"analyzers":{"CA1002":"reject"}}}""", "warning")]
+    [InlineData("""{"policy":{"analyzers":{"CA1002":"warn"}}}""", "info")]
+    [InlineData("""{"policy":{"analyzers":{"CA1002":"off"}}}""", null)]
+    [InlineData("{}", null)]
+    public async Task RunAsync_ForAnIdOnlyThePolicyTurnsOn_ReportsItAsAPlainAnalyzeDoes(string policy, string? severity)
+    {
+        using var workspace = await OpenAsync("{}");
+
+        Assert.True((await AddAsync(workspace, "public static System.Collections.Generic.List<int> Totals() => [];")).IsOk);
+
+        await SetPolicyAsync(workspace, policy);
+
+        var gated = await GateService.RunAsync(
+            workspace.Workspace,
+            new GateRequest(workspace.Files.OrderServicePath, Changed: false, DryRun: true, Verbose: false),
+            TestContext.Current.CancellationToken);
+        var report = await ReportAsync(workspace, []);
+
+        Assert.Equal((severity, severity), (SeverityOf(gated.Value!), SeverityOf(report)));
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_ForAFoldedCaseComparison_LeavesOutTheOneInsideAQueryAsAnEditDoes()
+    {
+        using var workspace = await OpenAsync("""{"policy":{"analyzers":{"CA1307":"warn"}}}""");
+
+        Assert.True((await AddAsync(workspace, "public static object Queried(System.Linq.IQueryable<string> names) => System.Linq.Queryable.Where(names, name => name.Contains(\"a\"));")).IsOk);
+        Assert.True((await AddAsync(workspace, "public static bool Compared(string name) => name.Contains(\"a\");")).IsOk);
+
+        var found = Assert.Single((await ReportAsync(workspace, [])).Split('\n'), static line => line.StartsWith("CA1307 ", StringComparison.Ordinal));
+
+        Assert.Contains("OrderService.Compared", found, StringComparison.Ordinal);
+        Assert.DoesNotContain("OrderService.Queried", found, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,11 +157,34 @@ public sealed class PolicyAnalyzerTests
     {
         var workspace = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
 
-        await File.WriteAllTextAsync(Path.Combine(workspace.Files.Root, TerseConfigFile.FileName), policy, TestContext.Current.CancellationToken);
-        PolicyCache.Forget();
+        await SetPolicyAsync(workspace, policy);
 
         return workspace;
     }
+
+    private static async Task SetPolicyAsync(TemporaryWorkspace workspace, string policy)
+    {
+        await File.WriteAllTextAsync(Path.Combine(workspace.Files.Root, TerseConfigFile.FileName), policy, TestContext.Current.CancellationToken);
+        PolicyCache.Forget();
+    }
+
+    private static Task<string> ReportAsync(TemporaryWorkspace workspace, string[] ids) => AnalysisService.AnalyzeAsync(
+        workspace.Workspace,
+        workspace.Files.OrderServicePath,
+        Microsoft.CodeAnalysis.DiagnosticSeverity.Info,
+        ids,
+        includeDeadCode: false,
+        maxResults: 200,
+        sinceLast: false,
+        changed: false,
+        cancellationToken: TestContext.Current.CancellationToken);
+
+    private static string? SeverityOf(string answer) => answer switch
+    {
+        _ when answer.Contains("\nCA1002 warning ", StringComparison.Ordinal) => "warning",
+        _ when answer.Contains("\nCA1002 info ", StringComparison.Ordinal) => "info",
+        _ => null,
+    };
 
     private static async Task<Result<string>> AddAsync(TemporaryWorkspace workspace, string declaration)
     {

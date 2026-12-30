@@ -44,7 +44,7 @@ internal static class WebKeyStores
         if (node is not InvocationExpressionSyntax call || !CallSyntax.NameOf(call.Expression).StartsWith("PersistKeysTo", StringComparison.Ordinal))
             return [];
 
-        if (Outermost(call).Parent is not ExpressionStatementSyntax || IsProtected(WebGuards.ScopeOf(call)))
+        if (!DroppedCall.IsUnused(Outermost(call)) || IsProtected(WebGuards.ScopeOf(call)))
             return [];
 
         return context.Model is null || AspNetTypes.IsDeclaredIn(context.SymbolOf(call), "Microsoft.AspNetCore.DataProtection")

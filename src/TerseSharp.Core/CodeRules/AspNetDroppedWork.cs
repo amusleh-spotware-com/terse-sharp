@@ -7,11 +7,11 @@ namespace TerseSharp.Core.CodeRules;
 
 internal static class AspNetDroppedWork
 {
-    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AspNetCore, [SyntaxKind.ExpressionStatement], Started)];
+    public static ImmutableArray<CodeRule> Rules { get; } = [new(PolicyRule.AspNetCore, [SyntaxKind.ExpressionStatement, SyntaxKind.ArrowExpressionClause], Started)];
 
     private static ImmutableArray<RuleHit> Started(SyntaxNode node, RuleContext context)
     {
-        if (Dropped(node) is not { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Run" }, ArgumentList.Arguments: [{ Expression: AnonymousFunctionExpressionSyntax work }, ..] } call)
+        if (LibraryNames.DroppedOrDiscarded(node) is not { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Run" }, ArgumentList.Arguments: [{ Expression: AnonymousFunctionExpressionSyntax work }, ..] } call)
             return [];
 
         if (context.Model is null)
@@ -21,13 +21,6 @@ internal static class AspNetDroppedWork
             ? [new(used.Identifier.ValueText + " is used in a Task.Run nobody awaits, after its request may have ended", Repair(used, context)) { At = used }]
             : [];
     }
-
-    private static InvocationExpressionSyntax? Dropped(SyntaxNode node) => node switch
-    {
-        ExpressionStatementSyntax { Expression: InvocationExpressionSyntax call } => call,
-        ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" }, Right: InvocationExpressionSyntax call } } => call,
-        _ => null,
-    };
 
     private static IdentifierNameSyntax? Captured(AnonymousFunctionExpressionSyntax work, RuleContext context) => work
         .DescendantNodes()

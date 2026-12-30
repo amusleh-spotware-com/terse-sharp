@@ -57,7 +57,25 @@ internal static class PolicyAnalyzers
             .RunAsync(wanted.Enabled(compilation), project, [.. analyzers, .. ProjectDiagnostics.Suppressing(project, wanted.Actions.Keys)], cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. found.Where(diagnostic => wanted.Judges(diagnostic, DeclaredSeverities.Of(project, compilation), cancellationToken))];
+        var declared = DeclaredSeverities.Of(project, compilation);
+
+        return
+        [
+            .. found
+                .Where(diagnostic => wanted.Judges(diagnostic, declared, cancellationToken))
+                .GroupBy(static diagnostic => diagnostic.Location.SourceTree)
+                .SelectMany(inFile => OutsideQueries(inFile, compilation, cancellationToken)),
+        ];
+    }
+
+    private static IEnumerable<Diagnostic> OutsideQueries(IGrouping<SyntaxTree?, Diagnostic> inFile, Compilation compilation, CancellationToken cancellationToken)
+    {
+        if (inFile.Key is not { } tree || !inFile.Any(static diagnostic => QueryIds.Contains(diagnostic.Id)))
+            return inFile;
+
+        var context = new RuleContext(PolicyOptions.Off, compilation.GetSemanticModel(tree)) { Token = cancellationToken };
+
+        return inFile.Where(diagnostic => !IsQueryFalseAlarm(diagnostic, context));
     }
 
     private static async Task<(List<PolicyFinding> Held, List<PolicyFinding> Current)> PairAsync(PolicyTarget before, PolicyTarget after, AnalyzerRun run)

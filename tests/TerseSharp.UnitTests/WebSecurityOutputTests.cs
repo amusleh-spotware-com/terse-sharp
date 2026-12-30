@@ -120,9 +120,11 @@ public sealed class WebSecurityOutputTests
     [InlineData("void Set(ForwardedHeadersOptions options) => options.KnownProxies.Clear();")]
     public void Findings_ForForwardedHeadersFromAKnownProxy_AreNone(string member) => AssertSilent(member);
 
-    [Fact]
-    public void Findings_ForPlainDataProtectionKeys_AskForProtection() => AssertFound(
-        "void Set(IServiceCollection services) { services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(\"keys\")); }",
+    [Theory]
+    [InlineData("void Set(IServiceCollection services) { services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(\"keys\")); }")]
+    [InlineData("void Set(IServiceCollection services) => services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(\"keys\"));")]
+    public void Findings_ForPlainDataProtectionKeys_AskForProtection(string member) => AssertFound(
+        member,
         "stores the data protection keys as plain text, and they sign every login cookie",
         "add .ProtectKeysWithCertificate(certificate) to the chain");
 
