@@ -1,0 +1,129 @@
+@page "/calls"
+@inject NavigationManager Navigation
+
+<PageTitle>Calls - TerseSharp</PageTitle>
+
+<LiveView TReport="CallPage" Path="api/calls" Query="@Query" Type="DashboardJson.Default.CallPage">
+    <ChildContent Context="page">
+        <div class="filters">
+            <Segmented TValue="string" Label="Outcome" Name="outcome" Options="Outcomes" Value="@(Outcome ?? "")" ValueChanged="value => Show(outcome: value)" />
+            <select aria-label="Tool" data-testid="tool" value="@(Tool ?? "")" @onchange="change => Show(tool: change.Value as string)">
+                <option value="">All tools</option>
+                @foreach (var tool in page.Tools.Union([Tool ?? string.Empty]).Where(static tool => tool.Length > 0))
+                {
+                    <option @key="tool" value="@tool">@tool</option>
+                }
+            </select>
+            <input type="search" placeholder="Search tool, outcome or repository" aria-label="Search" data-testid="search" value="@(Text ?? "")" @onchange="change => Show(text: change.Value as string)" />
+            @if (Session is { Length: > 0 })
+            {
+                <button type="button" class="ghost" data-testid="any-session" @onclick="() => Show(session: string.Empty)">Session @Session ×</button>
+            }
+        </div>
+
+        @if (page.Total is 0)
+        {
+            <EmptyState Name="no-calls" Title="No call matches" Text="Widen the period or drop a filter." />
+        }
+        else
+        {
+            <section class="card flush">
+                <table class="rows" data-testid="calls">
+                    <thead>
+                        <tr><th>When</th><th>Tool</th><th>Repository</th><th>Outcome</th><th class="number">In</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Time</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var call in page.Rows)
+                        {
+                            <tr @key="call.Id" class="open @(call.Id == Id ? "chosen" : null)" tabindex="0" data-testid="call" @onclick="() => Show(id: call.Id)" @onkeydown="key => Opened(key, call.Id)">
+                                <td data-label="When">@Charts.Show.Time(call.At)</td>
+                                <td data-label="Tool"><b>@call.Tool</b></td>
+                                <td data-label="Repository">@call.Repository</td>
+                                <td data-label="Outcome">
+                                    <Badge Text="@Charts.Show.Words(call.Outcome)" Tone="@Badge.Outcome(call.Outcome)" />
+                                    @if (call.Rejected > 0)
+                                    {
+                                        <Badge Text="@($"{call.Rejected} rejected")" Tone="critical" />
+                                    }
+                                    @if (call.Warned > 0)
+                                    {
+                                        <Badge Text="@($"{call.Warned} warned")" Tone="warning" />
+                                    }
+                                </td>
+                                <td class="number" data-label="In">@Charts.Show.Number(call.InputTokens)</td>
+                                <td class="number" data-label="Out">@Charts.Show.Number(call.OutputTokens)</td>
+                                <td class="number" data-label="Saved">@(call.SavedTokens is { } saved ? Charts.Show.Number(saved) : "–")</td>
+                                <td class="number" data-label="Time">@Charts.Show.Duration(call.Milliseconds)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <footer class="pager">
+                    <span data-testid="range">@($"{From + 1}-{From + page.Rows.Length} of {page.Total}")</span>
+                    <button type="button" class="ghost" data-testid="previous" disabled="@(From is 0)" @onclick="() => Show(page: Page - 1)">Newer</button>
+                    <button type="button" class="ghost" data-testid="next" disabled="@(From + page.Rows.Length >= page.Total)" @onclick="() => Show(page: Page + 1)">Older</button>
+                </footer>
+            </section>
+        }
+    </ChildContent>
+</LiveView>
+
+@if (Id is { } open)
+{
+    <CallDrawer Id="open" OnClosed="() => Show(id: 0)" />
+}
+
+@code {
+    private const int Size = 50;
+
+    private static readonly Choice<string>[] Outcomes = [new("", "All"), new("errors", "Failed"), new("prevented", "Prevented"), new("policy", "Policy")];
+
+    [SupplyParameterFromQuery] public string? Tool { get; set; }
+
+    [SupplyParameterFromQuery] public string? Outcome { get; set; }
+
+    [SupplyParameterFromQuery] public string? Session { get; set; }
+
+    [SupplyParameterFromQuery] public string? Text { get; set; }
+
+    [SupplyParameterFromQuery] public int Page { get; set; }
+
+    [SupplyParameterFromQuery] public long? Id { get; set; }
+
+    private int From => Math.Max(0, Page) * Size;
+
+    private string Query => $"&skip={From}&take={Size}{Part("tool", Tool)}{Part("outcome", Outcome)}{Part("session", Session)}{Part("text", Text)}";
+
+    private static string Part(string name, string? value) => string.IsNullOrEmpty(value) ? string.Empty : $"&{name}={Uri.EscapeDataString(value)}";
+
+    private void Opened(KeyboardEventArgs key, long id)
+    {
+        if (key.Key is "Enter" or " ")
+            Show(id: id);
+    }
+
+    private void Show(string? tool = null, string? outcome = null, string? session = null, string? text = null, int? page = null, long? id = null)
+    {
+        var changes = new Dictionary<string, object?>();
+
+        if (tool is not null)
+            changes["tool"] = Kept(tool);
+
+        if (outcome is not null)
+            changes["outcome"] = Kept(outcome);
+
+        if (session is not null)
+            changes["session"] = Kept(session);
+
+        if (text is not null)
+            changes["text"] = Kept(text);
+
+        if (id is null)
+            changes["page"] = page is > 0 ? page : null;
+
+        changes["id"] = id is > 0 ? id : null;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(changes));
+    }
+
+    private static string? Kept(string value) => value.Length is 0 ? null : value;
+}

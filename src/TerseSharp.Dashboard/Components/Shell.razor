@@ -1,0 +1,113 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject LiveState Live
+@inject Browser Browser
+
+<div class="shell">
+    <aside class="rail">
+        <a class="brand" href="">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6" /></svg>
+            <span>TerseSharp</span>
+        </a>
+        <nav aria-label="Pages">
+            @foreach (var place in Places)
+            {
+                <NavLink href="@place.Address" Match="@(place.Address.Length is 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)" title="@place.Name" data-testid="@($"nav-{place.Name.ToLowerInvariant()}")">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@place.Icon" /></svg>
+                    <span>@place.Name</span>
+                </NavLink>
+            }
+        </nav>
+        <button type="button" class="theme" @onclick="SwitchThemeAsync" data-testid="theme" aria-label="Switch between light and dark">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></svg>
+            <span>@(theme is "dark" ? "Dark" : "Light")</span>
+        </button>
+    </aside>
+
+    <div class="stage">
+        <header class="bar">
+            <Segmented TValue="int" Label="Period" Name="days" Options="Periods" Value="Live.Days" ValueChanged="Live.ShowDaysAsync" />
+            <LiveView TReport="RepositoryList" Path="api/repositories" Type="DashboardJson.Default.RepositoryList" Quiet>
+                <ChildContent Context="list">
+                    <select aria-label="Repository" data-testid="repository" value="@Live.Repository" @onchange="ChooseAsync">
+                        <option value="">All repositories</option>
+                        @foreach (var row in list.Rows)
+                        {
+                            <option @key="row.Key" value="@row.Key">@row.Name</option>
+                        }
+                    </select>
+                </ChildContent>
+            </LiveView>
+            <button type="button" class="pulse @Live.Link.ToString().ToLowerInvariant() @(Live.Paused ? "paused" : null)" data-testid="live" aria-pressed="@(Live.Paused ? "true" : "false")" @onclick="() => Live.PauseAsync(!Live.Paused)">
+                <i></i>@State
+            </button>
+        </header>
+
+        @if (Live.Link is Link.Unauthorized)
+        {
+            <EmptyState Name="unauthorized" Title="This tab has no valid key" Text="Every run of the dashboard has its own key. Open the address that 'terse dashboard' printed in your terminal." />
+        }
+        else
+        {
+            @if (Live.Link is Link.Lost)
+            {
+                <p class="banner serious" role="alert" data-testid="lost"><b>Connection lost.</b> The numbers below are the last ones received. Run 'terse dashboard' again if you stopped it.</p>
+            }
+            else if (Live is { Link: Link.Live, Recording: false })
+            {
+                <p class="banner" data-testid="not-recording"><b>Recording is off.</b> New calls are not stored. <a href="settings">Turn it on in Settings</a>.</p>
+            }
+
+            <main>@Body</main>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly PageLink[] Places =
+    [
+        new("Overview", "", "M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z"),
+        new("Calls", "calls", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"),
+        new("Sessions", "sessions", "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"),
+        new("Repositories", "repositories", "M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"),
+        new("Protection", "protection", "M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3Zm-3 9 2 2 4-4"),
+        new("Settings", "settings", "M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"),
+    ];
+
+    private static readonly Choice<int>[] Periods = [new(1, "24 h"), new(7, "7 days"), new(30, "30 days"), new(90, "90 days"), new(0, "All")];
+
+    private readonly CancellationTokenSource closing = new();
+
+    private IDisposable? watch;
+    private string theme = "light";
+
+    private string State => Live switch
+    {
+        { Link: Link.Lost } => "Offline",
+        { Link: Link.Unauthorized } => "No key",
+        { Paused: true } => "Paused",
+        { Link: Link.Live } => "Live",
+        _ => "Connecting",
+    };
+
+    public void Dispose()
+    {
+        watch?.Dispose();
+        closing.Cancel();
+        closing.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        watch = Live.Watch(() => InvokeAsync(StateHasChanged));
+        theme = await Browser.ThemeAsync(closing.Token);
+
+        await Live.FollowAsync(closing.Token);
+    }
+
+    private Task ChooseAsync(ChangeEventArgs change) => Live.ShowRepositoryAsync(change.Value as string ?? string.Empty);
+
+    private async Task SwitchThemeAsync() => theme = await Browser.SwitchThemeAsync(closing.Token);
+
+    private sealed record PageLink(string Name, string Address, string Icon);
+}

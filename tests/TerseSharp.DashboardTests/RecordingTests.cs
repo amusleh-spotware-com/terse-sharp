@@ -1,0 +1,204 @@
+using System.Text.Json;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using static TerseSharp.DashboardTests.DashboardSite;
+
+namespace TerseSharp.DashboardTests;
+
+public sealed class RecordingTests(DashboardBrowser browser) : IDisposable
+{
+    private const string Source = "namespace Shop;\n\npublic static class Cart\n{\n    public static int Total(int first, int second) => first + second;\n}\n";
+    private const string Outline = "get_file_outline";
+
+    private readonly DashboardHome home = new();
+
+    public void Dispose() => home.Dispose();
+
+    [Fact]
+    public async Task WhileOff_ARunningServerWritesNothing_AndSwitchedOnItRecordsTheNextCall()
+    {
+        await PrepareAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, Outline, new() { ["path"] = "Cart.cs" });
+        Assert.False(Directory.Exists(DashboardFolder.Root(home.Path)));
+
+        await home.EnableAsync();
+        await CallAsync(client, Outline, new() { ["path"] = "Cart.cs" });
+
+        Assert.Equal([Outline], (await RecordedAsync()).Select(static call => call.Tool));
+    }
+
+    [Fact]
+    public async Task Read_IsMeasuredAgainstTheWholeFileOncePerSession()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        var answer = await CallAsync(client, Outline, new() { ["path"] = "Cart.cs" });
+
+        await CallAsync(client, "get_symbol_source", new() { ["symbolId"] = "Cart.Total" });
+        await CallAsync(client, "search_text", new() { ["query"] = "Total" });
+        await CallAsync(client, "read_text", new() { ["path"] = "Cart.cs", ["lines"] = "1-2" });
+
+        var calls = await RecordedAsync();
+
+        Assert.Equal([Source.Length, 0, null, 0], calls.Select(static call => call.BaselineCharacters));
+        Assert.Equal(answer.Length, calls[0].OutputCharacters);
+        Assert.Equal(calls[0].Arguments.Length, calls[0].InputCharacters);
+        Assert.Equal("{\"path\":\"Cart.cs\"}", calls[0].Arguments);
+        Assert.Equal(answer, calls[0].Answer);
+        Assert.All(calls, call => Assert.Equal((home.Shop, "dashboard-tests", "ok"), (call.Repository, call.Client, call.Outcome)));
+        Assert.Single(calls.Select(static call => call.Session).Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ClippedRead_ClaimsNoSaving_AndItsContinuationNoLoss()
+    {
+        const int Characters = 90_000;
+
+        await PrepareAsync();
+        await File.WriteAllTextAsync(Path.Join(home.Shop, "big.json"), string.Concat(Enumerable.Repeat("\"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\",\n", Characters / 11)), TestContext.Current.CancellationToken);
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, "read_text", new() { ["path"] = "big.json" });
+        await CallAsync(client, "read_text", new() { ["path"] = "big.json", ["startLine"] = 7_000 });
+
+        Assert.All(await RecordedAsync(), static call => Assert.Equal(call.OutputCharacters, call.BaselineCharacters));
+    }
+
+    [Fact]
+    public async Task Input_IsCountedAsItWasSent()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, "search_text", new() { ["query"] = "List<int> a = 'q' + \u00e9 && b;" });
+
+        var call = Assert.Single(await RecordedAsync());
+
+        Assert.Equal("{\"query\":\"List<int> a = 'q' + \u00e9 && b;\"}", call.Arguments);
+        Assert.Equal(call.Arguments.Length, call.InputCharacters);
+    }
+
+    [Fact]
+    public async Task DryRun_IsNoPolicyFinding_BecauseNothingLanded()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        await using var client = await ServedAsync();
+        var edit = new Dictionary<string, object?> { ["typeSymbolId"] = "Cart", ["declaration"] = "// adds one\npublic static int Next(int value) => value + 1;" };
+
+        await CallAsync(client, "add_member", new(edit) { ["dryRun"] = true });
+        await CallAsync(client, "add_member", edit);
+
+        Assert.Equal([0, 1], (await RecordedAsync()).Select(static call => call.Findings.Length));
+    }
+
+    [Fact]
+    public async Task UnreadableFolder_NeverBreaksAToolCall()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        using var closed = new ClosedFolder(DashboardFolder.Root(home.Path));
+        await using var client = await ServedAsync();
+
+        Assert.Contains("Cart", await CallAsync(client, Outline, new() { ["path"] = "Cart.cs" }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CapturedText_StopsAtTheLimit_AndTheCountsStayWhole()
+    {
+        await PrepareAsync();
+        await SettingsFile.WriteAsync(home.Path, DashboardSettings.Default with { Enabled = true, CapturedCharacters = 5 }, TestContext.Current.CancellationToken);
+        await using var client = await ServedAsync();
+
+        await CallAsync(client, Outline, new() { ["path"] = "Cart.cs" });
+
+        var call = Assert.Single(await RecordedAsync());
+
+        Assert.Equal("{\"pat", call.Arguments);
+        Assert.Equal(5, call.Answer.Length);
+        Assert.True(call.OutputCharacters > 5);
+    }
+
+    [Fact]
+    public async Task RealSession_WithAMeasuredBuildABrokenEditAPolicyRejectionAndABlockedTool_AppearsOnTheOpenPage()
+    {
+        await using var site = await StartAsync(browser, static _ => Task.CompletedTask);
+
+        await PrepareAsync(site.Home);
+        await File.WriteAllTextAsync(Path.Join(site.Home.Shop, ".terse.json"), """{ "policy": { "rules": { "comments": "reject" } } }""", TestContext.Current.CancellationToken);
+        await site.OpenAsync("protection");
+        await Expect(site.Tile("tile-broken")).ToHaveTextAsync("0");
+
+        await using var client = await ServedAsync(site.Home);
+
+        await CallAsync(client, "replace_symbol_body", new() { ["symbolId"] = "Cart.Total", ["body"] = "=> Missing()" });
+        await CallAsync(client, "add_member", new() { ["typeSymbolId"] = "Cart", ["declaration"] = "// adds one\npublic static int Next(int value) => value + 1;" });
+        await CallAsync(client, "build", []);
+        await BlockedAsync(site.Home, "dotnet build");
+
+        await Expect(site.Tile("tile-broken")).ToHaveTextAsync("1");
+        await Expect(site.Tile("tile-rejected")).ToHaveTextAsync("1");
+        await Expect(site.Tile("tile-blocked")).ToHaveTextAsync("1");
+        await Expect(site.Find("finding")).ToContainTextAsync("comments");
+        await Expect(site.Find("finding")).ToContainTextAsync("Rejected");
+        await Expect(site.Find("block")).ToContainTextAsync("dotnet build");
+
+        await site.Find("nav-sessions").ClickAsync();
+        await Expect(site.Find("session")).ToContainTextAsync("Running");
+        await site.Find("nav-calls").ClickAsync();
+        await site.Find("call").First.ClickAsync();
+        await Expect(site.Find("baseline")).ToContainTextAsync("saved");
+    }
+
+    private Task PrepareAsync() => PrepareAsync(home);
+
+    private static async Task PrepareAsync(DashboardHome home)
+    {
+        await File.WriteAllTextAsync(Path.Join(home.Shop, "Cart.cs"), Source, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(home.Shop, "Shop.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>", TestContext.Current.CancellationToken);
+    }
+
+    private Task<McpClient> ServedAsync() => ServedAsync(home);
+
+    private static Task<McpClient> ServedAsync(DashboardHome home) => McpClient.CreateAsync(
+        new StdioClientTransport(new()
+        {
+            Command = "dotnet",
+            Arguments = [DashboardProcess.Assembly, "serve", "--workspace", Path.Join(home.Shop, "Shop.csproj")],
+            WorkingDirectory = home.Shop,
+            EnvironmentVariables = new Dictionary<string, string?> { ["TERSE_HOME"] = home.Path, ["TERSE_UPDATE"] = "0", ["TERSE_FIRST_NOTICE"] = "0", ["CLAUDE_CONFIG_DIR"] = null },
+        }),
+        new() { ClientInfo = new() { Name = "dashboard-tests", Version = "1" } },
+        cancellationToken: TestContext.Current.CancellationToken);
+
+    private static async Task<string> CallAsync(McpClient client, string tool, Dictionary<string, object?> arguments)
+    {
+        var result = await client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+        return Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+    }
+
+    private static async Task BlockedAsync(DashboardHome home, string command)
+    {
+        using var guard = DashboardProcess.Launched(home.Path, ["guard"]);
+
+        await guard.StandardInput.WriteAsync(JsonSerializer.Serialize(new { tool_name = "Bash", session_id = "abc", cwd = home.Shop, tool_input = new { command } }));
+        guard.StandardInput.Close();
+        await guard.WaitForExitAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<IReadOnlyList<CallEvent>> RecordedAsync()
+    {
+        using var index = new UsageIndex(home.Path);
+        var snapshot = await index.RefreshedAsync(TestContext.Current.CancellationToken);
+        var calls = await Task.WhenAll(snapshot.Calls.Select(static entry => UsageIndex.WholeAsync(entry.Line, TestContext.Current.CancellationToken)));
+
+        return [.. calls.OfType<CallEvent>()];
+    }
+}

@@ -16,6 +16,9 @@
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DashboardFolder>$(MSBuildThisFileDirectory)../TerseSharp.Dashboard/obj/site/</DashboardFolder>
+    <DashboardStamp>$(DashboardFolder)published.stamp</DashboardStamp>
+    <DashboardForeignProperties>RuntimeIdentifier;RuntimeIdentifiers;SelfContained;TerseRidPackages;PublishReadyToRun;OutDir;OutputPath;TargetFramework;PackageOutputPath;NoBuild;UseAppHost;ToolPackageRuntimeIdentifiers</DashboardForeignProperties>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TerseRidPackages)' == 'true'">
     <ToolPackageRuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64;any</ToolPackageRuntimeIdentifiers>
@@ -43,5 +46,23 @@
   <ItemGroup>
     <InternalsVisibleTo Include="TerseSharp.UnitTests" />
     <InternalsVisibleTo Include="TerseSharp.E2ETests" />
+    <InternalsVisibleTo Include="TerseSharp.DashboardTests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TerseSharp.Dashboard/TerseSharp.Dashboard.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(DashboardForeignProperties)" Private="false" />
+    <DashboardInput Include="../TerseSharp.Dashboard/**/*" Exclude="../TerseSharp.Dashboard/bin/**;../TerseSharp.Dashboard/obj/**" />
+    <Compile Include="../TerseSharp.Dashboard/Contracts/*.cs" LinkBase="Dashboard/Contracts" />
+    <DashboardInput Include="../../Directory.Build.props;../../Directory.Packages.props;../../global.json;$(MSBuildThisFileFullPath)" />
+  </ItemGroup>
+  <Target Name="PublishDashboard" BeforeTargets="AssignTargetPaths" Inputs="@(DashboardInput)" Outputs="$(DashboardStamp)" Condition="'$(DesignTimeBuild)' != 'true'">
+    <RemoveDir Directories="$(DashboardFolder)" />
+    <MSBuild Projects="../TerseSharp.Dashboard/TerseSharp.Dashboard.csproj" Targets="Publish" Properties="Configuration=Release;PublishDir=$(DashboardFolder)" RemoveProperties="$(DashboardForeignProperties)" />
+    <Touch Files="$(DashboardStamp)" AlwaysCreate="true" />
+  </Target>
+  <Target Name="IncludeDashboard" AfterTargets="PublishDashboard" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <DashboardAsset Include="$(DashboardFolder)wwwroot/**/*.br" Exclude="$(DashboardFolder)wwwroot/**/*.map.br;$(DashboardFolder)wwwroot/**/icudt*.br" />
+      <Content Include="@(DashboardAsset)" Link="dashboard/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
+    </ItemGroup>
+  </Target>
 </Project>

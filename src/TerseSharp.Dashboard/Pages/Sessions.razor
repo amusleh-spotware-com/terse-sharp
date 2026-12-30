@@ -1,0 +1,40 @@
+@page "/sessions"
+
+<PageTitle>Sessions - TerseSharp</PageTitle>
+
+<LiveView TReport="SessionList" Path="api/sessions" Type="DashboardJson.Default.SessionList">
+    <ChildContent Context="list">
+        @if (list.Rows.IsEmpty)
+        {
+            <EmptyState Name="no-sessions" Title="No sessions in this period" Text="A session is one run of the terse server, from start to exit." />
+        }
+        else
+        {
+            <section class="card flush">
+                <table class="rows" data-testid="sessions">
+                    <thead>
+                        <tr><th>Last call</th><th>Client</th><th>Repositories</th><th class="number">Length</th><th class="number">Calls</th><th class="number">Failed</th><th class="number">Out</th><th class="number">Saved</th><th class="number">Prevented</th><th class="number">Tool list</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in list.Rows)
+                        {
+                            <tr @key="row.Id" data-testid="session">
+                                <td data-label="Last call"><a href="@($"calls?session={row.Id}")">@Show.Time(row.Last)</a> @if (row.Live) { <Badge Text="Running" Tone="good" /> }</td>
+                                <td data-label="Client">@row.Client<small>terse @row.Version</small></td>
+                                <td data-label="Repositories">@string.Join(", ", row.Repositories)</td>
+                                <td class="number" data-label="Length">@Show.Duration((row.Last - row.Started).TotalMilliseconds)</td>
+                                <td class="number" data-label="Calls">@Show.Number(row.Totals.Calls)</td>
+                                <td class="number" data-label="Failed">@Show.Number(row.Totals.Errors)</td>
+                                <td class="number" data-label="Out">@Show.Number(row.Totals.Tokens.Output)</td>
+                                <td class="number" data-label="Saved">@Show.Number(row.Totals.Tokens.Saved)</td>
+                                <td class="number" data-label="Prevented">@Show.Number(row.Totals.Protection.Prevented)</td>
+                                <td class="number" data-label="Tool list">@Show.Number(row.SurfaceTokens)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+            <p class="note">Tool list is what the tool descriptions cost if the client loads them all. It is not taken off the saved figure, because many clients load only the tools they use. Blocked built-in tools are counted per repository, not per session.</p>
+        }
+    </ChildContent>
+</LiveView>

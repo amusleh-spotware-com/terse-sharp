@@ -1,0 +1,39 @@
+<section class="card @Class" data-testid="@($"card-{Name}")">
+    <header>
+        <div>
+            <h2>@Title</h2>
+            @if (Subtitle.Length > 0)
+            {
+                <p>@Subtitle</p>
+            }
+        </div>
+        @if (Table is not null)
+        {
+            <button type="button" class="ghost" aria-pressed="@(asTable ? "true" : "false")" data-testid="@($"table-{Name}")" @onclick="() => asTable = !asTable">@(asTable ? "Chart" : "Table")</button>
+        }
+    </header>
+    @if (asTable && Table is not null)
+    {
+        <div class="scroll">@Table</div>
+    }
+    else
+    {
+        @ChildContent
+    }
+</section>
+
+@code {
+    private bool asTable;
+
+    [Parameter, EditorRequired] public required string Name { get; set; }
+
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter] public string Subtitle { get; set; } = string.Empty;
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter, EditorRequired] public required RenderFragment ChildContent { get; set; }
+
+    [Parameter] public RenderFragment? Table { get; set; }
+}

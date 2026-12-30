@@ -1,0 +1,113 @@
+@page "/repositories/{Key}"
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Repository - TerseSharp</PageTitle>
+
+<LiveView TReport="RepositoryDetail" Path="api/repository" Query="@($"&repo={Uri.EscapeDataString(Key)}")" Type="DashboardJson.Default.RepositoryDetail" Unscoped>
+    <ChildContent Context="detail">
+        @{
+            var totals = detail.Repository.Totals;
+        }
+        <div class="title">
+            <div>
+                <a href="repositories">Repositories</a>
+                <h1>@detail.Repository.Name</h1>
+                <p class="path">@detail.Repository.Path</p>
+            </div>
+            <ConfirmButton Name="clear-repository" Text="Delete recorded data" Question="Delete everything recorded for this repository?" OnConfirmed="ClearAsync" />
+        </div>
+        @if (fault is { } told)
+        {
+            <p class="banner serious" role="alert">@told</p>
+        }
+        <div class="tiles">
+            <StatTile Name="saved" Label="Tokens saved" Value="@Show.Number(totals.Tokens.Saved)" Note="@($"{Show.Number(totals.MeasuredCalls)} measured calls")" />
+            <StatTile Name="calls" Label="Calls" Value="@Show.Number(totals.Calls)" Note="@($"{Show.Number(totals.Sessions)} sessions")" />
+            <StatTile Name="rejections" Label="Edits rejected by policy" Value="@Show.Number(totals.Protection.PolicyRejections)" Note="nothing landed" />
+            <StatTile Name="warnings" Label="Policy warnings" Value="@Show.Number(totals.Protection.PolicyWarnings)" Note="landed with a warning" />
+        </div>
+
+        <div class="grid">
+            <section class="card half" data-testid="card-policy">
+                <header><div><h2>Policy</h2><p>What terse checks every edit here against</p></div><Badge Text="@State(detail.Policy)" Tone="@(detail.Policy.Failure is null ? detail.Policy.Active ? "good" : "plain" : "critical")" /></header>
+                <dl>
+                    <dt>Rules that reject</dt><dd data-testid="rejecting">@detail.Rules.Count(static rule => rule.Action is "reject")</dd>
+                    <dt>Rules that warn</dt><dd data-testid="warning-rules">@detail.Rules.Count(static rule => rule.Action is "warn")</dd>
+                    <dt>An agent may override</dt><dd>@(detail.Policy.AllowOverride ? "Yes" : "No")</dd>
+                </dl>
+                @if (detail.Policy.Failure is { } failure)
+                {
+                    <p class="banner serious" role="alert" data-testid="policy-failure">@failure</p>
+                }
+                @if (detail.Policy.Ignored.Length > 0)
+                {
+                    <p class="banner" data-testid="ignored"><b>Not understood:</b> @string.Join(", ", detail.Policy.Ignored)</p>
+                }
+            </section>
+
+            <section class="card half" data-testid="card-config">
+                <header><div><h2>Configuration</h2><p>The last file wins, key by key</p></div></header>
+                @if (detail.Files.IsEmpty)
+                {
+                    <p class="none" data-testid="no-config">No .terse.json applies here. The defaults do.</p>
+                }
+                @foreach (var file in detail.Files)
+                {
+                    <details @key="file.Path" data-testid="config-file">
+                        <summary><code>@file.Path</code>@if (file.Shared) { <Badge Text="Shared" /> }</summary>
+                        <pre>@file.Text</pre>
+                    </details>
+                }
+            </section>
+
+            <section class="card full flush" data-testid="card-rules">
+                <header>
+                    <div><h2>Rules</h2><p>@($"{detail.Rules.Count(static rule => rule.Hits > 0)} of {detail.Rules.Length} caught something in this period")</p></div>
+                    <Segmented TValue="string" Label="Rules" Name="rules" Options="Kinds" Value="kind" ValueChanged="value => kind = value" />
+                </header>
+                <RuleTable Rules="[.. detail.Rules.Where(Wanted)]" />
+            </section>
+        </div>
+    </ChildContent>
+</LiveView>
+
+@code {
+    private static readonly Choice<string>[] Kinds = [new("hits", "With hits"), new("reject", "Reject"), new("warn", "Warn"), new("security", "Security"), new("all", "All")];
+
+    private string kind = "hits";
+    private string? fault;
+
+    [Parameter] public required string Key { get; set; }
+
+    private static string State(PolicyState policy) => policy switch
+    {
+        { Failure: not null } => "Unreadable",
+        { Active: false } => "Off",
+        { Configured: true } => "Configured",
+        _ => "Defaults",
+    };
+
+    private bool Wanted(RuleUsage rule) => kind switch
+    {
+        "hits" => rule.Hits > 0,
+        "security" => rule.Security,
+        "all" => true,
+        _ => rule.Action == kind,
+    };
+
+    private async Task ClearAsync()
+    {
+        var answer = await Api.PostAsync("api/clear", new ClearRequest(Key), DashboardJson.Default.ClearRequest, DashboardJson.Default.ClearResult, CancellationToken.None);
+
+        fault = answer.Value switch
+        {
+            { Kept: 0 } => null,
+            null => answer.Message,
+            _ => "Some files are in use. Try again in a moment.",
+        };
+
+        if (fault is null)
+            Navigation.NavigateTo("repositories");
+    }
+}

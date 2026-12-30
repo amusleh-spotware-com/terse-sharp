@@ -1,0 +1,85 @@
+@typeparam TReport where TReport : class
+@implements IDisposable
+@inject ApiClient Api
+@inject LiveState Live
+
+@if (report is { } shown)
+{
+    <div class="view @(stale ? "stale" : null)">@ChildContent(shown)</div>
+}
+else if (fault is { } told && !Quiet)
+{
+    <EmptyState Name="fault" Title="Nothing to show" Text="@told" />
+}
+else if (!Quiet)
+{
+    <div class="loading" role="status">Loading</div>
+}
+
+@code {
+    private readonly CancellationTokenSource closing = new();
+
+    private IDisposable? watch;
+    private TReport? report;
+    private string? fault;
+    private (string Address, int Revision) asked;
+    private int turn;
+    private bool stale;
+
+    [Parameter, EditorRequired] public required string Path { get; set; }
+
+    [Parameter] public string Query { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public required JsonTypeInfo<TReport> Type { get; set; }
+
+    [Parameter, EditorRequired] public required RenderFragment<TReport> ChildContent { get; set; }
+
+    [Parameter] public bool Quiet { get; set; }
+
+    [Parameter] public bool Unscoped { get; set; }
+
+    [Parameter] public int Revision { get; set; }
+
+    private (string Address, int Revision) Wanted => ($"{Path}?{(Unscoped ? $"days={Live.Days}" : Live.Scope)}{Query}", Revision);
+
+    public void Dispose()
+    {
+        watch?.Dispose();
+        closing.Cancel();
+        closing.Dispose();
+    }
+
+    protected override void OnInitialized() => watch = Live.Watch(() => InvokeAsync(LoadAsync));
+
+    protected override Task OnParametersSetAsync() => asked == Wanted ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            if (!closing.IsCancellationRequested)
+                await ShowAsync(++turn);
+        }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested)
+        {
+            return;
+        }
+    }
+
+    private async Task ShowAsync(int mine)
+    {
+        stale = asked != Wanted;
+        asked = Wanted;
+        StateHasChanged();
+
+        var answer = await Api.GetAsync(asked.Address, Type, closing.Token);
+
+        if (mine != turn)
+            return;
+
+        report = answer.Reach is Reach.Unreachable ? report : answer.Value;
+        fault = answer.Value is null ? answer.Message : null;
+        stale = false;
+        StateHasChanged();
+    }
+}

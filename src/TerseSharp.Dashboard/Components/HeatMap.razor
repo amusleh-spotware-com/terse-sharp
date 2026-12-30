@@ -1,0 +1,38 @@
+<div class="heat" role="img" aria-label="Calls by weekday and hour" @onpointerleave="() => active = null">
+    @foreach (var day in Week)
+    {
+        <span class="day">@day.ToString()[..3]</span>
+        @foreach (var load in Loads.Where(load => load.Day == day))
+        {
+            <i @key="load" class="level-@Level(load.Calls)" data-testid="@($"heat-{(int)load.Day}-{load.Hour}")" @onpointerenter="() => active = load" @onpointerdown="() => active = load"></i>
+        }
+    }
+    <span></span>
+    @for (var hour = 0; hour < 24; hour++)
+    {
+        <span class="hour">@(hour % 6 is 0 ? hour.ToString("00", CultureInfo.InvariantCulture) : null)</span>
+    }
+</div>
+<p class="readout" role="status" data-testid="heat-readout">
+    @if (active is { } shown)
+    {
+        <b>@Show.Number(shown.Calls) calls</b> @($"{shown.Day}, {shown.Hour:00}:00 to {shown.Hour + 1:00}:00")
+    }
+    else
+    {
+        <span>Fewer</span> <i class="level-0"></i> <i class="level-1"></i> <i class="level-2"></i> <i class="level-3"></i> <i class="level-4"></i> <span>More, up to @Show.Number(highest) calls</span>
+    }
+</p>
+
+@code {
+    private static readonly DayOfWeek[] Week = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private HourLoad? active;
+    private int highest;
+
+    [Parameter, EditorRequired] public required IReadOnlyList<HourLoad> Loads { get; set; }
+
+    protected override void OnParametersSet() => highest = Loads.Select(static load => load.Calls).DefaultIfEmpty().Max();
+
+    private int Level(int calls) => calls is 0 ? 0 : (int)Math.Ceiling((double)calls / highest * 4);
+}

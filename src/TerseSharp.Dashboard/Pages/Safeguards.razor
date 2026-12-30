@@ -1,0 +1,130 @@
+@page "/protection"
+@inject LiveState Live
+
+<PageTitle>Protection - TerseSharp</PageTitle>
+
+<LiveView TReport="ProtectionReport" Path="api/protection" Type="DashboardJson.Default.ProtectionReport">
+    <ChildContent Context="report">
+        @{
+            var guarded = report.Current.Protection;
+            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket.Start, Live.Days))];
+            IReadOnlyList<ChartSeries> prevented =
+            [
+                new("Built-in tool blocked", "var(--series-1)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.BlockedTools)]),
+                new("Edit rolled back", "var(--series-2)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.BrokenEdits)]),
+                new("Rejected by policy", "var(--series-3)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.PolicyRejections)]),
+                new("Unsafe call refused", "var(--series-4)", [.. report.Timeline.Select(static bucket => (double)bucket.Protection.RefusedGuesses)]),
+            ];
+            var findings = report.Findings.Where(row => !securityOnly || row.Security).Take(shownFindings).ToArray();
+        }
+        <div class="tiles">
+            <StatTile Name="broken" Label="Edits rolled back" Value="@Show.Number(guarded.BrokenEdits)" Note="they would not have compiled" />
+            <StatTile Name="rejected" Label="Edits rejected by policy" Value="@Show.Number(guarded.PolicyRejections)" Note="nothing landed" />
+            <StatTile Name="warned" Label="Policy warnings" Value="@Show.Number(guarded.PolicyWarnings)" Note="landed with a warning" />
+            <StatTile Name="security" Label="Security findings" Value="@Show.Number(guarded.SecurityFindings)" Note="rejected or warned" />
+            <StatTile Name="blocked" Label="Built-in tools blocked" Value="@Show.Number(guarded.BlockedTools)" Note="the guard named a terse tool instead" />
+            <StatTile Name="refused" Label="Unsafe calls refused" Value="@Show.Number(guarded.RefusedGuesses)" Note="ambiguous, outside the repository or stale" />
+        </div>
+
+        <div class="grid">
+            <ChartCard Name="prevented" Class="full" Title="Mistakes prevented" Subtitle="By what stopped them">
+                <ChildContent>
+                    <TimeChart Label="Mistakes prevented" Labels="labels" Series="prevented" Stacked />
+                </ChildContent>
+                <Table>
+                    <SeriesTable Labels="labels" Series="prevented" />
+                </Table>
+            </ChartCard>
+
+            <section class="card" data-testid="card-caught">
+                <header><div><h2>Rules that caught something</h2><p>Rejected, warned and overridden</p></div></header>
+                <BarList Rows="Caught(report)" />
+            </section>
+
+            <section class="card" data-testid="card-refusals">
+                <header><div><h2>Why calls failed</h2><p>Error the tool answered</p></div></header>
+                <BarList Rows="Refusals(report)" />
+            </section>
+
+            <section class="card" data-testid="card-replacements">
+                <header><div><h2>What the guard pointed to</h2><p>The terse tool named instead</p></div></header>
+                <BarList Rows="Replacements(report)" />
+            </section>
+
+            <section class="card full flush" data-testid="card-findings">
+                <header>
+                    <div><h2>Policy findings</h2><p>Newest first, 200 at most</p></div>
+                    <label class="switch"><input type="checkbox" data-testid="security-only" checked="@securityOnly" @onchange="change => securityOnly = change.Value is true" /><i></i>Security only</label>
+                </header>
+                @if (findings.Length is 0)
+                {
+                    <p class="none" data-testid="no-findings">No finding in this period.</p>
+                }
+                else
+                {
+                    <table class="rows" data-testid="findings">
+                        <thead><tr><th>When</th><th>Rule</th><th>Verdict</th><th>Where</th><th>What</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in findings)
+                            {
+                                <tr @key="row" data-testid="finding">
+                                    <td data-label="When"><a href="@($"calls?id={row.CallId}")">@Show.Time(row.At)</a></td>
+                                    <td data-label="Rule"><b>@row.Key</b> @if (row.Key != row.Finding.Id) { <small>@row.Finding.Id</small> } @if (row.Security) { <Badge Text="Security" Tone="security" /> }</td>
+                                    <td data-label="Verdict"><Badge Text="@($"{row.Finding.Verdict}{(row.Finding.Count > 1 ? $" x{row.Finding.Count}" : null)}")" Tone="@Badge.Verdict(row.Finding.Verdict)" /></td>
+                                    <td data-label="Where"><code>@row.Finding.Place</code><small>@row.Repository, by @row.Tool</small></td>
+                                    <td data-label="What">@row.Finding.Text</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (report.Findings.Length > shownFindings)
+                    {
+                        <footer class="pager"><button type="button" class="ghost" data-testid="more-findings" @onclick="() => shownFindings = int.MaxValue">Show all</button></footer>
+                    }
+                }
+            </section>
+
+            <section class="card full flush" data-testid="card-blocks">
+                <header><div><h2>Blocked built-in tools</h2><p>What the agent tried before it was sent to terse</p></div></header>
+                @if (report.Blocks.IsEmpty)
+                {
+                    <p class="none" data-testid="no-blocks">None in this period. The guard is installed with 'terse install --guard'.</p>
+                }
+                else
+                {
+                    <table class="rows" data-testid="blocks">
+                        <thead><tr><th>When</th><th>Tool</th><th>Tried</th><th>Use instead</th><th>Repository</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in report.Blocks.Take(MostBlocks))
+                            {
+                                <tr data-testid="block">
+                                    <td data-label="When">@Show.Time(row.At)</td>
+                                    <td data-label="Tool">@row.Tool</td>
+                                    <td data-label="Tried"><code>@row.Text</code></td>
+                                    <td data-label="Use instead"><b>@row.Replacement</b></td>
+                                    <td data-label="Repository">@row.Repository</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        </div>
+    </ChildContent>
+</LiveView>
+
+@code {
+    private const int MostBlocks = 50;
+
+    private bool securityOnly;
+    private int shownFindings = 25;
+
+    private static BarList.Bar[] Caught(ProtectionReport report) =>
+        [.. report.Rules.Select(static rule => new BarList.Bar(rule.Key, rule.Hits, Show.Number(rule.Hits), "calls?outcome=policy"))];
+
+    private static BarList.Bar[] Refusals(ProtectionReport report) =>
+        [.. report.Refusals.Select(static row => new BarList.Bar(Show.Words(row.Name), row.Count, Show.Number(row.Count), $"calls?text={row.Name}"))];
+
+    private static BarList.Bar[] Replacements(ProtectionReport report) =>
+        [.. report.Replacements.Select(static row => new BarList.Bar(row.Name, row.Count, Show.Number(row.Count), $"calls?tool={row.Name}"))];
+}

@@ -1,5 +1,6 @@
 using System.CommandLine;
 using TerseSharp.Server;
+using TerseSharp.Server.Dashboard;
 using TerseSharp.Server.Reports;
 
 return GuardEntry.Route(args) is { } hook
@@ -93,6 +94,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
         doctor,
         update,
         ReportCommand.Create(),
+        DashboardCommand.Create(),
         call,
     };
 

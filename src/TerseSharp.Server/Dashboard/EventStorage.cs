@@ -1,0 +1,76 @@
+using TerseSharp.Dashboard.Contracts;
+
+namespace TerseSharp.Server.Dashboard;
+
+internal static class EventStorage
+{
+    private const long BytesPerMegabyte = 1024 * 1024;
+
+    private static readonly EnumerationOptions Whole = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
+
+    public static FileInfo[] Files(string home)
+    {
+        var root = new DirectoryInfo(DashboardFolder.Events(home));
+
+        return root.Exists ? [.. root.EnumerateFiles(EventLog.Pattern, Whole)] : [];
+    }
+
+    public static StorageUse Measured(string home)
+    {
+        var files = Files(home);
+
+        return new(
+            DashboardFolder.Root(home),
+            files.Length,
+            files.Sum(static file => file.Length),
+            files is [] ? null : new DateTimeOffset(files.Min(static file => file.LastWriteTimeUtc)));
+    }
+
+    public static ClearResult Limited(string home, DashboardSettings settings, DateTimeOffset now) =>
+        Deleted(Excess([.. Files(home).OrderByDescending(static file => file.LastWriteTimeUtc)], settings, now));
+
+    public static async Task<ClearResult> ClearedAsync(string home, string? key, CancellationToken cancellationToken)
+    {
+        var result = Deleted(Files(home).Where(file => key is null || string.Equals(file.Directory?.Name, key, StringComparison.Ordinal)));
+
+        if (result.Deleted > 0)
+            await AtomicWrite.TextAsync(DashboardFolder.Cleared(home), Guid.NewGuid().ToString(), workspaceDocument: false, cancellationToken).ConfigureAwait(false);
+
+        return result;
+    }
+
+    private static IEnumerable<FileInfo> Excess(FileInfo[] newestFirst, DashboardSettings settings, DateTimeOffset now)
+    {
+        var oldest = now.UtcDateTime - TimeSpan.FromDays(settings.Days);
+        var room = settings.Megabytes * BytesPerMegabyte;
+
+        foreach (var (index, file) in newestFirst.Index())
+        {
+            room -= file.Length;
+
+            if (file.LastWriteTimeUtc < oldest || (index > 0 && room < 0))
+                yield return file;
+        }
+    }
+
+    private static ClearResult Deleted(IEnumerable<FileInfo> files)
+    {
+        var outcomes = files.Select(Gone).CountBy(static gone => gone).ToDictionary();
+
+        return new(outcomes.GetValueOrDefault(true), outcomes.GetValueOrDefault(false));
+    }
+
+    private static bool Gone(FileInfo file)
+    {
+        try
+        {
+            file.Delete();
+
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

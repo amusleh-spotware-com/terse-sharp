@@ -26,6 +26,34 @@ own. It works with Claude Code, Cursor, VS Code, Windsurf and any MCP client ove
 licence, no API key. It runs on the .NET 11 runtime; a solution pinned to the .NET 10 SDK still loads.
 `terse doctor` checks the setup.
 
+## 📊 Dashboard
+
+**See what TerseSharp does for you, live, on your own machine.** Off until you turn it on.
+
+```bash
+terse dashboard enable    # start recording, in every running server too
+terse dashboard           # open the dashboard in your browser
+```
+
+![The dashboard overview with sample data](https://raw.githubusercontent.com/amusleh-spotware-com/terse-sharp/main/docs/dashboard-light.png)
+
+![Dashboard graphs with sample data](https://raw.githubusercontent.com/amusleh-spotware-com/terse-sharp/main/docs/dashboard-graphs-light.png)
+
+| Page | What it answers |
+|---|---|
+| **Overview** | How many tokens did I save, and what went in and out? |
+| **Calls** | What did the agent send, and what did it get back? |
+| **Sessions** | What did each run of the server do, and is it still running? |
+| **Repositories** | Which `.terse.json` files apply, and which policy rules caught something? |
+| **Protection** | Which mistakes never landed: rolled-back edits, policy rejections, security findings, blocked built-in tools? |
+| **Settings** | How long and how much to keep, and buttons to delete it. |
+
+It is a small Blazor WebAssembly app inside the tool, for Windows, macOS and Linux. It listens on `localhost` only, each run has its
+own key, and nothing is sent anywhere. A call counts as a saving only when the built-in cost is known; the rest is shown as not
+measured. Events live in `~/.terse/dashboard`, 30 days and 64 MB at most, with the first 2,000 characters of each input and answer -
+set that to 0 in Settings to keep none of it. `--port` picks the port and `--no-browser` only prints the address;
+`terse dashboard disable` stops recording and `terse dashboard clear` deletes what was recorded.
+
 ## 📣 Report a problem
 
 **A tool answered wrong, crashed or wasted your time? Your own agent finds it and writes the report.**

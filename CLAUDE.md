@@ -154,7 +154,9 @@ until it passes.
 ## Architecture
 
 Two projects, one rule between them: **`TerseSharp.Core` holds all logic, `TerseSharp.Server` holds
-only MCP plumbing.**
+only MCP plumbing.** Beside them, `TerseSharp.Dashboard` is the Blazor WebAssembly page of
+`terse dashboard`; no .NET project references its assembly, the server only links its `Contracts/` - see the
+dashboard gate below.
 
 The tool surface is **86 tools**. `src/TerseSharp.Core` — Roslyn services, each a static class returning `Result<string>` or a
 formatted string: `OutlineService`, `SourceService`, `SymbolSearch`, `ReferenceService`,
@@ -175,6 +177,8 @@ from the tool list and `TerseErrorCode`, versions and numbers, never text from a
 `ToolProfile` + `ToolSettings` + `ToolGroups` (what `tools/list` advertises: the `--tools`
 profile, the workspace's own markup families, and the project's checked-in `.terse.json`, whose
 group names are reflected off the `[McpServerToolType]` classes),
+`Dashboard/` (`terse dashboard`: `UsageRecorder` and `BlockRecorder` write events, `UsageIndex` reads them, `*Reports` turn them
+into the contracts the page shows - linked from `src/TerseSharp.Dashboard/Contracts` - and `DashboardHost` serves both),
 `Tools/*.cs` (the `[McpServerToolType]` classes), `ClientRegistrar` + `Doctor` + `SkillAsset`
 (installs into `~/.claude.json` or `$CLAUDE_CONFIG_DIR`, Cursor, VS Code, Windsurf; `SKILL.md`,
 `REPORT_SKILL.md`, the user-started `/terse-report`, and `POLICY_SKILL.md`, `/terse-policy`, are embedded resources), `DotnetRunner`, `GitRunner` and `GitHubIssues` (the **three** deliberate shell-outs: `dotnet build`/`dotnet test`,
@@ -349,6 +353,40 @@ beat the one it splits, not merely be useful.
    (a separate pure-Markdown copy — nuget.org does not render the GitHub README's HTML).
 8. **If the tool replaces a built-in or a shell command, extend `ToolGuard` in the same commit** — see
    the gate directly below.
+
+9. **Decide what the dashboard shows for it** — the dashboard gate directly below.
+
+### 🚫 HARD GATE — the dashboard changes in the same commit as the server
+
+`terse dashboard` tells the user what the server did. A server change the dashboard does not know about
+makes it lie quietly: a tool that saves tokens counts as nothing, a new refusal counts as a plain failure,
+a new rule has no name. So before finishing **any** change to a tool, an error code, a policy rule or its
+printed line, the guard, a session or a setting, answer:
+
+> **"What does a user see about this on the dashboard, and is it still true?"**
+
+| You change | Then, in the same commit |
+|---|---|
+| a tool is added, renamed or removed | put it in a set of `SavingsLedger` when its built-in cost is **provable** (a whole file, or the text a child process printed), else in the matching list of `DashboardSyncTests`. Never estimate a baseline |
+| a `TerseErrorCode` | count it in `UsageFigures.Refused` when the refusal kept something wrong from happening, else list it in `PlainFailures` |
+| how a policy finding is printed | `PolicyLines` reads those lines back; `PolicyLinesTests` feeds it the server's own output |
+| a policy rule or group | nothing by hand - `RuleCatalog` derives it - but `security` marks what the page counts as a security finding |
+| a field of `src/TerseSharp.Dashboard/Contracts` | show it on a page; a figure nobody shows is not sent |
+| an endpoint of `DashboardApi` | use it on a page, and refuse a wrong key, a wrong body and an unknown id like the others |
+| a page, a control, a chart | a `data-testid` and a browser test in `tests/TerseSharp.DashboardTests` that asserts **values** |
+| a page, a command or an option of `terse dashboard` | `README.md` and `NUGET_README.md` name it |
+
+What may not change without a decision from the maintainer: it is **off by default**; the stdio server
+**opens no port and gets no web framework** (`HttpListener` in the separate `terse dashboard` process, no
+ASP.NET Core reference, which would add a runtime every user must have); every `/api/` request carries the
+key of the run; nothing leaves the machine; a saving is counted **only against a known cost**, and a loss
+stays visible as a negative number.
+
+`TerseSharp.Dashboard` is published by the `PublishDashboard` target of `TerseSharp.Server.csproj` into
+`dashboard/` beside `terse.dll`, Brotli files only. It is the one project under `src/` without
+`runtime-async=on`: the browser runs it on Mono, which has no runtime async. `InvariantTimezone` and AOT
+are left unset because they need the `wasm-tools` workload, which neither CI nor a contributor has. The
+browser tests drive an installed Chrome or Edge, and any console error or blocked request fails them.
 
 ### 🚫 HARD GATE — a tool that replaces a built-in ships with its guard row
 
@@ -724,7 +762,7 @@ member that does it — `get_type_outline System.MemoryExtensions contains=White
 | a new `ProcessStartInfo` switch | spawn through `ChildProcess.StartInfo`, and leave .NET 11's `InheritedHandles` and `KillOnParentExit` **unset** there: the list made MSBuild's BuildHost answer `RemoteInvocationException` on add-document edits in 4 of 4 full E2E runs (0 of 2 without), and the job object turned the windows CI leg red in 2 of 2 runs (`dotnet test`'s pipe outlived the drain grace) - `I905`; a process-start change is judged by full E2E runs and the CI matrix, never by a unit test |
 | `Process.GetProcessById` + `catch (ArgumentException)` | `Process.TryGetProcessById` |
 
-**`runtime-async=on` is set for every project under `src/` (`src/Directory.Build.props`) - the
+**`runtime-async=on` is set for every project under `src/` but the browser app (`src/Directory.Build.props`) - the
 maintainer's decision, and it stays on.** It removed every compiler-generated async state machine
 (`terse.dll` 388 to 0, `Core` 927 to 67, the rest iterators) and cut the IL of both assemblies by
 21-22% and the shipped ReadyToRun images by 9-10%. crossgen2 precompiles the runtime-async methods:
@@ -818,6 +856,11 @@ and being absent from it is the point:**
 | **every listing tool has a token budget** | `ToolCensusE2ETests.EveryProbedReadTool_StaysWithinItsTokenBudget` + `…EveryProcessSpawningTool_AnswersASuccessWithoutAHeaderAndWithinItsBudget` + `RazorToolsE2ETests.EveryProbedRazorReadTool_StaysWithinItsTokenBudget` | the `ToolCensus` probe catalogue, itself census-gated against `tools/list`; the Razor probes need the Razor fixture, so they are budgeted there; per-tool overrides live in `ToolCensus.BudgetOverrides`, reasoned and ratcheted |
 | **no build/test tool returns a warning unless `verbose=true`** (rule 4 above) | `BuildWarningsE2ETests.TheBuildAndTestFamily_IsDiscoveredFromTheAdvertisedSurface` + `…EveryBuildAndTestTool_HidesTheCompilerWarningsUnlessVerboseIsAsked` | `tools/list` — every tool declaring `configuration`, `targetFramework` **and** `properties` (`load_workspace` declares the first two and builds nothing), which is exactly `build`, `run_tests`, `rerun_failed`, `list_tests` |
 | **every tool that advertises `Replaces Bash …` is denied by the guard** | `ToolCensusE2ETests.EveryToolThatAdvertisesItReplacesAShellCommand_IsDeniedByTheGuard` | `tools/list` — every advertised description opening with `Replaces Bash `, split on ` and `, each command run through `ToolGuard.Inspect`; the extracted set is asserted non-empty so the census cannot go vacuous |
+| **every tool is measured for savings or listed as not measured, and every error code is prevented or a plain failure** | `DashboardSyncTests` | `ToolGroups.Tools` and `TerseErrorCode`, both directions, so an addition fails until somebody decides |
+| **the page and the server agree** | `DashboardSyncTests.EveryEndpoint_…` + `…EveryFigureTheServerSends_IsReadByAPage` | the routes in `DashboardApi.cs` against the addresses the pages ask for, both directions, and every property getter of the contract types against the getter calls in the IL of `TerseSharp.Dashboard.dll`, so a name another type also has hides nothing |
+| **every part of the dashboard has a browser test** | `DashboardSyncTests.EveryPartOfAPage_IsExercisedByABrowserTest` | every `data-testid` and the whole ids of every named tile, chart, filter and button in the `.razor` files against the string literals of `tests/TerseSharp.DashboardTests` |
+| **the docs name every page and command of the dashboard** | `DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand` | the menu in `Shell.razor` and `DashboardCommand.Create()` |
+| **the dashboard stays light and quiet** | `HostTests.Assets_AreServedAlikeWithAndWithoutBrotli_AndStayLight` + `DashboardSite.DisposeAsync` | every shipped asset, 3 MB in all at most; the console of every page a browser test opens |
 | **every shipped worked example names a real tool and only parameters that tool declares** | `ToolCensusE2ETests.EveryWorkedExample_NamesAnAdvertisedToolAndOnlyParametersThatToolDeclares` | `tools/list` — every `ToolExamples` entry is resolved against the advertised schema's `properties`, so a renamed parameter fails the build |
 | **every worked example actually reaches the `remedy:` of a rejected call** | `ToolCensusE2ETests.EveryToolWithAWorkedExample_CarriesItInTheRemedyOfARejectedCall` | `tools/list` — every `ToolExamples` entry whose tool declares a required parameter is called with no arguments and must get its own example back; the filtered set is asserted non-empty so the census cannot go vacuous |
 
@@ -932,6 +975,7 @@ Each burned real tokens in a past session in this repo. They are the fast path, 
       `TokenBudgetE2ETests` assertion against the **widest** fixture case.
 - [ ] Docs gate, same commit: `README.md`, `NUGET_README.md`,
       `src/TerseSharp.Server/Assets/SKILL.md`, `CHANGELOG.md`.
+- [ ] Dashboard gate, same commit: a new tool, error code, rule or setting is decided there, and `tests/TerseSharp.DashboardTests` is green.
 - [ ] Tool-usage review written — all five questions, measured; findings in `IMPROVEMENTS.md`.
 - [ ] `code-review-gate` run; every CRITICAL and WARNING fixed, or left open in writing with a reason.
 - [ ] `git status --porcelain` shows nothing this task did not produce; commit by path, never `-A`.

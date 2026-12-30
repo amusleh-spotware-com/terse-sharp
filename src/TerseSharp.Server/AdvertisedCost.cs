@@ -161,6 +161,8 @@ public static class AdvertisedCost
         return builder.ToString();
     }
 
+    internal static int SurfaceTokens() => Volatile.Read(ref last)?.Tokens ?? 0;
+
     private static int Named(JsonElement schema)
     {
         if (schema.ValueKind is not JsonValueKind.Object || !schema.TryGetProperty("properties", out var properties) || properties.ValueKind is not JsonValueKind.Object)

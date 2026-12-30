@@ -1,0 +1,37 @@
+<span class="badge @Tone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Icon" /></svg>@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public required string Text { get; set; }
+
+    [Parameter] public string Tone { get; set; } = "plain";
+
+    private string Icon => Tone switch
+    {
+        "good" => "M5 12l5 5L20 7",
+        "warning" => "M12 8v5m0 3v.01M12 3 2 20h20L12 3Z",
+        "critical" => "M7 7l10 10M17 7 7 17",
+        "security" => "M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3Z",
+        _ => "M12 12h.01",
+    };
+
+    public static string Outcome(string outcome) => outcome switch
+    {
+        "ok" => "good",
+        "CompileRegression" or "PolicyViolation" => "warning",
+        _ => "critical",
+    };
+
+    public static string Action(string action) => action switch
+    {
+        "reject" => "critical",
+        "warn" => "warning",
+        _ => "plain",
+    };
+
+    public static string Verdict(FindingVerdict verdict) => verdict switch
+    {
+        FindingVerdict.Rejected => "critical",
+        FindingVerdict.Warned => "warning",
+        _ => "plain",
+    };
+}

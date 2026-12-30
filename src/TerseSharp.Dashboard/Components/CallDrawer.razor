@@ -1,0 +1,92 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject Browser Browser
+
+<div class="scrim" @onclick="OnClosed"></div>
+<aside class="drawer" role="dialog" aria-label="Call" data-testid="drawer" tabindex="-1" @ref="panel" @onkeydown="Pressed">
+    <header>
+        <h2>@(detail?.Call.Tool ?? "Call")</h2>
+        <button type="button" class="ghost" aria-label="Close" data-testid="close" @onclick="OnClosed">×</button>
+    </header>
+    @if (detail is { } shown)
+    {
+        <Badge Text="@Show.Words(shown.Call.Outcome)" Tone="@Badge.Outcome(shown.Call.Outcome)" />
+        <dl>
+            <dt>When</dt><dd>@Show.Time(shown.Call.At)</dd>
+            <dt>Repository</dt><dd>@shown.Call.Repository</dd>
+            <dt>Session</dt><dd><a href="@($"calls?session={shown.Call.Session}")" data-testid="drawer-session">@shown.Call.Session</a></dd>
+            <dt>Client</dt><dd>@shown.Client</dd>
+            <dt>terse</dt><dd>@shown.Version</dd>
+            <dt>Time</dt><dd>@Show.Duration(shown.Call.Milliseconds)</dd>
+            <dt>Tokens in</dt><dd>@Show.Number(shown.Call.InputTokens)</dd>
+            <dt>Tokens out</dt><dd>@Show.Number(shown.Call.OutputTokens)</dd>
+            <dt>Built-in cost</dt><dd data-testid="baseline">@(shown.BaselineTokens is { } baseline ? $"{Show.Number(baseline)}, saved {Show.Number(baseline - shown.Call.OutputTokens)}" : "not measured")</dd>
+        </dl>
+        @if (shown.Findings.Length > 0)
+        {
+            <h3>Policy</h3>
+            <ul class="findings">
+                @foreach (var row in shown.Findings)
+                {
+                    <li data-testid="drawer-finding"><Badge Text="@row.Finding.Verdict.ToString()" Tone="@Badge.Verdict(row.Finding.Verdict)" /> <b>@row.Key</b> <code>@row.Finding.Place</code><p>@row.Finding.Text</p></li>
+                }
+            </ul>
+        }
+        <h3>Arguments <button type="button" class="ghost" data-testid="copy-arguments" @onclick="() => CopyAsync(shown.Arguments)">@(copied ? "Copied" : "Copy")</button></h3>
+        <pre data-testid="arguments">@(shown.Arguments.Length is 0 ? "none kept" : Pretty.Json(shown.Arguments))</pre>
+        <h3>Answer</h3>
+        <pre data-testid="answer">@(shown.Answer.Length is 0 ? "none kept" : shown.Answer)</pre>
+        @if (shown.Clipped)
+        {
+            <p class="note" data-testid="clipped">Cut at the length set in Settings. The token counts are for the whole text.</p>
+        }
+    }
+    else if (fault is { } told)
+    {
+        <EmptyState Name="call-gone" Title="This call is gone" Text="@told" />
+    }
+</aside>
+
+@code {
+    private readonly CancellationTokenSource closing = new();
+
+    private ElementReference panel;
+    private CallDetail? detail;
+    private string? fault;
+    private long shownId;
+    private bool copied;
+
+    [Parameter, EditorRequired] public required long Id { get; set; }
+
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    public void Dispose()
+    {
+        closing.Cancel();
+        closing.Dispose();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (shownId == Id)
+            return;
+
+        shownId = Id;
+        copied = false;
+
+        var answer = await Api.GetAsync($"api/call?id={Id}", DashboardJson.Default.CallDetail, closing.Token);
+
+        detail = answer.Value;
+        fault = answer.Message;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await panel.FocusAsync();
+    }
+
+    private Task Pressed(KeyboardEventArgs key) => key.Key is "Escape" ? OnClosed.InvokeAsync() : Task.CompletedTask;
+
+    private async Task CopyAsync(string text) => copied = await Browser.CopyAsync(text, closing.Token);
+}

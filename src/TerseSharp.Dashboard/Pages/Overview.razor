@@ -1,0 +1,178 @@
+@page "/"
+@inject LiveState Live
+
+<PageTitle>Overview - TerseSharp</PageTitle>
+
+<LiveView TReport="OverviewReport" Path="api/overview" Type="DashboardJson.Default.OverviewReport">
+    <ChildContent Context="report">
+        @{
+            var now = report.Current;
+            var tokens = now.Tokens;
+            var before = Live.Days is 0 || report.Previous.Calls is 0 ? null : report.Previous;
+            IReadOnlyList<string> labels = [.. report.Timeline.Select(bucket => Show.Bucket(bucket.Start, Live.Days))];
+            IReadOnlyList<ChartSeries> cost =
+            [
+                new("Built-in tools", "var(--series-2)", [.. report.Timeline.Select(static bucket => (double)bucket.Tokens.Baseline)]),
+                new("TerseSharp", "var(--series-1)", [.. report.Timeline.Select(static bucket => (double)bucket.Tokens.Measured)]),
+            ];
+            IReadOnlyList<ChartSeries> traffic =
+            [
+                new("Out: answers", "var(--series-1)", [.. report.Timeline.Select(static bucket => (double)bucket.Tokens.Output)]),
+                new("In: arguments", "var(--series-2)", [.. report.Timeline.Select(static bucket => (double)bucket.Tokens.Input)]),
+            ];
+            IReadOnlyList<ChartSeries> calls =
+            [
+                new("Answered", "var(--series-1)", [.. report.Timeline.Select(static bucket => (double)(bucket.Calls - bucket.Errors))]),
+                new("Refused or failed", "var(--series-2)", [.. report.Timeline.Select(static bucket => (double)bucket.Errors)]),
+            ];
+        }
+
+        @if (now.Calls is 0 && now.Protection.BlockedTools is 0)
+        {
+            <EmptyState Name="no-calls" Title="No calls in this period" Text="Use terse from your agent with recording on, or pick a longer period. Calls appear here as they happen." />
+        }
+        else
+        {
+            <section class="hero" data-testid="hero">
+                <div>
+                    <span class="label">Tokens saved</span>
+                    <strong data-testid="saved" title="@tokens.Saved.ToString("#,0", CultureInfo.InvariantCulture)">@Show.Number(tokens.Saved)</strong>
+                    <p>
+                        @if (now.MeasuredCalls is 0)
+                        {
+                            @:No call in this period has a built-in cost to compare with.
+                        }
+                        else
+                        {
+                            <b>@Show.Percent(tokens.SavedShare)</b> @:less than the built-in tools would have printed, over @Show.Number(now.MeasuredCalls) measured calls
+                            @if (report.PricePerMillion is { } price)
+                            {
+                                <span data-testid="money">, about @Show.Money(price * tokens.Saved / 1_000_000m) at your price</span>
+                            }
+                        }
+                    </p>
+                </div>
+                <div class="split" role="img" aria-label="@($"{Show.Number(tokens.Measured)} tokens used, {Show.Number(tokens.Saved)} saved")">
+                    <i style="flex:@Part(tokens.Measured)"></i>
+                    <i style="flex:@Part(tokens.Saved)"></i>
+                </div>
+                <ul class="legend">
+                    <li><i class="block" style="background:var(--series-1)"></i>Used by TerseSharp @Show.Number(tokens.Measured)</li>
+                    <li><i class="block" style="background:var(--series-3)"></i>Saved @Show.Number(tokens.Saved)</li>
+                </ul>
+                <details data-testid="method">
+                    <summary>How this is counted</summary>
+                    <p>Tokens are estimated as characters divided by four. A call counts as measured only when the built-in cost is known: the file an answer came from (each file once per session, at most 100,000 characters; a read of some lines counts only those lines) or the raw text dotnet printed (at most 30,000 characters). Searches, edits and everything else are left out, not guessed.</p>
+                </details>
+            </section>
+
+            <div class="tiles">
+                <StatTile Name="in" Label="Tokens in" Value="@Show.Number(tokens.Input)" Delta="tokens.Input - before?.Tokens.Input" Note="arguments sent to tools" />
+                <StatTile Name="out" Label="Tokens out" Value="@Show.Number(tokens.Output)" Delta="tokens.Output - before?.Tokens.Output" Note="answers sent back" />
+                <StatTile Name="calls" Label="Calls" Value="@Show.Number(now.Calls)" Delta="now.Calls - before?.Calls" Note="@($"{Show.Number(now.Errors)} refused or failed")" />
+                <StatTile Name="prevented" Label="Mistakes prevented" Value="@Show.Number(now.Protection.Prevented)" Note="@($"{Show.Number(now.Protection.SecurityFindings)} security findings")" />
+                <StatTile Name="sessions" Label="Sessions" Value="@Show.Number(now.Sessions)" Delta="now.Sessions - before?.Sessions" Note="@($"in {now.Repositories} repositories")" />
+                <StatTile Name="speed" Label="Median call" Value="@Show.Duration(now.Speed.Median)" Note="@($"slowest 5% over {Show.Duration(now.Speed.Slowest5Percent)}")" />
+            </div>
+
+            <div class="grid">
+                <ChartCard Name="cost" Class="wide" Title="Cost of the same work" Subtitle="Tokens per period, measured calls only">
+                    <ChildContent>
+                        <TimeChart Label="Tokens with built-in tools and with TerseSharp" Labels="labels" Series="cost" />
+                    </ChildContent>
+                    <Table>
+                        <SeriesTable Labels="labels" Series="cost" />
+                    </Table>
+                </ChartCard>
+
+                <section class="card" data-testid="card-latest">
+                    <header><div><h2>Latest calls</h2><p>As they happen</p></div><a class="ghost" href="calls">All calls</a></header>
+                    <ol class="feed">
+                        @foreach (var call in report.Latest)
+                        {
+                            <li @key="call.Id">
+                                <a href="@($"calls?id={call.Id}")" data-testid="latest">
+                                    <i class="@Badge.Outcome(call.Outcome)"></i>
+                                    <span><b>@call.Tool</b><small>@call.Repository, @call.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</small></span>
+                                    <em>@Show.Number(call.OutputTokens)</em>
+                                </a>
+                            </li>
+                        }
+                    </ol>
+                </section>
+
+                <ChartCard Name="traffic" Class="half" Title="Tokens in and out" Subtitle="Every call">
+                    <ChildContent>
+                        <TimeChart Label="Tokens in and out" Labels="labels" Series="traffic" Stacked />
+                    </ChildContent>
+                    <Table>
+                        <SeriesTable Labels="labels" Series="traffic" />
+                    </Table>
+                </ChartCard>
+
+                <ChartCard Name="calls" Class="half" Title="Calls" Subtitle="Answered, and refused or failed">
+                    <ChildContent>
+                        <TimeChart Label="Calls answered and refused" Labels="labels" Series="calls" Stacked />
+                    </ChildContent>
+                    <Table>
+                        <SeriesTable Labels="labels" Series="calls" />
+                    </Table>
+                </ChartCard>
+
+                <ChartCard Name="tools" Class="half" Title="Tools" Subtitle="@Metric.Text">
+                    <ChildContent>
+                        <Segmented TValue="string" Label="Measure" Name="metric" Options="Metrics" Value="metric" ValueChanged="value => metric = value" />
+                        <BarList Rows="Bars(report)" />
+                    </ChildContent>
+                    <Table>
+                        <ToolTable Tools="report.Tools" />
+                    </Table>
+                </ChartCard>
+
+                <section class="card half" data-testid="card-hours">
+                    <header><div><h2>When terse works</h2><p>Calls by weekday and hour, local time</p></div></header>
+                    <HeatMap Loads="report.Hours" />
+                </section>
+
+                <section class="card full" data-testid="card-repositories">
+                    <header><div><h2>Repositories</h2><p>Tokens saved in this period</p></div><a class="ghost" href="repositories">All repositories</a></header>
+                    <BarList Rows="Savers(report)" />
+                </section>
+            </div>
+        }
+    </ChildContent>
+</LiveView>
+
+@code {
+    private static readonly Choice<string>[] Metrics = [new("calls", "Calls"), new("out", "Tokens out"), new("saved", "Saved"), new("time", "Time")];
+
+    private string metric = "calls";
+
+    private Choice<string> Metric => Metrics.First(choice => choice.Value == metric);
+
+    private static string Part(long tokens) => Math.Max(0, tokens).ToString(CultureInfo.InvariantCulture) + " 0 0";
+
+    private BarList.Bar[] Bars(OverviewReport report) =>
+    [
+        .. report.Tools
+            .Select(tool => (tool.Tool, Value: Measured(tool)))
+            .Where(static row => row.Value > 0)
+            .OrderByDescending(static row => row.Value)
+            .Select(row => new BarList.Bar(row.Tool, row.Value, metric is "time" ? Show.Duration(row.Value) : Show.Number(row.Value), $"calls?tool={row.Tool}")),
+    ];
+
+    private static BarList.Bar[] Savers(OverviewReport report) =>
+    [
+        .. report.Repositories
+            .OrderByDescending(static row => row.Totals.Tokens.Saved)
+            .Select(static row => new BarList.Bar(row.Name, row.Totals.Tokens.Saved, Show.Number(row.Totals.Tokens.Saved), $"repositories/{row.Key}")),
+    ];
+
+    private double Measured(ToolUsage tool) => metric switch
+    {
+        "out" => tool.Tokens.Output,
+        "saved" => tool.Tokens.Saved,
+        "time" => tool.Speed.Median,
+        _ => tool.Calls,
+    };
+}

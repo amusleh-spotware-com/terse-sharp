@@ -1,0 +1,33 @@
+@if (Rows.Count is 0)
+{
+    <p class="none">Nothing in this period.</p>
+}
+<ol class="bars">
+    @foreach (var row in Rows.Take(expanded ? int.MaxValue : Most))
+    {
+        <li @key="row.Name">
+            <a href="@row.Address" title="@($"{row.Name}: {row.Shown}")" data-testid="bar">
+                <span>@row.Name</span>
+                <i><b style="width:@ChartScale.Percent(highest is 0 ? 0 : Math.Clamp(row.Value / highest * 100, 0, 100))"></b></i>
+                <em>@row.Shown</em>
+            </a>
+        </li>
+    }
+</ol>
+@if (Rows.Count > Most)
+{
+    <button type="button" class="ghost" data-testid="more" @onclick="() => expanded = !expanded">@(expanded ? "Show fewer" : $"Show all {Rows.Count}")</button>
+}
+
+@code {
+    private const int Most = 8;
+
+    private double highest;
+    private bool expanded;
+
+    [Parameter, EditorRequired] public required IReadOnlyList<Bar> Rows { get; set; }
+
+    protected override void OnParametersSet() => highest = Rows.Select(static row => row.Value).DefaultIfEmpty().Max();
+
+    public sealed record Bar(string Name, double Value, string Shown, string Address);
+}

@@ -8,6 +8,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+### Added
+
+- **`terse dashboard`: a local, live dashboard of what TerseSharp did.** It is off until `terse dashboard enable`, which every running server follows with its next call; `terse dashboard` then opens it in the browser. It shows tokens in, out and saved, every call with its input and answer, sessions, repositories with their `.terse.json` files, effective policy and the hits of each rule, and what was prevented: edits rolled back, edits rejected by policy, policy warnings, security findings, blocked built-in tools and refused calls. Charts answer the pointer and the arrow keys and have a table twin; period, repository, tool and result filter everything, and new calls appear by themselves. Settings hold the days and megabytes kept, the length of the stored text and an optional token price, and delete all data or one repository; `terse dashboard clear` and `disable` do it from the shell, `--port` and `--no-browser` change how it opens.
+- **A saving is counted only where the built-in cost is known.** The characters of a file count once per session, up to 100,000: an outline or a member is measured against the whole file, a read of some lines or a clipped read only against what it returned, and a later call on the same file has nothing left to count against and shows as a cost. `build`, `run_tests`, `rerun_failed`, `list_tests` and `clean` count the text `dotnet` printed, up to 30,000 characters. Every other tool is shown as not measured.
+- The dashboard is a Blazor WebAssembly app of 2.4 MB inside the package. It is served on `localhost` by the `terse dashboard` process alone, with a new key for each run, so the MCP server opens no port. Nothing is sent anywhere.
+
 ## [0.93.1] - 2026-12-30
 
 ### Fixed

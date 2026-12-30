@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -388,6 +389,8 @@ public static partial class DotnetRunner
     {
         var root = LinkedRoot.From(workingDirectory);
         var run = await ChildProcess.RunAsync("dotnet", root.Followed(arguments), root.Real, timeout, cancellationToken, environment).ConfigureAwait(false);
+
+        ShellMeter.Add(run.Output.Length);
 
         return root.Restored(run);
     }

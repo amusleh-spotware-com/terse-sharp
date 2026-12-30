@@ -1,0 +1,111 @@
+@if (Series.Count > 1)
+{
+    <ul class="legend">
+        @foreach (var series in Series)
+        {
+            <li><i class="@(Stacked ? "block" : "line")" style="background:@series.Color"></i>@series.Name</li>
+        }
+    </ul>
+}
+<div class="plot" tabindex="0" role="img" aria-label="@Label" @onkeydown="Step" @onpointerleave="() => active = null" @onblur="() => active = null">
+    @foreach (var tick in scale.Ticks())
+    {
+        <div class="tick" style="bottom:@ChartScale.Percent(scale.Height(tick))"><span>@Format(tick)</span></div>
+    }
+    <div class="field">
+        @if (Stacked)
+        {
+            @for (var index = 0; index < Labels.Count; index++)
+            {
+                var at = index;
+
+                <div class="slot @(active == at ? "active" : null)">
+                    <div class="stack" style="height:@ChartScale.Percent(scale.Height(Total(at)))">
+                        @foreach (var series in Series.Reverse().Where(series => series.Values[at] > 0))
+                        {
+                            <div style="flex:@series.Values[at].ToString(CultureInfo.InvariantCulture) 0 0;background:@series.Color"></div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                @foreach (var series in Series)
+                {
+                    <path d="@scale.Area(series.Values)" style="fill:@series.Color" class="wash" />
+                    <path d="@scale.Line(series.Values)" style="stroke:@series.Color" class="stroke" />
+                }
+            </svg>
+        }
+        @if (active is { } shown && shown < Labels.Count)
+        {
+            var left = ChartScale.Across(shown, Labels.Count);
+
+            @if (!Stacked)
+            {
+                <div class="hair" style="left:@ChartScale.Percent(left)"></div>
+                @foreach (var series in Series)
+                {
+                    <div class="dot" style="left:@ChartScale.Percent(left);bottom:@ChartScale.Percent(scale.Height(series.Values[shown]));background:@series.Color"></div>
+                }
+            }
+            <div class="tip @(left > 55 ? "flip" : null)" style="left:@ChartScale.Percent(left)" role="status" data-testid="tip">
+                <span>@Labels[shown]</span>
+                @foreach (var series in Series)
+                {
+                    <div><i style="background:@series.Color"></i><b>@Format(series.Values[shown])</b> @series.Name</div>
+                }
+            </div>
+        }
+        <div class="hits">
+            @for (var index = 0; index < Labels.Count; index++)
+            {
+                var at = index;
+
+                <div data-testid="hit" @onpointerenter="() => active = at" @onpointerdown="() => active = at"></div>
+            }
+        </div>
+    </div>
+    <div class="axis" aria-hidden="true">
+        @for (var index = 0; index < Labels.Count; index++)
+        {
+            @if (ChartScale.Labels(index, Labels.Count, MostLabels))
+            {
+                <span style="left:@ChartScale.Percent(ChartScale.Across(index, Labels.Count))">@Labels[index]</span>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private const int MostLabels = 6;
+
+    private ChartScale scale = ChartScale.Over(0);
+    private int? active;
+
+    [Parameter, EditorRequired] public required string Label { get; set; }
+
+    [Parameter, EditorRequired] public required IReadOnlyList<string> Labels { get; set; }
+
+    [Parameter, EditorRequired] public required IReadOnlyList<ChartSeries> Series { get; set; }
+
+    [Parameter] public Func<double, string> Format { get; set; } = Show.Number;
+
+    [Parameter] public bool Stacked { get; set; }
+
+    protected override void OnParametersSet() => scale = ChartScale.Over(Enumerable.Range(0, Labels.Count).Select(Highest).DefaultIfEmpty().Max());
+
+    private double Highest(int index) => Stacked ? Total(index) : Series.Max(series => series.Values[index]);
+
+    private double Total(int index) => Series.Sum(series => series.Values[index]);
+
+    private void Step(KeyboardEventArgs key) => active = key.Key switch
+    {
+        "ArrowRight" => Math.Min((active ?? -1) + 1, Labels.Count - 1),
+        "ArrowLeft" => Math.Max((active ?? Labels.Count) - 1, 0),
+        "Escape" => null,
+        _ => active,
+    };
+}

@@ -1,0 +1,22 @@
+@typeparam TValue
+
+<div class="segmented" role="radiogroup" aria-label="@Label">
+    @foreach (var option in Options)
+    {
+        var chosen = EqualityComparer<TValue>.Default.Equals(option.Value, Value);
+
+        <button type="button" role="radio" aria-checked="@(chosen ? "true" : "false")" class="@(chosen ? "chosen" : null)" data-testid="@($"{Name}-{option.Value}")" @onclick="() => ValueChanged.InvokeAsync(option.Value)">@option.Text</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Label { get; set; }
+
+    [Parameter, EditorRequired] public required string Name { get; set; }
+
+    [Parameter, EditorRequired] public required IReadOnlyList<Choice<TValue>> Options { get; set; }
+
+    [Parameter, EditorRequired] public required TValue Value { get; set; }
+
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+}

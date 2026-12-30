@@ -1,0 +1,31 @@
+<table>
+    <thead>
+        <tr>
+            <th>When</th>
+            @foreach (var series in Series)
+            {
+                <th class="number">@series.Name</th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @for (var index = Labels.Count - 1; index >= 0; index--)
+        {
+            var at = index;
+
+            <tr>
+                <td>@Labels[at]</td>
+                @foreach (var series in Series)
+                {
+                    <td class="number">@series.Values[at].ToString("#,0", CultureInfo.InvariantCulture)</td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<string> Labels { get; set; }
+
+    [Parameter, EditorRequired] public required IReadOnlyList<ChartSeries> Series { get; set; }
+}

@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/TerseSharp.Core/TerseSharp.Core.csproj" />
     <ProjectReference Include="../../src/TerseSharp.Server/TerseSharp.Server.csproj" />
+    <Compile Include="../../src/TerseSharp.Dashboard/Charts/*.cs" LinkBase="Dashboard/Charts" />
   </ItemGroup>
 
 </Project>

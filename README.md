@@ -21,6 +21,7 @@
   <a href="#-ship-better-code">Ship better code</a> ·
   <a href="#-your-stack">Your stack</a> ·
   <a href="#-install">Install</a> ·
+  <a href="#-dashboard">Dashboard</a> ·
   <a href="#-report-a-problem">Report a problem</a> ·
   <a href="#-all-86-tools">All tools</a>
 </p>
@@ -450,6 +451,62 @@ new release at most once a day; `TERSE_UPDATE=0` turns that off. On Windows a ru
 `terse update` lists every running server and the command to run, and a server older than the installed version says so
 in `workspace_status`. While your client cannot connect, `terse call batch` runs up to 25 tool calls from the shell after
 one load.
+</details>
+
+---
+
+## 📊 Dashboard
+
+**See what TerseSharp does for you, live, on your own machine.** Off until you turn it on.
+
+```bash
+terse dashboard enable    # start recording, in every running server too
+terse dashboard           # open the dashboard in your browser
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png"/>
+    <img src="docs/dashboard-light.png" alt="The dashboard overview with sample data: tokens saved, tokens in and out, calls, mistakes prevented, and the cost of the same work with and without TerseSharp" width="100%"/>
+  </picture>
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-graphs-dark.png"/>
+    <img src="docs/dashboard-graphs-light.png" alt="Dashboard graphs with sample data: tokens in and out, calls answered and refused, tools ranked by calls, and a heat map of calls by weekday and hour" width="100%"/>
+  </picture>
+  <br/><sub>Sample data</sub>
+</p>
+
+| Page | What it answers |
+|---|---|
+| **Overview** | How many tokens did I save? What went in and out, which tools cost most, when does my agent work? |
+| **Calls** | What did the agent send, and what did it get back? Every call with its tokens, time and result. |
+| **Sessions** | What did each run of the server do, in which client, and is it still running? |
+| **Repositories** | Which `.terse.json` files apply here, what does the policy enforce, and which rules caught something? |
+| **Protection** | Which mistakes never landed? Edits rolled back, edits rejected by policy, security findings, blocked built-in tools. |
+| **Settings** | How long and how much to keep, how much text to store, and buttons to delete it all or one repository. |
+
+- **Live.** A new call shows up within a second. Filter by period and repository, hover any chart, or read it as a table.
+- **Honest numbers.** A call counts as a saving only when the built-in cost is known: a file, counted once per session, or
+  the raw text `dotnet` printed. Everything else is shown as *not measured*, never guessed.
+- **Local and private.** It listens on `localhost` only, each run has its own key, and nothing is ever sent anywhere.
+- **Light.** A 2.4 MB Blazor WebAssembly app that ships inside the tool, for Windows, macOS and Linux. Your MCP server opens no port
+  for it, and while recording is off it writes nothing.
+
+<details>
+<summary>Options, limits and what is stored</summary>
+
+| Command | What it does |
+|---|---|
+| `terse dashboard` | Serves the dashboard until you press Ctrl+C. `--port` picks the port, `--no-browser` only prints the address. |
+| `terse dashboard enable` | Turns recording on. Running servers follow with their next call. |
+| `terse dashboard disable` | Turns it off. What was recorded stays. |
+| `terse dashboard clear` | Deletes everything that was recorded. |
+
+Events live in `~/.terse/dashboard`, readable by you alone. By default they are kept for 30 days, up to 64 MB, with the first 2,000
+characters of each input and answer. That text can hold source code and secrets from your files: set it to 0 in Settings to keep
+none of it. Policy findings always keep their file and message. Tokens are estimated as characters divided by four.
 </details>
 
 ---

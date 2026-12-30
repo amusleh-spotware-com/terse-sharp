@@ -1,0 +1,88 @@
+@page "/settings"
+@inject ApiClient Api
+
+<PageTitle>Settings - TerseSharp</PageTitle>
+
+<LiveView TReport="SettingsReport" Path="api/settings" Revision="revision" Type="DashboardJson.Default.SettingsReport">
+    <ChildContent Context="report">
+        @{
+            var form = draft ??= Draft.Of(report.Settings);
+            var share = (double)report.Storage.Bytes / (report.Settings.Megabytes * 1024L * 1024L);
+        }
+        <div class="grid">
+            <section class="card half" data-testid="card-recording">
+                <header>
+                    <div><h2>Recording</h2><p>Applies to every running terse server within one call</p></div>
+                    <label class="switch"><input type="checkbox" data-testid="recording" checked="@report.Settings.Enabled" @onchange="change => SaveAsync(report.Settings with { Enabled = change.Value is true })" /><i></i>@(report.Settings.Enabled ? "On" : "Off")</label>
+                </header>
+                <form @onsubmit="() => SaveAsync(form.Settings(report.Settings.Enabled))">
+                    <label>Keep for, days<input type="number" min="1" max="@DashboardSettings.MaxDays" data-testid="keep-days" @bind="form.Days" /></label>
+                    <label>Use at most, MB<input type="number" min="1" max="@DashboardSettings.MaxMegabytes" data-testid="keep-megabytes" @bind="form.Megabytes" /></label>
+                    <label>Text kept from each input and answer, characters<input type="number" min="0" max="@DashboardSettings.MaxCapturedCharacters" data-testid="keep-characters" @bind="form.Characters" /></label>
+                    <label>Price per million input tokens, US dollars, optional<input type="number" min="0" max="1000" step="0.01" data-testid="price" @bind="form.Price" /></label>
+                    <p class="note">Text can hold source code and secrets from your files. It stays in your user folder; set it to 0 to keep no input and no answer. Policy findings always keep their file and message.</p>
+                    <button type="submit" class="primary" data-testid="save">Save</button>
+                    @if (told is { } message)
+                    {
+                        <span role="status" class="@(failed ? "bad" : "good")" data-testid="told">@message</span>
+                    }
+                </form>
+            </section>
+
+            <section class="card half" data-testid="card-storage">
+                <header><div><h2>Stored data</h2><p class="path" data-testid="folder">@report.Storage.Folder</p></div></header>
+                <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)(share * 100))" aria-label="Storage used"><b style="width:@ChartScale.Percent(Math.Clamp(share * 100, 0, 100))"></b></div>
+                <dl>
+                    <dt>Size</dt><dd data-testid="size">@Show.Bytes(report.Storage.Bytes) of @report.Settings.Megabytes MB</dd>
+                    <dt>Files</dt><dd data-testid="files">@report.Storage.Files</dd>
+                    <dt>Oldest</dt><dd>@(report.Storage.Oldest is { } oldest ? Show.Time(oldest) : "–")</dd>
+                    <dt>terse</dt><dd>@report.Version</dd>
+                </dl>
+                <p class="note">Past either limit the oldest data goes first. Nothing is ever sent anywhere.</p>
+                <ConfirmButton Name="clear-all" Text="Delete all recorded data" Question="Delete every recorded call of every repository?" OnConfirmed="ClearAsync" />
+            </section>
+        </div>
+    </ChildContent>
+</LiveView>
+
+@code {
+    private Draft? draft;
+    private string? told;
+    private bool failed;
+    private int revision;
+
+    private async Task SaveAsync(DashboardSettings settings)
+    {
+        var answer = await Api.PostAsync("api/settings", settings, DashboardJson.Default.DashboardSettings, DashboardJson.Default.SettingsReport, CancellationToken.None);
+
+        Tell(answer.Value is null ? answer.Message : "Saved", answer.Value is null);
+        draft = answer.Value is { } saved ? Draft.Of(saved.Settings) : draft;
+        revision++;
+    }
+
+    private async Task ClearAsync()
+    {
+        var answer = await Api.PostAsync("api/clear", new ClearRequest(null), DashboardJson.Default.ClearRequest, DashboardJson.Default.ClearResult, CancellationToken.None);
+
+        Tell(answer.Value is { } result ? $"Deleted {result.Deleted} files" : answer.Message, answer.Value is null);
+        revision++;
+    }
+
+    private void Tell(string message, bool bad) => (told, failed) = (message, bad);
+
+    private sealed class Draft
+    {
+        public int Days { get; set; }
+
+        public int Megabytes { get; set; }
+
+        public int Characters { get; set; }
+
+        public decimal? Price { get; set; }
+
+        public static Draft Of(DashboardSettings settings) =>
+            new() { Days = settings.Days, Megabytes = settings.Megabytes, Characters = settings.CapturedCharacters, Price = settings.PricePerMillion };
+
+        public DashboardSettings Settings(bool enabled) => new(enabled, Days, Megabytes, Characters) { PricePerMillion = Price };
+    }
+}

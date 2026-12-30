@@ -64,6 +64,9 @@ jobs:
           precompiled=$(unzip -l TerseSharp.linux-x64.*.nupkg | awk '$NF ~ /\/Microsoft\.CodeAnalysis\.dll$/ {print $1}')
           portable=$(unzip -l TerseSharp.any.*.nupkg | awk '$NF ~ /\/Microsoft\.CodeAnalysis\.dll$/ {print $1}')
           test "$precompiled" -gt "$portable"
+          for package in TerseSharp.linux-x64.*.nupkg TerseSharp.win-x64.*.nupkg TerseSharp.osx-arm64.*.nupkg TerseSharp.any.*.nupkg; do
+            test "$(unzip -l "$package" | grep -c '/dashboard/index.html.br$')" -eq 1
+          done
           version=$(echo TerseSharp.[0-9]*.nupkg | sed -E 's/^TerseSharp\.(.*)\.nupkg$/\1/')
           packages="$PWD"
           cd "$RUNNER_TEMP"

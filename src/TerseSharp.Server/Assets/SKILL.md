@@ -184,13 +184,13 @@ this table once.
 
 ## 🚫 HARD GATE — take the tool from the table; the built-ins are the last resort
 
-**Take the tool the table above names, on every call.** That is the whole rule, and it holds for
+**Take the tool the table above names, on every call.** It holds for
 `.cs`, `.razor`, `.cshtml`, `.csproj`, `.props`, `.targets`, `.sln`/`.slnx`/`.slnf`, `.xaml`,
 `.axaml`, `.paml`, `.resx` and `.resw`, and for every question about C# symbols, references,
 diagnostics, builds, tests or the working tree.
 
 **So a `Read`, `Grep`, `Glob`, `Edit`, `Write` or code-touching `Bash` call on one of those is
-forbidden.** Not "discouraged" — forbidden. There is a TerseSharp tool for it in the table above.
+forbidden.** There is a TerseSharp tool for it in the table above.
 
 **And issue independent calls in ONE message.** Several `tool_use` blocks in one message run
 concurrently; one call per message pays a model round trip before its tool even starts.
@@ -1119,7 +1119,7 @@ naming `MSB3026`. Run the probe from a copy outside the solution. Its stderr end
 
 ## When a tool refuses
 
-A tool that answers WRONG: tell the user `/terse-report` drafts an issue.
+A tool that answers WRONG: tell the user `/terse-report` drafts an issue. `terse dashboard` shows the user what it saved and stopped.
 Errors are `ERROR <Code>` plus a `remedy:` line. `Timeout`, `Cancelled`, `Incomplete`, `FileLocked` and `RunNotFound` are runtime conditions - narrow with `path=`/`baseRef=` or retry; never rewrite the arguments. `SymbolNotFound` suggests the nearest names;
 `AmbiguousSymbol` lists the candidates and says how many of the total it shows; `SaturatedName` means
 too many symbols carry that name **exactly** - a unique exact match resolves however many fuzzy

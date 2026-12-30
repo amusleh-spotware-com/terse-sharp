@@ -1,0 +1,31 @@
+@if (asking)
+{
+    <span class="confirm" role="alertdialog" aria-label="@Question">
+        <span>@Question</span>
+        <button type="button" class="danger" data-testid="@($"{Name}-yes")" @onclick="ConfirmedAsync">Delete</button>
+        <button type="button" class="ghost" data-testid="@($"{Name}-no")" @onclick="() => asking = false">Cancel</button>
+    </span>
+}
+else
+{
+    <button type="button" class="quiet-danger" data-testid="@Name" @onclick="() => asking = true">@Text</button>
+}
+
+@code {
+    private bool asking;
+
+    [Parameter, EditorRequired] public required string Name { get; set; }
+
+    [Parameter, EditorRequired] public required string Text { get; set; }
+
+    [Parameter, EditorRequired] public required string Question { get; set; }
+
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+
+    private Task ConfirmedAsync()
+    {
+        asking = false;
+
+        return OnConfirmed.InvokeAsync();
+    }
+}

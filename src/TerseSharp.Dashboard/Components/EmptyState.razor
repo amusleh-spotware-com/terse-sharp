@@ -1,0 +1,13 @@
+<div class="empty" data-testid="@Name">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5 5h14l1 8v6H4v-6l1-8Z" /></svg>
+    <h2>@Title</h2>
+    <p>@Text</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Name { get; set; }
+
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter] public string Text { get; set; } = string.Empty;
+}

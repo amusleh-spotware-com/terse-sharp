@@ -1,0 +1,90 @@
+using static TerseSharp.DashboardTests.DashboardSite;
+
+namespace TerseSharp.DashboardTests;
+
+public sealed class SettingsTests(DashboardBrowser browser)
+{
+    [Fact]
+    public async Task Recording_TurnsOffAndOnAgain_AndThePageSaysWhich()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync("settings");
+        var toggle = site.Find("recording");
+
+        await Expect(toggle).ToBeCheckedAsync();
+        await toggle.UncheckAsync(new() { Force = true });
+        await Expect(site.Find("not-recording")).ToBeVisibleAsync();
+        Assert.False((await site.Home.SettingsAsync()).Enabled);
+
+        await site.Find("nav-overview").ClickAsync();
+        await site.Find("not-recording").Locator("a").ClickAsync();
+        await toggle.CheckAsync(new() { Force = true });
+        await Expect(site.Find("not-recording")).ToHaveCountAsync(0);
+        Assert.True((await site.Home.SettingsAsync()).Enabled);
+    }
+
+    [Fact]
+    public async Task Form_SavesEveryValue_AndShowsThemAfterAReload()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync("settings");
+
+        await site.Find("keep-days").FillAsync("90");
+        await site.Find("keep-megabytes").FillAsync("128");
+        await site.Find("keep-characters").FillAsync("0");
+        await site.Find("price").FillAsync("2.5");
+        await site.Find("save").ClickAsync();
+        await Expect(site.Find("told")).ToHaveTextAsync("Saved");
+        Assert.Equal(new DashboardSettings(true, 90, 128, 0) { PricePerMillion = 2.5m }, await site.Home.SettingsAsync());
+        await Expect(site.Find("size")).ToContainTextAsync("of 128 MB");
+
+        await site.Page.ReloadAsync();
+        await Expect(site.Find("keep-days")).ToHaveValueAsync("90");
+        await Expect(site.Find("price")).ToHaveValueAsync("2.5");
+    }
+
+    [Fact]
+    public async Task Form_WithAValueOutOfRange_SavesNothing()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync("settings");
+
+        await site.Find("keep-days").FillAsync("0");
+        await site.Find("save").ClickAsync();
+        Assert.False(await site.Find("keep-days").EvaluateAsync<bool>("input => input.validity.valid"));
+        await Expect(site.Find("told")).ToHaveCountAsync(0);
+        Assert.Equal(30, (await site.Home.SettingsAsync()).Days);
+    }
+
+    [Fact]
+    public async Task ShorterDays_DropOldDataAtOnce()
+    {
+        await using var site = await StartAsync(browser);
+        var old = EventStorage.Files(site.Home.Path).MinBy(static file => file.Name) ?? throw new InvalidOperationException("nothing was seeded");
+
+        old.LastWriteTimeUtc = site.Home.Now.UtcDateTime.AddDays(-10);
+        await site.OpenAsync("settings");
+        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await site.Find("keep-days").FillAsync("5");
+        await site.Find("save").ClickAsync();
+        await Expect(site.Find("files")).ToHaveTextAsync("10");
+    }
+
+    [Fact]
+    public async Task Storage_ShowsWhereAndHowMuch_AndDeletesEverythingAfterAQuestion()
+    {
+        await using var site = await (await StartAsync(browser)).OpenAsync("settings");
+
+        await Expect(site.Find("card-storage").GetByTestId("folder")).ToHaveTextAsync(DashboardFolder.Root(site.Home.Path));
+        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await site.Find("clear-all").ClickAsync();
+        await site.Find("clear-all-no").ClickAsync();
+        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await site.Find("clear-all").ClickAsync();
+        await site.Find("clear-all-yes").ClickAsync();
+        await Expect(site.Find("told")).ToHaveTextAsync("Deleted 11 files");
+        await Expect(site.Find("files")).ToHaveTextAsync("0");
+        Assert.Empty(EventStorage.Files(site.Home.Path));
+        Assert.True((await site.Home.SettingsAsync()).Enabled);
+
+        await site.Find("nav-overview").ClickAsync();
+        await Expect(site.Find("no-calls")).ToBeVisibleAsync();
+    }
+}

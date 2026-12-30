@@ -1,0 +1,32 @@
+@page "/repositories"
+
+<PageTitle>Repositories - TerseSharp</PageTitle>
+
+<LiveView TReport="RepositoryList" Path="api/repositories" Type="DashboardJson.Default.RepositoryList">
+    <ChildContent Context="list">
+        @if (list.Rows.IsEmpty)
+        {
+            <EmptyState Name="no-repositories" Title="No repositories in this period" Text="A repository appears with its first recorded call." />
+        }
+        <div class="cards">
+            @foreach (var row in list.Rows)
+            {
+                <a @key="row.Key" class="card link" href="@($"repositories/{row.Key}")" data-testid="repository-card">
+                    <h2>@row.Name</h2>
+                    <p class="path">@row.Path</p>
+                    @if (!row.Exists)
+                    {
+                        <Badge Text="Folder is gone" Tone="warning" />
+                    }
+                    <dl class="figures">
+                        <div><dt>Saved</dt><dd>@Show.Number(row.Totals.Tokens.Saved)</dd></div>
+                        <div><dt>Calls</dt><dd>@Show.Number(row.Totals.Calls)</dd></div>
+                        <div><dt>Prevented</dt><dd>@Show.Number(row.Totals.Protection.Prevented)</dd></div>
+                        <div><dt>Warnings</dt><dd>@Show.Number(row.Totals.Protection.PolicyWarnings)</dd></div>
+                    </dl>
+                    <small>Last used @Show.Time(row.Last)</small>
+                </a>
+            }
+        </div>
+    </ChildContent>
+</LiveView>

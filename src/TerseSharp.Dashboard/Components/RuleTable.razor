@@ -1,0 +1,31 @@
+@if (Rules.Count is 0)
+{
+    <p class="none" data-testid="no-rules">No rule matches.</p>
+}
+else
+{
+    <table class="rows" data-testid="rules">
+        <thead>
+            <tr><th>Rule</th><th>Topic</th><th>Action</th><th class="number">Limit</th><th class="number">Rejected</th><th class="number">Warned</th><th class="number">Overridden</th><th>Last hit</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var rule in Rules)
+            {
+                <tr @key="rule.Id" data-testid="rule">
+                    <td data-label="Rule"><b>@rule.Key</b> @if (rule.Key != rule.Id) { <small>@rule.Id</small> } @if (rule.Security) { <Badge Text="Security" Tone="security" /> }</td>
+                    <td data-label="Topic">@rule.Group</td>
+                    <td data-label="Action"><Badge Text="@rule.Action" Tone="@Badge.Action(rule.Action)" /></td>
+                    <td class="number" data-label="Limit">@(rule.Limit?.ToString(CultureInfo.InvariantCulture) ?? "–")</td>
+                    <td class="number" data-label="Rejected">@Show.Number(rule.Rejected)</td>
+                    <td class="number" data-label="Warned">@Show.Number(rule.Warned)</td>
+                    <td class="number" data-label="Overridden">@Show.Number(rule.Overridden)</td>
+                    <td data-label="Last hit">@(rule.Last is { } last ? Show.Time(last) : "–")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<RuleUsage> Rules { get; set; }
+}

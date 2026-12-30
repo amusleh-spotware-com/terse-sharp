@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -106,6 +107,7 @@ public static partial class ToolGuard
 
         await output.WriteLineAsync(Render(verdict), cancellationToken).ConfigureAwait(false);
         await LogAsync(payload, verdict, cancellationToken).ConfigureAwait(false);
+        await BlockRecorder.RecordAsync(ClientRegistrar.Home(), payload, verdict, cancellationToken).ConfigureAwait(false);
 
         return 0;
     }
