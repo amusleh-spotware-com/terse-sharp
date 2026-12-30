@@ -51,6 +51,7 @@ public sealed class WorkspaceTools(ToolContext context, ReplayGate replay)
                 var rendered = await AssetBanner.RefreshedAsync(Render(context.Registry, result, verbose) + Aliased(name, result) + Replaced(replace, result) + WorkspaceDiscovery.HostSkippedLine(path) + RoslynGapLine(), Path.GetDirectoryName(result.SolutionPath), cancellationToken).ConfigureAwait(false);
 
                 await context.AnnounceAsync(before, cancellationToken).ConfigureAwait(false);
+                context.Prepare();
 
                 return rendered;
             }),

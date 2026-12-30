@@ -32,7 +32,10 @@ public static class MetadataSearch
 
     private static async Task<MetadataMatches> HuntAsync(LoadedWorkspace workspace, Hunt hunt, CancellationToken cancellationToken)
     {
-        foreach (var project in workspace.Solution.Projects)
+        var names = new ReferencedNames(hunt.Name);
+        var isWritten = hunt.Qualified && await IsWrittenAsync(workspace, hunt.Name, cancellationToken).ConfigureAwait(false);
+
+        foreach (var project in workspace.Solution.Projects.Where(project => isWritten || names.MayBeIn(project)))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -45,6 +48,9 @@ public static class MetadataSearch
 
         return new MetadataMatches(hunt.Found, hunt.Total);
     }
+
+    private static async ValueTask<bool> IsWrittenAsync(LoadedWorkspace workspace, string name, CancellationToken cancellationToken) =>
+        !(await workspace.Indexes.Words.OfAsync(workspace.Solution, cancellationToken).ConfigureAwait(false)).Table.Named(name[(name.LastIndexOfAny(['.', '+']) + 1)..]).IsEmpty;
 
     private static void Collect(Compilation compilation, Hunt hunt, CancellationToken cancellationToken)
     {

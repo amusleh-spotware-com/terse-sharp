@@ -1,5 +1,7 @@
 using Microsoft.Build.Construction;
+using Microsoft.Build.Definition;
 using Microsoft.Build.Evaluation;
+using Microsoft.Build.Evaluation.Context;
 using Microsoft.Build.Exceptions;
 
 namespace TerseSharp.Core;
@@ -11,6 +13,7 @@ internal static class DefinedConstants
     private const string Property = "DefineConstants";
     private const string Globs = "EnableDefaultItems";
     private const string Compile = "Compile";
+    private const int Collections = 8;
 
     private static readonly char[] Separators = [';', ',', ' '];
 
@@ -25,7 +28,7 @@ internal static class DefinedConstants
         {
             return Evaluated(builds, cancellationToken);
         }
-        catch (Exception exception) when (exception is InvalidProjectFileException or IOException or UnauthorizedAccessException)
+        catch (AggregateException failed) when (failed.InnerExceptions.All(static exception => exception is InvalidProjectFileException or IOException or UnauthorizedAccessException))
         {
             return null;
         }
@@ -46,22 +49,41 @@ internal static class DefinedConstants
 
     private static EvaluatedBuild[] Evaluated(ProjectBuild[] builds, CancellationToken cancellationToken)
     {
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, Collections), CancellationToken = cancellationToken };
+        var evaluated = new EvaluatedBuild[builds.Length];
+
         lock (ProjectGlobs.EvaluationGate)
         {
             using var collection = new ProjectCollection();
+            var shared = new SharedEvaluation(collection, EvaluationContext.Create(EvaluationContext.SharingPolicy.Shared));
 
-            return Array.ConvertAll(builds, build =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+            Parallel.For(0, builds.Length, options, index => evaluated[index] = KnownBuilds.Find(builds[index]) ?? KnownBuilds.Kept(Evaluated(shared, builds[index])));
+        }
 
-                return KnownBuilds.Find(build) ?? KnownBuilds.Kept(Evaluated(collection, build));
-            });
+        return evaluated;
+    }
+
+    private static EvaluatedBuild Evaluated(SharedEvaluation shared, ProjectBuild build)
+    {
+        var project = Project.FromFile(build.Path, new ProjectOptions
+        {
+            GlobalProperties = new Dictionary<string, string>(build.Properties, StringComparer.Ordinal) { [Globs] = "false" },
+            ProjectCollection = shared.Projects,
+            EvaluationContext = shared.Context,
+        });
+
+        try
+        {
+            return Read(project, build);
+        }
+        finally
+        {
+            shared.Projects.UnloadProject(project);
         }
     }
 
-    private static EvaluatedBuild Evaluated(ProjectCollection collection, ProjectBuild build)
+    private static EvaluatedBuild Read(Project project, ProjectBuild build)
     {
-        var project = collection.LoadProject(build.Path, new Dictionary<string, string>(build.Properties, StringComparer.Ordinal) { [Globs] = "false" }, null);
         var own = OwnFiles(project);
 
         return new(
@@ -78,4 +100,6 @@ internal static class DefinedConstants
 
         return [.. project.Imports.Select(static import => import.ImportedProject).Prepend(project.Xml).Where(file => !Array.Exists(shipped, folder => file.FullPath.StartsWith(folder, PathBoundary.Comparison)))];
     }
+
+    private sealed record SharedEvaluation(ProjectCollection Projects, EvaluationContext Context);
 }

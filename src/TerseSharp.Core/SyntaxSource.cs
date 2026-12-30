@@ -1,6 +1,6 @@
 namespace TerseSharp.Core;
 
-public readonly record struct SyntaxRead(string SymbolId, string Path, SourceFormat Format);
+public readonly record struct SyntaxRead(string SymbolId, string? Path, SourceFormat Format);
 
 public static class SyntaxSource
 {

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace TerseSharp.Core;
 
@@ -18,8 +19,14 @@ internal static class KnownBuilds
     public static EvaluatedBuild? Find(ProjectBuild build) =>
         Builds.TryGetValue(Key(build), out var known) && Array.TrueForAll(known.Sources, static source => SourceStamp.Taken(source.Path) == source) ? known : null;
 
+    private static readonly StrongBox<int> Counted = new();
+
+    public static int Evaluations => Volatile.Read(ref Counted.Value);
+
     public static EvaluatedBuild Kept(EvaluatedBuild evaluated)
     {
+        Interlocked.Increment(ref Counted.Value);
+
         if (Builds.Count >= MaxRemembered)
             Builds.Clear();
 

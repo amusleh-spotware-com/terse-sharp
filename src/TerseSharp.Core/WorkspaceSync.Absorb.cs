@@ -51,6 +51,9 @@ public sealed partial class WorkspaceSync
         if (code.Count is 0 || Reloading)
             return [];
 
+        foreach (var path in code)
+            workspace.Indexes.Words.Reread(path);
+
         try
         {
             var changed = new List<string>();

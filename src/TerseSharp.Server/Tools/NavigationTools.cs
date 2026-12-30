@@ -168,7 +168,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         _ when context.ReadsAlone(path) => PluralPaths.TrailedAsync(
             ToolBoundary.RunAsync(() => OutsideSource.MembersAsync(path, requested[..Math.Min(requested.Length, MaxBatchedSymbols)], format, cancellationToken)),
             BatchTrailer("get_symbol_source", requested, PluralPaths.Argument("path", path))),
-        [var only] when !batched => DeclaredSource.FirstAsync(context, workspace, path is { Length: > 0 } ? new SyntaxRead(only, path, format) : null, () => context.WithSymbolAsync(
+        [var only] when !batched => DeclaredSource.FirstAsync(context, workspace, new SyntaxRead(only, path is { Length: > 0 } ? path : null, format), () => context.WithSymbolAsync(
             workspace,
             only,
             async (loaded, resolved) => Unwrap(await SourceService.OfSymbolAsync(loaded, resolved, format, cancellationToken).ConfigureAwait(false)),

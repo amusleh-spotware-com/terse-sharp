@@ -17,12 +17,9 @@ public static partial class SymbolSearch
 
     private static InactiveReach Reach(LoadedWorkspace workspace, SymbolSearchRequest request)
     {
-        var documents = Scoped(workspace, request.Scope).SelectMany(static project => project.Documents);
-        var kept = request.Under is { Length: > 0 } under
-            ? documents.Where(document => document.FilePath.AsSpan().StartsWith(under, PathBoundary.Comparison))
-            : documents;
+        var projects = Scoped(workspace, request.Scope);
 
-        return new(SimpleName(request.Query) is { Length: > 0 } name ? [name] : [], kept) { Partial = true, Under = request.Under };
+        return new(SimpleName(request.Query) is { Length: > 0 } name ? [name] : [], projects) { Partial = true, Under = request.Under };
     }
 
     internal static string SimpleName(ReadOnlySpan<char> query)

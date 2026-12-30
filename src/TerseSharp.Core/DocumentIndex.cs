@@ -4,41 +4,38 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace TerseSharp.Core;
 
-internal sealed class DocumentIndex : IDisposable
+internal sealed class DocumentIndex
 {
     private readonly ConcurrentDictionary<DocumentId, Entry> entries = new();
     private readonly ConcurrentDictionary<string, bool> generators = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim gate = new(1, 1);
 
-    public async Task<ILookup<ProjectId, DocumentFacts>> FactsAsync(Project[] projects, CancellationToken cancellationToken)
+    public async ValueTask<bool> GeneratesAsync(Project project, DocumentId[] prompting, CancellationToken cancellationToken)
     {
-        Document[] documents = [.. projects.SelectMany(static project => project.Documents)];
-        var facts = new DocumentFacts[documents.Length];
+        if (Awaits(project))
+            return true;
 
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
+        foreach (var document in prompting.Select(project.GetDocument).OfType<Document>())
         {
-            await Parallel.ForEachAsync(
-                Enumerable.Range(0, documents.Length),
-                ParallelWork.Options(cancellationToken),
-                async (index, token) => facts[index] = await FactsAsync(documents[index], token).ConfigureAwait(false)).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
+            if ((await FactsAsync(document, cancellationToken).ConfigureAwait(false)).Prompted)
+                return true;
         }
 
-        return documents.Zip(facts).ToLookup(static pair => pair.First.Project.Id, static pair => pair.Second);
+        return false;
     }
 
-    public bool Generates(Project project, IEnumerable<DocumentFacts> facts) =>
-        facts.Any(static document => document.Prompted)
-        || project.AnalyzerReferences.Any(reference => !GeneratorPrompt.Awaited(project, reference) && Declares(reference));
+    public async ValueTask<BaseLink[]> LinksAsync(Project project, DocumentId[] naming, CancellationToken cancellationToken)
+    {
+        List<BaseLink> links = [];
 
-    public void Dispose() => gate.Dispose();
+        foreach (var document in naming.Select(project.GetDocument).OfType<Document>())
+            links.AddRange((await FactsAsync(document, cancellationToken).ConfigureAwait(false)).Links);
 
-    private async ValueTask<DocumentFacts> FactsAsync(Document document, CancellationToken cancellationToken)
+        return [.. links];
+    }
+
+    private bool Awaits(Project project) => project.AnalyzerReferences.Any(reference => !GeneratorPrompt.Awaited(project, reference) && Declares(reference));
+
+    public async ValueTask<DocumentFacts> FactsAsync(Document document, CancellationToken cancellationToken)
     {
         var version = await document.GetTextVersionAsync(cancellationToken).ConfigureAwait(false);
         var options = document.Project.ParseOptions;
@@ -49,9 +46,11 @@ internal sealed class DocumentIndex : IDisposable
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
         var facts = root is null ? DocumentFacts.Unknown : DocumentFacts.From(root);
 
-        entries[document.Id] = new Entry(version, options, facts);
-
-        return facts;
+        return entries.AddOrUpdate(
+            document.Id,
+            static (_, read) => read,
+            static (_, held, read) => held.Version == read.Version && Equals(held.Options, read.Options) ? held : read,
+            new Entry(version, options, facts)).Facts;
     }
 
     private bool Declares(AnalyzerReference reference) => reference.FullPath is { Length: > 0 } path

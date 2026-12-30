@@ -10,77 +10,52 @@ internal static class OmittedCandidates
     {
         Project[] projects =
         [
-            .. scope.Reach.Documents
-                .Select(static document => document.Project)
-                .Where(static project => project.FilePath is { Length: > 0 })
+            .. scope.Reach.Projects
+                .Where(project => project.FilePath is { Length: > 0 } && Reached(project, scope.Reach.Under))
                 .DistinctBy(static project => project.FilePath, PathBoundary.Comparer),
         ];
-        var found = Beneath(scope, [.. projects.Select(static project => project.FilePath).OfType<string>()]);
-
+        var words = await scope.Workspace.Indexes.Words.OfAsync(scope.Workspace.Solution, cancellationToken).ConfigureAwait(false);
         var linked = await LinkedAsync(projects, scope, cancellationToken).ConfigureAwait(false);
-
-        found.UnionWith(linked.Paths.Where(path => IsOmitted(scope, path)));
-
-        var generators = Generators(scope.Workspace.Solution);
+        HashSet<string> found = [with(PathBoundary.Comparer), .. Beneath(scope, words, projects), .. linked.Paths.Where(path => IsOmitted(scope, path))];
+        var generators = Generators(found.Any(static path => GeneratedCode.IsGeneratedName(path)) ? scope.Workspace.Solution.Projects : []);
 
         return linked with { Paths = [.. found.Where(path => !IsEmitted(path, generators))] };
     }
 
+    private static bool Reached(Project project, string? under) => under is not { Length: > 0 } folder
+        ? project.DocumentIds.Count > 0
+        : project.Documents.Any(document => document.FilePath.AsSpan().StartsWith(folder, PathBoundary.Comparison));
+
     private static async Task<OmittedPaths> LinkedAsync(Project[] projects, OmittedScope scope, CancellationToken cancellationToken)
     {
-        var axes = scope.Workspace.Load.Axes;
-        List<LinkedFiles> written = [with(projects.Length)];
+        var memo = scope.Workspace.Indexes.Links.At(scope.Workspace.Sync);
+        var links = new Dictionary<string, ProjectLinks>(memo, PathBoundary.Comparer);
+        var asked = Array.FindAll(projects, project => !links.ContainsKey(project.FilePath ?? string.Empty));
+        var read = await LinkedReads.OfAsync(asked, scope, cancellationToken).ConfigureAwait(false);
 
-        foreach (var project in projects)
-            written.Add(await LinkedSources.OfAsync(project.FilePath ?? string.Empty, cancellationToken).ConfigureAwait(false));
+        foreach (var (project, found) in read.Found)
+        {
+            links[project] = found.Links;
 
-        List<Project> open = [.. projects.Where((project, index) => written[index].Open is not [] || ConfigurationBuilds.AreKnown(project, axes))];
+            if (found.IsWatched)
+                memo.TryAdd(project, found.Links);
+        }
 
-        var evaluated = await ConfigurationBuilds.LinkedAsync(open, axes, scope.Budget, cancellationToken).ConfigureAwait(false);
+        ProjectLinks[] reached = [.. projects.Select(project => links[project.FilePath ?? string.Empty])];
 
         return new(
-            [.. written.SelectMany(static linked => linked.Sources), .. evaluated ?? []],
-            evaluated is null,
-            [.. written.SelectMany(static linked => linked.Unread).Distinct(PathBoundary.Comparer)]);
+            [.. reached.SelectMany(static linked => linked.Sources)],
+            read.IsUnchecked,
+            [.. reached.SelectMany(static linked => linked.Unread).Distinct(PathBoundary.Comparer)]);
     }
 
-    private static HashSet<string> Beneath(OmittedScope scope, string[] projects)
+    private static IEnumerable<string> Beneath(OmittedScope scope, SolutionWords words, Project[] projects)
     {
-        var files = scope.Workspace.Indexes.Paths().Paths;
-        var folders = Folders(files);
-        var searched = projects.Select(static project => Path.GetDirectoryName(project)).OfType<string>().ToHashSet(PathBoundary.Comparer);
-        HashSet<string> found = [with(PathBoundary.Comparer)];
+        var searched = projects.Select(static project => Path.GetDirectoryName(project.FilePath)).OfType<string>().ToHashSet(PathBoundary.Comparer);
 
-        foreach (var file in files)
-        {
-            if (IsOmitted(scope, file.FullPath) && Owner(file.FullPath, folders) is { } owner && searched.Contains(owner))
-                found.Add(file.FullPath);
-        }
-
-        return found;
-    }
-
-    private static HashSet<string> Folders(ReadOnlySpan<WorkspacePath> files)
-    {
-        HashSet<string> folders = [with(PathBoundary.Comparer)];
-
-        foreach (var file in files)
-        {
-            if (SolutionFile.IsProjectFile(file.FullPath) && Path.GetDirectoryName(file.FullPath) is { } folder)
-                folders.Add(folder);
-        }
-
-        return folders;
-    }
-
-    private static string? Owner(string file, HashSet<string> folders)
-    {
-        var folder = Path.GetDirectoryName(file);
-
-        while (folder is not null && !folders.Contains(folder))
-            folder = Path.GetDirectoryName(folder);
-
-        return folder;
+        return scope.Workspace.Indexes.Omitted.Beneath(scope.Workspace, words)
+            .Where(file => searched.Contains(file.Folder) && IsOmitted(scope, file.Path))
+            .Select(static file => file.Path);
     }
 
     private static bool IsOmitted(OmittedScope scope, string path) =>
@@ -93,7 +68,7 @@ internal static class OmittedCandidates
         && path.StartsWith(scope.Reach.Under ?? string.Empty, PathBoundary.Comparison)
         && !GeneratedCode.IsBuildOutput(scope.Workspace.Root, path);
 
-    private static HashSet<string> Generators(Solution solution) => solution.Projects
+    private static HashSet<string> Generators(IEnumerable<Project> projects) => projects
         .SelectMany(static project => project.AnalyzerReferences)
         .Select(static reference => Path.GetFileNameWithoutExtension(reference.FullPath))
         .OfType<string>()

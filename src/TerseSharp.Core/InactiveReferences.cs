@@ -5,9 +5,21 @@ namespace TerseSharp.Core;
 
 internal static class ReachedSources
 {
-    public static IEnumerable<Document> Under(string root, InactiveReach reach) => reach.Documents
-        .Where(document => document is { FilePath.Length: > 0, Project.Language: LanguageNames.CSharp } && !GeneratedCode.IsBuildOutput(root, document))
-        .DistinctBy(static document => document.FilePath, PathBoundary.Comparer);
+    public static async Task<Document[]> ConditionalAsync(OmittedScope scope, CancellationToken cancellationToken)
+    {
+        var reach = scope.Reach;
+        var words = await scope.Workspace.Indexes.Words.OfAsync(scope.Edited, cancellationToken).ConfigureAwait(false);
+        var wanted = reach.Wanted(words.Table);
+
+        return
+        [
+            .. reach.Projects
+                .SelectMany(project => words.Conditional(project.Id, wanted).Select(project.GetDocument))
+                .OfType<Document>()
+                .Where(document => reach.Reaches(document) && !GeneratedCode.IsBuildOutput(scope.Workspace.Root, document))
+                .DistinctBy(static document => document.FilePath, PathBoundary.Comparer),
+        ];
+    }
 }
 
 internal static class InactiveReferences
@@ -95,7 +107,7 @@ internal static class InactiveReferences
         var found = new ConcurrentBag<InactiveSite>();
 
         await Parallel.ForEachAsync(
-            ReachedSources.Under(workspace.Root, reach),
+            await ReachedSources.ConditionalAsync(new(workspace, solution, reach), cancellationToken).ConfigureAwait(false),
             ParallelWork.Options(cancellationToken),
             async (document, token) =>
             {

@@ -46,8 +46,10 @@ internal static class OmittedFiles
         ConcurrentBag<NamedLine> found = [];
         ConcurrentBag<NamedLine> fresh = [];
 
+        var naming = await scope.Workspace.Indexes.Words.Loose.NamingAsync(candidates.Paths, scope.Reach.Wanted, cancellationToken).ConfigureAwait(false);
+
         await Parallel.ForEachAsync(
-            candidates.Paths,
+            naming,
             ParallelWork.Options(cancellationToken),
             async (path, token) =>
             {
@@ -78,9 +80,7 @@ internal static class OmittedFiles
         {
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
 
-            return reach.MayHold(text)
-                ? Array.FindAll(Named(await CSharpSyntaxTree.ParseText(text, path: path, cancellationToken: cancellationToken).GetRootAsync(cancellationToken).ConfigureAwait(false)), reach.Holds)
-                : [];
+            return Array.FindAll(Named(await CSharpSyntaxTree.ParseText(text, path: path, cancellationToken: cancellationToken).GetRootAsync(cancellationToken).ConfigureAwait(false)), reach.Holds);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

@@ -14,21 +14,36 @@ public static class ReferenceService
         CancellationToken cancellationToken,
         string? scope = null)
     {
-        var references = await SymbolFinder
-            .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
-            .ConfigureAwait(false);
+        var beside = BesideAsync(workspace, symbol, scope, cancellationToken);
+        var searching = NamedReferences.FindAsync(workspace.Indexes, workspace.Solution, symbol, cancellationToken);
 
+        await Task.WhenAll(beside, searching).ConfigureAwait(false);
+
+        var references = await searching.ConfigureAwait(false);
+        var found = await beside.ConfigureAwait(false);
         var all = SourcePosition.Distinct(WrittenReferences.Of(symbol, references).Where(location => !HiddenInGenerated(location)));
         var locations = scope is { Length: > 0 }
             ? Array.FindAll(all, location => string.Equals(TestScope.Of(location.Document.Project), scope, StringComparison.Ordinal))
             : all;
-        var markup = await RazorUsageService.MarkupAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
-        var razor = scope is { Length: > 0 } ? [.. markup.Where(usage => InHalf(workspace, usage.Path, scope))] : markup;
-        var half = new Half(scope, all.Length - locations.Length + markup.Count - razor.Count);
+        var razor = scope is { Length: > 0 } ? [.. found.Markup.Where(usage => InHalf(workspace, usage.Path, scope))] : found.Markup;
+        var half = new Half(scope, all.Length - locations.Length + found.Markup.Count - razor.Count);
 
-        return await RenderAsync(workspace, symbol, locations, razor, maxResults, containers, chosen, half, cancellationToken)
+        return await RenderAsync(workspace, symbol, locations, found with { Markup = razor }, maxResults, containers, chosen, half, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private static async Task<Beside> BesideAsync(LoadedWorkspace workspace, ISymbol symbol, string? half, CancellationToken cancellationToken)
+    {
+        var note = Task.Run(() => InactiveReferences.LookupNoteAsync(workspace, symbol, half, cancellationToken), cancellationToken);
+        var markup = Task.Run(() => RazorUsageService.MarkupAsync(workspace, symbol, cancellationToken), cancellationToken);
+        var sites = Task.Run(() => XamlUsageService.Find(workspace, symbol, symbol.Name).ToArray(), cancellationToken);
+
+        await Task.WhenAll(note, markup, sites).ConfigureAwait(false);
+
+        return new(await markup.ConfigureAwait(false), await sites.ConfigureAwait(false), await note.ConfigureAwait(false));
+    }
+
+    private readonly record struct Beside(IReadOnlyList<RazorUsage> Markup, XamlUsage[] Sites, string? Note);
 
     public static async Task<string> OverloadsOrRefusalAsync(
         LoadedWorkspace workspace,
@@ -43,7 +58,12 @@ public static class ReferenceService
             int maxResults,
             CancellationToken cancellationToken)
     {
-        var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
+        var noting = Task.Run(() => InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken), cancellationToken);
+        var deriving = SymbolDerivation.FindAsync(workspace, symbol, cancellationToken);
+
+        await Task.WhenAll(noting, deriving).ConfigureAwait(false);
+
+        var implementations = await deriving.ConfigureAwait(false);
         var found = implementations
             .Select(implementation => (Symbol: implementation, Order: Ordinal(workspace.Root, implementation)))
             .OrderBy(entry => entry.Order.Path, StringComparer.OrdinalIgnoreCase)
@@ -62,7 +82,7 @@ public static class ReferenceService
         if (found.Length is 0)
             response.Note(SymbolDerivation.WhyEmpty(symbol));
 
-        if (await InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken).ConfigureAwait(false) is { } inactive)
+        if (await noting.ConfigureAwait(false) is { } inactive)
             response.Note(inactive);
 
         return response.ToString();
@@ -86,20 +106,20 @@ public static class ReferenceService
             LoadedWorkspace workspace,
             ISymbol symbol,
             ReferenceLocation[] locations,
-            IReadOnlyList<RazorUsage> razor,
+            Beside beside,
             int maxResults,
             bool containers,
             bool chosen,
             Half half,
             CancellationToken cancellationToken)
     {
+        var (razor, sites, note) = beside;
         var shown = chosen ? ResultCap.Shown(locations.Length, maxResults) : ResultCap.Whole(locations.Length, maxResults);
         var files = locations
             .Select(location => PositionFormat.Source(location.Location).Path)
             .Concat(razor.Select(usage => usage.Path))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
-        var sites = XamlUsageService.Find(workspace, symbol, symbol.Name).ToArray();
         var xaml = Array.FindAll(sites, usage => InHalf(workspace, usage.File, half.Scope));
         var response = new ResponseBuilder("find_usages", SymbolId.From(symbol).Value).Chosen(chosen);
         var records = new List<string>();
@@ -115,7 +135,7 @@ public static class ReferenceService
 
         HiddenNote(response, half, sites.Length - xaml.Length);
 
-        if (await InactiveReferences.LookupNoteAsync(workspace, symbol, half.Scope, cancellationToken).ConfigureAwait(false) is { } inactive)
+        if (note is { } inactive)
             response.Note(inactive);
 
         var grouped = await GroupAsync(workspace.Root, locations.Take(shown), containers, cancellationToken).ConfigureAwait(false);

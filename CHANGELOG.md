@@ -16,6 +16,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ### Changed
 
+- **`search_symbols`, a symbol addressed by name, `find_usages` and `find_implementations` are 10 to 60 times faster once warm.** The server keeps an index of the words every `.cs` file holds, read from disk without parsing, and opens only the files that can hold the name. Median of a call on a solution of 161 projects, the previous build and this one measured one after the other:
+
+  | Call | Time | Allocated |
+  |---|---|---|
+  | `search_symbols` | 248 → 9 ms | 20.2 → 1.4 MB |
+  | `get_symbol_source` by name | 209 → 3 ms | 22.4 → 0.04 MB |
+  | `find_usages` | 1,990 → 101 ms | 742 → 5.2 MB |
+
+  A name that matches thousands of symbols gains less: 1.1 to 2.6 times in time, 2 to 5 times in allocations. The answers are the same. `generators=not run in N projects` can name more projects, because fewer are compiled. The index takes about 65 MB for 45,000 files, and a file that changed is read again. Covered by `FindAsync_ForNarrowBroadAndFoldedQueries_AnswersWhatTheUnindexedSearchAnswers`, `ResolveAsync_ForEveryNameTheSolutionDeclares_AnswersWhatTheUnindexedSearchAnswers`, `FindAsync_ForEverySymbolOfASolutionWithLinkedFilesAndTwoFrameworks_AnswersWhatRoslynAnswers` and `FindAsync_AfterAFileChangesOnDisk_FindsTheNewNameAndNeverTheOldOne`.
+- **The first `find_usages` after a load takes a third to two thirds of the time, and the first `search_symbols` allocates less than half.** The index is read in the background when a load ends, only the projects that declare the name are compiled, the files Roslyn reads one after the other are read in parallel, and MSBuild evaluates the projects for the other configuration in parallel. What is left of a first call is mostly the solution's own source generators, which run project after project.
 - **The README and the NuGet page are short.** Installing comes first, each topic is a few lines, and the reference - every policy rule, the settings, the guard's list, the dashboard's storage, the tool list - is folded in the README. The NuGet page links to it.
 
 ### Fixed

@@ -4,8 +4,6 @@ using static TerseSharp.Core.DeclaredNameMask;
 
 namespace TerseSharp.Core;
 
-public readonly record struct IndexedProjects(Project[] Searched, Project[] Generating);
-
 public static class DeclaredNameIndex
 {
     private static readonly ulong Constructor = OfName(".cctor");
@@ -28,18 +26,6 @@ public static class DeclaredNameIndex
 
     private static readonly ulong TopLevel = OfName("Program<Main>$");
 
-    internal static async Task<IndexedProjects> PartitionAsync(DocumentIndex index, Project[] projects, string query, CancellationToken cancellationToken)
-    {
-        var wanted = Pattern(query);
-        var judged = Array.FindAll(projects, project => Judged(project, wanted));
-        var facts = await index.FactsAsync(judged, cancellationToken).ConfigureAwait(false);
-        var skipped = Array.FindAll(judged, project => !facts[project.Id].Any(document => document.Declares(wanted)));
-
-        return new IndexedProjects(
-            [.. projects.Except(skipped)],
-            Array.FindAll(skipped, project => index.Generates(project, facts[project.Id])));
-    }
-
     public static bool Declares(SyntaxNode root, string query) => Pattern(query) is var wanted && (wanted is 0 || DocumentFacts.From(root).Declares(wanted));
 
     internal static bool Container(SyntaxNode node) =>
@@ -50,9 +36,6 @@ public static class DeclaredNameIndex
         names.UnionWith(Synthesized(node));
         names.UnionWith(Written(node));
     }
-
-    private static bool Judged(Project project, ulong wanted) =>
-        wanted is not 0 && project.Language is LanguageNames.CSharp && !project.TryGetCompilation(out _);
 
     private static ulong[] Synthesized(SyntaxNode node) => node switch
     {

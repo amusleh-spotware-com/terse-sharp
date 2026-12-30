@@ -29,7 +29,7 @@ internal static class UnwrittenUses
     {
         var every = scope.Reach with { Names = [string.Empty], Partial = true, Shapes = [] };
 
-        foreach (var document in ReachedSources.Under(scope.Workspace.Root, every))
+        foreach (var document in await ReachedSources.ConditionalAsync(scope with { Reach = every }, cancellationToken).ConfigureAwait(false))
         {
             if (await InactiveReferences.InactiveEverywhereAsync(scope.Workspace.Indexes.Inactive, scope.Edited, document, every, cancellationToken).ConfigureAwait(false) is not [])
                 return true;
