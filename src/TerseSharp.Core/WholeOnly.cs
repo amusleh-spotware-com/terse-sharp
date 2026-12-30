@@ -24,7 +24,7 @@ internal static class WholeOnly
         GlobalStatementSyntax => true,
         MethodDeclarationSyntax { Identifier.ValueText: EntryPoint } => true,
         MethodDeclarationSyntax { AttributeLists.Count: > 0 } method => method.AttributeLists.SelectMany(static list => list.Attributes).Any(IsInterception),
-        TypeDeclarationSyntax type => type.Modifiers.Any(SyntaxKind.PartialKeyword) && type.Members.Any(IsInitialized) && IsConstructedElsewhere(type, model, cancellationToken),
+        TypeDeclarationSyntax type => type.Modifiers.Any(SyntaxKind.PartialKeyword) && IsConstructedElsewhere(type, model, cancellationToken),
         _ => false,
     };
 
@@ -38,7 +38,13 @@ internal static class WholeOnly
         _ => false,
     };
 
-    private static bool IsConstructedElsewhere(TypeDeclarationSyntax type, SemanticModel model, CancellationToken cancellationToken) =>
-        model.GetDeclaredSymbol(type, cancellationToken) is { } declared
-        && declared.Constructors.Any(constructor => constructor.DeclaringSyntaxReferences.Any(reference => reference.SyntaxTree != model.SyntaxTree));
+    private static bool IsConstructedElsewhere(TypeDeclarationSyntax type, SemanticModel model, CancellationToken cancellationToken)
+    {
+        var initializes = type.Members.Any(IsInitialized);
+
+        return model.GetDeclaredSymbol(type, cancellationToken) is { } declared
+            && declared.Constructors
+                .SelectMany(static constructor => constructor.DeclaringSyntaxReferences)
+                .Any(reference => reference.SyntaxTree != model.SyntaxTree && (initializes || reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax));
+    }
 }
