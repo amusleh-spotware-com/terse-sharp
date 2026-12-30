@@ -4,24 +4,41 @@ using System.Text.RegularExpressions;
 
 namespace TerseSharp.Core;
 
-public readonly record struct FileGlob(Regex Pattern, bool MatchesPath)
+public readonly record struct FileGlob
 {
     private const int MaxStackPath = 512;
 
-    public static FileGlob Compile(string glob) => new(
-        new Regex(Translate(glob), RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
-        IsPathPattern(glob));
+    private readonly GlobShape? shape;
+    private readonly Lazy<Regex> expression;
+
+    private FileGlob(string glob)
+    {
+        shape = GlobShape.Of(glob);
+        expression = new(() => new Regex(Translate(glob), RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+        MatchesPath = IsPathPattern(glob);
+    }
+
+    public bool MatchesPath { get; }
+
+    internal bool IsShaped => shape is not null;
+
+    public static FileGlob Compile(string glob) => new(glob);
 
     public static bool IsPathPattern(string glob) =>
         glob.Contains('/', StringComparison.Ordinal) || glob.Contains('\\', StringComparison.Ordinal);
 
-    public bool Matches(ReadOnlySpan<char> path)
+    public bool Matches(ReadOnlySpan<char> path) =>
+        shape is { } known && GlobShape.Covers(path) ? known.Matches(path) : Expressed(path);
+
+    internal bool Expressed(ReadOnlySpan<char> path)
     {
+        var pattern = expression.Value;
+
         if (!path.Contains('\\'))
-            return Pattern.IsMatch(path);
+            return pattern.IsMatch(path);
 
         if (path.Length > MaxStackPath)
-            return Pattern.IsMatch(path.ToString().Replace('\\', '/'));
+            return pattern.IsMatch(path.ToString().Replace('\\', '/'));
 
         Span<char> buffer = stackalloc char[MaxStackPath];
         var target = buffer[..path.Length];
@@ -29,7 +46,7 @@ public readonly record struct FileGlob(Regex Pattern, bool MatchesPath)
         path.CopyTo(target);
         target.Replace('\\', '/');
 
-        return Pattern.IsMatch(target);
+        return pattern.IsMatch(target);
     }
 
     public bool MatchesFile(string root, string file) =>
@@ -108,7 +125,7 @@ public readonly record struct FileGlob(Regex Pattern, bool MatchesPath)
         }
     }
 
-    private static int Separator(ReadOnlySpan<char> body)
+    internal static int Separator(ReadOnlySpan<char> body)
     {
         var depth = 0;
 
@@ -123,7 +140,7 @@ public readonly record struct FileGlob(Regex Pattern, bool MatchesPath)
         return -1;
     }
 
-    private static int Closing(ReadOnlySpan<char> glob)
+    internal static int Closing(ReadOnlySpan<char> glob)
     {
         var depth = 0;
 

@@ -26,21 +26,6 @@ public static partial class TextSearchService
         ".png", ".jpg", ".jpeg", ".gif", ".ico", ".bmp", ".webp", ".pdf",
         ".ttf", ".otf", ".woff", ".woff2", ".eot", ".mp3", ".mp4", ".wav", ".snk", ".pfx",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-    public static async Task<string> SearchAsync(
-        LoadedWorkspace workspace,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
-    {
-        var started = Stopwatch.GetTimestamp();
-        var scoped = AbsoluteSearchScope.Rebased(request, workspace.Root);
-        var selected = scoped.Globs.IsDefaultOrEmpty
-            ? Matched(workspace, scoped.Glob)
-            : Selected(Matched(workspace, "**"), workspace.Root, scoped.Globs.AsSpan());
-        var files = SearchHalf.Kept(workspace.Solution, Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude), scoped.Half);
-
-        return SearchAbsence.Noted(await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false), workspace.Root, scoped, files.Count);
-    }
     public static async Task<string> SearchOutsideAsync(TextSearchRequest request, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
@@ -54,25 +39,11 @@ public static partial class TextSearchService
             ? candidates.Value!
             : Selected(candidates.Value!, Path.GetFullPath(root), request.Globs.AsSpan());
 
-        return await ScannedAsync(Kept([.. selected.Where(IsSearchableFile)], request.Exclude), request, started, cancellationToken).ConfigureAwait(false);
-    }
-    private static async Task<string> ScannedAsync(
-        List<WorkspacePath> files,
-        TextSearchRequest request,
-        long started,
-        CancellationToken cancellationToken)
-    {
+        var files = Kept([.. selected.Where(IsSearchableFile)], request.Exclude).ToArray();
         var chosen = Stopwatch.GetTimestamp();
-        var scanned = await EachAsync(files, request, cancellationToken).ConfigureAwait(false);
+        var scanned = await EachAsync(new(files, Proves: false), SearchPlan.Of(request), cancellationToken).ConfigureAwait(false);
 
-        if (!scanned.IsOk)
-            return scanned.Error!.Render();
-
-        var perFile = scanned.Value!;
-        var skipped = Array.FindIndex(perFile, file => file.Skipped > 0);
-        var answer = Render(request, perFile, skipped < 0 ? null : files[skipped].RelativePath);
-
-        return SearchTiming.Since(started, chosen, files.Count).Appended(answer, SlowCall.After);
+        return Answered(scanned, request, new(started, chosen, files.Length));
     }
 
     private static Result<string> OutsideRoot(string root)
@@ -111,18 +82,6 @@ public static partial class TextSearchService
         return Selected(files, root, [glob]);
     }
 
-    public static string FindFiles(
-            LoadedWorkspace workspace,
-            string glob,
-            int maxResults,
-            bool stamps,
-            IReadOnlySet<string>? tracked = null,
-            string? name = null,
-            int depth = 0,
-            bool chosen = false,
-            string? exclude = null) =>
-            Rendered(Kept(Tracked(Matched(workspace, glob), tracked), exclude), glob, maxResults, stamps, name, depth, null, chosen, workspace.Root, tracked is not null);
-
     private static List<WorkspacePath> Named(List<WorkspacePath> files, string? name)
     {
         if (name is not { Length: > 0 } text)
@@ -137,18 +96,6 @@ public static partial class TextSearchService
         }
 
         return kept;
-    }
-
-    private static bool IsBinary(string text) =>
-        text.AsSpan(0, Math.Min(text.Length, BinaryProbe)).Contains('\0');
-
-    private static FileHits Collect(string relativePath, string text, TextMatcher matcher, TextSearchRequest request)
-    {
-        var scan = new FileScan(relativePath, matcher, request);
-
-        Collected(text, scan);
-
-        return scan.Hits();
     }
 
     private static int Content(ReadOnlySpan<char> text, TextMatch match)
@@ -313,14 +260,6 @@ public static partial class TextSearchService
         return response.ToString();
     }
 
-    private static FileStreamOptions Options() => new()
-    {
-        Mode = FileMode.Open,
-        Access = FileAccess.Read,
-        Share = FileShare.ReadWrite | FileShare.Delete,
-        Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
-    };
-
     private readonly record struct FileHits(IReadOnlyList<LineHit> Hits, int Total, int Skipped)
     {
         public static FileHits None => new([], 0, 0);
@@ -354,6 +293,8 @@ public static partial class TextSearchService
         public static TextMatcher Create(ImmutableArray<string> patterns, bool regex, bool word) => regex
             ? new(patterns, Compiled(patterns), []) { Word = word }
             : new(patterns, [], Encoded(patterns)) { Word = word };
+
+        public int Overlap { get; } = Needles.IsEmpty ? -1 : Math.Max(Needles.Max(static needle => needle.Length) - 1, Trigram.Width - 1);
 
         public bool MayContain(ReadOnlySpan<byte> content)
         {
@@ -467,167 +408,8 @@ public static partial class TextSearchService
             (uint)at < (uint)text.Length && (char.IsLetterOrDigit(text[at]) || text[at] is '_');
     }
 
-    private static List<WorkspacePath> Matched(LoadedWorkspace workspace, string glob) =>
-        Matched(workspace.Indexes.Paths(), workspace.Root, glob);
-
-    private static List<WorkspacePath> Matched(PathIndex index, string root, string glob)
-    {
-        var matcher = FileGlob.Compile(DirectoryGlob(root, glob));
-        var matched = new List<WorkspacePath>(Math.Min(index.Count, 1024));
-
-        foreach (var path in index.Paths)
-        {
-            if (matcher.MatchesRelative(path.RelativePath))
-                matched.Add(path);
-        }
-
-        return matched;
-    }
-
-    private static bool IsSearchableFile(WorkspacePath file) =>
-        !BinaryExtensions.Contains(Path.GetExtension(file.FullPath));
-
-    private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
-    private static readonly byte[] Utf16LittleEndianBom = [0xFF, 0xFE];
-    private static readonly byte[] Utf16BigEndianBom = [0xFE, 0xFF];
-
-    private static async Task<FileHits> ScanAsync(
-        WorkspacePath file,
-        TextMatcher matcher,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await ProbeAsync(file, matcher, request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            return FileHits.None;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return FileHits.None;
-        }
-    }
-
-    private static async Task<FileHits> ProbeAsync(
-        WorkspacePath file,
-        TextMatcher matcher,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
-    {
-        var stream = new FileStream(file.FullPath, Options());
-
-        await using (stream.ConfigureAwait(false))
-        {
-            if (!stream.CanSeek)
-                return Text(file.RelativePath, await StreamedAsync(stream, cancellationToken).ConfigureAwait(false), matcher, request);
-
-            return stream.Length switch
-            {
-                > MaxStreamedBytes => FileHits.Oversized,
-                > MaxSearchableBytes => await InChunksAsync(stream, new FileScan(file.RelativePath, matcher, request), cancellationToken).ConfigureAwait(false),
-                _ => await BufferedAsync(stream, file.RelativePath, matcher, request, cancellationToken).ConfigureAwait(false),
-            };
-        }
-    }
-
-    private static async Task<string> StreamedAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static FileHits Text(string relativePath, string text, TextMatcher matcher, TextSearchRequest request) =>
-        IsBinary(text) ? FileHits.None : Collect(relativePath, text, matcher, request);
-
-    private static async Task<FileHits> BufferedAsync(
-        FileStream stream,
-        string relativePath,
-        TextMatcher matcher,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (await LooksBinaryAsync(stream, cancellationToken).ConfigureAwait(false))
-            return FileHits.None;
-
-        stream.Position = 0;
-
-        var length = Math.Max((int)stream.Length, 1);
-        var buffer = ArrayPool<byte>.Shared.Rent(length);
-
-        try
-        {
-            var filled = await FillAsync(stream, buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-
-            return Scan(relativePath, buffer, filled, matcher, request);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
-    private static async Task<bool> LooksBinaryAsync(FileStream stream, CancellationToken cancellationToken)
-    {
-        var probe = ArrayPool<byte>.Shared.Rent(BinaryProbe);
-
-        try
-        {
-            var read = await FillAsync(stream, probe.AsMemory(0, BinaryProbe), cancellationToken).ConfigureAwait(false);
-
-            return LooksBinary(probe.AsSpan(0, read));
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(probe);
-        }
-    }
-
-    private static async Task<int> FillAsync(FileStream stream, Memory<byte> destination, CancellationToken cancellationToken)
-    {
-        var filled = 0;
-
-        while (filled < destination.Length)
-        {
-            var read = await stream.ReadAsync(destination[filled..], cancellationToken).ConfigureAwait(false);
-
-            if (read is 0)
-                break;
-
-            filled += read;
-        }
-
-        return filled;
-    }
-
-    private static bool LooksBinary(ReadOnlySpan<byte> prefix) =>
-        !IsWideText(prefix) && prefix.IndexOf((byte)0) >= 0;
-
-    private static FileHits Scan(string relativePath, byte[] buffer, int length, TextMatcher matcher, TextSearchRequest request)
-    {
-        var content = buffer.AsSpan(0, length);
-
-        return !IsWideText(content) && !matcher.MayContain(content)
-            ? FileHits.None
-            : Text(relativePath, Decode(content), matcher, request);
-    }
-
-    private static bool IsWideText(ReadOnlySpan<byte> content) =>
-        content.StartsWith(Utf16LittleEndianBom) || content.StartsWith(Utf16BigEndianBom);
-
-    private static string Decode(ReadOnlySpan<byte> content)
-    {
-        if (content.StartsWith(Utf16LittleEndianBom))
-            return Encoding.Unicode.GetString(content[Utf16LittleEndianBom.Length..]);
-
-        if (content.StartsWith(Utf16BigEndianBom))
-            return Encoding.BigEndianUnicode.GetString(content[Utf16BigEndianBom.Length..]);
-
-        return Encoding.UTF8.GetString(content.StartsWith(Utf8Bom) ? content[Utf8Bom.Length..] : content);
-    }
+    internal static bool IsSearchableFile(WorkspacePath file) =>
+        !BinaryExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(Path.GetExtension(file.FullPath.AsSpan()));
 
     private static string Stamped(WorkspacePath file)
     {
@@ -650,22 +432,6 @@ public static partial class TextSearchService
         foreach (var file in files)
         {
             if (!matcher.MatchesRelative(file.RelativePath))
-                kept.Add(file);
-        }
-
-        return kept;
-    }
-
-    private static List<WorkspacePath> Tracked(List<WorkspacePath> files, IReadOnlySet<string>? tracked)
-    {
-        if (tracked is null)
-            return files;
-
-        var kept = new List<WorkspacePath>(files.Count);
-
-        foreach (var file in files)
-        {
-            if (tracked.Contains(file.RelativePath))
                 kept.Add(file);
         }
 
@@ -737,15 +503,7 @@ public static partial class TextSearchService
 
     private readonly record struct FileRow(string Text, int Files);
 
-    private static List<FileRow> Listed(List<WorkspacePath> files, bool stamps)
-    {
-        var rows = new List<FileRow>(files.Count);
-
-        foreach (var file in files)
-            rows.Add(Row(file, stamps));
-
-        return rows;
-    }
+    private static IEnumerable<FileRow> Listed(IEnumerable<WorkspacePath> files, bool stamps) => files.Select(file => Row(file, stamps));
 
     private static List<FileRow> Rolled(List<WorkspacePath> files, int depth, bool stamps)
     {
@@ -840,9 +598,8 @@ public static partial class TextSearchService
         bool tracked = false)
     {
         var files = Named(matched, name);
-        var rows = depth > 0 ? Rolled(files, depth, stamps) : Listed(files, stamps);
         var response = new ResponseBuilder("find_files", glob).Chosen(chosen);
-        var shown = rows.Capped(maxResults).ToArray();
+        var shown = (depth > 0 ? Rolled(files, depth, stamps).Capped(maxResults) : Listed(files.Capped(maxResults), stamps)).ToArray();
 
         response.Summary(Covered(shown), files.Count, "files", "a narrower glob=, a smaller depth= or maxResults=");
 
@@ -962,8 +719,8 @@ public static partial class TextSearchService
 
     private readonly record struct HitContext(TextSearchRequest Request, TextMatcher Matcher, SyntaxNode? Root);
 
-    private static SyntaxNode? Rooted(string relativePath, string text, TextSearchRequest request) =>
-        request.Containers && SourceFile.IsCSharp(relativePath) ? CSharpSyntaxTree.ParseText(text).GetRoot() : null;
+    private static SyntaxNode? Rooted(string relativePath, ReadOnlySpan<char> text, TextSearchRequest request) =>
+        request.Containers && SourceFile.IsCSharp(relativePath) ? CSharpSyntaxTree.ParseText(new string(text)).GetRoot() : null;
 
     private static string Container(SyntaxNode? root, int at)
     {
@@ -1197,22 +954,6 @@ public static partial class TextSearchService
         return Many(globs, glob => ListedUnder(index, root, glob, maxResults, stamps, name, depth, chosen, tracked, exclude));
     }
 
-    private static string ListedUnder(PathIndex index, string root, string glob, int maxResults, bool stamps, string? name, int depth, bool chosen, IReadOnlySet<string>? tracked, string? exclude = null) =>
-        Rendered(Kept(Tracked(Matched(index, root, glob), tracked), exclude), glob, maxResults, stamps, name, depth, null, chosen, root, tracked is not null);
-
-    public static async Task<string> SearchUnderAsync(string root, TextSearchRequest request, CancellationToken cancellationToken)
-    {
-        var started = Stopwatch.GetTimestamp();
-        var index = PathIndex.Build(root);
-        var scoped = AbsoluteSearchScope.Rebased(request, root);
-        var selected = scoped.Globs.IsDefaultOrEmpty
-            ? Matched(index, root, scoped.Glob)
-            : Selected(Matched(index, root, "**"), root, scoped.Globs.AsSpan());
-        var files = Kept([.. selected.Where(IsSearchableFile)], scoped.Exclude);
-
-        return SearchAbsence.Noted(await ScannedAsync(files, scoped, started, cancellationToken).ConfigureAwait(false), root, scoped, files.Count);
-    }
-
     private static void FileShaped(ResponseBuilder response, List<string> records, TextSearchRequest request, SearchTally tally)
     {
         if (request.Regex || tally.Shown < tally.Total)
@@ -1275,24 +1016,6 @@ public static partial class TextSearchService
         var stop = rest.IndexOf(' ');
 
         return stop < 0 ? rest : rest[..stop];
-    }
-
-    public static bool Selects(LoadedWorkspace workspace, IReadOnlyList<string> globs)
-    {
-        var index = workspace.Indexes.Paths();
-
-        foreach (var glob in globs)
-        {
-            var matcher = FileGlob.Compile(DirectoryGlob(workspace.Root, AbsoluteSearchScope.Relative(glob, workspace.Root)));
-
-            foreach (var path in index.Paths)
-            {
-                if (matcher.MatchesRelative(path.RelativePath))
-                    return true;
-            }
-        }
-
-        return false;
     }
 
 }

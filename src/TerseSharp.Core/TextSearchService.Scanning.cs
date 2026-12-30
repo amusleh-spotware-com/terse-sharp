@@ -1,42 +1,86 @@
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 
 namespace TerseSharp.Core;
 
 public static partial class TextSearchService
 {
-    private static async Task<Result<FileHits[]>> EachAsync(
-        List<WorkspacePath> files,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
+    private const int PartSize = 32;
+
+    private readonly record struct SearchSource(ReadOnlyMemory<WorkspacePath> Paths, bool Proves);
+
+    private readonly record struct SearchPart(List<WorkspacePath> Files, FileHits[] Hits);
+
+    private readonly record struct PendingScan(WorkspacePath File, FileHits[] Hits, int Index);
+
+    private static async Task<Result<SearchPart>> EachAsync(SearchSource source, SearchPlan plan, CancellationToken cancellationToken)
     {
-        var matcher = TextMatcher.Create(request.Patterns, request.Regex, request.Word);
-        var perFile = new FileHits[files.Count];
+        var pending = Channel.CreateUnbounded<PendingScan>();
+        var sweeping = Task.Run(() => Swept(source, plan.Need, pending.Writer, cancellationToken), cancellationToken);
 
         try
         {
             await Parallel.ForEachAsync(
-                Enumerable.Range(0, files.Count),
+                pending.Reader.ReadAllAsync(cancellationToken),
                 ParallelWork.Options(cancellationToken),
-                async (index, token) => perFile[index] = await TimedAsync(files[index], matcher, request, token).ConfigureAwait(false))
+                async (scan, token) => scan.Hits[scan.Index] = await TimedAsync(scan.File, plan, token).ConfigureAwait(false))
                 .ConfigureAwait(false);
 
-            return Result.Ok(perFile);
+            return Result.Ok(Joined(await sweeping.ConfigureAwait(false)));
         }
         catch (PatternTimeoutException stopped)
         {
-            return Result.Fail<FileHits[]>(stopped.Error);
+            return Result.Fail<SearchPart>(stopped.Error);
         }
     }
 
-    private static async Task<FileHits> TimedAsync(
-        WorkspacePath file,
-        TextMatcher matcher,
-        TextSearchRequest request,
-        CancellationToken cancellationToken)
+    private static SearchPart[] Swept(SearchSource source, SearchNeed need, ChannelWriter<PendingScan> pending, CancellationToken cancellationToken)
     {
         try
         {
-            return await ScanAsync(file, matcher, request, cancellationToken).ConfigureAwait(false);
+            return PathSweep.Parts(
+                PathSweep.Count(source.Paths.Length, PartSize),
+                part => Queued(Unproven(PathSweep.Part(source.Paths, part, PartSize).Span, need, source.Proves), pending),
+                cancellationToken);
+        }
+        finally
+        {
+            pending.Complete();
+        }
+    }
+
+    private static List<WorkspacePath> Unproven(ReadOnlySpan<WorkspacePath> paths, SearchNeed need, bool proves)
+    {
+        List<WorkspacePath> unproven = [];
+
+        foreach (ref readonly var path in paths)
+        {
+            if (!proves || path.Slot?.ProvesAbsence(path.FullPath, need) is not true)
+                unproven.Add(path);
+        }
+
+        return unproven;
+    }
+
+    private static SearchPart Queued(List<WorkspacePath> files, ChannelWriter<PendingScan> pending)
+    {
+        var hits = files is [] ? [] : new FileHits[files.Count];
+
+        for (var index = 0; index < hits.Length; index++)
+            pending.TryWrite(new(files[index], hits, index));
+
+        return new(files, hits);
+    }
+
+    private static SearchPart Joined(SearchPart[] parts) => new(
+        [.. parts.SelectMany(static part => part.Files)],
+        [.. parts.SelectMany(static part => part.Hits)]);
+
+    private static async Task<FileHits> TimedAsync(WorkspacePath file, SearchPlan plan, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ScanAsync(file, plan, cancellationToken).ConfigureAwait(false);
         }
         catch (RegexMatchTimeoutException timeout)
         {
