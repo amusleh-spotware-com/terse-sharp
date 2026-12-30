@@ -688,7 +688,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    gate could not run keep the whole diff, because the result itself carries a caveat.
 
 5. **Every edit reports its diagnostics.** Each `dryRun` carries
-   `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (`gate=project`: none can see it; `gate=named documents=N`: the N files naming it; an applied edit
+   `errors=N (+D) warnings=N (+D)` for the changed projects and their dependents (`gate=project`: none can see it; `gate=named documents=N`: the N files it reaches; an applied edit
    leads with the delta: `errors=+0 (N in scope)`, then `errors in scope: <file> N <id>, ...` - `PHANTOM` if the last green `build` lacked them - or `errors in scope: unchanged (N)` repeating the previous edit's), and
    `info=N introduced` for an info-severity **compiler** diagnostic, named under `verbose=true`.
    Analyzers are NOT run on an edit, so a `CA`/`IDE` rule still needs `analyze`. A `dryRun` that would roll back says

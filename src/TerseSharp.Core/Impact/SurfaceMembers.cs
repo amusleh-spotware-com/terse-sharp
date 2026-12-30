@@ -49,6 +49,9 @@ internal static class SurfaceMembers
 
         if (member is not BaseNamespaceDeclarationSyntax space)
         {
+            if (IsReshaped(member, others))
+                delta.Widen();
+
             delta.Members.Add(changed);
             SurfaceLeaf.Observe(member, scope, delta, IsTwinned(member, others));
             return;
@@ -60,6 +63,11 @@ internal static class SurfaceMembers
         foreach (var held in space.Members)
             Observe(changed.After is null ? new(held, After: null) : new(Before: null, held), scope.Within(space), delta, []);
     }
+
+    private static bool IsReshaped(MemberDeclarationSyntax member, MemberDeclarationSyntax[] others) =>
+        IsType(member) && Array.Exists(others, other => IsType(other) && Names(member).SequenceEqual(Names(other), StringComparer.Ordinal));
+
+    private static bool IsType(MemberDeclarationSyntax member) => member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax;
 
     private static bool IsTwinned(MemberDeclarationSyntax member, MemberDeclarationSyntax[] others) =>
         Array.Exists(others, other => other.RawKind == member.RawKind && Names(member).Intersect(Names(other), StringComparer.Ordinal).Any());

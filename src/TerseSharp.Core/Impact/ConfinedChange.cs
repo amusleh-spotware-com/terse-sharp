@@ -10,11 +10,10 @@ internal readonly record struct JudgedTrees(SyntaxTree[] Before, SyntaxTree[] Af
 internal static class ConfinedChange
 {
     private const string UnusedImport = "CS8019";
-    private const string EntryPoint = "Main";
 
     public static JudgedTrees? Judged(BaselinePair baseline, SurfaceDelta delta, JudgedTrees changed, CancellationToken cancellationToken)
     {
-        if (delta.Names.Contains(EntryPoint) || IsWatched(baseline.After, changed) || !FieldUses.AreKept(delta.Members, baseline, changed, cancellationToken))
+        if (PlacelessFindings.MayMove(baseline, delta, changed) || IsWatched(baseline.After, changed) || !FieldUses.AreKept(delta.Members, baseline, changed, cancellationToken))
             return null;
 
         var parts = delta.Members

@@ -164,4 +164,18 @@ public sealed class SurfaceRebindingTests
         Assert.Empty(verdict.Introduced);
         Assert.DoesNotContain(verdict.Compiled, static project => project.StartsWith("Caller", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task ATypeInSystem_WhichTheCompilerMayUseUnnamed_CompilesEveryDependent()
+    {
+        using var probe = new ImpactProbe()
+            .Core("T.cs", "public class T { }")
+            .Caller("C.cs", "public class C { }")
+            .Padded();
+
+        var verdict = await probe.CreatedAsync("Fresh.cs", "namespace System.Runtime.CompilerServices { public static class Fresh { } }");
+
+        Assert.Equal(["Caller"], verdict.Compiled);
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+    }
 }

@@ -8,16 +8,14 @@ internal sealed class DependentPlan(EditedProject[] own, EditedProject[] depende
 
     public async Task<ProjectImpact[]> NamedAsync(SurfaceDelta delta, CancellationToken cancellationToken)
     {
-        Project[] searched = [.. own.Concat(dependents).Where(static project => project.After.Language is LanguageNames.CSharp).Select(static project => project.After)];
-        var reached = await ReachedDocuments.OfAsync(searched, delta, cancellationToken).ConfigureAwait(false);
-        var wanted = new WantedWords(TextWords.Hashed(delta.Names), delta.Creations);
+        var reached = await ReachedDocuments.OfAsync([.. own, .. dependents], delta, cancellationToken).ConfigureAwait(false);
         var impacts = new ProjectImpact?[dependents.Length];
 
         await Parallel.ForAsync(
             0,
             dependents.Length,
             ParallelWork.Options(cancellationToken),
-            async (index, token) => impacts[index] = await JudgedAsync(dependents[index], [.. reached[dependents[index].After.Id]], wanted, token).ConfigureAwait(false)).ConfigureAwait(false);
+            async (index, token) => impacts[index] = await JudgedAsync(dependents[index], reached, token).ConfigureAwait(false)).ConfigureAwait(false);
 
         return [.. impacts.OfType<ProjectImpact>()];
     }
@@ -38,31 +36,30 @@ internal sealed class DependentPlan(EditedProject[] own, EditedProject[] depende
         return same;
     }
 
-    private async Task<ProjectImpact?> JudgedAsync(EditedProject project, DocumentId[] reached, WantedWords wanted, CancellationToken cancellationToken)
+    private async Task<ProjectImpact?> JudgedAsync(EditedProject project, ReachedFiles reached, CancellationToken cancellationToken)
     {
-        if (project.After.Language is not LanguageNames.CSharp || reached.Length * WholeShare > project.After.DocumentIds.Count)
+        var documents = reached.Documents(project.After.Id);
+
+        if (project.After.Language is not LanguageNames.CSharp || documents.Length * WholeShare > project.After.DocumentIds.Count)
             return new ProjectImpact(project, Trees: null);
 
-        var generated = await GeneratedAsync(project, wanted, cancellationToken).ConfigureAwait(false);
+        var generated = await GeneratedAsync(project, reached.Generated(project.After.Id), cancellationToken).ConfigureAwait(false);
 
-        if (reached is [] && generated is { Before: [], After: [] })
+        if (documents is [] && generated is { Before: [], After: [] })
             return null;
 
-        var trees = await EditedProject.TreesAsync(project.After, reached, cancellationToken).ConfigureAwait(false);
+        var trees = await EditedProject.TreesAsync(project.After, documents, cancellationToken).ConfigureAwait(false);
 
         return new ProjectImpact(project, new JudgedTrees([.. trees, .. generated.Before], [.. trees, .. generated.After]));
     }
 
-    private async Task<JudgedTrees> GeneratedAsync(EditedProject project, WantedWords wanted, CancellationToken cancellationToken)
+    private async Task<JudgedTrees> GeneratedAsync(EditedProject project, SyntaxTree[] reached, CancellationToken cancellationToken)
     {
-        if (!await GeneratedSources.GeneratesAsync(project.After, cancellationToken).ConfigureAwait(false))
-            return new([], []);
+        if (passed)
+            return new(reached, reached);
 
-        if (!passed)
-            return await GeneratedSources.TreesAsync(project, cancellationToken).ConfigureAwait(false);
-
-        var naming = await GeneratedSources.NamingAsync(project.Before, wanted, cancellationToken).ConfigureAwait(false);
-
-        return new(naming, naming);
+        return await GeneratedSources.GeneratesAsync(project.After, cancellationToken).ConfigureAwait(false)
+            ? new(await GeneratedSources.CompiledAsync(project.Before, cancellationToken).ConfigureAwait(false), await GeneratedSources.CompiledAsync(project.After, cancellationToken).ConfigureAwait(false))
+            : new([], []);
     }
 }

@@ -34,9 +34,16 @@ internal static class GeneratedSources
     {
         var trees = await TreesAsync(project, cancellationToken).ConfigureAwait(false);
 
-        return trees.Before.Length == trees.After.Length
-            && trees.After.All(tree => Array.Find(trees.Before, held => held == tree || (string.Equals(held.FilePath, tree.FilePath, StringComparison.Ordinal) && held.GetText(cancellationToken).ContentEquals(tree.GetText(cancellationToken)))) is not null);
+        if (trees.Before.Length != trees.After.Length)
+            return false;
+
+        var held = trees.Before.ToLookup(static tree => tree.FilePath, StringComparer.Ordinal);
+
+        return Array.TrueForAll(trees.After, tree => held[tree.FilePath].Any(known => IsSame(known, tree, cancellationToken)));
     }
+
+    private static bool IsSame(SyntaxTree held, SyntaxTree tree, CancellationToken cancellationToken) =>
+        held == tree || held.GetText(cancellationToken).ContentEquals(tree.GetText(cancellationToken));
 
     public static async Task<JudgedTrees> TreesAsync(EditedProject project, CancellationToken cancellationToken) => new(
         await TreesAsync(project.Before, cancellationToken).ConfigureAwait(false),
@@ -55,8 +62,17 @@ internal static class GeneratedSources
         return [.. trees];
     }
 
+    public static async Task<SyntaxTree[]> CompiledAsync(Project project, CancellationToken cancellationToken)
+    {
+        var trees = await TreesAsync(project, cancellationToken).ConfigureAwait(false);
+
+        return await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation && !Array.TrueForAll(trees, compilation.ContainsSyntaxTree)
+            ? [.. compilation.SyntaxTrees.IntersectBy(trees.Select(static tree => tree.FilePath), static tree => tree.FilePath, StringComparer.Ordinal)]
+            : trees;
+    }
+
     public static async Task<SyntaxTree[]> NamingAsync(Project project, WantedWords wanted, CancellationToken cancellationToken) =>
-        Array.FindAll(await TreesAsync(project, cancellationToken).ConfigureAwait(false), tree => wanted.Wants(Words.GetValue(tree, static held => new(TextWords.From(held.GetText()))).Value));
+        Array.FindAll(await CompiledAsync(project, cancellationToken).ConfigureAwait(false), tree => wanted.Wants(Words.GetValue(tree, static held => new(TextWords.From(held.GetText()))).Value));
 
     private static bool IsUnprompted(Project project) =>
         UnpromptedByReferences.GetValue(project.AnalyzerReferences, _ => new(project.AnalyzerReferences.Any(reference => !GeneratorPrompt.Awaited(project, reference) && !reference.GetGenerators(LanguageNames.CSharp).IsEmpty))).Value;

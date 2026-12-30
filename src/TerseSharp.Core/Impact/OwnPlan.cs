@@ -8,7 +8,7 @@ internal static class OwnPlan
 
     public static async Task<ProjectImpact> OfAsync(EditedProject project, IReadOnlyList<DocumentId> changed, SurfaceDelta delta, CancellationToken cancellationToken)
     {
-        await new Rebindings([project], [project.Before], changed, SurfaceReach.Itself).FollowAsync(delta, cancellationToken).ConfigureAwait(false);
+        await new Rebindings([project], [project], changed, SurfaceReach.Itself).FollowAsync(delta, cancellationToken).ConfigureAwait(false);
 
         return new(project, delta.Everything || await IsWideAsync(project, changed, delta, cancellationToken).ConfigureAwait(false) ? null : await JudgedAsync(project, changed, delta, cancellationToken).ConfigureAwait(false));
     }
@@ -39,16 +39,12 @@ internal static class OwnPlan
         if (!delta.Declared)
             return [];
 
-        var reached = await ReachedDocuments.OfAsync([project.After], delta, cancellationToken).ConfigureAwait(false);
-        DocumentId[] documents = [.. reached[project.After.Id].Except(changed)];
+        var reached = await ReachedDocuments.OfAsync([project], delta, cancellationToken).ConfigureAwait(false);
+        DocumentId[] documents = [.. reached.Documents(project.After.Id).Except(changed)];
 
         if (documents.Length * WholeShare > project.After.DocumentIds.Count)
             return null;
 
-        return
-        [
-            .. await EditedProject.TreesAsync(project.After, documents, cancellationToken).ConfigureAwait(false),
-            .. await GeneratedSources.NamingAsync(project.Before, new(TextWords.Hashed(delta.Names), delta.Creations), cancellationToken).ConfigureAwait(false),
-        ];
+        return [.. await EditedProject.TreesAsync(project.After, documents, cancellationToken).ConfigureAwait(false), .. reached.Generated(project.After.Id)];
     }
 }

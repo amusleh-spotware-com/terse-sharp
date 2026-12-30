@@ -12,6 +12,8 @@ internal sealed class BaselinePair(Compilation before, Compilation after, Immuta
 
     public Compilation After => after;
 
+    public ImmutableArray<Diagnostic> Reported => reported;
+
     public bool Warns(ISymbol field) => warned.Contains(field.Name);
 
     public bool Tells(ISymbol field) => !silenced && field.DeclaringSyntaxReferences.All(reference => IsTold(reference.SyntaxTree));

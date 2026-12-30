@@ -7,6 +7,8 @@ namespace TerseSharp.Core.Impact;
 
 internal static class SurfaceLeaf
 {
+    private const string Demands = "SetsRequiredMembers";
+
     public static void Observe(MemberDeclarationSyntax member, SurfaceScope scope, SurfaceDelta delta, bool twinned)
     {
         delta.Declare();
@@ -15,9 +17,16 @@ internal static class SurfaceLeaf
             delta.Widen();
         else if (scope.Hides(member))
             HiddenLeaf.Observe(member, scope, delta);
+        else if (WellKnown.Holds(member) || IsDemanded(member))
+            delta.Widen();
         else
             Visible(member, delta, twinned);
     }
+
+    private static bool IsDemanded(MemberDeclarationSyntax member) =>
+        member.Modifiers.Any(SyntaxKind.RequiredKeyword)
+        || (member.Parent is InterfaceDeclarationSyntax && IsStatic(member))
+        || (member is ConstructorDeclarationSyntax && member.AttributeLists.ToString().Contains(Demands, StringComparison.Ordinal));
 
     private static void Visible(MemberDeclarationSyntax member, SurfaceDelta delta, bool twinned)
     {
@@ -58,9 +67,6 @@ internal static class SurfaceLeaf
 
         if (owner is InterfaceDeclarationSyntax)
             delta.Names.Add(owner.Identifier.ValueText);
-
-        if (member.Modifiers.Any(SyntaxKind.RequiredKeyword) && owner is TypeDeclarationSyntax type)
-            delta.Create(type);
     }
 
     private static void Arrived(BaseTypeDeclarationSyntax type, SurfaceDelta delta)

@@ -37,22 +37,32 @@ internal sealed class SurfaceWidening(EditedProject[] projects, CancellationToke
 
         var wanted = new WantedWords(TextWords.Hashed([hidden.Name]), Creations: false);
 
-        foreach (var project in projects)
-        {
-            foreach (var id in await ImpactWords.Of(project.After.Solution).NamingAsync(project.After, wanted, cancellationToken).ConfigureAwait(false))
-            {
-                if (await RootAsync(project.After.GetDocument(id)).ConfigureAwait(false) is { } root && SurfaceNames.Mentions(root, hidden.Name))
-                    return true;
-            }
-        }
-
-        return false;
+        return (await SearchedFile.RootsAsync(projects, wanted, cancellationToken).ConfigureAwait(false)).Exists(root => SurfaceNames.Mentions(root, hidden.Name));
     }
 
     private async Task<bool> IsCreatedImplicitlyAsync(TypeDeclarationSyntax type) =>
         await SymbolAsync(type).ConfigureAwait(false) is not { } symbol
         || symbol.AllInterfaces.Any(static implemented => implemented.SpecialType is SpecialType.System_Collections_IEnumerable)
-        || symbol.GetAttributes().Any(static attribute => attribute.AttributeClass?.Name.StartsWith(Handler, StringComparison.Ordinal) is true);
+        || symbol.GetAttributes().Any(static attribute => attribute.AttributeClass?.Name.StartsWith(Handler, StringComparison.Ordinal) is true)
+        || await IsDefaultMovedAsync(symbol).ConfigureAwait(false);
+
+    private async Task<bool> IsDefaultMovedAsync(INamedTypeSymbol type)
+    {
+        var id = type.GetDocumentationCommentId() ?? string.Empty;
+
+        foreach (var project in projects)
+        {
+            if (await IsDefaultAsync(project.Before, id).ConfigureAwait(false) != await IsDefaultAsync(project.After, id).ConfigureAwait(false))
+                return true;
+        }
+
+        return false;
+    }
+
+    private async Task<bool?> IsDefaultAsync(Project project, string id) =>
+        await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation && DocumentationCommentId.GetFirstSymbolForDeclarationId(id, compilation) is INamedTypeSymbol type
+            ? !type.IsAbstract && type.InstanceConstructors.Any(static constructor => constructor is { Parameters.IsEmpty: true, DeclaredAccessibility: Accessibility.Public })
+            : null;
 
     private async Task<bool> IsClosedAsync(BaseTypeDeclarationSyntax type) =>
         type.BaseList is not null
@@ -72,7 +82,4 @@ internal sealed class SurfaceWidening(EditedProject[] projects, CancellationToke
 
         return null;
     }
-
-    private async Task<SyntaxNode?> RootAsync(Document? document) =>
-        document is null ? null : await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
 }

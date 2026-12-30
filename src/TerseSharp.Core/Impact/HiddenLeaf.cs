@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static TerseSharp.Core.Impact.SurfaceSyntax;
 
@@ -11,12 +12,27 @@ internal static class HiddenLeaf
         if (member is BaseTypeDeclarationSyntax type)
             delta.Arrivals.Add(type);
 
-        if (member is ConstructorDeclarationSyntax constructor && !scope.Hidden)
-            Constructed(constructor, delta);
+        if (!scope.Hidden)
+            Exposed(member, scope, delta);
 
         if (IsCaptured(member))
-            delta.Captures.AddRange(Captured(member).Select(name => new HiddenName(name, Confining(member, scope))));
+            delta.Captures.AddRange(Captured(member).SelectMany(SurfaceDelta.Spelled).Select(name => new HiddenName(name, Confining(member, scope))));
     }
+
+    private static void Exposed(MemberDeclarationSyntax member, SurfaceScope scope, SurfaceDelta delta)
+    {
+        if (member is ConstructorDeclarationSyntax constructor)
+            Constructed(constructor, delta);
+
+        if (IsInherited(member) && scope.ContainerName is { } owner)
+            delta.Types.Add(owner);
+
+        if (Names(member).Any(ImplicitNames.IsLoop))
+            delta.Widen();
+    }
+
+    private static bool IsInherited(MemberDeclarationSyntax member) =>
+        (member.Parent is InterfaceDeclarationSyntax && !member.Modifiers.Any(SyntaxKind.PrivateKeyword)) || member.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.AbstractKeyword or SyntaxKind.VirtualKeyword or SyntaxKind.OverrideKeyword);
 
     private static IEnumerable<string> Captured(MemberDeclarationSyntax member) =>
         member is EnumMemberDeclarationSyntax value ? [value.Identifier.ValueText] : Names(member);

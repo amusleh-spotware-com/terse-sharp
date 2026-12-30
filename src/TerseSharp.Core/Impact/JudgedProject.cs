@@ -48,17 +48,22 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
         if (whole || impact.Trees is not { } trees)
             return await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
 
-        return edited || SuppressedDiagnostics.Diagnosed(compilation)
-            ? TreeDiagnostics.Within(await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false), trees.Before)
-            : SuppressedDiagnostics.Unsuppressed(project, TreeDiagnostics.Of(compilation, trees.Before, cancellationToken));
+        if (!edited && !SuppressedDiagnostics.Diagnosed(compilation))
+            return SuppressedDiagnostics.Unsuppressed(project, TreeDiagnostics.Of(compilation, trees.Before, cancellationToken));
+
+        var held = TreeDiagnostics.Within(await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false), trees.Before);
+
+        return edited ? held : held.RemoveAll(static diagnostic => FieldUses.Warnings.Contains(diagnostic.Id));
     }
 
     public ImmutableArray<Diagnostic> Outside() =>
         whole || !edited || impact.Trees is not { } trees ? [] : TreeDiagnostics.Without(Held, trees.Before);
 
+    private static int Errors(ImmutableArray<Diagnostic> found) => found.Count(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+
     private ImmutableArray<Diagnostic> Carried(Compilation compilation, ImmutableArray<Diagnostic> found)
     {
-        if (!known.IsDefault)
+        if (!known.IsDefault && impact.Trees is { } trees && Errors(found) <= Errors(TreeDiagnostics.Within(Held, trees.Before)))
             SuppressedDiagnostics.Carry(compilation, Outside().AddRange(found));
 
         return found;
