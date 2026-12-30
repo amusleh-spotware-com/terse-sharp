@@ -65,12 +65,12 @@ public static class ExploreService
         ISymbol symbol,
         CancellationToken cancellationToken)
     {
-        var references = await SymbolFinder
-            .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
-            .ConfigureAwait(false);
+        var noting = Task.Run(() => InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken), cancellationToken);
+        var searching = NamedReferences.FindAsync(workspace.Indexes, workspace.Solution, symbol, cancellationToken);
 
-        var locations = SourcePosition.Distinct(WrittenReferences.Of(symbol, references));
+        await Task.WhenAll(noting, searching).ConfigureAwait(false);
 
+        var locations = SourcePosition.Distinct(WrittenReferences.Of(symbol, await searching.ConfigureAwait(false)));
         var implementations = await SymbolDerivation.FindAsync(workspace, symbol, cancellationToken).ConfigureAwait(false);
 
         return new Reach(
@@ -80,7 +80,7 @@ public static class ExploreService
             [.. Grouped(workspace.Root, locations)],
             [.. XamlUsageService.Find(workspace, symbol, symbol.Name).Select(Describe)],
             locations,
-            await InactiveReferences.LookupNoteAsync(workspace, symbol, null, cancellationToken).ConfigureAwait(false));
+            await noting.ConfigureAwait(false));
     }
 
     private static IEnumerable<string> Grouped(string root, IReadOnlyList<ReferenceLocation> locations) => locations

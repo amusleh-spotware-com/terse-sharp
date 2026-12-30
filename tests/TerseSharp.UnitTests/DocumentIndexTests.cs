@@ -11,19 +11,18 @@ public sealed class DocumentIndexTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task FactsAsync_ForTenConcurrentQueries_WalksADocumentOnceUntilItsTextChanges()
+    public async Task FactsAsync_ForTenConcurrentQueries_ServesOneAnswerUntilTheTextChanges()
     {
         using var workspace = new AdhocWorkspace();
-        using var index = new DocumentIndex();
+        var index = new DocumentIndex();
         var project = workspace.AddProject("Low", LanguageNames.CSharp);
         var document = workspace.AddDocument(project.Id, "Order.cs", SourceText.From("public sealed class Order;"));
 
-        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => index.FactsAsync([document.Project], Token)));
-        var first = answers[0][project.Id].Single();
-        var edited = document.WithText(SourceText.From("public sealed class Quote;"));
-        var second = (await index.FactsAsync([edited.Project], Token))[project.Id].Single();
+        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => index.FactsAsync(document, Token).AsTask()));
+        var first = answers[0];
+        var second = await index.FactsAsync(document.WithText(SourceText.From("public sealed class Quote;")), Token);
 
-        Assert.All(answers, facts => Assert.Same(first, facts[project.Id].Single()));
+        Assert.All(answers, facts => Assert.Same(first, facts));
         Assert.NotSame(first, second);
         Assert.True(first.Declares(DeclaredNameMask.Pattern("Order")));
         Assert.False(second.Declares(DeclaredNameMask.Pattern("Order")));
@@ -42,17 +41,17 @@ public sealed class DocumentIndexTests
     public async Task Generates_ForSdkProjectsWithoutATriggerAttribute_IsFalseAndTheirGeneratorsReallyEmitNothing()
     {
         using var registry = new WorkspaceRegistry();
-        using var index = new DocumentIndex();
+        var index = new DocumentIndex();
         await registry.LoadAsync(Path.Combine(Fixtures.RepositoryRoot, "fixtures", "SelectionSolution", "SelectionSolution.slnx"), Token);
         Project[] projects = [.. registry.All()[0].Solution.Projects];
 
-        var facts = await index.FactsAsync(projects, Token);
-
         Assert.NotEmpty(projects);
         Assert.All(projects, project => Assert.Contains(project.AnalyzerReferences, reference => GeneratorPrompt.Awaited(project, reference)));
-        Assert.All(projects, project => Assert.False(index.Generates(project, facts[project.Id])));
 
         foreach (var project in projects)
+        {
+            Assert.False(await index.GeneratesAsync(project, [.. project.DocumentIds], Token));
             Assert.Empty(await project.GetSourceGeneratedDocumentsAsync(Token));
+        }
     }
 }

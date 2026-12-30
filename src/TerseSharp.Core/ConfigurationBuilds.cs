@@ -31,7 +31,7 @@ internal static class ConfigurationBuilds
     public static bool AreKnown(Project project, LoadAxes axes) =>
         Array.TrueForAll(Both(project, axes), static build => KnownBuilds.Find(build) is not null);
 
-    public static async Task<string[]?> LinkedAsync(List<Project> projects, LoadAxes axes, TimeSpan limit, CancellationToken cancellationToken)
+    public static async Task<string[][]?> LinkedAsync(List<Project> projects, LoadAxes axes, TimeSpan limit, CancellationToken cancellationToken)
     {
         if (projects is [])
             return [];
@@ -43,7 +43,9 @@ internal static class ConfigurationBuilds
 
         try
         {
-            return (await Task.Run(() => DefinedConstants.Evaluate(builds, budget.Token), budget.Token).ConfigureAwait(false))?.SelectMany(static build => build.Files).Where(File.Exists).ToArray();
+            var evaluated = await Task.Run(() => DefinedConstants.Evaluate(builds, budget.Token), budget.Token).ConfigureAwait(false);
+
+            return evaluated is null ? null : [.. evaluated.Chunk(2).Select(static pair => pair.SelectMany(static build => build.Files).Distinct(PathBoundary.Comparer).Where(File.Exists).ToArray())];
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

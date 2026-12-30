@@ -14,22 +14,21 @@ internal static class SiblingHits
 
     internal static async Task<List<string>> FindAsync(LoadedWorkspace workspace, IReadOnlyList<SiblingSolution> wider, string name, CancellationToken cancellationToken)
     {
-        var hits = new List<string>(MaxHits + 1);
-        var scanned = new HashSet<string>(PathBoundary.Comparer);
+        List<string> hits = [with(MaxHits + 1)];
+        var candidates = Candidates(wider).DistinctBy(static candidate => candidate.File, PathBoundary.Comparer).Take(MaxFiles + 1).ToArray();
+        string[] loose = [.. candidates.Take(MaxFiles).Select(static candidate => candidate.File).Where(file => workspace.Solution.GetDocumentIdsWithFilePath(file).IsEmpty)];
+        var naming = (await workspace.Indexes.Words.Loose.NamingAsync(loose, table => table.Named(name), cancellationToken).ConfigureAwait(false)).ToHashSet(PathBoundary.Comparer);
 
-        foreach (var (sibling, project, file) in Candidates(wider))
+        foreach (var (sibling, project, file) in candidates.Where(candidate => naming.Contains(candidate.File)))
         {
             if (hits.Count == MaxHits)
-                break;
+                return hits;
 
-            if (scanned.Count == MaxFiles)
-                return [.. hits, Stopped(name)];
-
-            if (scanned.Add(file) && workspace.Solution.GetDocumentIdsWithFilePath(file).IsEmpty && await LineOfAsync(file, name, cancellationToken).ConfigureAwait(false) is { } line)
+            if (await LineOfAsync(file, name, cancellationToken).ConfigureAwait(false) is { } line)
                 hits.Add(Hit(workspace.Root, file, line, project, sibling));
         }
 
-        return hits;
+        return candidates.Length > MaxFiles && hits.Count < MaxHits ? [.. hits, Stopped(name)] : hits;
     }
 
     private static IEnumerable<(SiblingSolution Sibling, string Project, string File)> Candidates(IReadOnlyList<SiblingSolution> wider) =>

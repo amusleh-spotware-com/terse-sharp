@@ -13,6 +13,12 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal DocumentIndex Names { get; } = new();
 
+    internal SourceWordIndex Words { get; } = new();
+
+    internal LinkMemo Links { get; } = new();
+
+    internal OmittedIndex Omitted { get; } = new();
+
     internal InactiveIndex Inactive { get; } = new();
 
     public XamlResourceGraph Xaml() =>
@@ -43,7 +49,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
         razor.Dispose();
         paths.Dispose();
         markup.Dispose();
-        Names.Dispose();
+        Words.Dispose();
     }
     private IndexKey Key(ChangeKind kind) => new(sync.Generation(kind), Trusted);
 

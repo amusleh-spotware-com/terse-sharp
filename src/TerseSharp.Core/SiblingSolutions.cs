@@ -72,19 +72,25 @@ public static class SiblingSolutions
 
     public static async Task<string> NotedAsync(LoadedWorkspace workspace, Task<string> answer, CancellationToken cancellationToken, string? name = null)
     {
+        var noting = Task.Run(() => IncompleteAsync(workspace, name, cancellationToken), cancellationToken);
+
+        await Task.WhenAll(answer, noting).ConfigureAwait(false);
+
         var text = await answer.ConfigureAwait(false);
 
-        if (text.StartsWith("ERROR", StringComparison.Ordinal))
-            return text;
+        return text.StartsWith("ERROR", StringComparison.Ordinal) ? text : text + await noting.ConfigureAwait(false);
+    }
 
+    private static async Task<string> IncompleteAsync(LoadedWorkspace workspace, string? name, CancellationToken cancellationToken)
+    {
         var wider = await WiderAsync(workspace, cancellationToken).ConfigureAwait(false);
 
         if (Describe(wider, workspace.SolutionPath) is not { } subset)
-            return text;
+            return string.Empty;
 
         var hits = name is { Length: >= SiblingHits.MinNameLength } ? await SiblingHits.FindAsync(workspace, wider, name, cancellationToken).ConfigureAwait(false) : [];
 
-        return text + "\nNOTE incomplete - " + subset + "; references from those projects are not counted" + string.Concat(hits.Select(hit => "\n" + hit));
+        return "\nNOTE incomplete - " + subset + "; references from those projects are not counted" + string.Concat(hits.Select(hit => "\n" + hit));
     }
 
     private static string Names(IReadOnlyList<string> projects)

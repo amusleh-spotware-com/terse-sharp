@@ -36,6 +36,14 @@ public static partial class SymbolLookup
         if (SymbolReference.Parse(text) is not { } query)
             return Unparsed(text);
 
+        var written = await WrittenAsync(workspace, query, cancellationToken).ConfigureAwait(false);
+
+        if (written.IsSaturated)
+            return Result.Fail<ISymbol>(Errors.SaturatedName(text, NameCap));
+
+        if (written.Symbols is { Length: > 0 } settled)
+            return Selected(text, settled, [], typesOnly);
+
         var found = (await SymbolSearch.FindAsync(workspace, query.Member, null, null, SearchCap, cancellationToken).ConfigureAwait(false)).Ranked;
         var named = Exactly(found, query.Member);
         var matches = named.Where(symbol => SymbolReference.Matches(symbol, query)).DistinctBy(Describe, StringComparer.Ordinal).ToArray();
@@ -98,25 +106,12 @@ public static partial class SymbolLookup
         string symbolId,
         CancellationToken cancellationToken)
     {
-        var name = LastSegment(symbolId);
-        var projects = workspace.Solution.Projects.ToArray();
-        var matched = new bool[projects.Length];
+        var declaring = await DeclaringAsync(workspace, LastSegment(symbolId), cancellationToken).ConfigureAwait(false);
 
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, projects.Length),
-            ParallelWork.Options(cancellationToken),
-            async (index, token) =>
-            {
-                var declarations = await SymbolFinder
-                    .FindSourceDeclarationsAsync(projects[index], name, ignoreCase: false, token)
-                    .ConfigureAwait(false);
+        if (declaring is [] && Container(symbolId) is { Length: > 0 } container)
+            declaring = await DeclaringAsync(workspace, LastSegment(container), cancellationToken).ConfigureAwait(false);
 
-                matched[index] = declarations.Any();
-            }).ConfigureAwait(false);
-
-        var narrowed = projects.Where((_, index) => matched[index]).ToArray();
-
-        return narrowed.Length is 0 ? projects : narrowed;
+        return declaring is [] ? [.. workspace.Solution.Projects] : declaring;
     }
 
     private static async Task<string[]> NearestAsync(
@@ -568,6 +563,9 @@ public static partial class SymbolLookup
 
         if (SymbolReference.IsDocumentationId(requested) || SymbolReference.Parse(requested) is not { } query)
             return [];
+
+        if (await WrittenAsync(workspace, query, cancellationToken).ConfigureAwait(false) is { Symbols.Length: > 0 } written)
+            return InDocument(workspace, written.Symbols, path);
 
         var found = (await SymbolSearch.FindAsync(workspace, query.Member, null, null, SearchCap, cancellationToken).ConfigureAwait(false)).Ranked;
         var named = Exactly(found, query.Member);

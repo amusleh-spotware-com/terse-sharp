@@ -6,10 +6,14 @@ namespace TerseSharp.Core;
 
 public static class SyntaxDeclaration
 {
-    public static async Task<SyntaxNode?> UniqueAsync(LoadedWorkspace workspace, string text, string path, CancellationToken cancellationToken)
+    public static async Task<SyntaxNode?> UniqueAsync(LoadedWorkspace workspace, string text, string? path, CancellationToken cancellationToken)
     {
-        if (Addressable(text) is not { } query || DocumentLookup.Find(workspace, path) is not { } document)
+        if (Addressable(text) is not { } query
+            || (path ?? await SymbolLookup.FileOfAsync(workspace, query, cancellationToken).ConfigureAwait(false)) is not { } file
+            || DocumentLookup.Find(workspace, file) is not { } document)
+        {
             return null;
+        }
 
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
 

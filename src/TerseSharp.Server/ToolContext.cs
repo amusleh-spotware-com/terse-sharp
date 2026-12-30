@@ -313,11 +313,18 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
     public void Dispose() => Registry.Dispose();
 
+    public void Prepare()
+    {
+        foreach (var loaded in Registry.All())
+            loaded.Prepare();
+    }
+
     private async Task ObserveAsync(Task load)
     {
         try
         {
             await load.ConfigureAwait(false);
+            Prepare();
         }
         catch (OperationCanceledException)
         {

@@ -37,7 +37,7 @@ internal sealed class InactiveIndex
             : [];
     }
 
-    private static bool HasCondition(ReadOnlySpan<char> text) =>
+    internal static bool HasCondition(ReadOnlySpan<char> text) =>
         text.Contains("#if", StringComparison.Ordinal) || text.Contains("# if", StringComparison.Ordinal);
 
     internal static InactiveName[] Names(SyntaxNode root)

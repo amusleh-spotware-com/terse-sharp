@@ -4,7 +4,10 @@ using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct LinkedFiles(string[] Sources, string[] Open, string[] Unread);
+internal readonly record struct LinkedFiles(string[] Sources, string[] Open, string[] Unread)
+{
+    public string[] Probed { get; init; } = [];
+}
 
 internal static class LinkedSources
 {
@@ -32,7 +35,10 @@ internal static class LinkedSources
         return new(
             [.. held.SelectMany(file => file.Written.Sources.SelectMany(source => file.Sources(source, properties)).SelectMany(file.Paths.Sources))],
             [.. held.SelectMany(file => Unresolved(file, properties))],
-            [.. held.Where(static file => file.Written.IsUnread).Select(static file => file.Paths.HoldingFile)]);
+            [.. held.Where(static file => file.Written.IsUnread).Select(static file => file.Paths.HoldingFile)])
+        {
+            Probed = [.. held.SelectMany(file => file.Probed(properties))],
+        };
     }
 
     private static async Task<HeldFile> HeldAsync(WrittenImport import, string directory, CancellationToken cancellationToken) =>
@@ -136,6 +142,16 @@ internal static class LinkedSources
 
                 return Written.Properties.Select(property => property with { Value = paths.Expanded(property.Value), IsFixed = property.IsFixed && isFixed });
             }
+        }
+
+        public IEnumerable<string> Probed(KnownProperties properties)
+        {
+            var (file, paths) = (this, Paths);
+
+            return Written.Sources.SelectMany(source => file.Sources(source, properties)).Select(paths.SourcePath)
+                .Concat(Written.Imports.Where(static import => !IsSharedAbove(import.Path)).Select(import => paths.ImportPath(file.Expand(import.Path, properties))))
+                .OfType<string>()
+                .Append(paths.HoldingFile);
         }
 
         public string Expand(string written, KnownProperties properties) => properties.Expand(Paths.Expanded(written));

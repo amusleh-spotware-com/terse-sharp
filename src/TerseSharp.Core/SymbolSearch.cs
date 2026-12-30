@@ -22,16 +22,16 @@ public static partial class SymbolSearch
             string? under = null) =>
         FindAsync(workspace, new SymbolSearchRequest(query, kind, scope, maxResults) { FoldTests = foldTests, InFile = inFile, Under = under }, cancellationToken);
 
-    private static Project[] Scoped(LoadedWorkspace workspace, string? scope) => scope is { Length: > 0 } wanted
+    internal static Project[] Scoped(LoadedWorkspace workspace, string? scope) => scope is { Length: > 0 } wanted
         ? [.. workspace.Solution.Projects.Where(project => string.Equals(TestScope.Of(project), wanted, StringComparison.Ordinal))]
         : [.. workspace.Solution.Projects];
 
-    private static SymbolMatches Summarize(Identified[][] perProject, int ceiling, int maxResults, bool foldTests)
+    private static SymbolMatches Summarize(Declaration[][] perProject, int declarations, SymbolSearchRequest request)
     {
-        var declarations = MatchCount(perProject);
-        var window = Distinct(perProject.SelectMany(found => found).Take(ceiling));
+        var (ceiling, maxResults) = (request.Ceiling, request.MaxResults);
+        var window = Distinct(perProject.SelectMany(found => found).Take(ceiling).Select(static found => new Identified(found.Symbol, SymbolId.From(found.Symbol).Value, found.IsTest)));
         var exact = declarations <= ceiling;
-        var kept = foldTests && exact ? [.. window.Where(entry => !entry.IsTest)] : window;
+        var kept = request.FoldsTests && exact ? [.. window.Where(entry => !entry.IsTest)] : window;
         var production = kept.Length is 0 ? window : kept;
 
         return production.Length == window.Length
@@ -39,7 +39,7 @@ public static partial class SymbolSearch
             : new SymbolMatches(Rank(production, maxResults), production.Length, exact, window.Length - production.Length);
     }
 
-    private static int MatchCount(Identified[][] perProject)
+    private static int MatchCount(Declaration[][] perProject)
     {
         var declarations = 0;
 
@@ -60,14 +60,16 @@ public static partial class SymbolSearch
     .Take(ResultCap.Shown(distinct.Length, maxResults))
     .Select(entry => entry.Symbol)];
 
+    internal readonly record struct Declaration(ISymbol Symbol, bool IsTest);
+
     private readonly record struct Identified(ISymbol Symbol, string Id, bool IsTest);
 
-    private static (Identified[][] Matches, bool Scoped) InFile(Identified[][] perProject, string? inFile)
+    private static (Declaration[][] Matches, bool Scoped) InFile(Declaration[][] perProject, string? inFile)
     {
         if (inFile is not { Length: > 0 })
             return (perProject, false);
 
-        var narrowed = new Identified[perProject.Length][];
+        var narrowed = new Declaration[perProject.Length][];
         var declared = false;
 
         for (var index = 0; index < perProject.Length; index++)
@@ -90,9 +92,9 @@ public static partial class SymbolSearch
         return false;
     }
 
-    private static Identified[] Declared(Identified[] candidates, string path)
+    private static Declaration[] Declared(Declaration[] candidates, string path)
     {
-        var kept = new List<Identified>(candidates.Length);
+        List<Declaration> kept = [with(candidates.Length)];
 
         foreach (var candidate in candidates)
         {
@@ -103,13 +105,13 @@ public static partial class SymbolSearch
         return [.. kept];
     }
 
-    private static (Identified[][] Matches, bool Scoped) Narrowed(Identified[][] perProject, string? inFile, string? under) => under is { Length: > 0 } directory
+    private static (Declaration[][] Matches, bool Scoped) Narrowed(Declaration[][] perProject, string? inFile, string? under) => under is { Length: > 0 } directory
         ? (Under(perProject, directory), true)
         : InFile(perProject, inFile);
 
-    private static Identified[][] Under(Identified[][] perProject, string directory)
+    private static Declaration[][] Under(Declaration[][] perProject, string directory)
     {
-        var narrowed = new Identified[perProject.Length][];
+        var narrowed = new Declaration[perProject.Length][];
 
         for (var index = 0; index < perProject.Length; index++)
             narrowed[index] = Array.FindAll(perProject[index], candidate => DeclaredUnder(candidate.Symbol, directory));

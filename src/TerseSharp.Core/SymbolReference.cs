@@ -106,7 +106,7 @@ public static class SymbolReference
             yield return space.ToDisplayString();
     }
 
-    private static bool IsSuffix(ReadOnlySpan<char> container, ReadOnlySpan<char> qualifier) =>
+    internal static bool IsSuffix(ReadOnlySpan<char> container, ReadOnlySpan<char> qualifier) =>
         container.Equals(qualifier, StringComparison.Ordinal)
         || (container.Length > qualifier.Length
             && container[container.Length - qualifier.Length - 1] is '.'
