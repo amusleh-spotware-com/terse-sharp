@@ -106,6 +106,19 @@ public sealed partial class DashboardSyncTests
         Assert.Equal([], parts.Where(part => !PageParts.IsNamed(part, tests)));
     }
 
+    [Theory]
+    [InlineData("ci.yml")]
+    [InlineData("release.yml")]
+    public async Task TheBrowserTests_RunOnEveryWorkflow_ButNeverBesideTheOtherSuites(string workflow)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(Fixtures.RepositoryRoot, ".github", "workflows", workflow), TestContext.Current.CancellationToken);
+        string[] runs = [.. text.Split('\n').Where(static line => line.Contains("run: dotnet test", StringComparison.Ordinal))];
+
+        Assert.Equal(2, runs.Length);
+        Assert.Single(runs, static run => run.Contains("TerseSharp.slnx", StringComparison.Ordinal) && run.Contains("FullyQualifiedName!~TerseSharp.DashboardTests", StringComparison.Ordinal));
+        Assert.Single(runs, static run => run.Contains("tests/TerseSharp.DashboardTests/TerseSharp.DashboardTests.csproj", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void PageParts_AreWholeTestIds_SoAShortNameNeverHidesInALongerOne()
     {

@@ -2,8 +2,12 @@ using TerseSharp.Core;
 
 namespace TerseSharp.DashboardTests;
 
-internal sealed class DashboardHome : IDisposable
+internal sealed class DashboardHome : IAsyncDisposable
 {
+    private const int DeleteAttempts = 60;
+
+    private static readonly TimeSpan DeletePause = TimeSpan.FromMilliseconds(250);
+
     public const string FirstSession = "20260101120000-11";
     public const string SecondSession = "20260101130000-22";
     public const string OldSession = "20251220120000-33";
@@ -28,10 +32,25 @@ internal sealed class DashboardHome : IDisposable
 
     public DateTimeOffset Now { get; } = TimeProvider.System.GetUtcNow();
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        if (Directory.Exists(Path))
-            Directory.Delete(Path, recursive: true);
+        for (var attempt = 1; !IsDeleted(lastAttempt: attempt == DeleteAttempts); attempt++)
+            await Task.Delay(DeletePause);
+    }
+
+    private bool IsDeleted(bool lastAttempt)
+    {
+        try
+        {
+            if (Directory.Exists(Path))
+                Directory.Delete(Path, recursive: true);
+
+            return true;
+        }
+        catch (Exception exception) when (!lastAttempt && exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public Task EnableAsync() => SettingsFile.WriteAsync(Path, DashboardSettings.Default with { Enabled = true }, TestContext.Current.CancellationToken);

@@ -41,7 +41,10 @@ jobs:
         run: dotnet build TerseSharp.slnx -c Release
 
       - name: Test
-        run: dotnet test TerseSharp.slnx --no-build -c Release
+        run: dotnet test TerseSharp.slnx --no-build -c Release --filter "FullyQualifiedName!~TerseSharp.DashboardTests"
+
+      - name: Test the dashboard in a browser
+        run: dotnet test tests/TerseSharp.DashboardTests/TerseSharp.DashboardTests.csproj --no-build -c Release
 
       - name: Pack
         run: dotnet pack src/TerseSharp.Server/TerseSharp.Server.csproj -c Release -o artifacts/nupkg -p:TerseRidPackages=true

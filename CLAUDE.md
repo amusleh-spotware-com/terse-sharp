@@ -387,6 +387,9 @@ stays visible as a negative number.
 `runtime-async=on`: the browser runs it on Mono, which has no runtime async. `InvariantTimezone` and AOT
 are left unset because they need the `wasm-tools` workload, which neither CI nor a contributor has. The
 browser tests drive an installed Chrome or Edge, and any console error or blocked request fails them.
+**In CI they run alone, in the `dashboard` job, and in a step of their own in `release.yml`.** Beside the other two suites they
+starved the 3-core macOS runner: 87 page starts timed out, and so did unit tests that count on the 3 s analyzer budget
+(run 52715141869). Never fold them back into the solution-wide `dotnet test`.
 
 ### 🚫 HARD GATE — a tool that replaces a built-in ships with its guard row
 
@@ -860,6 +863,7 @@ and being absent from it is the point:**
 | **the page and the server agree** | `DashboardSyncTests.EveryEndpoint_…` + `…EveryFigureTheServerSends_IsReadByAPage` | the routes in `DashboardApi.cs` against the addresses the pages ask for, both directions, and every property getter of the contract types against the getter calls in the IL of `TerseSharp.Dashboard.dll`, so a name another type also has hides nothing |
 | **every part of the dashboard has a browser test** | `DashboardSyncTests.EveryPartOfAPage_IsExercisedByABrowserTest` | every `data-testid` and the whole ids of every named tile, chart, filter and button in the `.razor` files against the string literals of `tests/TerseSharp.DashboardTests` |
 | **the docs name every page and command of the dashboard** | `DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand` | the menu in `Shell.razor` and `DashboardCommand.Create()` |
+| **the browser tests run on every workflow, and never beside the other suites** | `DashboardSyncTests.TheBrowserTests_RunOnEveryWorkflow_ButNeverBesideTheOtherSuites` | the `dotnet test` lines of `ci.yml` and `release.yml` |
 | **the dashboard stays light and quiet** | `HostTests.Assets_AreServedAlikeWithAndWithoutBrotli_AndStayLight` + `DashboardSite.DisposeAsync` | every shipped asset, 3 MB in all at most; the console of every page a browser test opens |
 | **every shipped worked example names a real tool and only parameters that tool declares** | `ToolCensusE2ETests.EveryWorkedExample_NamesAnAdvertisedToolAndOnlyParametersThatToolDeclares` | `tools/list` — every `ToolExamples` entry is resolved against the advertised schema's `properties`, so a renamed parameter fails the build |
 | **every worked example actually reaches the `remedy:` of a rejected call** | `ToolCensusE2ETests.EveryToolWithAWorkedExample_CarriesItInTheRemedyOfARejectedCall` | `tools/list` — every `ToolExamples` entry whose tool declares a required parameter is called with no arguments and must get its own example back; the filtered set is asserted non-empty so the census cannot go vacuous |

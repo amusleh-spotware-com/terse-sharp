@@ -6,6 +6,8 @@ namespace TerseSharp.DashboardTests;
 
 public sealed class DashboardBrowser : IAsyncLifetime
 {
+    private const float ExpectMilliseconds = 60_000;
+
     private static readonly string?[] Channels = ["chrome", "msedge", null];
 
     private IPlaywright? driver;
@@ -15,6 +17,7 @@ public sealed class DashboardBrowser : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        Assertions.SetDefaultExpectTimeout(ExpectMilliseconds);
         driver = await Playwright.CreateAsync();
 
         foreach (var channel in Channels)

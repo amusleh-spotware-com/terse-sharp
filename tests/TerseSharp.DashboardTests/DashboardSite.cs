@@ -4,7 +4,7 @@ namespace TerseSharp.DashboardTests;
 
 internal sealed class DashboardSite : IAsyncDisposable
 {
-    private const int Patience = 30_000;
+    private const int Patience = 60_000;
 
     private readonly DashboardProcess process;
     private readonly IBrowserContext context;
@@ -70,7 +70,7 @@ internal sealed class DashboardSite : IAsyncDisposable
         Page.Console -= Heard;
         Page.PageError -= Broke;
         process.Dispose();
-        Home.Dispose();
+        await Home.DisposeAsync();
 
         Assert.False(broken, "the page showed that something broke");
 

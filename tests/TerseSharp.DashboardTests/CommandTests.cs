@@ -1,10 +1,10 @@
 namespace TerseSharp.DashboardTests;
 
-public sealed class CommandTests : IDisposable
+public sealed class CommandTests : IAsyncDisposable
 {
     private readonly DashboardHome home = new();
 
-    public void Dispose() => home.Dispose();
+    public ValueTask DisposeAsync() => home.DisposeAsync();
 
     [Fact]
     public async Task Dashboard_IsOffUntilItIsEnabled()

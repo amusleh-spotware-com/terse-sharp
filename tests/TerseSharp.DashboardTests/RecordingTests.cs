@@ -5,14 +5,14 @@ using static TerseSharp.DashboardTests.DashboardSite;
 
 namespace TerseSharp.DashboardTests;
 
-public sealed class RecordingTests(DashboardBrowser browser) : IDisposable
+public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 {
     private const string Source = "namespace Shop;\n\npublic static class Cart\n{\n    public static int Total(int first, int second) => first + second;\n}\n";
     private const string Outline = "get_file_outline";
 
     private readonly DashboardHome home = new();
 
-    public void Dispose() => home.Dispose();
+    public ValueTask DisposeAsync() => home.DisposeAsync();
 
     [Fact]
     public async Task WhileOff_ARunningServerWritesNothing_AndSwitchedOnItRecordsTheNextCall()

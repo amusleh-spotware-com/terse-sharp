@@ -15,6 +15,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dashboard:
+    name: dashboard in a browser (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test tests/TerseSharp.DashboardTests/TerseSharp.DashboardTests.csproj -c Release --logger "trx;LogFileName=results.trx" --results-directory artifacts/test-results
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-results-${{ matrix.os }}
+          path: artifacts/test-results
+
   build:
     name: build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -39,7 +66,7 @@ jobs:
         run: dotnet build TerseSharp.slnx --no-restore -c Release
 
       - name: Test
-        run: dotnet test TerseSharp.slnx --no-build -c Release --logger "trx;LogFileName=results.trx" --results-directory artifacts/test-results
+        run: dotnet test TerseSharp.slnx --no-build -c Release --filter "FullyQualifiedName!~TerseSharp.DashboardTests" --logger "trx;LogFileName=results.trx" --results-directory artifacts/test-results
 
       - name: Verify formatting and analyzers
         if: matrix.os == 'ubuntu-latest'

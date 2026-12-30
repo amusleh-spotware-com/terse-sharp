@@ -26,9 +26,8 @@ public sealed class HostTests : IAsyncLifetime
     {
         http.Dispose();
         process?.Dispose();
-        home.Dispose();
 
-        return ValueTask.CompletedTask;
+        return home.DisposeAsync();
     }
 
     [Theory]

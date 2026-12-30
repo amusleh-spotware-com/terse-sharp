@@ -8,6 +8,10 @@ internal sealed record CommandResult(int Exit, string Output);
 
 internal sealed class DashboardProcess : IDisposable
 {
+    private const int StartAttempts = 5;
+    private const string PortTaken = "the port is in use";
+    private const string Announced = "dashboard  http://localhost:";
+
     private static readonly TimeSpan StartLimit = TimeSpan.FromSeconds(60);
 
     private readonly Process process;
@@ -26,12 +30,21 @@ internal sealed class DashboardProcess : IDisposable
 
     public static async Task<DashboardProcess> StartAsync(string home, params string[] arguments)
     {
-        var process = Launched(home, ["dashboard", "--no-browser", .. arguments is [] ? ["--port", FreePort().ToString(CultureInfo.InvariantCulture)] : arguments]);
-        var line = await process.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(StartLimit, TestContext.Current.CancellationToken) ?? string.Empty;
+        for (var attempt = 1; ; attempt++)
+        {
+            var process = Launched(home, ["dashboard", "--no-browser", .. arguments is [] ? ["--port", FreePort().ToString(CultureInfo.InvariantCulture)] : arguments]);
+            var line = await process.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(StartLimit, TestContext.Current.CancellationToken) ?? string.Empty;
 
-        Assert.StartsWith("dashboard  http://localhost:", line, StringComparison.Ordinal);
+            if (attempt < StartAttempts && line.EndsWith(PortTaken, StringComparison.Ordinal))
+            {
+                process.Dispose();
+                continue;
+            }
 
-        return new(process, new Uri(line["dashboard  ".Length..]));
+            Assert.StartsWith(Announced, line, StringComparison.Ordinal);
+
+            return new(process, new Uri(line["dashboard  ".Length..]));
+        }
     }
 
     public static async Task<CommandResult> RunAsync(string home, params string[] arguments)
