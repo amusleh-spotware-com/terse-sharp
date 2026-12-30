@@ -98,6 +98,52 @@ internal static class NetSource
         ### App/UseSub.cs
         namespace App;
         public static class UseSub { public static int F(Lib.Sub sub) => sub.Old; }
+        ### Lib/DrawerTop.cs
+        using Lib.V1;
+
+        namespace Lib;
+
+        public class DrawerTop { public Order Top { get { return new(); } } }
+        ### Lib/DrawerSide.cs
+        using Lib.V1;
+
+        namespace Lib;
+
+        public class DrawerSide { public Order Side = new(); }
+        ### Lib/DrawerIn.cs
+        using Lib.V1;
+
+        namespace Lib;
+
+        public class DrawerIn { public DrawerIn(Order order) { } }
+        ### Lib/OwnDrawers.cs
+        namespace Lib;
+        internal static class OwnDrawers { public static int F(DrawerTop top, DrawerSide side) => top.Top.Old + side.Side.Old; public static object G() => new DrawerIn(new Lib.V1.Order()); }
+        ### App/UseDrawers.cs
+        namespace App;
+        public static class UseDrawers { public static int F(Lib.DrawerTop top, Lib.DrawerSide side) => top.Top.Old + side.Side.Old; public static object G() => new Lib.DrawerIn(new Lib.V1.Order()); }
+        ### Lib/K1/Gear.cs
+        namespace Lib.K1;
+        public class Gear { public int Old; }
+        ### Lib/Crate.cs
+        namespace Lib
+        {
+            using K1;
+
+            public class Crate { public Gear Take() => new(); }
+        }
+        ### App/UseCrate.cs
+        namespace App;
+        public static class UseCrate { public static int F(Lib.Crate crate) => crate.Take().Old; }
+        ### Lib/Vault.cs
+        using Lib.V1;
+
+        namespace Lib;
+
+        public class Vault<TItem> : Order where TItem : Order { public TItem Keep(TItem item) => item; }
+        ### App/UseVault.cs
+        namespace App;
+        public static class UseVault { public static int F() => new Lib.Vault<Lib.V1.Order>().Old; }
         ### Lib/Inside.cs
         namespace Lib
         {

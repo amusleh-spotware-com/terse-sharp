@@ -2,7 +2,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.Impact;
 
-internal readonly record struct ChangedMember(MemberDeclarationSyntax? Before, MemberDeclarationSyntax? After);
+internal readonly record struct ChangedMember(MemberDeclarationSyntax? Before, MemberDeclarationSyntax? After)
+{
+    public bool InBodyOnly { get; init; }
+}
 
 internal readonly record struct HiddenName(string Name, TypeDeclarationSyntax? Within);
 

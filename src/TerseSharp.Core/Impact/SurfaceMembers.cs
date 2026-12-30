@@ -84,7 +84,7 @@ internal static class SurfaceMembers
             return false;
 
         if (!SyntaxFactory.AreEquivalent(before, after))
-            Rebodied(new(before, after), scope, delta);
+            Rebodied(new(before, after) { InBodyOnly = true }, scope, delta);
 
         return true;
     }

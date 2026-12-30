@@ -164,6 +164,44 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task UndoLastChange_AfterATypeWasMovedToANewFile_PutsItBackAndDeletesTheFile()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, TestContext.Current.CancellationToken);
+        var origin = Path.Combine(solution.ProjectDirectory, "Awkward.cs");
+        var created = Path.Combine(solution.ProjectDirectory, "IHandler.cs");
+        var before = await File.ReadAllTextAsync(origin, TestContext.Current.CancellationToken);
+
+        await solution.CallAsync("move_type_to_file", new() { ["typeSymbolId"] = "T:Fixture.Trading.IHandler" });
+
+        Assert.True(File.Exists(created));
+
+        var undone = await solution.CallAsync("undo_last_change", []);
+
+        Assert.Contains("reverted the last change\ndeleted  ", undone, StringComparison.Ordinal);
+        Assert.False(File.Exists(created));
+        Assert.Equal(before, await File.ReadAllTextAsync(origin, TestContext.Current.CancellationToken));
+        Assert.StartsWith("0 diagnostics", await solution.CallAsync("get_diagnostics", new() { ["minSeverity"] = "error" }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UndoLastChange_WhenTheCreatedFileWasSavedSince_KeepsItAndSaysWhy()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken);
+        var created = Path.Combine(solution.ProjectDirectory, "IUndoProbe.cs");
+
+        await solution.CallAsync("extract_interface", new() { ["typeSymbolId"] = "T:Fixture.Trading.OrderService", ["interfaceName"] = "IUndoProbe" });
+
+        var saved = await File.ReadAllTextAsync(created, TestContext.Current.CancellationToken) + "// mine\n";
+        await File.WriteAllTextAsync(created, saved, TestContext.Current.CancellationToken);
+
+        var undone = await solution.CallAsync("undo_last_change", []);
+
+        Assert.Contains("nothing to undo - 1 snapshot(s) were dropped after an external change to ", undone, StringComparison.Ordinal);
+        Assert.Contains("IUndoProbe.cs", undone, StringComparison.Ordinal);
+        Assert.Equal(saved, await File.ReadAllTextAsync(created, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task MoveTypeToFile_WhenApplied_WritesTheTypeOutAndRemovesItFromTheOrigin()
     {
         await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken);

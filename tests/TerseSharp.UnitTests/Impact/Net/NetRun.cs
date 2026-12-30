@@ -62,9 +62,10 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
         if (drawn.Edited is { } first && random.Next(6) is 0 && await DrawnAsync(first) is { Edited: { } both } second)
             drawn = new(drawn.Name + " + " + second.Name, both);
 
-        if (drawn.Edited is not { } edited)
+        if (drawn.Edited is not { } plain)
             return current;
 
+        var edited = await LayeredAsync(current, plain);
         var fate = random.Next(8);
         var broke = await GuardedAsync(drawn.Name, current, edited, isLanding: fate is not 0);
 
@@ -75,6 +76,41 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
 
         return edited;
     }
+
+    private async Task<Solution> LayeredAsync(Solution current, Solution edited)
+    {
+        var layers = random.Next(4);
+        var layered = edited;
+
+        foreach (var document in edited.GetChanges(current).GetProjectChanges().SelectMany(static moved => moved.GetChangedDocuments().Concat(moved.GetAddedDocuments())).Select(edited.GetDocument).OfType<Document>())
+        {
+            if (layers is 1 or 2)
+                layered = await TouchedAsync(layered, document, around: layers is 2);
+
+            if (random.Next(5) is 0 && layered.GetDocument(document.Id) is { FilePath: { } path } touched)
+                layered = NetTexts.Written(layered, path, NetLayer.Dressed(await NetTexts.ReadAsync(touched), Parsing(document), random));
+        }
+
+        return layered;
+    }
+
+    private static async Task<Solution> TouchedAsync(Solution edited, Document document, bool around)
+    {
+        var types = NetLayer.Declared(await NetTexts.ReadAsync(document), Parsing(document));
+        var touched = edited;
+
+        foreach (var near in document.Project.Documents.Where(near => near.Id == document.Id || around))
+        {
+            var text = await NetTexts.ReadAsync(near);
+
+            if (near.FilePath is { } path && (near.Id == document.Id || Array.Exists(types, type => text.Contains(type, StringComparison.Ordinal))))
+                touched = NetTexts.Written(touched, path, NetLayer.Touched(text, Parsing(document)));
+        }
+
+        return touched;
+    }
+
+    private static CSharpParseOptions Parsing(Document document) => (CSharpParseOptions)(document.Project.ParseOptions ?? CSharpParseOptions.Default);
 
     private async Task<DrawnEdit> DrawnAsync(Solution current)
     {
@@ -101,7 +137,7 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
     {
         var text = await NetTexts.ReadAsync(document);
 
-        return NetMutation.Of(text, (CSharpParseOptions)(document.Project.ParseOptions ?? CSharpParseOptions.Default), random) is { } mutated
+        return NetMutation.Of(text, Parsing(document), random) is { } mutated
             ? new("mutated " + document.Name + ": " + NetTexts.Difference(text, mutated), NetTexts.Written(current, document.FilePath ?? string.Empty, mutated))
             : new(document.Name, Edited: null);
     }

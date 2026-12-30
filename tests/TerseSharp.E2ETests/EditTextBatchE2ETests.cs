@@ -32,7 +32,7 @@ public sealed class EditTextBatchE2ETests(TerseServerFixture server)
         Assert.Contains("CreatedProbe.Value();", edited, StringComparison.Ordinal);
         Assert.Equal(project, await File.ReadAllBytesAsync(solution.ProjectPath, Token));
         Assert.Equal(original, await File.ReadAllTextAsync(Full(solution, Alpha), Token));
-        Assert.True(File.Exists(Full(solution, Fresh)));
+        Assert.False(File.Exists(Full(solution, Fresh)));
     }
 
     [Fact]

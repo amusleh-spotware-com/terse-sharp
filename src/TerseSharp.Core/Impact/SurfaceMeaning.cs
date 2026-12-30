@@ -19,7 +19,7 @@ internal sealed class SurfaceMeaning(SemanticModel model, CancellationToken canc
             var before = await ReadAsync(project.Before.GetDocument(id), cancellationToken).ConfigureAwait(false);
             var after = await ReadAsync(project.After.GetDocument(id), cancellationToken).ConfigureAwait(false);
 
-            moved.AddRange(after.Where(entry => before.TryGetValue(entry.Key, out var held) && !string.Equals(held.Meaning, entry.Value.Meaning, StringComparison.Ordinal)).Select(static entry => entry.Value.Name));
+            moved.AddRange(after.Where(entry => !string.Equals(before.GetValueOrDefault(entry.Key).Meaning, entry.Value.Meaning, StringComparison.Ordinal)).Select(static entry => entry.Value.Name));
         }
 
         return [.. moved];

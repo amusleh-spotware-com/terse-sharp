@@ -165,6 +165,47 @@ public sealed class SurfaceRebindingTests
         Assert.DoesNotContain(verdict.Compiled, static project => project.StartsWith("Caller", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("a method", "public Order Take() => new();", "public Order Take() => new Order();", "new Desk().Take().Old", "CS1061")]
+    [InlineData("a property", "public Order Take { get { return new(); } }", "public Order Take { get { return new Order(); } }", "new Desk().Take.Old", "CS1061")]
+    [InlineData("a field", "public Order Take = new();", "public Order Take = new Order();", "new Desk().Take.Old", "CS1061")]
+    [InlineData("a constructor", "public Desk() { } public Desk(Order order) { }", "public Desk() { } public Desk(Order order) { _ = order; }", "new Desk(new Held.V1.Order()).GetHashCode()", "CS1503")]
+    public async Task AMemberWhoseBodyChangesWithTheUsing_ReachesItsCallers(string kind, string before, string after, string call, string error)
+    {
+        const string Orders = "namespace Held.V1 { public class Order { public int Old; } } namespace Held.V2 { public class Order { public int Fresh; } }";
+        var caller = "public class C { public int M() => " + call + "; }";
+
+        using var probe = new ImpactProbe()
+            .Core("Orders.cs", Orders)
+            .Core("Desk.cs", "using Held.V1;\npublic class Desk { " + before + " }")
+            .Core("Own.cs", caller.Replace("class C", "class Own", StringComparison.Ordinal))
+            .Caller("C.cs", caller)
+            .Padded();
+
+        var verdict = await probe.EditedAsync("Desk.cs", "using Held.V2;\npublic class Desk { " + after + " }");
+
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+        Assert.True(verdict.Introduced.Count(found => found.StartsWith("+1 " + error, StringComparison.Ordinal)) is 2, kind + ": " + string.Join('\n', verdict.Introduced));
+    }
+
+    [Fact]
+    public async Task AMemberWhoseBodyChangesWithANewHidingType_ReachesItsCallers()
+    {
+        const string Gears = "namespace Held.K1 { public class Gear { public int Old; } }";
+        const string Hiding = " namespace Held { public class Gear { public int Fresh; } }";
+        const string Box = "namespace Held { using K1; public class Box { public Gear Take() => new(); } }";
+
+        using var probe = new ImpactProbe()
+            .Core("Gears.cs", Gears + Box)
+            .Caller("C.cs", "public class C { public int M() => new Held.Box().Take().Old; }")
+            .Padded();
+
+        var verdict = await probe.EditedAsync("Gears.cs", Gears + Box.Replace("new()", "new Gear()", StringComparison.Ordinal).Replace("using K1;", "", StringComparison.Ordinal) + Hiding);
+
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+        Assert.StartsWith("+1 CS1061 C.cs", Assert.Single(verdict.Introduced), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ATypeInSystem_WhichTheCompilerMayUseUnnamed_CompilesEveryDependent()
     {
