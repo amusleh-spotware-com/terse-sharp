@@ -20,16 +20,21 @@ internal static class NewSpaces
         return [.. names];
     }
 
-    private static IEnumerable<string> Missing(Compilation? compilation, string space)
+    private static List<string> Missing(Compilation? compilation, string space)
     {
         var found = compilation?.GlobalNamespace;
+        List<string> missing = [];
 
-        foreach (var segment in space.Split('.', StringSplitOptions.TrimEntries))
+        foreach (var range in space.AsSpan().Split('.'))
         {
+            var segment = space[range].Trim();
+
             found = found?.GetNamespaceMembers().FirstOrDefault(member => string.Equals(member.Name, segment, StringComparison.Ordinal));
 
             if (found is null)
-                yield return segment;
+                missing.Add(segment);
         }
+
+        return missing;
     }
 }

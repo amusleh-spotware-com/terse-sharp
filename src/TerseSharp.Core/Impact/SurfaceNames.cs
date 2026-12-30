@@ -10,7 +10,8 @@ internal static class SurfaceNames
 
     public static IEnumerable<SimpleNameSyntax> Written(SyntaxNode root) => root.DescendantNodes(IsSurface).OfType<SimpleNameSyntax>();
 
-    public static bool IsWritten(SyntaxNode node) => node.AncestorsAndSelf().All(IsSurface);
+    public static string Text(MemberDeclarationSyntax member) =>
+        string.Join(' ', member.DescendantTokens(node => node == member || (node is not MemberDeclarationSyntax && IsSurface(node))).Select(static token => token.Text));
 
     private static bool IsSurface(SyntaxNode node) => node switch
     {

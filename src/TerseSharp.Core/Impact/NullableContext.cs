@@ -14,7 +14,7 @@ internal static class NullableContext
         var left = before.GetFirstDirective(IsNullable);
         var right = after.GetFirstDirective(IsNullable);
 
-        while (left is not null && right is not null && SyntaxFactory.AreEquivalent(left, right))
+        while (left is not null && right is not null && SyntaxFactory.AreEquivalent(left, right) && Passed(before, left) == Passed(after, right))
         {
             left = left.GetNextDirective(IsNullable);
             right = right.GetNextDirective(IsNullable);
@@ -22,6 +22,10 @@ internal static class NullableContext
 
         return left is null && right is null;
     }
+
+    private static int Passed(CompilationUnitSyntax root, DirectiveTriviaSyntax directive) => directive.SpanStart < root.Members[0].SpanStart
+        ? 0
+        : root.DescendantNodes(DeclaredNameIndex.Container).Count(node => node is MemberDeclarationSyntax && node.SpanStart < directive.SpanStart);
 
     private static bool IsNullable(DirectiveTriviaSyntax directive) => directive.IsKind(SyntaxKind.NullableDirectiveTrivia);
 }

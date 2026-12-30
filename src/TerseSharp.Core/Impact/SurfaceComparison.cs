@@ -30,7 +30,7 @@ internal static class SurfaceComparison
         SurfaceMembers.Compare(before.Members, after.Members, scope, delta);
     }
 
-    private static void Imported(SyntaxList<UsingDirectiveSyntax> before, SyntaxList<UsingDirectiveSyntax> after, SurfaceDelta delta)
+    public static void Imported(SyntaxList<UsingDirectiveSyntax> before, SyntaxList<UsingDirectiveSyntax> after, SurfaceDelta delta)
     {
         delta.Import();
 

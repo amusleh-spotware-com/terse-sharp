@@ -67,7 +67,7 @@ internal sealed class SurfaceDelta
         Rebound.UnionWith(Spelled(name));
     }
 
-    private static string[] Spelled(string type)
+    public static string[] Spelled(string type)
     {
         const string Suffix = "Attribute";
 

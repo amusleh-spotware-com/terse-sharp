@@ -2,26 +2,25 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core.Impact;
 
-internal sealed class ReachedDocuments(Project[] projects, ImpactWords index)
+internal sealed class ReachedDocuments(EditedProject[] projects, CancellationToken cancellationToken)
 {
-    private readonly HashSet<DocumentId> reached = [];
+    private readonly HashSet<SearchedFile> reached = [];
     private readonly HashSet<string> names = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> parts = [with(StringComparer.Ordinal)];
 
-    public static async Task<ILookup<ProjectId, DocumentId>> OfAsync(Project[] projects, SurfaceDelta delta, CancellationToken cancellationToken)
+    public static async Task<ReachedFiles> OfAsync(EditedProject[] projects, SurfaceDelta delta, CancellationToken cancellationToken)
     {
-        if (projects is [])
-            return Array.Empty<DocumentId>().ToLookup(static id => id.ProjectId);
-
-        var search = new ReachedDocuments(projects, ImpactWords.Of(projects[0].Solution));
+        var search = new ReachedDocuments(projects, cancellationToken);
 
         search.names.UnionWith(delta.Names);
-        await search.DeriveAsync(delta.Types, cancellationToken).ConfigureAwait(false);
-        await search.NameAsync(delta.Creations, cancellationToken).ConfigureAwait(false);
+        await search.DeriveAsync(delta.Types).ConfigureAwait(false);
+        await search.JoinAsync().ConfigureAwait(false);
+        await search.NameAsync(delta.Creations).ConfigureAwait(false);
 
-        return search.reached.ToLookup(static id => id.ProjectId);
+        return new(search.reached);
     }
 
-    private async Task DeriveAsync(HashSet<string> types, CancellationToken cancellationToken)
+    private async Task DeriveAsync(HashSet<string> types)
     {
         HashSet<string> seen = [with(StringComparer.Ordinal), .. types];
         var frontier = types;
@@ -30,51 +29,68 @@ internal sealed class ReachedDocuments(Project[] projects, ImpactWords index)
         {
             HashSet<string> next = [with(StringComparer.Ordinal)];
 
-            foreach (var link in await LinkedAsync(frontier, cancellationToken).ConfigureAwait(false))
+            foreach (var file in await NamingAsync(frontier).ConfigureAwait(false))
             {
-                if (link.Aliased)
-                    names.Add(link.Name);
-
-                if (seen.Add(link.Name))
-                    next.Add(link.Name);
+                foreach (var link in await LinkedAsync(file, frontier).ConfigureAwait(false))
+                {
+                    if (seen.Add(link.Name))
+                        next.Add(link.Name);
+                }
             }
 
             frontier = next;
         }
     }
 
-    private async Task<List<NamedLink>> LinkedAsync(HashSet<string> frontier, CancellationToken cancellationToken)
+    private async Task<NamedLink[]> LinkedAsync(SearchedFile file, HashSet<string> frontier)
     {
-        var wanted = new WantedWords(TextWords.Hashed(frontier), Creations: false);
-        List<NamedLink> found = [];
-
-        foreach (var project in projects)
-        {
-            foreach (var id in await index.NamingAsync(project, wanted, cancellationToken).ConfigureAwait(false))
-                found.AddRange(await LinkedAsync(project.GetDocument(id), frontier, cancellationToken).ConfigureAwait(false));
-        }
-
-        return found;
-    }
-
-    private async Task<NamedLink[]> LinkedAsync(Document? document, HashSet<string> frontier, CancellationToken cancellationToken)
-    {
-        if (document is null || await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+        if (await file.RootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
             return [];
 
         var links = BaseNames.Linking(root, frontier);
 
-        if (Array.Exists(links, static link => !link.Aliased))
-            reached.Add(document.Id);
+        foreach (var link in links)
+            Note(link, file);
 
         return links;
     }
 
-    private async Task NameAsync(bool creations, CancellationToken cancellationToken)
+    private void Note(NamedLink link, SearchedFile file)
     {
-        var wanted = new WantedWords(TextWords.Hashed(names), creations);
+        if (link.Aliased)
+            names.Add(link.Name);
+        else
+            reached.Add(file);
+
+        if (link.Partial)
+            parts.Add(link.Name);
+    }
+
+    private async Task JoinAsync()
+    {
+        if (parts.Count is 0)
+            return;
+
+        foreach (var file in await NamingAsync(parts).ConfigureAwait(false))
+        {
+            if (await file.RootAsync(cancellationToken).ConfigureAwait(false) is { } root && BaseNames.IsDeclaring(root, parts))
+                reached.Add(file);
+        }
+    }
+
+    private async Task NameAsync(bool creations)
+    {
+        foreach (var project in projects)
+            reached.UnionWith(await SearchedFile.NamingAsync(project, new(TextWords.Hashed(names), creations), cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<List<SearchedFile>> NamingAsync(HashSet<string> wanted)
+    {
+        List<SearchedFile> found = [];
 
         foreach (var project in projects)
-            reached.UnionWith(await index.NamingAsync(project, wanted, cancellationToken).ConfigureAwait(false));
+            found.AddRange(await SearchedFile.NamingAsync(project, new(TextWords.Hashed(wanted), Creations: false), cancellationToken).ConfigureAwait(false));
+
+        return found;
     }
 }

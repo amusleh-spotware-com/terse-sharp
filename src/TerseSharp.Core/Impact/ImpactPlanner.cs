@@ -47,7 +47,7 @@ internal sealed class ImpactPlanner(SolutionChange change, bool guesses, Cancell
         foreach (var compared in deltas)
             delta.Merge(compared.Outside());
 
-        await new Rebindings(own, [.. own.Concat(dependents).Where(static project => project.Before.Language is LanguageNames.CSharp).Select(static project => project.Before)], change.Changed, SurfaceReach.Friends).FollowAsync(delta, cancellationToken).ConfigureAwait(false);
+        await new Rebindings(own, [.. own, .. dependents], change.Changed, SurfaceReach.Friends).FollowAsync(delta, cancellationToken).ConfigureAwait(false);
 
         var judged = kept ? [await OwnPlan.OfAsync(own[0], change.Changed, deltas[0].Inside(), cancellationToken).ConfigureAwait(false)] : Whole(own);
         var wide = await IsWideAsync(delta).ConfigureAwait(false);

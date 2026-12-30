@@ -9,8 +9,11 @@ internal static class SurfaceHeaders
 {
     public static void Spaces(BaseNamespaceDeclarationSyntax before, BaseNamespaceDeclarationSyntax after, SurfaceDelta delta)
     {
-        if (!Same(before.Externs, after.Externs) || !Same(before.Usings, after.Usings))
+        if (!Same(before.Externs, after.Externs))
             delta.Widen();
+
+        if (!Same(before.Usings, after.Usings))
+            SurfaceComparison.Imported(before.Usings, after.Usings, delta);
 
         if (before.Members.Any() != after.Members.Any())
             delta.Widen();

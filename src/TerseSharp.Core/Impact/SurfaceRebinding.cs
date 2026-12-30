@@ -10,10 +10,10 @@ internal sealed class SurfaceRebinding(SurfaceDelta delta, SurfaceReach reach)
     private readonly FrozenSet<string> names = delta.Rebound.ToFrozenSet(StringComparer.Ordinal);
     private readonly HashSet<SyntaxNode> written = [.. delta.Members.SelectMany(static member => new SyntaxNode?[] { member.Before, member.After }).OfType<SyntaxNode>()];
 
-    public void Break(IEnumerable<SyntaxNode> broken)
+    public void Bind(IEnumerable<SyntaxNode> moved)
     {
-        foreach (var node in broken.Where(SurfaceNames.IsWritten))
-            Bind(node);
+        foreach (var name in moved)
+            Bind(name);
     }
 
     public void Follow(IEnumerable<SyntaxNode> roots)

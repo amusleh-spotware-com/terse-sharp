@@ -17,17 +17,6 @@ internal readonly record struct EditedProject(Project Before, Project After)
         return [.. trees];
     }
 
-    public async Task<SyntaxNode[]> BrokenAsync(IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
-    {
-        if (await After.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
-            return [];
-
-        var trees = await TreesAsync(After, changed, cancellationToken).ConfigureAwait(false);
-        var errors = TreeDiagnostics.Of(compilation, trees, cancellationToken).Where(static found => found.Severity is DiagnosticSeverity.Error);
-
-        return [.. errors.Select(error => error.Location.SourceTree?.GetRoot(cancellationToken).FindNode(error.Location.SourceSpan)).OfType<SyntaxNode>()];
-    }
-
     public async Task<bool> HoldsErrorsAsync(IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
     {
         if (await Before.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)

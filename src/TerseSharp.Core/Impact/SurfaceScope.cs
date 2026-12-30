@@ -22,6 +22,7 @@ internal readonly record struct SurfaceScope(MemberDeclarationSyntax? Container,
 
     public bool Hides(MemberDeclarationSyntax member) => Hidden || Reached(member) switch
     {
+        _ when member is TypeDeclarationSyntax && SurfaceSyntax.IsPartial(member) && Written(member.Modifiers) is Accessibility.NotApplicable => false,
         Accessibility.Private => Reach is not SurfaceReach.Itself,
         Accessibility.Internal or Accessibility.ProtectedAndInternal => Reach is SurfaceReach.Dependents,
         _ => false,
