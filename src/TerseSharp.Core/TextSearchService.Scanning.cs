@@ -15,8 +15,9 @@ public static partial class TextSearchService
 
     private static async Task<Result<SearchPart>> EachAsync(SearchSource source, SearchPlan plan, CancellationToken cancellationToken)
     {
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pending = Channel.CreateUnbounded<PendingScan>();
-        var sweeping = Task.Run(() => Swept(source, plan.Need, pending.Writer, cancellationToken), cancellationToken);
+        var sweeping = Task.Run(() => Swept(source, plan.Need, pending.Writer, stopping.Token), stopping.Token);
 
         try
         {
@@ -30,6 +31,9 @@ public static partial class TextSearchService
         }
         catch (PatternTimeoutException stopped)
         {
+            await stopping.CancelAsync().ConfigureAwait(false);
+            await ((Task)sweeping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
             return Result.Fail<SearchPart>(stopped.Error);
         }
     }

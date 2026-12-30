@@ -41,6 +41,12 @@ public sealed class RegexLiteralsTests
     public void Of_ForAnExpression_NamesOnlyTheTextEveryMatchHolds(string pattern, string expected) =>
         Assert.Equal(expected, string.Join(" | ", RegexLiterals.Of(pattern).Select(static alternative => string.Join('+', alternative))));
 
+    [Theory]
+    [InlineData(60, "needed")]
+    [InlineData(5_000, "")]
+    public void Of_ForNestedGroups_ReadsAFewAndGivesUpOnThousands(int depth, string expected) =>
+        Assert.Equal(expected, string.Concat(Assert.Single(RegexLiterals.Of(new string('(', depth) + "needed" + new string(')', depth)))));
+
     [Fact]
     public void MayMatch_ForGeneratedExpressionsAndTexts_NeverRulesOutAMatch()
     {

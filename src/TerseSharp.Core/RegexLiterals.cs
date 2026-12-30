@@ -7,12 +7,15 @@ internal ref struct RegexLiterals
 {
     private const string IgnoreCase = "(?i)";
     private const int MaxAlternatives = 64;
+    private const int MaxDepth = 64;
+    private const int MostExpected = 64;
 
     private static readonly SearchValues<char> FoldsBeyondAscii = SearchValues.Create("iIkKsS");
 
     private readonly bool ignoreCase;
     private ReadOnlySpan<char> rest;
     private bool lost;
+    private int depth;
 
     private RegexLiterals(ReadOnlySpan<char> pattern, bool ignoreCase)
     {
@@ -47,7 +50,7 @@ internal ref struct RegexLiterals
     private ImmutableArray<ImmutableArray<string>> Sequence()
     {
         var needed = Nothing;
-        var run = new LiteralRun(rest.Length);
+        var run = new LiteralRun(Math.Min(rest.Length, MostExpected));
 
         while (RegexToken.First(rest) is { Closes: false } token)
         {
@@ -85,8 +88,11 @@ internal ref struct RegexLiterals
 
     private ImmutableArray<ImmutableArray<string>> Group(RegexPiece opened)
     {
-        var inner = Alternation();
+        lost |= ++depth > MaxDepth;
 
+        var inner = lost ? Nothing : Alternation();
+
+        depth--;
         lost |= rest is not [')', ..];
 
         if (lost)
