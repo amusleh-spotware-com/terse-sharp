@@ -21,7 +21,7 @@ internal sealed record PolicyAnalyzerIds(FrozenDictionary<string, PolicyAction> 
 
     public Compilation Enabled(Compilation compilation) => compilation.WithOptions(compilation.Options
         .WithSyntaxTreeOptionsProvider(null)
-        .WithSpecificDiagnosticOptions(Actions.Select(static entry => KeyValuePair.Create(entry.Key, entry.Value is PolicyAction.Reject ? ReportDiagnostic.Warn : ReportDiagnostic.Info)))
+        .WithSpecificDiagnosticOptions(Actions.Select(static entry => KeyValuePair.Create(entry.Key, Severity(entry.Value))))
         .WithGeneralDiagnosticOption(ReportDiagnostic.Default));
 
     public bool Judges(Diagnostic diagnostic, DeclaredSeverities declared, CancellationToken cancellationToken) =>
@@ -32,4 +32,8 @@ internal sealed record PolicyAnalyzerIds(FrozenDictionary<string, PolicyAction> 
     {
         Actions = Actions.Where(entry => DiagnosticIds.MatchesAny(entry.Key, ids)).ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
     };
+
+    public static ReportDiagnostic Severity(PolicyAction action) => action is PolicyAction.Reject ? ReportDiagnostic.Warn : ReportDiagnostic.Info;
+
+    public string Signature() => string.Join(';', Actions.Select(static entry => entry.Key + "=" + entry.Value.ToString()).Order(StringComparer.Ordinal));
 }

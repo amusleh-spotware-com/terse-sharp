@@ -13,9 +13,11 @@ public static class UpdateSettings
 
     public static string StatePath() => Path.Combine(ClientRegistrar.Home(), ".terse", "update");
 
-    public static string Running() =>
+    private static readonly string Stated =
         typeof(UpdateSettings).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? string.Empty;
+
+    public static string Running() => Stated;
 
     public static bool Enabled() =>
         !string.Equals(Environment.GetEnvironmentVariable("TERSE_UPDATE"), "0", StringComparison.Ordinal);

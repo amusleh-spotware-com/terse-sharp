@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -8,6 +9,8 @@ internal static class WorkspaceRouting
 {
     private const string Hint = "workspace";
 
+    private static readonly FrozenSet<string> AnsweredFromTheRoot = FrozenSet.Create(StringComparer.Ordinal, "find_files", "changed_files", "diff_text", "history", "search_text", "search_regex");
+
     public static async ValueTask<CallToolResult> RoutedAsync(
         WorkspaceRegistry registry,
         McpRequestHandler<CallToolRequestParams, CallToolResult> next,
@@ -15,7 +18,9 @@ internal static class WorkspaceRouting
         CancellationToken cancellationToken)
     {
         var owned = Owned(registry, request.Params?.Arguments);
-        var restored = await RestoredAsync(registry, Text(request.Params?.Arguments, Hint), cancellationToken).ConfigureAwait(false);
+        var restored = NeedsTheSolution(request.Params?.Name, request.Params?.Arguments)
+            ? await RestoredAsync(registry, Text(request.Params?.Arguments, Hint), cancellationToken).ConfigureAwait(false)
+            : null;
         var result = await next(request, cancellationToken).ConfigureAwait(false);
 
         Append(result, owned);
@@ -23,6 +28,9 @@ internal static class WorkspaceRouting
 
         return result;
     }
+
+    internal static bool NeedsTheSolution(string? tool, IDictionary<string, JsonElement>? arguments) =>
+        tool is null || !AnsweredFromTheRoot.Contains(tool) || Text(arguments, "scope") is { Length: > 0 };
 
     private static string? Owned(WorkspaceRegistry registry, IDictionary<string, JsonElement>? arguments)
     {

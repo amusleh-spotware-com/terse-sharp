@@ -15,7 +15,7 @@ public static class DiagnosticsService
         var found = new ConcurrentBag<Diagnostic>();
 
         await Parallel.ForEachAsync(
-            workspace.Solution.Projects,
+            Holding(workspace.Solution, scope),
             ParallelWork.Options(cancellationToken),
             (project, token) => CollectAsync(project, scope, request.Minimum, found, token)).ConfigureAwait(false);
 
@@ -43,7 +43,8 @@ public static class DiagnosticsService
         if (compilation is null)
             return;
 
-        var reported = await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
+        var files = await FileScope.OfAsync(project, compilation, scope.Files, cancellationToken).ConfigureAwait(false);
+        var reported = await SuppressedDiagnostics.CompilerAsync(files, cancellationToken).ConfigureAwait(false);
 
         foreach (var diagnostic in reported.Where(candidate => Keep(candidate, scope, minimum)))
             found.Add(diagnostic);
@@ -119,6 +120,24 @@ public static class DiagnosticsService
     private static string MappingNote(int mismatched, int remapped) => string.Create(
         CultureInfo.InvariantCulture,
         $"config-mapping {mismatched} project(s) load at a different Configuration|Platform than the solution builds them - {(remapped == mismatched ? "their warnaserror and nowarn severities were re-read at the solution's configuration, so severities here match build; DefineConstants and every other property follow the loaded one" : string.Create(CultureInfo.InvariantCulture, $"{remapped} had their warnaserror and nowarn severities re-read at the solution's configuration; the rest follow the loaded one, build follows the solution"))}; load_workspace names them");
+
+    private static IEnumerable<Project> Holding(Solution solution, DiagnosticScope scope)
+    {
+        if (scope.Files is not { } files)
+            return solution.Projects;
+
+        var holding = new HashSet<ProjectId>();
+
+        foreach (var file in files)
+        {
+            if (solution.GetDocumentIdsWithFilePath(file) is not { IsEmpty: false } documents)
+                return solution.Projects;
+
+            holding.UnionWith(documents.Select(static document => document.ProjectId));
+        }
+
+        return solution.Projects.Where(project => holding.Contains(project.Id));
+    }
 }
 
 public readonly record struct DiagnosticsRequest(string? Path, DiagnosticSeverity Minimum, int MaxResults, TouchedLines? Touched = null, string BaseRef = "");

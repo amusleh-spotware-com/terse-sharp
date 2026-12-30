@@ -107,7 +107,7 @@ public static class AnalysisService
         var harvest = new Harvest();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var options = await PolicyOptionsAsync(workspace, ambient, cancellationToken).ConfigureAwait(false);
-        var bound = new Bound(PolicyAnalyzerIds.Asked(options, ids), deadline.Token, cancellationToken);
+        var bound = new Bound(PolicyAnalyzerIds.Asked(options, ids), scope.Files, deadline.Token, cancellationToken);
 
         deadline.CancelAfter(timeout);
 
@@ -169,7 +169,7 @@ public static class AnalysisService
     {
         try
         {
-            harvest.Keep(project, await ProjectFindingsAsync(project, bound.Wanted, bound.Deadline).ConfigureAwait(false));
+            harvest.Keep(project, await ProjectFindingsAsync(project, bound).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (bound.Expired)
         {
@@ -369,7 +369,7 @@ public static class AnalysisService
 
     private readonly record struct ProjectFindings(ImmutableArray<Diagnostic> Diagnostics, bool Analyzed);
 
-    private readonly record struct Bound(PolicyAnalyzerIds Wanted, CancellationToken Deadline, CancellationToken Caller)
+    private readonly record struct Bound(PolicyAnalyzerIds Wanted, IReadOnlySet<string>? Files, CancellationToken Deadline, CancellationToken Caller)
     {
         public bool Expired => Deadline.IsCancellationRequested && !Caller.IsCancellationRequested;
     }
@@ -381,8 +381,10 @@ public static class AnalysisService
         public bool IsPartial => Unfinished.Projects is { Length: > 0 } || DeadCodeUnfinished;
     }
 
-    private static async Task<ProjectFindings> ProjectFindingsAsync(Project project, PolicyAnalyzerIds wanted, CancellationToken cancellationToken)
+    private static async Task<ProjectFindings> ProjectFindingsAsync(Project project, Bound bound)
     {
+        var cancellationToken = bound.Deadline;
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
@@ -390,13 +392,14 @@ public static class AnalysisService
         if (compilation is null)
             return new([], Analyzed: false);
 
-        var compiler = await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
+        var scope = await FileScope.OfAsync(project, compilation, bound.Files, cancellationToken).ConfigureAwait(false);
+        var compiler = await SuppressedDiagnostics.CompilerAsync(scope, cancellationToken).ConfigureAwait(false);
         var analyzers = ProjectDiagnostics.Analyzers(project);
 
         if (analyzers.IsEmpty)
             return new(compiler, Analyzed: false);
 
-        var analyzed = await PolicyAnalyzers.ReportedAsync(project, compilation, analyzers, wanted, cancellationToken).ConfigureAwait(false);
+        var analyzed = await AskedAnalysis.ReportedAsync(scope, analyzers, bound.Wanted, cancellationToken).ConfigureAwait(false);
 
         return new(compiler.AddRange(analyzed), Analyzed: true);
     }

@@ -13,16 +13,21 @@ internal static class ColdOutline
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
 
-    internal static async Task<SemanticModel?> ModelAsync(Document document, string ids, CancellationToken cancellationToken)
+    internal static async Task<SemanticModel?> ModelAsync(LoadedWorkspace workspace, Document document, string ids, bool areFieldsShown, CancellationToken cancellationToken)
     {
-        var pending = document.GetSemanticModelAsync(cancellationToken);
-
         if (document.Project.TryGetCompilation(out _) || string.Equals(ids, "full", StringComparison.OrdinalIgnoreCase))
-            return await pending.ConfigureAwait(false);
+            return await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await WrittenModelAsync(document, areFieldsShown, cancellationToken).ConfigureAwait(false) is { } written)
+        {
+            workspace.BeginRealizing(document.Project.Id);
+
+            return written;
+        }
 
         try
         {
-            return await pending.WaitAsync(BudgetOverride.Value ?? Budget, cancellationToken).ConfigureAwait(false);
+            return await document.GetSemanticModelAsync(cancellationToken).WaitAsync(BudgetOverride.Value ?? Budget, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -37,4 +42,24 @@ internal static class ColdOutline
         await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is { } tree
             ? CSharpCompilation.Create(AssemblyName, [tree]).GetSemanticModel(tree)
             : null;
+
+    internal static async Task<SemanticModel?> WrittenModelAsync(Document document, bool areFieldsShown, CancellationToken cancellationToken)
+    {
+        if (document.Project.CompilationOptions is not CSharpCompilationOptions options
+            || await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is not { } tree
+            || await GlobalAliases.OfAsync(document.Project, cancellationToken).ConfigureAwait(false) is not { } shared)
+        {
+            return null;
+        }
+
+        var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+        var model = CSharpCompilation.Create(WrittenAssemblyName, [tree], document.Project.MetadataReferences, options).GetSemanticModel(tree);
+        HashSet<string> aliases = [with(StringComparer.Ordinal), .. shared, .. GlobalAliases.Declared(root)];
+
+        var interfaces = await KnownInterfaces.BesideAsync(document, root, cancellationToken).ConfigureAwait(false);
+
+        return new WrittenSignatures(model, aliases, interfaces, areFieldsShown).AreExact(root) ? model : null;
+    }
+
+    private const string WrittenAssemblyName = "terse-written-outline";
 }

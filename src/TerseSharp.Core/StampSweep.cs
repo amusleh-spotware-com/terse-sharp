@@ -13,9 +13,14 @@ internal static class StampSweep
         HashSet<string> paths = [with(StringComparer.OrdinalIgnoreCase)];
 
         foreach (var project in solution.Projects)
+        {
             Collect(project, root, paths);
 
-        return paths.Count > DocumentLimit ? [] : paths;
+            if (paths.Count > DocumentLimit)
+                return [];
+        }
+
+        return paths;
     }
 
     public static IEnumerable<string> Changed(ConcurrentDictionary<string, FileStamp> recorded, string root)
@@ -40,8 +45,8 @@ internal static class StampSweep
     {
         foreach (var document in project.Documents)
         {
-            if (document.FilePath is { Length: > 0 } path && Tracked(path, root))
-                paths.Add(path);
+            if (document.FilePath is { Length: > 0 } path && Tracked(path, root) && paths.Add(path) && paths.Count > DocumentLimit)
+                return;
         }
     }
 
