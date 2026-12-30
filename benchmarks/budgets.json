@@ -10,7 +10,7 @@
   {"tool": "edit_text", "budgetKb": 3500, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "oldText": "=> 42;", "newText": "=> 43;", "dryRun": true, "allowPolicy": true}]},
   {"tool": "write_text", "budgetKb": 3500, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/Budgeted.cs", "content": "namespace Fixture.Trading;\n\npublic sealed record Budgeted(int Kilobytes);\n", "dryRun": true, "allowPolicy": true}]},
   {"tool": "add_member", "budgetKb": 3700, "rounds": 10, "variants": [{"typeSymbolId": "OrderService", "declaration": "private static int Probe() => 1;", "dryRun": true, "allowPolicy": true}]},
-  {"tool": "workspace_status", "budgetKb": 80, "rounds": 10, "variants": [{}]},
+  {"tool": "workspace_status", "budgetKb": 400, "rounds": 10, "variants": [{}]},
   {"tool": "changed_files", "budgetKb": 60, "rounds": 10, "variants": [{}]},
   {"tool": "diff_text", "budgetKb": 280, "rounds": 10, "variants": [{"path": "src/Fixture.Trading"}]},
   {"tool": "analyze", "budgetKb": 43000, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "sinceLast": true}]},

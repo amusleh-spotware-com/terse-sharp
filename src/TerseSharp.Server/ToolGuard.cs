@@ -3158,8 +3158,14 @@ public static partial class ToolGuard
     private static GuardVerdict? Looped(string command, string? cwd) =>
         Bound(command) && Iterating(command, cwd, Allowed) is { Denied: false } passes ? passes : null;
 
-    private static bool Binds(string command, int at, int length) =>
-        Bounded(command, at, length) ? !Inert(command.AsSpan(0, at)) && !Escaped(command.AsSpan(0, at)) : AttachedFlag.Binds(command.AsSpan(0, at), command.AsSpan(at + length));
+    private static bool Binds(string command, int at, int length) => (Bounded(command, at, length), IsDrive(command.AsSpan(at + length), length)) switch
+    {
+        (true, true) => false,
+        (true, false) => !Inert(command.AsSpan(0, at)) && !Escaped(command.AsSpan(0, at)),
+        _ => AttachedFlag.Binds(command.AsSpan(0, at), command.AsSpan(at + length)),
+    };
+
+    private static bool IsDrive(ReadOnlySpan<char> rest, int length) => length is 1 && rest is [':', '/' or '\\', ..];
 
     private static bool Sources(string command) =>
         Pipelines(command).Exists(pipeline => Tokenized(Unkeyworded(pipeline.Text)) is ["source" or "." or "eval", ..]);

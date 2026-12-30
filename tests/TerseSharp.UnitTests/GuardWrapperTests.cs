@@ -44,6 +44,18 @@ public sealed class GuardWrapperTests : IDisposable
         Assert.Null(verdict.Rewrite);
     }
 
+    [Fact]
+    public void Guard_ForAVariableNamedLikeTheDriveInItsValue_StillReadsTheValue()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only a Windows path starts with a drive letter");
+
+        var drive = Fixtures.RepositoryRoot[..1];
+        var verdict = Bash($"{drive}=SERVED; env -C ${drive} dotnet build");
+
+        Assert.True(verdict.Denied);
+        Assert.StartsWith("build", verdict.Routing, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("bash build.sh")]
     [InlineData("bash -c 'npm ci && npm test'")]

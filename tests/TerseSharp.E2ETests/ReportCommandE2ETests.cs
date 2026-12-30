@@ -48,7 +48,7 @@ public sealed class ReportCommandE2ETests : IDisposable
         var calls = lines.Select(line => JsonElement.Parse(line)).ToArray();
 
         Assert.Equal(["find_files ok", "get_symbol SymbolNotFound"], calls.Select(call => call.GetProperty("Tool").GetString() + " " + call.GetProperty("Outcome").GetString()));
-        Assert.All(calls, call => Assert.Equal(["At", "Version", "Tool", "Outcome", "Milliseconds"], call.EnumerateObject().Select(field => field.Name)));
+        Assert.All(calls, call => Assert.Equal(["At", "Version", "Tool", "Outcome", "Milliseconds", "Exact", "AllocatedKb"], call.EnumerateObject().Select(field => field.Name)));
         Assert.DoesNotContain(Secret, string.Concat(lines), StringComparison.Ordinal);
     }
 
