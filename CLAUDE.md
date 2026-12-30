@@ -679,6 +679,27 @@ Judgement, not ritual: a one-shot call on the startup path, or a place where the
 genuinely less clear for no measured gain, stays simple — **and says so at the call**. What is banned
 is the per-file, per-element or per-line allocation nobody measured.
 
+## 🚫 HARD GATE — every change to a tool call is measured, before and after
+
+Speed is half of the prime directive, and it is lost one small allocation at a time. So before finishing **any** change to code
+that runs during a tool call - in `Core`, `Server`, the guard, the call pipeline - answer:
+
+> **"What did this call cost before, what does it cost now, and which table shows it?"**
+
+1. **Measure first.** Take the before figure from the unchanged build, not from memory: `benchmarks/bench.py` for a tool on a
+   real solution (cold and warm, ms and KB), `benchmarks/TerseSharp.Benchmarks` for one method or tool with BenchmarkDotNet,
+   against the old build and on several SDKs. `benchmarks/README.md` has the commands. One benchmark at a time on the machine.
+2. **Measure where it hurts.** Cost that grows with the solution does not show on the fixture. A walk over every document,
+   project or symbol is measured on a solution of thousands of files.
+3. **Slower or heavier is a defect**, also when every test is green. Fix it, or name the trade in the changelog with both figures.
+4. **Common tools have a budget.** `benchmarks/budgets.json` holds the KB one warm call may allocate on the fixture, and
+   `AllocationBudgetE2ETests` enforces it. A tool that gets better gets a lower budget in the same commit. Raising one needs
+   its reason in `CHANGELOG.md`. A new tool that people will call often gets a step.
+5. **The figures go into the commit body**, and into the `Outcome` of the row it closes. A claim without a table is not made.
+
+`/mine-sessions` keeps this honest: it ranks the tools by the time and memory they cost in real sessions, adds the missing
+budgets, lowers the loose ones, and logs the policy that would have stopped each cause it finds.
+
 ## 🚫 HARD GATE — success costs nothing: minimum response, `verbose=true` restores it
 
 **Every tool answers a success with the absolute minimum, and puts everything else behind
@@ -850,6 +871,7 @@ and being absent from it is the point:**
 | **no two advertised tools describe themselves nearly identically** | `ToolCensusE2ETests.NoTwoAdvertisedTools_DescribeThemselvesNearlyIdentically` | `tools/list` — pairwise word overlap of every advertised `[Description]`, failing above 0.45, minus `ToolCensus.SimilarByDesignPairs`: seven reasoned, ratcheted pairs, each still asserted to name two advertised tools |
 | **every question in the reference set is still answered** | `AnswerQualityE2ETests` | its own 17-question set over `fixtures/FixtureSolution`, each with the facts its answer must carry; the set is asserted ≥ 14 questions so it cannot go vacuous, and a second test reports what answering all of it costs |
 | every tool has an E2E test | `ToolCoverageE2ETests` | `tools/list`, both directions |
+| **no common tool allocates more than its budget, and no budget disappears** | `AllocationBudgetE2ETests` | `benchmarks/budgets.json` - every step is called on a real server and its KB read back from the call log; the least of eight calls counts, so background work cannot fail it; each step names an advertised tool once and their number is ratcheted by `MinBudgets` |
 | **a `retryWith=` token is the last line of its answer, alone on it** | `RetryTokenE2ETests` | `tools/list` - every tool declaring `retryWith` must have a cold-workspace probe, both directions; the set is asserted non-empty |
 | **every pinned schema headroom holds on the running surface** | `SurfaceBudgetE2ETests` | reflection over `ToolSurfaceBudget`'s `<Tool>Headroom` constants, priced by `workspace_status tools=true`; the set is asserted to hold at least three |
 | **the shared fixture is left as the collection found it** | `TerseServerFixture.DisposeAsync` | `git status --porcelain --untracked-files=all -- fixtures/FixtureSolution`, diffed against the same status captured in `InitializeAsync`, after up to 20 x 500 ms of settling |
@@ -980,6 +1002,7 @@ Each burned real tokens in a past session in this repo. They are the fast path, 
 - [ ] `cleanup verify=true fix=ci` — the ubuntu-only CI step, both commands, byte for byte, in one
       call, each named file tagged with the rule set that would change it. `fix=all` and
       `format verify=true` are the wider sweep, and a file only they name is not a red CI leg.
+- [ ] A change to code that runs during a tool call has its before and after table in the commit body; `AllocationBudgetE2ETests` green, and the budget of a tool that got better lowered.
 - [ ] New behaviour has an E2E test asserting **values** against `fixtures/FixtureSolution`, observed
       failing first; a new tool is in `ToolCoverageE2ETests.Exercised`; a listing tool has a
       `TokenBudgetE2ETests` assertion against the **widest** fixture case.

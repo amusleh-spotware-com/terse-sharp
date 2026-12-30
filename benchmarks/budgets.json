@@ -1,0 +1,18 @@
+[
+  {"tool": "read_text", "budgetKb": 60, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "lines": "1-40"}]},
+  {"tool": "get_file_outline", "budgetKb": 40, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs"}]},
+  {"tool": "get_symbol_source", "budgetKb": 100, "rounds": 10, "variants": [{"symbolId": "OrderService.Submit"}]},
+  {"tool": "search_text", "budgetKb": 700, "rounds": 10, "variants": [{"query": "OrderService", "glob": "**/*.cs"}]},
+  {"tool": "search_regex", "budgetKb": 2500, "rounds": 10, "variants": [{"query": "class \\w+Service", "glob": "**/*.cs"}]},
+  {"tool": "search_symbols", "budgetKb": 100, "rounds": 10, "variants": [{"query": "OrderService"}]},
+  {"tool": "find_files", "budgetKb": 420, "rounds": 10, "variants": [{"glob": "**/*.cs"}]},
+  {"tool": "find_usages", "budgetKb": 230, "rounds": 10, "variants": [{"symbolId": "OrderService"}]},
+  {"tool": "edit_text", "budgetKb": 3500, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "oldText": "=> 42;", "newText": "=> 43;", "dryRun": true, "allowPolicy": true}]},
+  {"tool": "write_text", "budgetKb": 3500, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/Budgeted.cs", "content": "namespace Fixture.Trading;\n\npublic sealed record Budgeted(int Kilobytes);\n", "dryRun": true, "allowPolicy": true}]},
+  {"tool": "add_member", "budgetKb": 3700, "rounds": 10, "variants": [{"typeSymbolId": "OrderService", "declaration": "private static int Probe() => 1;", "dryRun": true, "allowPolicy": true}]},
+  {"tool": "workspace_status", "budgetKb": 80, "rounds": 10, "variants": [{}]},
+  {"tool": "changed_files", "budgetKb": 60, "rounds": 10, "variants": [{}]},
+  {"tool": "diff_text", "budgetKb": 280, "rounds": 10, "variants": [{"path": "src/Fixture.Trading"}]},
+  {"tool": "analyze", "budgetKb": 43000, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "sinceLast": true}]},
+  {"tool": "cleanup", "budgetKb": 190000, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "fix": "ci", "verify": true}]}
+]

@@ -17,6 +17,13 @@ Requires the **.NET 11 SDK** (see `global.json`). Nothing else — no IDE, no li
 2. **A tool that does not beat the built-in it replaces does not ship.** If `get_type_outline` is not
    dramatically cheaper than `Read`, it has no reason to exist.
 
+## Performance
+
+Code that runs during a tool call is measured before and after the change, and the figures go into the pull request:
+[benchmarks/README.md](benchmarks/README.md) shows how. Prefer the API that allocates nothing: a span over a substring, a
+static `SearchValues`, a `TryFormat`, a buffer that is reused. `AllocationBudgetE2ETests` fails when a common tool allocates
+more than `benchmarks/budgets.json` allows; raise a budget only with the reason in the changelog.
+
 ## Adding a tool
 
 Read `IMPROVEMENTS.md` first. It is the measured backlog of what the current surface costs an agent —

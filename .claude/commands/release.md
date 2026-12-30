@@ -78,7 +78,10 @@ in R2. Nothing else takes input from the user.
    ```
    `IDE0022` and `IDE0060` are **CI-breaking** in this repo and invisible to the build, because
    `.editorconfig` carries them at `suggestion` and `TreatWarningsAsErrors` escalates warnings only.
-6. Any red → fix (minimally, under `csharp-bug-fixing` if it is a behaviour failure), then restart at
+6. **No slower than the last release**: `bench.py --scenario benchmarks/budgets.json` with the published build of the last tag
+   and of `HEAD` on `fixtures/FixtureSolution`, then `--compare`. A step 1.2x slower or heavier is a finding: explain it in the
+   changelog or fix it. The table goes into the report.
+7. Any red → fix (minimally, under `csharp-bug-fixing` if it is a behaviour failure), then restart at
    step 1. There is no "known failure" exit and no release on a red gate.
 
 ---

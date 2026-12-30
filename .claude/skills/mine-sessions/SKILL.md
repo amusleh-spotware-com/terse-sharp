@@ -9,8 +9,9 @@ argument-hint: "[weeks to scan, default 1]"
 `$ARGUMENTS` is the number of **weeks** to scan; absent or unparseable means **1**. Ask nothing, confirm
 nothing.
 
-The deliverable is rows in `IMPROVEMENTS.md` that make the next session cheaper, faster and better. Three
-goals decide everything: **fewer tokens, less waiting, better code.** A row serves one of them with a number.
+The deliverable is rows in `IMPROVEMENTS.md` that make the next session cheaper, faster and better. Four
+goals decide everything: **fewer tokens, less waiting, less memory, better code.** A row serves one of them with a
+number. The allocation budgets are the second deliverable: every run makes them match what sessions really use.
 
 **Read a reference when its phase starts, not before.** They hold the tables, thresholds and settled facts.
 
@@ -19,6 +20,7 @@ goals decide everything: **fewer tokens, less waiting, better code.** A row serv
 | M2 measure | `references/measure.md` (the first table; the rest only when a counter looks wrong) |
 | M3 trim | `references/trim.md` |
 | M4 speed | `references/speed.md` |
+| M4b performance | `references/performance.md` |
 | M5 evidence and quality | `references/evidence.md` |
 | M6 fusion and invention | `references/fusion.md` |
 | M7 research | `references/research.md` |
@@ -51,9 +53,11 @@ goals decide everything: **fewer tokens, less waiting, better code.** A row serv
     rank payload by `carried`, and standing input by what it costs over the whole session.
 12. **"The agent should have known" is not a diagnosis.** The schema, the default, the description or the
     `remedy:` is the defect.
+13. **Usage decides what gets faster.** Tools are ranked by total time and total allocation over real sessions, never
+    by what looks slow in the source. A performance row has a reproduction, a profile and a target of 5x.
 
-**Files this run may change:** `IMPROVEMENTS.md`, `IMPROVEMENTS-ARCHIVE.md`, and the two research tables in
-`references/research.md`. One exception, from that file's M7.4: a `[metric]` finding computable from one file's
+**Files this run may change:** `IMPROVEMENTS.md`, `IMPROVEMENTS-ARCHIVE.md`, the two research tables in
+`references/research.md`, and `benchmarks/budgets.json` (a new step or a lower budget, never a higher one). One exception, from that file's M7.4: a `[metric]` finding computable from one file's
 syntax is implemented in the same run, and then the whole definition of done in `CLAUDE.md` applies to it.
 Scratch scripts live in the scratch directory, never in the repository.
 
@@ -75,7 +79,7 @@ Every row opens with one tag after its id.
 | `[speed]` | waiting, round trips, typed text, serial work with no dependency, a re-run that could not differ |
 | `[quality]` | rework, copied code, weakened tests, skipped verification, an overridden gate |
 | `[modern]` | legacy syntax or a dated API in code the agent wrote |
-| `[perf]` | slow code the agent wrote on a per-file, per-line or per-symbol path |
+| `[perf]` | memory a tool call allocates, or slow code the agent wrote on a per-file, per-line or per-symbol path |
 | `[cost]` | tokens that bought nothing, in any of the four streams of `trim.md` |
 
 `[accuracy]`, `[correctness]` and `[speed]` rank first, tie broken by measured hours. Then `[quality]`, `[perf]`
@@ -90,7 +94,7 @@ and `[modern]` where a write-time lever exists. Then `[cost]`.
    missing from the map is a row, and this run scans with a scratch copy of the whole `scripts/` folder.
 5. **One message** then carries all of these at once:
    - the scan, with the Bash tool's `run_in_background`:
-     `D=.claude/skills/mine-sessions/scripts; python -B $D/test_scan.py; python -B $D/scan.py <weeks>`
+     `D=.claude/skills/mine-sessions/scripts; python -B $D/test_scan.py; python -B $D/perf.py <weeks>; python -B $D/scan.py <weeks>`
    - the research subagents of M7.3;
    - `read_text IMPROVEMENTS.md`, and `search_regex query="[Rr]eopen (with|when|if|once)[^|]{0,200}"
      paths=["IMPROVEMENTS-ARCHIVE.md"] matchesOnly=true` for M8. Each hit carries its line number, and
@@ -126,6 +130,12 @@ not a product row, and this run does not change settings.
 
 Work `speed.md`: where the wall clock went (tool time, model gap, typing), which calls of a task were not
 needed, and what would have finished it sooner without changing a tool.
+
+## M4b - Performance: tools, budgets and policies
+
+Work `performance.md` over the output of `perf.py`: the five tools that cost the most time and the five that allocate
+the most, each with a reproduction and its dear frames; the policy that would have stopped each cause; and the budgets,
+brought in line with what sessions call. Every run ends with a changed budget file or the reason it already fits.
 
 ## M5 - Evidence, interventions and quality
 
@@ -191,7 +201,9 @@ Short, and in this order. A table only where it compares.
 
 1. **Speed**: calls and minutes per task, gap p50, parallelism score, each against `TREND`; the dominant deficit.
 2. **Tokens**: the four streams with their price, cache hit rate, re-primed volume.
-3. **Quality and correctness**: each non-zero signal, and what two opened sessions showed.
+3. **Performance**: the dearest tools in time and memory, `SLOWER` and `BETTER` against the version before, budgets added
+   or lowered, and the policy rows.
+   **Quality and correctness**: each non-zero signal, and what two opened sessions showed.
 4. **New rows**, highest value first, one line each; then strengthened and reopened rows.
 5. **Inventions**: the survivors as cards, the killed ones with the reason.
 6. **Research**: what was adopted, what contradicted it, what is `UNVERIFIED`; new peers.

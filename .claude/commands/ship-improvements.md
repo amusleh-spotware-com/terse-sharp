@@ -277,9 +277,13 @@ issue has one of the three P1d verdicts.
 2. Per wave: ONE `run_tests tests=[...]` naming every new or changed test class of every row in the wave (at most 10 entries; past that, `run_tests changed=true`). Never run one slice per row: in the 0.69.0 run, 9 per-row E2E slices of 30-400 s were each repeated by the final whole-suite run (I662).
 3. **The whole-solution `run_tests` runs ONCE, after the last wave.** The previous run spent ~40
    minutes on four full-suite runs; that is the single largest avoidable cost in this command.
-4. On `The pipe is being closed`, a mass E2E collapse or a locked binary: a stale `terse`/`testhost`
+4. **Measure every change to code that runs during a tool call**, before and after, as `benchmarks/README.md` says:
+   `bench.py` for a tool, `TerseSharp.Benchmarks` for one method. A `[speed]` or `[perf]` row closes only with that table.
+   Slower or heavier than before is a defect of the row. Lower the tool's entry in `benchmarks/budgets.json` to its new figure
+   times 1.3.
+5. On `The pipe is being closed`, a mass E2E collapse or a locked binary: a stale `terse`/`testhost`
    holds it. Kill, rebuild, re-run. That is a known false green, not a flake.
-5. Any red → fix at cause, never by weakening a test. A test that encodes the behaviour a row
+6. Any red → fix at cause, never by weakening a test. A test that encodes the behaviour a row
    deliberately changed is **replaced** by one pinning the new contract *and* the case that must
    still fail. Then back to **P2**.
 

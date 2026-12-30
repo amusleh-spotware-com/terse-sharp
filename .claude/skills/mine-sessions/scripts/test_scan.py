@@ -234,6 +234,40 @@ def shells(base):
     return [dict(record, cwd=dotnet) for record in records]
 
 
+def call_log(home):
+    """Fast reads, slow edits in the newest version, one developer build and one broken line."""
+    folder = os.path.join(home, '.terse', 'calls')
+    os.makedirs(folder)
+    rows = [('1.0.0', 'read_text', 4, 40)] * 25 + [('1.0.0', 'edit_text', 100, 2000)] * 25 + [('1.1.0', 'edit_text', 400, 1000)] * 24
+    rows += [('1.1.0', 'edit_text', 9000, 1000), ('1.1.0', 'run_tests', 500000, 5)] + [('1.2.0-alpha.0.1', 'find_usages', 9, 9)] * 7
+    with open(os.path.join(folder, 'one.jsonl'), 'w', encoding='utf-8') as handle:
+        for version, tool, ms, kb in rows:
+            handle.write(json.dumps({'At': '2099-01-01T00:00:00.1234567+00:00', 'Version': version, 'Tool': tool, 'Outcome': 'ok',
+                                     'Milliseconds': ms, 'Exact': ms + 0.25, 'AllocatedKb': kb}) + '\n')
+        handle.write('{"At": "broken\n')
+    budgets = os.path.join(home, 'budgets.json')
+    with open(budgets, 'w', encoding='utf-8') as handle:
+        json.dump([{'tool': 'read_text'}, {'tool': 'find_files'}], handle)
+    return budgets
+
+
+def check_perf(output):
+    expected = {
+        'a developer build is left out': 'calls=76 skipped pre-release calls=7 unreadable lines=1',
+        'a child process is marked': 'run_tests n=1 share=1% tot=8.3m p50=500000ms p90=500000ms p99=500000ms kb p50=5 p90=5 total=0.0GB child',
+        'the time is ranked in total': 'edit_text n=50 share=66% tot=0.4m p50=400ms p90=400ms p99=9000ms kb p50=2,000 p90=2,000 total=0.1GB',
+        'a cold path is named': 'edit_text n=50 p50=400ms p99=9000ms x22',
+        'a slower version is named': 'SLOWER edit_text p50 ms 100 -> 400 (1.0.0 -> 1.1.0)',
+        'a lighter version is named': 'BETTER edit_text p50 KB 2000 -> 1000 (1.0.0 -> 1.1.0)',
+        'a used tool without a budget is named': 'ADD edit_text',
+        'a budget nobody uses is named': 'not called in this window: find_files',
+    }
+    failures = [name for name, text in expected.items() if text not in output]
+    if 'ADD run_tests' in output:
+        failures.append('a budget was asked for a child process')
+    return failures
+
+
 def solution_above(folder):
     """The first folder at or above this one holding a solution or project - a stray one under %TEMP% makes every temp tree .NET."""
     parent = os.path.dirname(folder)
@@ -295,6 +329,10 @@ with tempfile.TemporaryDirectory() as root:
         handle.writelines(json.dumps(record) + '\n' for record in shells(os.path.join(root, 'trees')))
     fifth = subprocess.run(command[:-1] + [shelled, '--no-history'], capture_output=True, text=True, encoding='utf-8', timeout=60)
     broken += check_shells(fifth.stdout, os.path.join(root, 'trees')) if fifth.returncode == 0 else [fifth.stderr[-1500:]]
+    budgets = call_log(root)
+    sixth = subprocess.run([sys.executable, '-B', os.path.join(HERE, 'perf.py'), '1', '--home', root, '--budgets', budgets],
+                           capture_output=True, text=True, encoding='utf-8', timeout=60)
+    broken += check_perf(sixth.stdout) if sixth.returncode == 0 else [sixth.stderr[-1500:]]
     for name in broken:
         print('FAILED', name)
     print(f'{len(broken)} failed')

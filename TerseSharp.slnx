@@ -14,6 +14,9 @@
     <File Path="RELEASING.md" />
     <File Path="SECURITY.md" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/TerseSharp.Benchmarks/TerseSharp.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/TerseSharp.Core/TerseSharp.Core.csproj" />
     <Project Path="src/TerseSharp.Dashboard/TerseSharp.Dashboard.csproj" />

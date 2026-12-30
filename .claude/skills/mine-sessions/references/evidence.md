@@ -33,7 +33,7 @@ each**, in count order, and do exactly one of these — naming which one in the 
 | syntax the build cannot see and the ubuntu leg kills (`IDE0022`, `IDE0060`) | `cleanup verify=true fix=style` | the same mechanism, plus a `remedy:` naming the rule and the fixed form. Highest-value class in the phase: invisible locally, fatal in CI |
 | `CA1305` / interpolation as a value converter | `search_regex` over `src/`, then `get_symbol_source` on one hit | a `SKILL.md` / `[Description]` row — intent is not decidable at the write path, so the lever is teaching |
 | sync-over-async, sync file I/O, missing `ConfigureAwait(false)` | `analyze` on the named file; the async hard gate in `CLAUDE.md` is the specification | mechanism 1 where an analyzer owns it; otherwise a skill row naming the async gate |
-| allocation classes (`Substring`/`Split`/`ToList`/`ToLower`/interpreted `Regex`) | `analyze` (`CA1859`, `CA1861`, `CA1862`, `SYSLIB1045`), else `get_symbol_source` on the member and say which path it sits on | a row **only** when the path is per-file, per-line, per-element or per-symbol — that is the allocation gate's own scope |
+| allocation classes (`Substring`/`Split`/`ToList`/`ToLower`/interpreted `Regex`) | `analyze` (`CA1859`, `CA1861`, `CA1862`, `SYSLIB1045`), else `get_symbol_source` on the member and say which path it sits on | a row **only** when the path is per-file, per-line, per-element or per-symbol — that is the allocation gate's own scope; then `performance.md` question 4 decides which policy would have stopped it |
 
 Three rules keep this honest:
 
