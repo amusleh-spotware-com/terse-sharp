@@ -65,7 +65,8 @@ jobs:
       - name: Measure both on this machine and compare
         run: |
           set -euo pipefail
-          for build in before now; do
+          python3 benchmarks/test_bench.py
+          for build in before now before; do
             python3 benchmarks/bench.py --terse "$RUNNER_TEMP/$build" --solution fixtures/FixtureSolution/FixtureSolution.slnx --scenario benchmarks/budgets.json --out "$RUNNER_TEMP/$build.json"
           done
           python3 benchmarks/bench.py --compare "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/now.json" --limit

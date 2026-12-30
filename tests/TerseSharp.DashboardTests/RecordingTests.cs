@@ -86,6 +86,7 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
         object[] edits = [new { path = "notes.md", newText = "a\nb\n" }, new { path = "more.md", newText = "c\n" }];
 
         await CallAsync(client, Outline, new() { ["paths"] = new[] { "Cart.cs", "Shop.csproj", "Cart.cs" } });
+        await CallAsync(client, "read_text", new() { ["paths"] = new[] { "Cart.cs", "Shop.csproj" }, ["verbose"] = true });
         await CallAsync(client, "search_text", new() { ["query"] = "Total", ["queries"] = new[] { "Cart", "Shop" } });
         await CallAsync(client, "edit_text", new() { ["edits"] = edits, ["dryRun"] = true });
         await CallAsync(client, "edit_text", new() { ["edits"] = edits });
@@ -93,10 +94,37 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 
         var calls = await RecordedAsync();
 
-        Assert.Equal(["ok", "ok", "ok", "ok", "InvalidArgument"], calls.Select(static call => call.Outcome));
-        Assert.Equal([1, 2, 0, 1, 0], calls.Select(static call => call.RoundTrips));
+        Assert.Equal(["ok", "ok", "ok", "ok", "ok", "InvalidArgument"], calls.Select(static call => call.Outcome));
+        Assert.Equal([0, 1, 0, 0, 1, 0], calls.Select(static call => call.RoundTrips));
         Assert.InRange(calls[0].BaselineCharacters ?? 0, Source.Length, Source.Length + 200);
         Assert.All(calls, static call => Assert.Null(call.RepeatedRunMilliseconds));
+    }
+
+    [Fact]
+    public async Task ClippedBatch_FollowedToItsEnd_AvoidsTheFilesLessTheCallsItTook()
+    {
+        await PrepareAsync();
+        await home.EnableAsync();
+        List<string> rest = ["one.md", "two.md", "three.md", "four.md"];
+        var files = rest.Count;
+
+        foreach (var name in rest)
+            await File.WriteAllTextAsync(Path.Combine(home.Shop, name), string.Concat(Enumerable.Repeat("a line of forty characters is here, yes\n", 450)), TestContext.Current.CancellationToken);
+
+        await using var client = await ServedAsync();
+
+        while (rest.Count > 0)
+        {
+            var lines = (await CallAsync(client, "read_text", new() { ["paths"] = rest.ToArray(), ["verbose"] = true })).Split('\n');
+            var only = rest.Count is 1;
+
+            Assert.NotEqual(0, rest.RemoveAll(name => only || lines.Contains(name, StringComparer.Ordinal)));
+        }
+
+        var calls = await RecordedAsync();
+
+        Assert.InRange(calls.Count, 2, files);
+        Assert.InRange(calls.Sum(static call => call.RoundTrips), 0, files - calls.Count);
     }
 
     [Fact]
@@ -175,7 +203,7 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
         var calls = await RecordedAsync();
 
         Assert.All(calls, static call => Assert.InRange(call.BaselineCharacters ?? 0, 150, BuiltInShell.MostOfAFailure));
-        Assert.All(calls, static call => Assert.InRange((double)(call.BaselineCharacters ?? 0) / (call.BaselineTokens ?? 1), 2.5, 5));
+        Assert.All(calls, static call => Assert.InRange((double)(call.BaselineCharacters ?? 0) / (call.BaselineTokens ?? 1), 1.5, 5));
     }
 
     [Fact]

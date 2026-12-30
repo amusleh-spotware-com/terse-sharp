@@ -1,5 +1,9 @@
 namespace TerseSharp.E2ETests;
 
+[CollectionDefinition(nameof(MeasuredAlone), DisableParallelization = true)]
+public sealed class MeasuredAlone;
+
+[Collection(nameof(MeasuredAlone))]
 public sealed class SolutionGrowthE2ETests
 {
     private const int FreeKilobytes = 128;

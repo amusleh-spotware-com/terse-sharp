@@ -37,5 +37,6 @@ dotnet run -c Release --project benchmarks/TerseSharp.Benchmarks -- --filter "*S
 
 ## budgets.json
 
-One step per common tool. `budgetKb` is what one warm call may allocate on the fixture. Lower it when a tool gets better.
+One step per common tool. `budgetKb` is what one warm call may allocate on the fixture: 1.3 times the measured figure.
+Lower it when a tool gets better.
 Raise it only with the reason in the changelog.

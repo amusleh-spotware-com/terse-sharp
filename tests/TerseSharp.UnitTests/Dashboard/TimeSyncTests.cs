@@ -15,6 +15,11 @@ public sealed partial class TimeSyncTests
         ("one dotnet build prints the diagnostics of every file", ["analyze.paths", "gate.paths"]),
         ("one Read of the file returns every range", ["read_text.ranges"]),
         ("one dotnet test --filter takes several tests", ["run_tests.tests"]),
+        ("one Grep takes several expressions as a|b and several globs", ["search_text.queries", "search_text.paths", "search_regex.queries", "search_regex.paths", "search_symbols.queries", "find_usages.symbolIds"]),
+        ("one Glob takes several names as {a,b}", ["find_files.globs"]),
+        ("the types may share a file, and the answer does not say", ["get_type_outline.symbolIds"]),
+        ("no built-in tool does this", ["xaml_validate.paths", "workspace_status.guards"]),
+        ("rows that stand together move in one Edit", ["edit_text.rows"]),
         ("they filter the remembered failures, they are not targets", ["rerun_failed.tests", "rerun_failed.exclude"]),
         ("an option of one command", ["build.properties", "run_tests.properties", "run_tests.runSettings", "rerun_failed.properties", "list_tests.properties"]),
         ("part of the edit it comes with", ["replace_symbol_body.usings", "replace_symbol.usings", "replace_symbol.add", "replace_symbol.fix", "add_member.usings", "write_text.usings", "edit_text.usings"]),
@@ -30,7 +35,7 @@ public sealed partial class TimeSyncTests
         var named = RoundTrips.Named.ToHashSet();
         var batches = Declared().Where(static parameter => parameter.Type.IsArray).ToLookup(parameter => named.Contains((parameter.Tool, parameter.Name)), static parameter => parameter.Tool + "." + parameter.Name);
 
-        Assert.True(batches[true].Count() >= 20);
+        Assert.True(batches[true].Count() >= 12);
         Assert.All(NotCounted, static entry => Assert.NotEmpty(entry.Reason));
         Assert.Equal(
             batches[false].Order(StringComparer.Ordinal),

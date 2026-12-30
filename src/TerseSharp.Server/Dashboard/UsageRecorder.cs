@@ -114,7 +114,7 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
             BaselineTokens = baseline?.Tokens,
             SurfaceTokens = AdvertisedCost.SurfaceTokens(),
             RepeatedRunMilliseconds = served.RepeatedRun is { } took ? Whole(took) : null,
-            RoundTrips = landed && !preview ? RoundTrips.Avoided(served.Tool, served.Arguments) : 0,
+            RoundTrips = landed && !preview ? RoundTrips.Avoided(served.Tool, served.Arguments, served.Answer) : 0,
             Findings = Writers.Contains(served.Tool) && !preview ? PolicyLines.Read(served.Answer) : [],
             Arguments = Clipped(served.Sent, current.CapturedCharacters),
             Answer = Clipped(served.Answer, current.CapturedCharacters),

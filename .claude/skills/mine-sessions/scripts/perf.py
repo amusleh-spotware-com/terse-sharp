@@ -8,7 +8,7 @@ Calls of a pre-release build are a developer's own loops, so they are counted an
 import argparse, collections, datetime, glob, json, os, re
 
 CHILD = {'build', 'run_tests', 'rerun_failed', 'list_tests', 'clean'}
-NOT_BUDGETED = CHILD | {'load_workspace', 'gate', 'get_diagnostics'}
+NOT_BUDGETED = CHILD | {'load_workspace', 'gate', 'get_diagnostics', 'workspace_status'}
 FEW = 20
 
 

@@ -27,6 +27,9 @@ internal sealed partial class SavingsLedger
 
     public static TextSize? Printed(string tool, TextSize? shown) => Shelled.Contains(tool) ? shown : null;
 
+    public static int WholeFiles(string tool, IDictionary<string, JsonElement> arguments, string answer) =>
+        Paths(tool, arguments, answer).Distinct(StringComparer.OrdinalIgnoreCase).Count() - (answer.Contains(Clipped, StringComparison.Ordinal) ? 1 : 0);
+
     public async Task<TextSize?> BaselineAsync(string tool, IDictionary<string, JsonElement> arguments, string answer, string root, CancellationToken cancellationToken)
     {
         FileInfo[] files = [.. Paths(tool, arguments, answer).Select(path => Existing(path, root)).OfType<FileInfo>().DistinctBy(static file => file.FullName)];

@@ -9,12 +9,15 @@ the first call of a step is its cold figure. Edits must be dry runs: the solutio
 --only "search_text,find_files" keeps the steps whose name starts with one of these. Runs wait for each other machine-wide:
 two at once measure each other, and a large solution takes several gigabytes.
 """
-import argparse, collections, glob, json, os, subprocess, sys, tempfile, time
+import argparse, collections, glob, json, os, shutil, subprocess, sys, tempfile, time
+
+MORE_KB, FREE_KB, MORE_MS, FREE_MS = 1.25, 16, 2, 5
 
 
 class Server:
     def __init__(self, folder, solution, home):
         environment = dict(os.environ, TERSE_HOME=home, TERSE_UPDATE="0", TERSE_CALL_LOG="1", TERSE_OFFERS="always")
+        environment.pop("CLAUDE_CONFIG_DIR", None)
         self.process = subprocess.Popen(
             ["dotnet", os.path.join(os.path.abspath(folder), "terse.dll"), "serve", "--tools", "all", "--workspace", solution],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment, cwd=os.path.dirname(os.path.abspath(solution)))
@@ -44,7 +47,7 @@ class Server:
 
     def megabytes(self):
         if os.name != "nt":
-            return int(open(f"/proc/{self.process.pid}/status").read().split("VmRSS:")[1].split()[0]) // 1024
+            return int(subprocess.run(["ps", "-o", "rss=", "-p", str(self.process.pid)], capture_output=True, text=True).stdout.strip() or 0) // 1024
         shown = subprocess.run(["tasklist", "/fi", f"PID eq {self.process.pid}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
         return int("".join(filter(str.isdigit, shown.strip().rstrip('"').split('","')[-1]))) // 1024
 
@@ -89,24 +92,30 @@ def alone():
 def running(path):
     try:
         with open(path, encoding="utf-8") as file:
-            owner = int(file.read() or 0)
+            owner = int(file.read())
     except (OSError, ValueError):
         return os.path.exists(path) and time.time() - os.path.getmtime(path) < 5
     if os.name == "nt":
         return str(owner) in subprocess.run(["tasklist", "/fi", f"PID eq {owner}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
-    return os.path.exists(f"/proc/{owner}")
+    try:
+        os.kill(owner, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def measure(options):
-    lock = alone()
+    lock, home = alone(), tempfile.mkdtemp(prefix="terse-bench-")
     try:
-        measured(options)
+        measured(options, home)
     finally:
         os.remove(lock)
+        shutil.rmtree(home, ignore_errors=True)
 
 
-def measured(options):
-    home = tempfile.mkdtemp(prefix="terse-bench-")
+def measured(options, home):
     with open(options.scenario, encoding="utf-8") as file:
         steps = json.load(file)
     if options.only:
@@ -130,16 +139,19 @@ def measured(options):
     server.stop()
     calls = logged(home)
     if len(calls) != len(labels):
-        print(f"warning: {len(calls)} calls logged, {len(labels)} made", file=sys.stderr)
+        raise SystemExit(f"{len(calls)} calls logged, {len(labels)} made: the figures cannot be matched to their steps")
+    broken = {label for label, _, _ in failed}
     table = collections.OrderedDict()
     for label, call in zip(labels, calls):
+        if label in broken:
+            continue
         table.setdefault(label, []).append((call.get("Exact") or call["Milliseconds"], call.get("AllocatedKb", 0)))
-    result = {"solution": options.solution, "loadSeconds": round(load, 1), "residentMb": resident, "steps": {}}
+    result = {"solution": options.solution, "loadSeconds": round(load, 1), "residentMb": resident, "failed": sorted(broken), "steps": {}}
     for label, rows in table.items():
         warm = rows[1:] or rows
         slowest = sorted(row[0] for row in warm)
         result["steps"][label] = {
-            "calls": len(rows), "coldMs": rows[0][0], "coldKb": rows[0][1],
+            "calls": len(rows), "bestMs": slowest[0], "leastKb": min(row[1] for row in warm), "coldMs": rows[0][0], "coldKb": rows[0][1],
             "p50Ms": median([row[0] for row in warm]), "p90Ms": slowest[min(len(slowest) - 1, int(len(slowest) * 0.9))],
             "p50Kb": median([row[1] for row in warm]), "totalMs": round(sum(row[0] for row in rows), 1), "totalMb": sum(row[1] for row in rows) // 1024}
     for label, arguments, text in failed[:10]:
@@ -158,17 +170,29 @@ def show(result):
 
 
 def worse(label, old, new):
-    if old["p50Kb"] and new["p50Kb"] > old["p50Kb"] * 1.25 + 64:
-        yield f"{label} allocates {old['p50Kb']} KB -> {new['p50Kb']} KB, more than 1.25x"
-    if new["p50Ms"] > old["p50Ms"] * 2 + 20:
-        yield f"{label} takes {old['p50Ms']} ms -> {new['p50Ms']} ms, more than 2x"
+    if old["leastKb"] and new["leastKb"] > old["leastKb"] * MORE_KB + FREE_KB:
+        yield f"{label} allocates {old['leastKb']} KB -> {new['leastKb']} KB, more than {MORE_KB}x and {FREE_KB} KB"
+    if new["bestMs"] > old["bestMs"] * MORE_MS + FREE_MS:
+        yield f"{label} takes {old['bestMs']} ms -> {new['bestMs']} ms, more than {MORE_MS}x and {FREE_MS} ms"
+
+
+def regressions(before, after):
+    found = [f"{label} answers an error" for label in after.get("failed", [])]
+    for label, old in before["steps"].items():
+        new = after["steps"].get(label)
+        if new is not None and label != "load":
+            found += worse(label, old, new)
+        elif new is None and label not in after.get("failed", []):
+            found.append(f"{label} was not measured")
+    return found
 
 
 def compare(paths, limited):
     before, after = (json.load(open(path, encoding="utf-8")) for path in paths)
     print(f"load {before['loadSeconds']}s -> {after['loadSeconds']}s   resident {before['residentMb']}MB -> {after['residentMb']}MB")
     print(f"{'step':34}{'cold ms':>20}{'p50 ms':>22}{'x':>6}{'p50 KB':>22}{'x':>7}")
-    regressions = []
+    if not any(row.get("leastKb") for row in before["steps"].values()):
+        print("memory is not compared: the first build is older than 0.94 and does not log it")
     for label, old in before["steps"].items():
         new = after["steps"].get(label)
         if new is None:
@@ -176,9 +200,9 @@ def compare(paths, limited):
         faster = old["p50Ms"] / new["p50Ms"] if new["p50Ms"] else 0
         lighter = old["p50Kb"] / max(new["p50Kb"], 1)
         print(f"{label:34}{old['coldMs']:9.0f} -> {new['coldMs']:7.0f}{old['p50Ms']:10.2f} -> {new['p50Ms']:8.2f}{faster:6.1f}{old['p50Kb']:10} -> {new['p50Kb']:8}{lighter:7.1f}")
-        regressions += worse(label, old, new)
-    if limited and regressions:
-        raise SystemExit("REGRESSION\n" + "\n".join(regressions))
+    found = regressions(before, after) if limited else []
+    if found:
+        raise SystemExit("REGRESSION\n" + "\n".join(found))
 
 
 if __name__ == "__main__":

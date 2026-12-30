@@ -2,7 +2,8 @@
 
 The goal: the tools people really use get faster and allocate less in every release, and code that would undo it cannot land.
 `scripts/perf.py <weeks>` is the instrument. It reads the server's own log (`~/.terse/calls`), so its times are the server's,
-without the model gap and without the client. Read all of it, then answer the five questions in order.
+without the model gap and without the client. Its KB are what the whole process allocated during the call: calls that ran
+together, or beside a load, count each other's, so trust the p50 and not the p90. Read all of it, then answer the five questions in order.
 
 ## 1. Which tools cost the most?
 

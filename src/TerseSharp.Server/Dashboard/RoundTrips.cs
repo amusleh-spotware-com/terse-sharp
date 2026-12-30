@@ -5,52 +5,54 @@ namespace TerseSharp.Server.Dashboard;
 
 internal static class RoundTrips
 {
-    private const int MostPaths = 10;
+    private const int MostProjects = 10;
     private const int MostSymbols = 20;
-    private const int MostEdits = 25;
-    private const string Path = "path";
+    private const int MostFiles = 25;
+    private const string Refused = "REFUSED ";
 
-    private static readonly TargetBatch Paths = new("paths", MostPaths) { Single = Path };
-    private static readonly TargetBatch Symbols = new("symbolIds", MostSymbols) { Single = "symbolId" };
-    private static readonly TargetBatch Queries = new("queries", MostPaths) { Single = "query" };
-    private static readonly TargetBatch Scopes = new("paths", MostPaths) { Single = "glob" };
-    private static readonly TargetBatch Projects = new("projects", MostPaths) { Single = "project" };
+    private static readonly TargetBatch Projects = new("projects", MostProjects) { Single = "project" };
 
-    private static readonly FrozenDictionary<string, TargetBatch[]> Counted = new Dictionary<string, TargetBatch[]>(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> ByFile = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["read_text"] = [Paths],
-        ["get_file_outline"] = [Paths],
-        ["xaml_validate"] = [Paths],
-        ["get_type_outline"] = [Symbols],
-        ["get_symbol"] = [Symbols],
-        ["get_symbol_source"] = [Symbols],
-        ["find_usages"] = [Symbols],
-        ["delete_symbol"] = [Symbols],
-        ["replace_symbol"] = [new("symbolIds")],
-        ["add_member"] = [new("typeSymbolIds")],
-        ["search_symbols"] = [Queries],
-        ["search_text"] = [Queries, Scopes],
-        ["search_regex"] = [Queries, Scopes],
-        ["find_files"] = [new("globs", MostPaths) { Single = "glob" }],
-        ["build"] = [Projects],
-        ["list_tests"] = [Projects],
-        ["run_tests"] = [Projects],
-        ["write_text"] = [new("files", MostEdits)],
-        ["edit_text"] = [new("edits", MostEdits, TargetUnit.Entry), new("rows", MostEdits, TargetUnit.Entry)],
-        ["resx_set"] = [new("files", Unit: TargetUnit.Line), new("entries", Unit: TargetUnit.Line)],
-        ["workspace_status"] = [new("guards", MostPaths) { Single = "guard" }],
+        ["read_text"] = "paths",
+        ["get_file_outline"] = "paths",
+        ["get_symbol"] = "symbolIds",
+        ["get_symbol_source"] = "symbolIds",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenDictionary<string, TargetBatch> ByTarget = new Dictionary<string, TargetBatch>(StringComparer.Ordinal)
+    {
+        ["delete_symbol"] = new("symbolIds", MostSymbols) { Single = "symbolId" },
+        ["replace_symbol"] = new("symbolIds", MostSymbols),
+        ["add_member"] = new("typeSymbolIds", MostSymbols),
+        ["build"] = Projects,
+        ["list_tests"] = Projects,
+        ["run_tests"] = Projects,
+        ["write_text"] = new("files", MostFiles),
+        ["edit_text"] = new("edits", MostFiles, TargetUnit.Entry),
+        ["resx_set"] = new("files", MostProjects),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static IEnumerable<(string Tool, string Parameter)> Named =>
-        Counted.SelectMany(static tool => tool.Value.Select(batch => (tool.Key, batch.Parameter)));
+        ByFile.Select(static tool => (tool.Key, tool.Value)).Concat(ByTarget.Select(static tool => (tool.Key, tool.Value.Parameter)));
 
-    public static int Avoided(string tool, IDictionary<string, JsonElement> arguments)
+    public static int Avoided(string tool, IDictionary<string, JsonElement> arguments, string answer) => Math.Max(0, Answered(tool, arguments, answer) - 1);
+
+    private static int Answered(string tool, IDictionary<string, JsonElement> arguments, string answer)
     {
-        var most = 1;
+        if (ByFile.ContainsKey(tool))
+            return SavingsLedger.WholeFiles(tool, arguments, answer);
 
-        foreach (var batch in Counted.GetValueOrDefault(tool, []))
-            most = Math.Max(most, batch.Targets(arguments));
+        return ByTarget.TryGetValue(tool, out var batch) ? batch.Targets(arguments) - Refusals(answer) : 0;
+    }
 
-        return most - 1;
+    private static int Refusals(ReadOnlySpan<char> answer)
+    {
+        var refusals = 0;
+
+        foreach (var line in answer.EnumerateLines())
+            refusals += line.StartsWith(Refused, StringComparison.Ordinal) ? 1 : 0;
+
+        return refusals;
     }
 }
