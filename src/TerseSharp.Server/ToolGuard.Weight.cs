@@ -4,15 +4,18 @@ public static partial class ToolGuard
 {
     private static readonly string[] PatchFlags = ["-p", "-u", "--patch", "--patch-with-stat", "--patch-with-raw"];
 
-    private static GuardVerdict Weighed(GuardVerdict verdict, string segment) =>
-        verdict.Denied ? verdict with { Weight = Weight(segment) } : verdict;
+    private static GuardVerdict Weighed(GuardVerdict verdict, string segment, string whole, string? cwd) => verdict.Denied
+        ? verdict with { Weight = (GuardWeight)Math.Min((int)InsideWeight(whole, cwd), (int)Weight(segment, cwd)) }
+        : verdict;
 
-    private static GuardWeight Weight(string segment) => Command(segment) switch
+    private static GuardWeight Weight(string segment, string? cwd) => Command(segment) switch
     {
         [] => GuardWeight.Firm,
         [var driver, ..] command when Driver(driver).Equals("git", StringComparison.OrdinalIgnoreCase) => GitWeight(segment, command),
-        var command when !IsTextRead(segment) || Alters(segment, command) => GuardWeight.Firm,
-        var command => TextWeight(segment, command),
+        _ when !IsTextRead(segment) => GuardWeight.Firm,
+        var command when Scratched(segment, cwd) => Mutates(segment, command) ? GuardWeight.Firm : GuardWeight.Plain,
+        var command when Alters(segment, command) => GuardWeight.Firm,
+        var command => StdoutFile(segment) is null ? TextWeight(segment, command) : GuardWeight.Plain,
     };
 
     private static GuardWeight GitWeight(string segment, string[] command) => (StdoutFile(segment) ?? OutputFile(command)) switch

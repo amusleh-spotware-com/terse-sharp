@@ -377,12 +377,13 @@ A number is the limit. *Always* means also without a `policy` section.
 
 - **Blocked in a .NET tree:** built-in reads and edits of `.cs`, `.razor`, `.xaml`, `.resx`, `.csproj`, `.sln` and friends; shell text
   tools (`grep`, `cat`, `sed`, `ls`…); `dotnet build`, `test`, `format`, `clean` and `list package`; `git status`, `diff`, `log`,
-  `ls-files` and tag listings; a `sleep` longer than two seconds. Also behind `bash -c`, `env` or `command`.
+  `ls-files` and tag listings; a `sleep` longer than two seconds. Also behind `bash -c`, `env` or `command`, and a build or a write
+  to source behind `xargs`, `time` and the like.
 - **Allowed:** `dotnet restore`, `pack`, `publish` and `run`, `git blame`, every git command that changes history, what runs in
   `docker`, `podman` or `wsl`, anything outside a .NET
   tree or under the temp folder, and a shell write to a file that is no .NET source.
 - A cheap read beside other work (`git log`, `ls`, `grep`…) just runs. A build or a read of source is taken out of the command when
-  that is provably safe.
+  that is provably safe, and so is a later read of the log that build would have written.
 - While no server is connected, built-in tools go through with a note to reconnect with `/mcp`.
 - `terse uninstall` removes the guard. `TERSE_GUARD_LOG=<path>` logs each decision.
 - With several solutions in one folder, the one named for your OS loads first. `workspace.path` in `.terse.json` pins it.

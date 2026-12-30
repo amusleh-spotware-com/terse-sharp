@@ -4,58 +4,44 @@ public static partial class ToolGuard
 {
     private const string AsWritten = "TerseSharp guard: this command runs as written. For the read in it, next time call: ";
 
-    private static GuardVerdict Lightened(GuardVerdict verdict) => verdict is { Denied: true, Weight: GuardWeight.Cheap } ? Allowed : verdict;
+    private readonly record struct Scene(Stage[] Stages, GuardVerdict[] Verdicts, bool[] Bodies, string? Cwd);
 
-    private static List<Judgement> Lightened(List<Judgement> judged) => judged.Exists(static entry => entry.Verdict.Works)
-        ? judged.ConvertAll(static entry => entry with { Verdict = Lightened(entry.Verdict) })
-        : judged;
+    private readonly record struct Outcome(GuardVerdict[] Verdicts, bool[] Works);
 
-    private static GuardVerdict[] Marked(Stage[] stages, bool[] bodies, GuardVerdict[] verdicts)
+    private static Outcome Weighing(Scene scene)
     {
-        GuardVerdict[] marked = [.. verdicts.Index().Select(entry => entry.Item.Denied || bodies[entry.Index] ? entry.Item : entry.Item with { Works = IsWork(stages, entry.Index) })];
+        if (!Array.Exists(scene.Verdicts, static verdict => verdict is { Denied: true, Weight: not GuardWeight.Firm }))
+            return new(scene.Verdicts, new bool[scene.Verdicts.Length]);
 
-        return Array.Exists(marked, static verdict => verdict.Works) ? Array.ConvertAll(marked, Lightened) : marked;
+        if (IsPerilous(scene))
+            return new(scene.Verdicts, new bool[scene.Verdicts.Length]);
+
+        var works = Working(scene);
+        var beside = Array.IndexOf(works, true) >= 0;
+
+        return new(Array.ConvertAll(scene.Verdicts, verdict => Lightened(verdict, beside)), works);
     }
 
-    private static GuardVerdict Combined(Stage[] stages, GuardVerdict[] verdicts)
+    private static GuardVerdict Lightened(GuardVerdict verdict, bool beside) => verdict switch
     {
-        var works = verdicts.Index().Any(entry => !entry.Item.Denied && IsWork(stages, entry.Index));
-        var refused = Array.Find(verdicts, static verdict => verdict.Denied);
+        { Denied: true, Weight: GuardWeight.Plain } => Allowed,
+        { Denied: true, Weight: GuardWeight.Cheap } when beside => Allowed,
+        _ => verdict,
+    };
 
-        return (refused is null ? Allowed : refused with { Weight = Firmest(verdicts) }) with { Works = works };
-    }
+    private static bool[] Working(Scene scene) =>
+        [.. scene.Stages.Index().Select(entry => Stands(scene, entry.Index) && IsWork(scene.Stages, entry.Index))];
+
+    private static bool IsPerilous(Scene scene) =>
+        scene.Stages.Index().Any(entry => Stands(scene, entry.Index) && IsHazard(entry.Item, scene.Cwd, 0));
+
+    private static bool Stands(Scene scene, int index) =>
+        !scene.Bodies[index] && scene.Verdicts[index] is { Denied: false } or { Weight: GuardWeight.Plain };
+
+    private static GuardVerdict Combined(GuardVerdict[] verdicts) => Array.Find(verdicts, static verdict => verdict.Denied) is { } refused
+        ? refused with { Weight = Firmest(verdicts) }
+        : Allowed;
 
     private static GuardWeight Firmest(IEnumerable<GuardVerdict> verdicts) =>
         verdicts.Where(static verdict => verdict.Denied).Select(static verdict => verdict.Weight).DefaultIfEmpty(GuardWeight.Firm).Min();
-
-    private static GuardVerdict? Tolerated(Stage[] stages, GuardVerdict[] verdicts) =>
-        Firmest(verdicts) is not GuardWeight.Firm && StandsBeside(stages, verdicts) ? Advising(Array.FindAll(verdicts, static verdict => verdict.Denied)) : null;
-
-    private static bool StandsBeside(Stage[] stages, GuardVerdict[] verdicts)
-    {
-        var (works, denied) = (false, false);
-
-        for (var index = 0; index < stages.Length; index++)
-        {
-            if (!stages[index].Fed && works && !denied)
-                return true;
-
-            works = verdicts[index].Works || (stages[index].Fed && works);
-            denied = verdicts[index].Denied || (stages[index].Fed && denied);
-        }
-
-        return works && !denied;
-    }
-
-    private static GuardVerdict Advising(GuardVerdict[] refused)
-    {
-        var calls = Distinctly("  then  ", refused.Select(static verdict => verdict.Routing));
-
-        return calls.Length is 0
-            ? Allowed
-            : Allowed with { Reason = AsWritten + calls, Replaces = Distinctly("; ", refused.Select(static verdict => verdict.Replaces)), Advised = true };
-    }
-
-    private static string Distinctly(string separator, IEnumerable<string?> texts) =>
-        string.Join(separator, texts.Where(static text => text is { Length: > 0 }).Distinct(StringComparer.Ordinal));
 }

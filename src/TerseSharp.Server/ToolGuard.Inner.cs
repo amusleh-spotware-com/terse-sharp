@@ -20,14 +20,14 @@ public static partial class ToolGuard
             ? Enumerable.Range(0, MaxUnrolledWords).Select(pass => Unrolled(text, pass)).OfType<string>()
             : [text];
 
-    private static string? Inner(string segment, Dictionary<string, string> values)
+    private static Core? Inner(string segment, Dictionary<string, string> values)
     {
         if (Unwrapped(segment) is not { } unwrapped)
             return null;
 
-        var inner = Filled(Straightened(Sheltered(unwrapped)), values);
+        var inner = Filled(Straightened(Sheltered(unwrapped.Text)), values);
 
-        return Unsettled(Resolved(inner, Bodiless(inner)) ?? inner) ? null : inner;
+        return !unwrapped.Firmly && Unsettled(Resolved(inner, Bodiless(inner)) ?? inner) ? null : unwrapped with { Text = inner };
     }
 
     private static bool Unsettled(string text)

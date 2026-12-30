@@ -5,6 +5,8 @@ namespace TerseSharp.UnitTests;
 
 public sealed class GuardBatchTests : IDisposable
 {
+    private static readonly (bool Denied, string? Rewrite) RefusedWhole = (true, null);
+
     private readonly DirectoryInfo scratch = Directory.CreateTempSubdirectory("terse-guard-batch-");
 
     public GuardBatchTests()
@@ -33,6 +35,15 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("for f in a b; do git status --short; npm run $f; done")]
     [InlineData("git ls-files | xargs npx eslint")]
     [InlineData("npm ci; bash -c 'git status --short'")]
+    [InlineData("npm ci && git log $(git describe --tags --abbrev=0)..HEAD")]
+    [InlineData("npm ci && sed -n '5,+3p;10q' README.md")]
+    [InlineData("npm ci && awk '$1 > 5 {print $2}' README.md")]
+    [InlineData("npm ci && cat README.md | xargs -n1 npx eslint")]
+    [InlineData("timeout 60 npm test && git status --short")]
+    [InlineData("git status --short && git commit -m \"fix dotnet build\"")]
+    [InlineData("git status --short && docker run img dotnet test && npm test")]
+    [InlineData("npm ci \\\n  --silent && git status")]
+    [InlineData("npm run lint > lint.log 2>&1; tail -20 lint.log")]
     public void Guard_ForACheapReadBesideWorkNothingReplaces_RunsItAsWritten(string command)
     {
         var verdict = Bash(command);
@@ -85,19 +96,117 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("npm test && sed -i s/a/b/ src/A.cs")]
     [InlineData("npm test && cat README.md > src/A.cs")]
     [InlineData("npm test && find . -name \"*.cs\" -delete")]
-    public void Guard_ForReadsAloneOrABuildOrAWriteToSource_StillRefusesTheWhole(string command)
-    {
-        var verdict = Bash(command);
-
-        Assert.True(verdict.Denied, command);
-        Assert.Null(verdict.Rewrite);
-    }
+    public void Guard_ForReadsAloneOrABuildOrAWriteToSource_StillRefusesTheWhole(string command) =>
+        Assert.Equal(RefusedWhole, Refusal(command));
 
     [Theory]
     [InlineData("npm test; git status --short; cat src/A.cs", "npm test; git status --short")]
     [InlineData("npm test; git log --oneline -3; dotnet build", "npm test; git log --oneline -3")]
+    [InlineData("grep -c Failed test.log; git add a; dotnet test > test.log", "grep -c Failed test.log; git add a")]
+    [InlineData("npm ci && git log \"$(cat $(dotnet build))\"", "npm ci")]
     public void Guard_ForABatchItCanRewrite_KeepsTheCheapReadAndTakesOutTheRest(string command, string rewrite) =>
         Assert.Equal(rewrite, Bash(command).Rewrite);
+
+    [Theory]
+    [InlineData("dotnet test > test.log 2>&1; npm run lint; grep -c Failed test.log", "npm run lint")]
+    [InlineData("dotnet build > build.log 2>&1; tail -20 build.log; git add -A", "git add -A")]
+    [InlineData("dotnet test > test.log 2>&1; gh run list; cat test.log | tail -20", "gh run list")]
+    [InlineData("dotnet test &> test.log; npm run lint; wc -l *.log", "npm run lint")]
+    [InlineData("dotnet test >| test.log; npm run lint; tail -3 test.log", "npm run lint")]
+    [InlineData("dotnet test >> \"my logs/test.log\"; npm run lint; tail -3 \"my logs/test.log\"", "npm run lint")]
+    [InlineData("dotnet test > test.log; npm run lint; python parse.py test.log", null)]
+    [InlineData("dotnet test | tee test.log; npm run lint; grep -c Failed test.log", null)]
+    public void Guard_ForAReadOfALogWhoseProducerItTakesOut_NeverRunsThatRead(string command, string? rewrite)
+    {
+        var verdict = Bash(command);
+
+        Assert.True(verdict.Denied, command);
+        Assert.Equal(rewrite, verdict.Rewrite);
+    }
+
+    [Theory]
+    [InlineData("git ls-files '*.csproj' | xargs -n1 dotnet build")]
+    [InlineData("find . -name '*.csproj' | xargs dotnet build")]
+    [InlineData("cat list.txt | xargs -n1 dotnet test")]
+    [InlineData("ls tests | xargs -I{} dotnet test tests/{}")]
+    [InlineData("ls tests | xargs -I{} sh -c 'dotnet test tests/{}'")]
+    [InlineData("ls *.csproj | parallel -j2 dotnet build {}")]
+    [InlineData("git ls-files '*.cs' | xargs sed -i 's/foo/bar/g'")]
+    [InlineData("find src -name '*.cs' -print0 | xargs -0 sed -i s/a/b/")]
+    [InlineData("grep -rl foo src | xargs sed -i s/a/b/")]
+    [InlineData("rg -l foo src | xargs perl -pi -e s/a/b/")]
+    [InlineData("find src -name '*.cs' | xargs cat")]
+    [InlineData("find src -name '*.cs' | xargs grep foo")]
+    [InlineData("npm ci && cat README.md | tee src/A.cs")]
+    [InlineData("npm ci && find . -name '*.csproj' -exec dotnet build {} \\;")]
+    public void Guard_ForAReadThatFeedsAReplacedCommandOrASourceWrite_RefusesTheWhole(string command) =>
+        Assert.Equal(RefusedWhole, Refusal(command));
+
+    [Theory]
+    [InlineData("cat > \"src/My App/A.cs\" <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cat > 'My App/App.csproj' <<'EOF'\n<Project />\nEOF")]
+    [InlineData("cat README.md > \"src/My File.cs\"")]
+    [InlineData("cat README.md >| src/A.cs")]
+    [InlineData("npm ci && cat README.md >| src/A.cs")]
+    [InlineData("cat README.md > out.txt > src/A.cs")]
+    [InlineData("cat README.md > src/A.{cs,txt}")]
+    [InlineData("cat README.md > src/A.c\"s\"")]
+    [InlineData("cat README.md > $FILE")]
+    [InlineData("npm ci && cat README.md>src/A.cs")]
+    [InlineData("npm ci && cat \"x\">src/A.cs")]
+    [InlineData("npm ci && sed -n 'w src/A.cs' README.md")]
+    [InlineData("npm ci && sed 's/a/b/w src/A.cs' README.md")]
+    [InlineData("npm ci && sed --expression='s/a/b/w src/A.cs' README.md")]
+    [InlineData("npm ci && sed -f edit.sed README.md")]
+    [InlineData("npm ci && sed -i s/a/b/ \\\n src/A.cs")]
+    public void Guard_ForASourceWriteHoweverItsTargetIsSpelled_RefusesTheWhole(string command) =>
+        Assert.Equal(RefusedWhole, Refusal(command));
+
+    [Theory]
+    [InlineData("tail -5 <(dotnet test 2>&1) > out.txt")]
+    [InlineData("grep error <(dotnet build) > errors.txt")]
+    [InlineData("cat $(dotnet build) > out.txt")]
+    [InlineData("npm ci && cat README.md `dotnet build`")]
+    [InlineData("npm ci && git log $(dotnet build)")]
+    [InlineData("npm ci && awk '{system(\"dotnet build\")}' README.md")]
+    public void Guard_ForABuildInsideASubstitutionOfARead_RefusesTheWhole(string command) =>
+        Assert.Equal(RefusedWhole, Refusal(command));
+
+    [Theory]
+    [InlineData("dotnet build \\\n  -c Release")]
+    [InlineData("npm ci && git status --short && dotnet build \\\n  -c Release")]
+    [InlineData("cat README.md; dotnet build \\\n  -c Release")]
+    [InlineData("git diff; npm test; dotnet test \\\n --filter X")]
+    [InlineData("time dotnet build")]
+    [InlineData("npm ci && cat README.md && time dotnet build")]
+    [InlineData("npm ci && git status && pwsh -c 'dotnet build'")]
+    [InlineData("npm ci && git status && winpty dotnet build")]
+    [InlineData("npm ci && git status && eval \"dotnet build\"")]
+    [InlineData("npm ci && git status && case x in y) ls;; x) dotnet build;; esac")]
+    [InlineData("npm ci && git status && f() { dotnet build; }; f")]
+    [InlineData("npm ci && git status && echo $(dotnet build)")]
+    [InlineData("npm ci && git status && cp a.md src/A.cs")]
+    [InlineData("timeout 60 dotnet test")]
+    [InlineData("timeout -k 5 60 dotnet test")]
+    [InlineData("nohup dotnet build")]
+    [InlineData("nice -n 5 dotnet build")]
+    [InlineData("stdbuf -oL dotnet test")]
+    [InlineData("watch 'dotnet build -c Release'")]
+    public void Guard_ForWorkTheGuardCannotVouchFor_RefusesTheWhole(string command) =>
+        Assert.Equal(RefusedWhole, Refusal(command));
+
+    [Theory]
+    [InlineData("time npm ci")]
+    [InlineData("timeout 60 cat src/A.cs")]
+    [InlineData("ls | parallel npx eslint {}")]
+    [InlineData("ssh host \\\n  dotnet build")]
+    [InlineData("echo \\>| npx foo")]
+    public void Guard_ForALauncherAroundWhatNothingReplaces_LeavesItAlone(string command)
+    {
+        var verdict = Bash(command);
+
+        Assert.False(verdict.Denied, verdict.Reason);
+    }
 
     [Theory]
     [InlineData("cat > benchmarks/bench.py <<'EOF'\nprint(1)\nEOF")]
@@ -107,6 +216,10 @@ public sealed class GuardBatchTests : IDisposable
     [InlineData("grep foo src > hits.txt")]
     [InlineData("cat src/App/OrderService.cs > out.txt")]
     [InlineData("echo x | tee notes.json")]
+    [InlineData("cat > \"my notes/a b.md\" <<'EOF'\nhi\nEOF")]
+    [InlineData("cat README.md >| copy.md")]
+    [InlineData("cat README.md > \"$OUT/copy.md\"")]
+    [InlineData("npm ci && cat README.md>copy.md")]
     public void Guard_ForAShellWriteToAFileThatIsNoSource_RunsItAsWritten(string command)
     {
         var verdict = Bash(command);
@@ -187,6 +300,8 @@ public sealed class GuardBatchTests : IDisposable
 
         Assert.True(Bash(command).Denied, command);
     }
+
+    private static (bool Denied, string? Rewrite) Refusal(string command) => (Bash(command).Denied, Bash(command).Rewrite);
 
     private static GuardVerdict Bash(string command) => Inspect("Bash", "command", command);
 

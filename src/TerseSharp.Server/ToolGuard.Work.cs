@@ -2,10 +2,6 @@ namespace TerseSharp.Server;
 
 public static partial class ToolGuard
 {
-    private const string FunctionBody = ") {";
-
-    private static readonly char[] Grouping = ['(', ')', '{', '}', ' ', '\t', '\r', '\n'];
-
     private static readonly string[] Supporting =
     [
         "export", "set", "unset", "shopt", "alias", "declare", "typeset", "local", "readonly", "source", ".", "trap", "wait", "return", "foreach",
@@ -13,7 +9,7 @@ public static partial class ToolGuard
         "select-object", "sort-object", "measure-object", "where-object", "format-table", "format-list", "out-string", "out-null",
     ];
 
-    private static bool IsWork(Stage[] stages, int index)
+    private static bool IsWork(Stage[] stages, int index, int depth = 0)
     {
         var text = Statement(stages[index].Text);
         var command = Tokenized(Substituted(text));
@@ -21,22 +17,23 @@ public static partial class ToolGuard
         if (Supports(command) || Idles(text))
             return false;
 
+        if (Unwrapped(text) is { } inside)
+            return depth < MaxNesting && WorksInside(Stages(Sheltered(inside.Text)), depth + 1);
+
         return !Attends(stages[index], text) && !Follows(stages, index, command);
     }
 
+    private static bool WorksInside(Stage[] inner, int depth) =>
+        inner.Index().Any(entry => !OnlyReads(entry.Item.Text) && IsWork(inner, entry.Index, depth));
+
+    private static bool OnlyReads(string text) =>
+        IsTextRead(text) || (Command(text) is ["git", ..] command && Scan(command, 1, GitGlobals) is "status" or "log" or "diff" or "show" or "ls-files");
+
     private static bool LeavesWork(string rest)
     {
-        Stage[] kept = [.. Stages(rest)];
+        var kept = Stages(rest);
 
-        return Enumerable.Range(0, kept.Length).Any(index => IsWork(kept, index));
-    }
-
-    private static string Statement(string stage)
-    {
-        var text = Unkeyworded(stage.Trim(Grouping)).Trim(Grouping);
-        var body = text.LastIndexOf(FunctionBody, StringComparison.Ordinal);
-
-        return body < 0 ? text : text[(body + FunctionBody.Length)..].Trim(Grouping);
+        return kept.Index().Any(entry => IsWork(kept, entry.Index));
     }
 
     private static bool Supports(string[] command) => command switch
@@ -54,10 +51,4 @@ public static partial class ToolGuard
     private static bool ReadsNothing(string text) => IsTextRead(text) && PathOperands(text).Count is 0;
 
     private static bool FeedsShell(string text) => text.Contains("<<", StringComparison.Ordinal) && Shelled(text);
-
-    private static bool Follows(Stage[] stages, int index, string[] command) =>
-        index > 0 && (stages[index - 1].Text is [.., '\\'] || Terminates(stages[..index], command));
-
-    private static bool Terminates(Stage[] earlier, string[] command) =>
-        command is [var word] && Array.Exists(earlier, stage => stage.Text.Contains("<<", StringComparison.Ordinal) && Mentions(stage.Text, word));
 }

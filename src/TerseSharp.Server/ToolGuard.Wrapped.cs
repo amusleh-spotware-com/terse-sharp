@@ -6,7 +6,9 @@ public static partial class ToolGuard
 {
     private const string PartlyReplaced = "TerseSharp guard: a script or a prefixed command in here runs what the terse-sharp MCP answers, so NOTHING in this command ran. Make the call below, and re-issue in Bash only what it does not answer.";
 
-    private static readonly SearchValues<string> WrapperMarks = SearchValues.Create(["sh", "env", "command", "builtin"], StringComparison.Ordinal);
+    private static readonly SearchValues<string> WrapperMarks = SearchValues.Create(
+        ["sh", "env", "command", "builtin", "xargs", "parallel", "time", "nohup", "nice", "stdbuf", "setsid", "watch", "sudo", "exec", "foreach-object", "% {"],
+        StringComparison.OrdinalIgnoreCase);
 
     private const int MaxNesting = 8;
 
@@ -34,7 +36,7 @@ public static partial class ToolGuard
         if (Refusing(refusals) is not (>= 0 and var at) || refusals[at] is not { } refused)
             return null;
 
-        if (refused.Weight is not GuardWeight.Firm && HasWork(Verdicts(stages, wrapping.Text, wrapping.Cwd), refusals))
+        if (refused.Weight is not GuardWeight.Firm && HasWork(Staged(stages, wrapping.Text, wrapping.Cwd), refusals))
             return null;
 
         return Whole(refused, stages[at], stages.Count(static stage => !stage.Fed) > 1);
@@ -45,8 +47,8 @@ public static partial class ToolGuard
             ? firm
             : Array.FindIndex(refusals, static refusal => refusal is not null);
 
-    private static bool HasWork(GuardVerdict[] verdicts, GuardVerdict?[] refusals) =>
-        verdicts.Index().Any(entry => entry.Item.Works && refusals[entry.Index] is null);
+    private static bool HasWork(Scene scene, GuardVerdict?[] refusals) =>
+        !IsPerilous(scene) && Working(scene).Index().Any(entry => entry.Item && refusals[entry.Index] is null);
 
     private static GuardVerdict?[] Refusals(Stage[] stages, bool[] bodies, Wrapping wrapping)
     {
@@ -57,13 +59,16 @@ public static partial class ToolGuard
         for (var index = 0; index < stages.Length; index++)
         {
             var place = directories is null ? new StageDirectory(wrapping.Cwd, false) : directories[index];
-            var inner = bodies[index] || stages[index].Fed ? null : Inner(stages[index].Text, values);
+            var inner = bodies[index] ? null : Inner(stages[index].Text, values);
+            var refused = inner is { } core ? Enclosed(core.Text, place, wrapping) : null;
 
-            refusals[index] = inner is null ? null : Enclosed(inner, place, wrapping);
+            refusals[index] = inner is { Firmly: true } || stages[index].Fed ? OnlyFirm(refused) : refused;
         }
 
         return refusals;
     }
+
+    private static GuardVerdict? OnlyFirm(GuardVerdict? refused) => refused is { Weight: GuardWeight.Firm } ? refused : null;
 
     private static GuardVerdict? Enclosed(string inner, StageDirectory place, Wrapping wrapping)
     {
