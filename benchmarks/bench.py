@@ -5,6 +5,7 @@
 
 A scenario is a list of steps {"tool", "variants": [arguments, ...], "rounds": n}. Every variant runs `rounds` times;
 the first call of a step is its cold figure. Edits must be dry runs: the solution is never written.
+--limit makes the comparison fail when a step got slower or heavier than noise explains.
 --only "search_text,find_files" keeps the steps whose name starts with one of these. Runs wait for each other machine-wide:
 two at once measure each other, and a large solution takes several gigabytes.
 """
@@ -132,7 +133,7 @@ def measured(options):
         print(f"warning: {len(calls)} calls logged, {len(labels)} made", file=sys.stderr)
     table = collections.OrderedDict()
     for label, call in zip(labels, calls):
-        table.setdefault(label, []).append((call["Exact"], call["AllocatedKb"]))
+        table.setdefault(label, []).append((call.get("Exact") or call["Milliseconds"], call.get("AllocatedKb", 0)))
     result = {"solution": options.solution, "loadSeconds": round(load, 1), "residentMb": resident, "steps": {}}
     for label, rows in table.items():
         warm = rows[1:] or rows
@@ -156,10 +157,18 @@ def show(result):
         print(f"{label:34}{row['calls']:4}{row['coldMs']:10.1f}{row['coldKb']:11}{row['p50Ms']:10.2f}{row['p90Ms']:10.2f}{row['p50Kb']:11}")
 
 
-def compare(paths):
+def worse(label, old, new):
+    if old["p50Kb"] and new["p50Kb"] > old["p50Kb"] * 1.25 + 64:
+        yield f"{label} allocates {old['p50Kb']} KB -> {new['p50Kb']} KB, more than 1.25x"
+    if new["p50Ms"] > old["p50Ms"] * 2 + 20:
+        yield f"{label} takes {old['p50Ms']} ms -> {new['p50Ms']} ms, more than 2x"
+
+
+def compare(paths, limited):
     before, after = (json.load(open(path, encoding="utf-8")) for path in paths)
     print(f"load {before['loadSeconds']}s -> {after['loadSeconds']}s   resident {before['residentMb']}MB -> {after['residentMb']}MB")
     print(f"{'step':34}{'cold ms':>20}{'p50 ms':>22}{'x':>6}{'p50 KB':>22}{'x':>7}")
+    regressions = []
     for label, old in before["steps"].items():
         new = after["steps"].get(label)
         if new is None:
@@ -167,6 +176,9 @@ def compare(paths):
         faster = old["p50Ms"] / new["p50Ms"] if new["p50Ms"] else 0
         lighter = old["p50Kb"] / max(new["p50Kb"], 1)
         print(f"{label:34}{old['coldMs']:9.0f} -> {new['coldMs']:7.0f}{old['p50Ms']:10.2f} -> {new['p50Ms']:8.2f}{faster:6.1f}{old['p50Kb']:10} -> {new['p50Kb']:8}{lighter:7.1f}")
+        regressions += worse(label, old, new)
+    if limited and regressions:
+        raise SystemExit("REGRESSION\n" + "\n".join(regressions))
 
 
 if __name__ == "__main__":
@@ -177,5 +189,6 @@ if __name__ == "__main__":
     parser.add_argument("--out")
     parser.add_argument("--only")
     parser.add_argument("--compare", nargs=2)
+    parser.add_argument("--limit", action="store_true")
     chosen = parser.parse_args()
-    compare(chosen.compare) if chosen.compare else measure(chosen)
+    compare(chosen.compare, chosen.limit) if chosen.compare else measure(chosen)

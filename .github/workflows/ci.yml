@@ -42,6 +42,34 @@ jobs:
           name: dashboard-results-${{ matrix.os }}
           path: artifacts/test-results
 
+  performance:
+    name: no slower than the last release
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Publish the last release and this commit
+        run: |
+          set -euo pipefail
+          git worktree add "$RUNNER_TEMP/released" "$(git describe --tags --abbrev=0 --match 'v*')"
+          dotnet publish "$RUNNER_TEMP/released/src/TerseSharp.Server/TerseSharp.Server.csproj" -c Release -o "$RUNNER_TEMP/before"
+          dotnet publish src/TerseSharp.Server/TerseSharp.Server.csproj -c Release -o "$RUNNER_TEMP/now"
+
+      - name: Measure both on this machine and compare
+        run: |
+          set -euo pipefail
+          for build in before now; do
+            python3 benchmarks/bench.py --terse "$RUNNER_TEMP/$build" --solution fixtures/FixtureSolution/FixtureSolution.slnx --scenario benchmarks/budgets.json --out "$RUNNER_TEMP/$build.json"
+          done
+          python3 benchmarks/bench.py --compare "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/now.json" --limit
+
   build:
     name: build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

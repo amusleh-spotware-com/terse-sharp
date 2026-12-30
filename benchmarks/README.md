@@ -7,6 +7,8 @@ Measure before and after every change to code that runs during a tool call. Figu
 | How fast is a tool on a real solution, first call and later ones? | `bench.py` |
 | Is one tool or method faster, and does it allocate less? On which SDK? | `TerseSharp.Benchmarks` (BenchmarkDotNet) |
 | Did a change make a common tool allocate more? | `AllocationBudgetE2ETests`, runs with the test suite |
+| Does a call cost more only because the solution is bigger? | `SolutionGrowthE2ETests`: the same calls on 40 and on 600 files |
+| Is this commit slower than the last release? | the `performance` job of CI: both builds, one machine, `bench.py --compare --limit` |
 
 ## bench.py
 
