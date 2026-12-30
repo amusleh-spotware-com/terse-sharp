@@ -343,7 +343,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, target, ByProject(readded), cancellationToken).ConfigureAwait(false);
-            answer = Adopted(target, CreatedFile.Without(restored, entry.Created), entry);
+            answer = Adopted(target, restored, entry);
         }
         finally
         {

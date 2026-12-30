@@ -22,6 +22,9 @@ public static class RefactorService
         if (members.Length is 0)
             return Result.Fail<string>(Errors.Invalid("the type has no public instance members", "nothing to extract"));
 
+        if (FileTarget.Taken(workspace, workspace.Solution.GetDocument(type.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree), interfaceName) is { } taken)
+            return Result.Fail<string>(taken);
+
         return await CreateSiblingAsync(
             workspace, type, interfaceName, InterfaceDeclaration(interfaceName, members), options, cancellationToken)
             .ConfigureAwait(false);
@@ -42,6 +45,9 @@ public static class RefactorService
 
         if (Path.GetFileNameWithoutExtension(document.FilePath ?? string.Empty).Equals(symbol.Name, StringComparison.Ordinal))
             return Result.Fail<string>(Errors.Invalid("the type already lives in its own file", "nothing to move"));
+
+        if (FileTarget.Taken(workspace, document, symbol.Name) is { } taken)
+            return Result.Fail<string>(taken);
 
         if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not CompilationUnitSyntax root)
             return Result.Fail<string>(Errors.DocumentNotFound(document.FilePath ?? document.Name));
@@ -128,7 +134,7 @@ public static class RefactorService
 
         return symbol switch
         {
-            INamedTypeSymbol { ContainingType: not null } nested when LiftRefusal(nested, targetNamespace) is { } refusal => Result.Fail<string>(refusal),
+            INamedTypeSymbol { ContainingType: not null } nested when (LiftRefusal(nested, targetNamespace) ?? FileTarget.Taken(workspace, document, nested.Name)) is { } refusal => Result.Fail<string>(refusal),
             INamedTypeSymbol { ContainingType: not null } nested => await LiftAsync(workspace, nested, (MemberDeclarationSyntax)node, options, cancellationToken).ConfigureAwait(false),
             _ => await RenameNamespaceAsync(workspace, document, targetNamespace, options, cancellationToken).ConfigureAwait(false),
         };

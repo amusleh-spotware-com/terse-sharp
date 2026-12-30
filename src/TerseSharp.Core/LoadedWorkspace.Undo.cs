@@ -32,6 +32,9 @@ public sealed partial class LoadedWorkspace
 
         var told = await CreatedFile.RetiredAsync(Root, entry.Created, cancellationToken).ConfigureAwait(false);
 
+        lock (historyGate)
+            Solution = CreatedFile.Without(Solution, entry.Created);
+
         Sync.Bumped(ChangeKind.Files);
 
         return told;

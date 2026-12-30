@@ -230,6 +230,27 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("move_type_to_file", "IHandler.cs")]
+    [InlineData("extract_interface", "IHandlers.cs")]
+    public async Task MoveOrExtract_WhenTheTargetFileExists_IsRefusedAndTouchesNothing(string tool, string target)
+    {
+        const string Other = "namespace Fixture.Trading;\n\npublic sealed class Other;\n";
+
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken, root => File.WriteAllTextAsync(Path.Combine(root, "src", "Fixture.Trading", target), Other));
+        var origin = Path.Combine(solution.ProjectDirectory, "Awkward.cs");
+        var before = await File.ReadAllTextAsync(origin, TestContext.Current.CancellationToken);
+
+        var refused = await solution.CallAsync(tool, tool is "extract_interface"
+            ? new() { ["typeSymbolId"] = "T:Fixture.Trading.OrderService", ["interfaceName"] = "IHandlers" }
+            : new() { ["typeSymbolId"] = "T:Fixture.Trading.IHandler" });
+
+        Assert.StartsWith("ERROR NameTaken: ", refused, StringComparison.Ordinal);
+        Assert.Contains(target, refused, StringComparison.Ordinal);
+        Assert.Equal(Other, await File.ReadAllTextAsync(Path.Combine(solution.ProjectDirectory, target), TestContext.Current.CancellationToken));
+        Assert.Equal(before, await File.ReadAllTextAsync(origin, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task MoveTypeToFile_WhenTheSiblingLivesInASubdirectory_WritesTheNewFileBesideIt()
     {

@@ -111,6 +111,50 @@ public sealed class LoadedWorkspaceUndoTests
         Assert.Equal(isListed, loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path) is not []);
     }
 
+    [Fact]
+    public async Task Undo_AfterAnOverwriteOfAFileTheWorkspaceDoesNotHold_PutsItsTextBack()
+    {
+        const string Parked = "namespace Fixture.Trading;\r\n\r\npublic sealed class Parked;\r\n";
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+
+        await File.WriteAllTextAsync(path, Parked, TestContext.Current.CancellationToken);
+        await CreateAsync(loaded, path);
+
+        var undone = await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("reverted the last change\nrestored  ", undone, StringComparison.Ordinal);
+        Assert.Equal(Parked, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Undo_WhenTheCreatedFileIsLocked_KeepsItInTheWorkspaceToo()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to delete an open file");
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+
+        await CreateAsync(loaded, path);
+        await using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var undone = await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("reverted the last change\nWARNING kept  ", undone, StringComparison.Ordinal);
+        Assert.NotEmpty(loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path));
+    }
+
+    private static async Task CreateAsync(TemporaryWorkspace loaded, string path)
+    {
+        var id = DocumentId.CreateNewId(loaded.Workspace.Solution.Projects.Single().Id);
+
+        Assert.True(await loaded.Workspace.TryApplyAsync(
+            loaded.Workspace.Solution.AddDocument(id, Path.GetFileName(path), SourceText.From("namespace Fixture.Trading;\n\npublic sealed class Fresh;\n"), filePath: path),
+            [id],
+            TestContext.Current.CancellationToken));
+    }
+
     private static async Task<string> EditAsync(TemporaryWorkspace loaded, string addition)
     {
         var document = loaded.Document("OrderService.cs");
