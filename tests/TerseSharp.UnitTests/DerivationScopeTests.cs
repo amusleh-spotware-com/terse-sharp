@@ -32,12 +32,11 @@ public sealed class DerivationScopeTests
     public async Task ProjectsAsync_ForEveryWayABaseCanBeNamed_KeepsTheDerivingProjectAndTheFullAnswer(string type, string? member, string near)
     {
         using var workspace = new AdhocWorkspace();
-        var index = new DocumentIndex();
-        using var words = new SourceWordIndex();
+        var index = new GeneratedIndex();
         var solution = Build(workspace, ("Low", Low, ""), ("Near", near, "Low"), ("Far", "public sealed class Unrelated;", "Low"));
         var symbol = await SymbolAsync(solution, type, member);
 
-        var scope = await DerivationScope.ProjectsAsync(index, await words.OfAsync(solution, Token), solution, symbol, Token);
+        var scope = await DerivationScope.ProjectsAsync(index, solution, symbol, Token);
 
         Assert.NotNull(scope);
         Assert.Contains(scope, static project => project.Name is "Near");
@@ -53,8 +52,7 @@ public sealed class DerivationScopeTests
     public async Task ProjectsAsync_ThroughAnIntermediateInterfaceOfAnotherProject_FollowsTheChain()
     {
         using var workspace = new AdhocWorkspace();
-        var index = new DocumentIndex();
-        using var words = new SourceWordIndex();
+        var index = new GeneratedIndex();
         var solution = Build(
             workspace,
             ("Low", Low, ""),
@@ -63,7 +61,7 @@ public sealed class DerivationScopeTests
             ("Far", "public sealed class Unrelated;", "Low"));
         var symbol = await SymbolAsync(solution, "Low.IShape", null);
 
-        var scope = await DerivationScope.ProjectsAsync(index, await words.OfAsync(solution, Token), solution, symbol, Token);
+        var scope = await DerivationScope.ProjectsAsync(index, solution, symbol, Token);
 
         Assert.NotNull(scope);
         Assert.Equal(["Middle", "Near"], scope.Select(static project => project.Name).Order(StringComparer.Ordinal));
@@ -74,8 +72,7 @@ public sealed class DerivationScopeTests
     public async Task ProjectsAsync_WhenAGeneratorDeclaresTheIntermediateType_FindsTheHandWrittenTypeBelowIt()
     {
         using var workspace = new AdhocWorkspace();
-        var index = new DocumentIndex();
-        using var words = new SourceWordIndex();
+        var index = new GeneratedIndex();
         var solution = Build(
             workspace,
             ("Low", Low, ""),
@@ -84,7 +81,7 @@ public sealed class DerivationScopeTests
             ("Far", "public sealed class Unrelated;", "Low"));
         solution = solution.AddAnalyzerReference(solution.Projects.Single(static project => project.Name is "Generating").Id, new GeneratorReference());
 
-        var scope = await DerivationScope.ProjectsAsync(index, await words.OfAsync(solution, Token), solution, await SymbolAsync(solution, "Low.IShape", null), Token);
+        var scope = await DerivationScope.ProjectsAsync(index, solution, await SymbolAsync(solution, "Low.IShape", null), Token);
 
         Assert.NotNull(scope);
         Assert.Equal(["Generating", "Near"], scope.Select(static project => project.Name).Order(StringComparer.Ordinal));
@@ -94,12 +91,11 @@ public sealed class DerivationScopeTests
     public async Task ProjectsAsync_ForAMetadataTypeOrAMemberNothingCanOverride_LeavesTheSearchWhole()
     {
         using var workspace = new AdhocWorkspace();
-        var index = new DocumentIndex();
-        using var words = new SourceWordIndex();
+        var index = new GeneratedIndex();
         var solution = Build(workspace, ("Low", "public sealed class Plain { public void Run() { } }", ""), ("Far", "public sealed class Unrelated;", "Low"));
 
-        Assert.Null(await DerivationScope.ProjectsAsync(index, await words.OfAsync(solution, Token), solution, await SymbolAsync(solution, "System.IDisposable", null), Token));
-        Assert.Null(await DerivationScope.ProjectsAsync(index, await words.OfAsync(solution, Token), solution, await SymbolAsync(solution, "Plain", "Run"), Token));
+        Assert.Null(await DerivationScope.ProjectsAsync(index, solution, await SymbolAsync(solution, "System.IDisposable", null), Token));
+        Assert.Null(await DerivationScope.ProjectsAsync(index, solution, await SymbolAsync(solution, "Plain", "Run"), Token));
     }
 
     private static Solution Build(AdhocWorkspace workspace, params (string Name, string Files, string References)[] projects)

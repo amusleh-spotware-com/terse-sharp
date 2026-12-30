@@ -18,7 +18,7 @@ internal sealed class RankedNames(Project[] projects, LocatedMatches[] found, Lo
         return total <= bounds.Ceiling && Distinct(named) <= bounds.Names && AreListed(candidates) ? new(candidates, IsSaturated: false) : null;
     }
 
-    private static int Size(LocatedMatches matches) => matches.Written.Length + matches.Generated.Length + matches.Hidden;
+    private static int Size(LocatedMatches matches) => matches.Found.Length + matches.Hidden;
 
     private static Located[] Named(IEnumerable<LocatedMatches> found, string name) => [.. found.SelectMany(static matches => matches.Found).Where(match => match.IsNamed(name))];
 

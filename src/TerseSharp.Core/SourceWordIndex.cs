@@ -4,14 +4,11 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core;
 
-internal readonly record struct GeneratedWords(Document Document, FileWords Words);
-
 internal sealed class SourceWordIndex : IDisposable
 {
     private readonly WordTable table;
-    private readonly ConcurrentDictionary<string, bool> reread = new(PathBoundary.Comparer);
+    private readonly ConcurrentDictionary<string, int> reread = new(PathBoundary.Comparer);
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly ConcurrentDictionary<DocumentId, FileWords> generated = new();
     private SolutionWords? published;
 
     public SourceWordIndex()
@@ -27,7 +24,7 @@ internal sealed class SourceWordIndex : IDisposable
 
     public WrittenNames Written { get; }
 
-    public void Reread(string path) => reread[path] = true;
+    public void Reread(string path) => reread.AddOrUpdate(path, 0, static (_, times) => times + 1);
 
     public async ValueTask<SolutionWords> OfAsync(Solution solution, CancellationToken cancellationToken)
     {
@@ -41,9 +38,13 @@ internal sealed class SourceWordIndex : IDisposable
             if (published is { } current && current.Answers(solution) && reread.IsEmpty)
                 return current;
 
-            var words = await BuiltAsync(solution, Stale(solution), cancellationToken).ConfigureAwait(false);
+            KeyValuePair<string, int>[] marked = [.. reread];
+            var words = await BuiltAsync(solution, [.. marked.SelectMany(mark => solution.GetDocumentIdsWithFilePath(mark.Key))], cancellationToken).ConfigureAwait(false);
 
             Volatile.Write(ref published, words);
+
+            foreach (var mark in marked)
+                reread.TryRemove(mark);
 
             return words;
         }
@@ -53,37 +54,7 @@ internal sealed class SourceWordIndex : IDisposable
         }
     }
 
-    public async Task<GeneratedWords[]> GeneratedAsync(Project project, CancellationToken cancellationToken)
-    {
-        List<GeneratedWords> found = [];
-
-        foreach (var document in await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var version = await document.GetTextVersionAsync(cancellationToken).ConfigureAwait(false);
-
-            if (!generated.TryGetValue(document.Id, out var words) || words.Version != version)
-                words = generated[document.Id] = await WordSource.OfAsync(document, table, cancellationToken).ConfigureAwait(false);
-
-            found.Add(new(document, words));
-        }
-
-        return [.. found];
-    }
-
     public void Dispose() => gate.Dispose();
-
-    private HashSet<DocumentId> Stale(Solution solution)
-    {
-        HashSet<DocumentId> stale = [];
-
-        foreach (var path in reread.Keys)
-        {
-            if (reread.TryRemove(path, out _))
-                stale.UnionWith(solution.GetDocumentIdsWithFilePath(path));
-        }
-
-        return stale;
-    }
 
     private async Task<SolutionWords> BuiltAsync(Solution solution, HashSet<DocumentId> stale, CancellationToken cancellationToken)
     {

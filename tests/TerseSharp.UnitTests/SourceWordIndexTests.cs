@@ -30,6 +30,58 @@ public sealed class SourceWordIndexTests
         Assert.Empty(await HoldingAsync(index, added.RemoveProject(project.Id), "Beta"));
     }
 
+    [Fact]
+    public async Task OfAsync_WhenARebuildFails_ReadsTheMarkedFileAgainOnTheNextCall()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "terse-words-" + Guid.NewGuid().ToString("N") + ".cs");
+        using var workspace = new AdhocWorkspace();
+        using var index = new SourceWordIndex();
+        var project = workspace.AddProject("Demo", LanguageNames.CSharp);
+        var marked = DocumentId.CreateNewId(project.Id);
+        var solution = project.Solution.AddDocument(marked, "A.cs", new FileTextLoader(path, null)).WithDocumentFilePath(marked, path);
+        var failing = solution.AddDocument(DocumentId.CreateNewId(project.Id), "B.cs", new FailingLoader());
+
+        try
+        {
+            await File.WriteAllTextAsync(path, "class Before { }", Token);
+            Assert.Equal([marked], await HoldingAsync(index, solution, "Before"));
+
+            await File.WriteAllTextAsync(path, "class After { }", Token);
+            index.Reread(path);
+            await Assert.ThrowsAnyAsync<Exception>(() => HoldingAsync(index, failing, "After"));
+
+            Assert.Equal([marked], await HoldingAsync(index, solution, "After"));
+            Assert.Empty(await HoldingAsync(index, solution, "Before"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_AfterADocumentIsRemoved_ForgetsItsNames()
+    {
+        using var workspace = new AdhocWorkspace();
+        var index = new GeneratedIndex();
+        var project = workspace.AddProject("Demo", LanguageNames.CSharp);
+        var second = DocumentId.CreateNewId(project.Id);
+        var solution = project.Solution
+            .AddDocument(DocumentId.CreateNewId(project.Id), "A.cs", SourceText.From("class Alpha { }"))
+            .AddDocument(second, "B.cs", SourceText.From("class Beta { }"));
+
+        await index.ReadAsync(solution, [], Token);
+
+        foreach (var document in solution.Projects.Single().Documents)
+            await index.Words.Written.OfAsync(document, Token);
+
+        Assert.Equal(2, index.Words.Written.Count);
+
+        await index.ReadAsync(solution.RemoveDocument(second), [], Token);
+
+        Assert.Equal(1, index.Words.Written.Count);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -96,6 +148,9 @@ public sealed class SourceWordIndexTests
     [InlineData("class A { int \\u0042eta; }", true)]
     [InlineData("class A { string b = \"\\u2192 text\"; }", false)]
     [InlineData("class A { int Be\u200Bta; }", true)]
+    [InlineData("/// <see cref=\"B&#101;ta\"/>\nclass A { }", true)]
+    [InlineData("/// <see cref=\"B&#x65;ta\"/>\nclass A { }", true)]
+    [InlineData("class A { string b = \"&#169; &#39; &# &lt;\"; }", false)]
     public void From_ForAnIdentifierTheScanCannotSpell_ServesTheFileForEveryName(string source, bool isOpaque)
     {
         var table = new WordTable();
@@ -124,6 +179,12 @@ public sealed class SourceWordIndexTests
         var words = await index.OfAsync(solution, Token);
 
         return [.. solution.ProjectIds.SelectMany(project => words.Holding(project, words.Table.Named(word)))];
+    }
+
+    private sealed class FailingLoader : TextLoader
+    {
+        public override Task<TextAndVersion> LoadTextAndVersionAsync(LoadTextOptions options, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("unreadable");
     }
 
     private static Task<string> UsagesAsync(LoadedWorkspace workspace, ISymbol symbol) =>

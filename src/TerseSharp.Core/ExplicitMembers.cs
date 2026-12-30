@@ -7,12 +7,29 @@ internal static class ExplicitMembers
 {
     private static readonly ConditionalWeakTable<Compilation, ISymbol[]> Bound = [];
 
-    public static ISymbol[]? Known(Compilation compilation) => Bound.TryGetValue(compilation, out var known) ? known : null;
+    public static async Task<ISymbol[]> OfAsync(Compilation compilation, IEnumerable<Document> documents, CancellationToken cancellationToken)
+    {
+        if (Bound.TryGetValue(compilation, out var known))
+            return known;
 
-    public static ISymbol[] Of(Compilation compilation, WrittenDeclaration[] declared, CancellationToken cancellationToken) => Bound.GetValue(
-        compilation,
-        asked => [.. declared.GroupBy(static declaration => declaration.Node.SyntaxTree).SelectMany(file => InFile(asked.GetSemanticModel(file.Key), file, cancellationToken)).Distinct<ISymbol>(SymbolEqualityComparer.Default)]);
+        var walk = new DeclarationWalk(static _ => true);
+        HashSet<ISymbol> found = [with(SymbolEqualityComparer.Default)];
 
-    private static IEnumerable<ISymbol> InFile(SemanticModel model, IEnumerable<WrittenDeclaration> declared, CancellationToken cancellationToken) =>
-        declared.SelectMany(declaration => declaration.Bound(model, cancellationToken));
+        foreach (var document in documents)
+        {
+            if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+                continue;
+
+            var model = compilation.GetSemanticModel(root.SyntaxTree);
+
+            foreach (var declaration in walk.In(root).Where(static declaration => declaration.IsExplicit))
+                found.UnionWith(declaration.Bound(model, cancellationToken));
+        }
+
+        ISymbol[] bound = [.. found];
+
+        Bound.TryAdd(compilation, bound);
+
+        return bound;
+    }
 }

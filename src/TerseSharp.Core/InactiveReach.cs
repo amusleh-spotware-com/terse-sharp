@@ -87,7 +87,7 @@ internal readonly record struct InactiveReach(string[] Names, Project[] Projects
         [.. documents.Select(static id => id.ProjectId).Distinct().Select(solution.GetProject).OfType<Project>()];
 
     private static Project[] Searched(Solution solution, ISymbol symbol) =>
-        LinkedSymbols.Dependents(solution, symbol) is { Length: > 0 } dependents ? dependents : [.. solution.Projects];
+        LinkedSymbols.Calling(solution, symbol);
 
     private static string[] NamesOf(ISymbol symbol) => symbol switch
     {

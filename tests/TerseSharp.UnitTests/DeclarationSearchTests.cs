@@ -62,11 +62,11 @@ public sealed class DeclarationSearchTests
     public async Task BoundAsync_ForEveryShapeOfName_AnswersWhatRoslynAnswers(string query)
     {
         using var workspace = new AdhocWorkspace();
-        using var words = new SourceWordIndex();
+        var index = new GeneratedIndex();
         var project = Loaded(workspace, Orders, Parts, "namespace Fixture; public sealed class Unrelated { public void Run() { } public override bool Equals(object other) => false; public override string ToString() => string.Empty; public override int GetHashCode() => 1; public int Invoke, EqualityContract, Deconstruct, PrintMembers, IDD, System; }");
-        var search = new DeclarationSearch(words.Written, await words.OfAsync(project.Solution, Token), new NamePattern(query));
+        var search = new DeclarationSearch(index.Words.Written, await index.ReadAsync(project.Solution, [project], Token), new NamePattern(query));
 
-        var expected = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(project, query, Token);
+        var expected = await PlainRoslyn.SearchedAsync(project, query, Token);
         var actual = await search.BoundAsync(project, await search.LocatedAsync(project, Token), Token);
 
         Assert.Equal(Described(expected), Described(actual));

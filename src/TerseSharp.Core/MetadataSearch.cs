@@ -50,7 +50,7 @@ public static class MetadataSearch
     }
 
     private static async ValueTask<bool> IsWrittenAsync(LoadedWorkspace workspace, string name, CancellationToken cancellationToken) =>
-        !(await workspace.Indexes.Words.OfAsync(workspace.Solution, cancellationToken).ConfigureAwait(false)).Table.Named(name[(name.LastIndexOfAny(['.', '+']) + 1)..]).IsEmpty;
+        !(await workspace.Indexes.Generated.ReadAsync(workspace.Solution, workspace.Solution.Projects, cancellationToken).ConfigureAwait(false)).Table.Named(name[(name.LastIndexOfAny(['.', '+']) + 1)..]).IsEmpty;
 
     private static void Collect(Compilation compilation, Hunt hunt, CancellationToken cancellationToken)
     {

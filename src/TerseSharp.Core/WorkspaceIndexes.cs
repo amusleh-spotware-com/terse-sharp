@@ -11,9 +11,9 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     public ParsedDocumentCache Documents { get; } = new();
 
-    internal DocumentIndex Names { get; } = new();
+    internal GeneratedIndex Generated { get; } = new();
 
-    internal SourceWordIndex Words { get; } = new();
+    internal SourceWordIndex Words => Generated.Words;
 
     internal LinkMemo Links { get; } = new();
 

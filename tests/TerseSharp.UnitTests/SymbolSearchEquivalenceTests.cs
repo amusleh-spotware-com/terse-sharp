@@ -74,7 +74,7 @@ public sealed class SymbolSearchEquivalenceTests
 
         foreach (var project in solution.Projects.Where(project => request.Scope is null || string.Equals(TestScope.Of(project), request.Scope, StringComparison.Ordinal)))
         {
-            var declared = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(project, request.Query, Token);
+            var declared = await PlainRoslyn.SearchedAsync(project, request.Query, Token);
 
             found.AddRange(declared.Where(symbol => SymbolKindFilter.Matches(symbol, request.Kind)).Select(symbol => new Found(symbol, SymbolId.From(symbol).Value, TestScope.IsTest(project))));
         }

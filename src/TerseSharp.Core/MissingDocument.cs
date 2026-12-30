@@ -32,7 +32,7 @@ public static class MissingDocument
             return null;
 
         var name = stem.ToString();
-        var found = await SymbolSearch.FindAsync(workspace, name, null, null, TypeCap, cancellationToken).ConfigureAwait(false);
+        var found = await SymbolSearch.FindAsync(workspace, new SymbolSearchRequest(name, null, null, TypeCap) { WrittenOnly = true }, cancellationToken).ConfigureAwait(false);
         var declared = found.Ranked.FirstOrDefault(symbol => Declares(symbol, name));
 
         return declared is null ? null : Steer(workspace, declared, name);

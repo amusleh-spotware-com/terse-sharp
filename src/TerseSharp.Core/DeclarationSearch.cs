@@ -3,31 +3,32 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core;
 
-internal sealed class DeclarationSearch(WrittenNames written, SolutionWords words, NamePattern pattern)
+internal sealed class DeclarationSearch(WrittenNames written, NamedDocuments documents, NamePattern pattern)
 {
     private const string TopLevel = "Program";
-    private readonly WordSet matched = words.Table.Matching(pattern);
+    private readonly WordTable table = documents.Table;
+    private readonly WordSet matched = NamePattern.IsKnown ? documents.Table.Matching(pattern) : WordSet.Empty;
 
-    public bool Covers(Project project) => project.Language is LanguageNames.CSharp
+    public bool Covers(Project project) => NamePattern.IsKnown
+        && project.Language is LanguageNames.CSharp
         && !(project.CompilationOptions?.OutputKind is not OutputKind.DynamicallyLinkedLibrary && pattern.Matches(TopLevel));
 
-    public LocatedKey Key(Project[] projects) => new(words, pattern.Text, projects);
+    public LocatedKey Key(Project[] projects) => new(documents, pattern.Text, projects);
 
     public async Task<LocatedMatches> LocatedAsync(Project project, CancellationToken cancellationToken)
     {
-        var naming = await NamingAsync(words.Holding(project.Id, matched).Select(project.GetDocument).OfType<Document>(), cancellationToken).ConfigureAwait(false);
+        var naming = await NamingAsync(documents.Holding(project, matched), cancellationToken).ConfigureAwait(false);
 
         if (naming is [])
             return LocatedMatches.None;
 
         var found = await DeclaredAsync(naming, cancellationToken).ConfigureAwait(false);
-        var generated = project.TryGetCompilation(out _) ? await GeneratedAsync(project, cancellationToken).ConfigureAwait(false) : [];
-        var hidden = await ExplicitAsync(project, generated, cancellationToken).ConfigureAwait(false);
+        var hidden = await ExplicitAsync(project, cancellationToken).ConfigureAwait(false);
 
-        return new(found, await NamedAsync(generated, cancellationToken).ConfigureAwait(false), hidden)
+        return new(found)
         {
             IsMatched = true,
-            Hidden = project.TryGetCompilation(out var compilation) ? (await ExplicitAsync(project, compilation, generated, cancellationToken).ConfigureAwait(false)).Length : hidden.Length,
+            Hidden = project.TryGetCompilation(out var compilation) ? (await ExplicitAsync(project, compilation, cancellationToken).ConfigureAwait(false)).Length : hidden.Length,
             IsUncertain = Array.Exists(found, static match => match.Declaration.Node is BaseNamespaceDeclarationSyntax) || Array.Exists(hidden, IsExplicitlyWanted),
         };
     }
@@ -37,17 +38,16 @@ internal sealed class DeclarationSearch(WrittenNames written, SolutionWords word
         if (!located.IsMatched || await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return [];
 
-        var generated = await GeneratedAsync(project, cancellationToken).ConfigureAwait(false);
         HashSet<ISymbol> found = [];
 
-        foreach (var file in located.Written.Concat(await NamedAsync(generated, cancellationToken).ConfigureAwait(false)).GroupBy(static match => match.Declaration.Node.SyntaxTree))
+        foreach (var file in located.Found.GroupBy(static match => match.Declaration.Node.SyntaxTree))
         {
             var model = compilation.GetSemanticModel(file.Key);
 
             found.UnionWith(file.SelectMany(match => match.Declaration.Bound(model, cancellationToken)));
         }
 
-        found.UnionWith(await ExplicitAsync(project, compilation, generated, cancellationToken).ConfigureAwait(false));
+        found.UnionWith(await ExplicitAsync(project, compilation, cancellationToken).ConfigureAwait(false));
 
         return [.. found.Where(pattern.Within)];
     }
@@ -67,22 +67,14 @@ internal sealed class DeclarationSearch(WrittenNames written, SolutionWords word
         return [.. compilation.GetSymbolsWithName(name => left > 0 && IsWanted(name) && left-- > 0, SymbolFilter.All, cancellationToken).Where(pattern.Within)];
     }
 
-    public async Task<ISymbol[]> ExplicitAsync(Project project, Compilation compilation, Document[]? generated, CancellationToken cancellationToken)
-    {
-        var members = ExplicitMembers.Known(compilation)
-            ?? ExplicitMembers.Of(compilation, await ExplicitAsync(project, generated ?? await GeneratedAsync(project, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false), cancellationToken);
+    public async Task<ISymbol[]> ExplicitAsync(Project project, Compilation compilation, CancellationToken cancellationToken) =>
+        Array.FindAll(await ExplicitMembers.OfAsync(compilation, documents.Explicit(project), cancellationToken).ConfigureAwait(false), symbol => IsWanted(symbol.Name));
 
-        return Array.FindAll(members, symbol => IsWanted(symbol.Name));
-    }
-
-    private static async Task<Document[]> GeneratedAsync(Project project, CancellationToken cancellationToken) =>
-        [.. await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false)];
-
-    private async Task<Document[]> NamingAsync(IEnumerable<Document> documents, CancellationToken cancellationToken)
+    private async Task<Document[]> NamingAsync(IEnumerable<Document> holding, CancellationToken cancellationToken)
     {
         List<Document> naming = [];
 
-        foreach (var document in documents)
+        foreach (var document in holding)
         {
             if (Meets((await written.OfAsync(document, cancellationToken).ConfigureAwait(false)).Ids))
                 naming.Add(document);
@@ -90,9 +82,6 @@ internal sealed class DeclarationSearch(WrittenNames written, SolutionWords word
 
         return [.. naming];
     }
-
-    private async Task<Located[]> NamedAsync(Document[] documents, CancellationToken cancellationToken) =>
-        await DeclaredAsync(await NamingAsync(documents, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
     private async Task<Located[]> DeclaredAsync(Document[] naming, CancellationToken cancellationToken)
     {
@@ -114,23 +103,23 @@ internal sealed class DeclarationSearch(WrittenNames written, SolutionWords word
         return [.. found];
     }
 
-    private async Task<WrittenDeclaration[]> ExplicitAsync(Project project, Document[] generated, CancellationToken cancellationToken)
+    private async Task<ExplicitName[]> ExplicitAsync(Project project, CancellationToken cancellationToken)
     {
-        List<WrittenDeclaration> found = [];
+        List<ExplicitName> found = [];
 
-        foreach (var document in words.Explicit(project.Id).Select(project.GetDocument).OfType<Document>().Concat(generated))
+        foreach (var document in documents.Explicit(project))
             found.AddRange((await written.OfAsync(document, cancellationToken).ConfigureAwait(false)).Explicit);
 
         return [.. found];
     }
 
-    private bool IsExplicitlyWanted(WrittenDeclaration declaration) => IsWanted(declaration.Name) || pattern.Matches(declaration.Interface + "." + declaration.Name);
+    private bool IsExplicitlyWanted(ExplicitName declaration) => IsWanted(declaration.Name) || pattern.Matches(declaration.Interface + "." + declaration.Name);
 
-    private bool Meets(int[] names) => matched.Meets(names) || (names is [.., var last] && !matched.Knows(last) && Array.Exists(names, id => IsWanted(words.Table[id])));
+    private bool Meets(int[] names) => matched.Meets(names) || (names is [.., var last] && !matched.Knows(last) && Array.Exists(names, id => IsWanted(table[id])));
 
     private bool IsWanted(string name)
     {
-        var id = words.Table.Find(name);
+        var id = table.Find(name);
 
         return id >= 0 && matched.Knows(id) ? matched.Contains(id) : pattern.Matches(name);
     }

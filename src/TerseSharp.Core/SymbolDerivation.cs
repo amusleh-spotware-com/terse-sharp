@@ -9,12 +9,11 @@ public static class SymbolDerivation
     public static async Task<ISymbol[]> FindAsync(LoadedWorkspace workspace, ISymbol symbol, CancellationToken cancellationToken)
     {
         var solution = workspace.Solution;
-        var words = await workspace.Indexes.Words.OfAsync(solution, cancellationToken).ConfigureAwait(false);
         List<ISymbol> found = [];
 
         foreach (var linked in await LinkedSymbols.FindAsync(solution, symbol, cancellationToken).ConfigureAwait(false))
         {
-            var projects = await DerivationScope.ProjectsAsync(workspace.Indexes.Names, words, solution, linked, cancellationToken).ConfigureAwait(false);
+            var projects = await DerivationScope.ProjectsAsync(workspace.Indexes.Generated, solution, linked, cancellationToken).ConfigureAwait(false);
 
             await InheritanceNames.ForDerivedAsync(solution, linked, projects, cancellationToken).ConfigureAwait(false);
 
@@ -59,6 +58,15 @@ public static class SymbolDerivation
     public static bool CanBeOverridden(ISymbol member) =>
         member is { IsSealed: false, ContainingType: { IsSealed: false, IsValueType: false } }
             and ({ IsVirtual: true } or { IsAbstract: true } or { IsOverride: true });
+
+    public static bool IsJoined(ISymbol member) =>
+        member is IMethodSymbol or IPropertySymbol or IEventSymbol
+        && member.ContainingType is { IsStatic: false } type
+        && (type.TypeKind is TypeKind.Interface || CanBeOverridden(member) || member.IsOverride || Implements(member, type));
+
+    private static bool Implements(ISymbol member, INamedTypeSymbol type) =>
+        type.AllInterfaces.Any(contract => contract.MemberNames.Contains(member.Name[(member.Name.LastIndexOf('.') + 1)..], StringComparer.Ordinal))
+        || (member.DeclaredAccessibility is Accessibility.Public && type is { TypeKind: TypeKind.Class, IsSealed: false });
 
     public static string WhyEmpty(ISymbol symbol) => symbol switch
     {
