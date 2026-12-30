@@ -19,9 +19,10 @@ public sealed class ReplayGate(ToolContext context, UnchangedRun unchanged)
         if (!force && unchanged.Verbatim(tool, stamped.Keyed, stamped.Stamp, Stopwatch.GetTimestamp()) is { } previous)
             return previous;
 
+        var started = Stopwatch.GetTimestamp();
         var text = await run().ConfigureAwait(false);
 
-        await RememberAsync(key, stamped.Keyed, text, cancellationToken).ConfigureAwait(false);
+        await RememberAsync(key, stamped.Keyed, new(text, Stopwatch.GetElapsedTime(started)), cancellationToken).ConfigureAwait(false);
 
         return text;
     }
@@ -81,13 +82,13 @@ public sealed class ReplayGate(ToolContext context, UnchangedRun unchanged)
         return await GitKeyedAsync(key, cancellationToken).ConfigureAwait(false) is { } keyed ? new Stamped(stamp, keyed) : null;
     }
 
-    private async Task RememberAsync(ReplayKey key, string keyed, string text, CancellationToken cancellationToken)
+    private async Task RememberAsync(ReplayKey key, string keyed, Finished run, CancellationToken cancellationToken)
     {
-        if (!Rememberable(text) || RunStamp.Taken(context.Registry, out _) is not { } settled)
+        if (!Rememberable(run.Text) || RunStamp.Taken(context.Registry, out _) is not { } settled)
             return;
 
         if (string.Equals(await GitKeyedAsync(key, cancellationToken).ConfigureAwait(false), keyed, StringComparison.Ordinal))
-            unchanged.Remember(keyed, settled, ToolContext.Unqueued(text), Stopwatch.GetTimestamp());
+            unchanged.Remember(keyed, settled, ToolContext.Unqueued(run.Text), Stopwatch.GetTimestamp(), run.Took);
     }
 
     private async Task<string?> GitKeyedAsync(ReplayKey key, CancellationToken cancellationToken)
@@ -121,4 +122,6 @@ public sealed class ReplayGate(ToolContext context, UnchangedRun unchanged)
     public readonly record struct ReplayKey(string Value, string? GitRef);
 
     private readonly record struct Stamped(string Stamp, string Keyed);
+
+    private readonly record struct Finished(string Text, TimeSpan Took);
 }

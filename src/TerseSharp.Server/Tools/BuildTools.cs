@@ -833,11 +833,12 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
 
     private async Task<string> Memoized(string green, string key, string stamp, Func<Task<string>> run, string miss)
     {
+        var started = Stopwatch.GetTimestamp();
         var text = await run().ConfigureAwait(false);
         var refusal = UnchangedRun.MemoRefusal(green, text);
 
         if (refusal is null)
-            unchanged.Remember(key, stamp, text, Stopwatch.GetTimestamp());
+            unchanged.Remember(key, stamp, text, Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(started));
 
         return Traced(text, miss, refusal);
     }

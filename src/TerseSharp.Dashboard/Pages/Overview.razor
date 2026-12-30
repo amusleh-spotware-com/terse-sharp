@@ -66,7 +66,8 @@
                 </details>
             </section>
 
-            <div class="tiles">
+            <div class="tiles quarters">
+                <StatTile Name="time" Label="Time saved" Value="@TimeText.Elapsed(report.Time.Total.Milliseconds)" Note="@TimeText.Parts(report.Time.Total)" Wide />
                 <StatTile Name="in" Label="Tokens in" Value="@Show.Number(tokens.Input)" Delta="tokens.Input - before?.Tokens.Input" Note="arguments sent to tools" />
                 <StatTile Name="out" Label="Tokens out" Value="@Show.Number(tokens.Output)" Delta="tokens.Output - before?.Tokens.Output" Note="answers sent back" />
                 <StatTile Name="calls" Label="Calls" Value="@Show.Number(now.Calls)" Delta="now.Calls - before?.Calls" Note="@($"{Show.Number(now.Errors)} refused or failed")" />
@@ -129,12 +130,14 @@
                     </Table>
                 </ChartCard>
 
+                <TimeSavedCard Time="report.Time" />
+
                 <section class="card half" data-testid="card-hours">
                     <header><div><h2>When terse works</h2><p>Calls by weekday and hour, local time</p></div></header>
                     <HeatMap Loads="report.Hours" />
                 </section>
 
-                <section class="card full" data-testid="card-repositories">
+                <section class="card half" data-testid="card-repositories">
                     <header><div><h2>Repositories</h2><p>Tokens saved in this period</p></div><a class="ghost" href="repositories">All repositories</a></header>
                     <BarList Rows="Savers(report)" />
                 </section>

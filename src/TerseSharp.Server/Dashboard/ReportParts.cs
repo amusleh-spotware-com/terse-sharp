@@ -24,6 +24,7 @@ internal static class ReportParts
             InputTokens = UsageFigures.Estimated(call.InputCharacters),
             OutputTokens = UsageFigures.Estimated(call.OutputCharacters),
             SavedTokens = Saved(call),
+            SavedMilliseconds = TimeFigures.Saved(call, query.SecondsPerTurn),
             Rejected = Counted(call, FindingVerdict.Rejected),
             Warned = Counted(call, FindingVerdict.Warned),
         };

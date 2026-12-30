@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -9,23 +10,22 @@ public sealed class UnchangedRun
     private readonly Lock gate = new();
     private readonly Dictionary<string, Seen> runs = new(MaxRemembered, StringComparer.Ordinal);
 
-    public string? Replay(string tool, string key, string stamp, long timestamp)
-    {
-        lock (gate)
-        {
-            return runs.TryGetValue(key, out var seen) && string.Equals(seen.Stamp, stamp, StringComparison.Ordinal)
-                ? Rendered(tool, seen, timestamp)
-                : null;
-        }
-    }
+    public string? Replay(string tool, string key, string stamp, long timestamp) =>
+        Answered(key, stamp) is { } seen ? Rendered(tool, seen, timestamp) : null;
 
-    public string? Verbatim(string tool, string key, string stamp, long timestamp)
+    public string? Verbatim(string tool, string key, string stamp, long timestamp) =>
+        Answered(key, stamp) is { } seen ? Replayed(tool, seen, timestamp) : null;
+
+    private Seen? Answered(string key, string stamp)
     {
         lock (gate)
         {
-            return runs.TryGetValue(key, out var seen) && string.Equals(seen.Stamp, stamp, StringComparison.Ordinal)
-                ? Replayed(tool, seen, timestamp)
-                : null;
+            if (!runs.TryGetValue(key, out var seen) || !string.Equals(seen.Stamp, stamp, StringComparison.Ordinal))
+                return null;
+
+            RunMeter.Repeated(seen.Took);
+
+            return seen;
         }
     }
 
@@ -33,14 +33,14 @@ public sealed class UnchangedRun
         CultureInfo.InvariantCulture,
         $"{seen.Verdict}\nNOTE {tool} UNCHANGED - nothing was written since this exact call {Seconds(timestamp - seen.Timestamp)}s ago, so this is that answer replayed; {ReplayEscape.For(tool)} re-runs it");
 
-    public void Remember(string key, string stamp, string verdict, long timestamp)
+    public void Remember(string key, string stamp, string verdict, long timestamp, TimeSpan took = default)
     {
         lock (gate)
         {
             if (runs.Count >= MaxRemembered && !runs.ContainsKey(key))
                 runs.Clear();
 
-            runs[key] = new Seen(stamp, verdict, timestamp);
+            runs[key] = new Seen(stamp, verdict, timestamp, took);
         }
     }
 
@@ -56,7 +56,7 @@ public sealed class UnchangedRun
 
     private static long Seconds(long ticks) => Math.Max(0, ticks) / Stopwatch.Frequency;
 
-    private readonly record struct Seen(string Stamp, string Verdict, long Timestamp);
+    private readonly record struct Seen(string Stamp, string Verdict, long Timestamp, TimeSpan Took);
 
     public string MissReason(string key, string stamp)
     {

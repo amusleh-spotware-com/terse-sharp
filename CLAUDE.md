@@ -371,6 +371,7 @@ printed line, the guard, a session or a setting, answer:
 | a `TerseErrorCode` | count it in `UsageFigures.Refused` when the refusal kept something wrong from happening, else list it in `PlainFailures` |
 | how a policy finding is printed | `PolicyLines` reads those lines back; `PolicyLinesTests` feeds it the server's own output |
 | a policy rule or group | nothing by hand - `RuleCatalog` derives it - but `security` marks what the page counts as a security finding |
+| a batch parameter, or an answer replayed instead of run again | decide its **time saving**: a batch counts in `RoundTrips` when the built-in tool takes one target per call, else it is listed with a reason in `TimeSyncTests`; a replay counts through `UnchangedRun`, which knows how long the run took |
 | a field of `src/TerseSharp.Dashboard/Contracts` | show it on a page; a figure nobody shows is not sent |
 | an endpoint of `DashboardApi` | use it on a page, and refuse a wrong key, a wrong body and an unknown id like the others |
 | a page, a control, a chart | a `data-testid` and a browser test in `tests/TerseSharp.DashboardTests` that asserts **values** |
@@ -379,7 +380,8 @@ printed line, the guard, a session or a setting, answer:
 What may not change without a decision from the maintainer: it is **off by default**; the stdio server
 **opens no port and gets no web framework** (`HttpListener` in the separate `terse dashboard` process, no
 ASP.NET Core reference, which would add a runtime every user must have); every `/api/` request carries the
-key of the run; nothing leaves the machine; a saving is counted **only against a known cost**, and a loss
+key of the run; nothing leaves the machine; a saving is counted **only against a known cost**, time saved is runs not repeated plus round trips not
+made and never the guessed speed of one call, and a loss
 stays visible as a negative number.
 
 `TerseSharp.Dashboard` is published by the `PublishDashboard` target of `TerseSharp.Server.csproj` into
@@ -860,6 +862,7 @@ and being absent from it is the point:**
 | **no build/test tool returns a warning unless `verbose=true`** (rule 4 above) | `BuildWarningsE2ETests.TheBuildAndTestFamily_IsDiscoveredFromTheAdvertisedSurface` + `…EveryBuildAndTestTool_HidesTheCompilerWarningsUnlessVerboseIsAsked` | `tools/list` — every tool declaring `configuration`, `targetFramework` **and** `properties` (`load_workspace` declares the first two and builds nothing), which is exactly `build`, `run_tests`, `rerun_failed`, `list_tests` |
 | **every tool that advertises `Replaces Bash …` is denied by the guard** | `ToolCensusE2ETests.EveryToolThatAdvertisesItReplacesAShellCommand_IsDeniedByTheGuard` | `tools/list` — every advertised description opening with `Replaces Bash `, split on ` and `, each command run through `ToolGuard.Inspect`; the extracted set is asserted non-empty so the census cannot go vacuous |
 | **every tool is measured for savings or listed as not measured, and every error code is prevented or a plain failure** | `DashboardSyncTests` | `ToolGroups.Tools` and `TerseErrorCode`, both directions, so an addition fails until somebody decides |
+| **every batch parameter counts as round trips or is listed with a reason, and every replayed answer is decided** | `TimeSyncTests` | every array parameter of the `[McpServerTool]` methods, both directions, and the sources under `src/TerseSharp.Server` that print `UNCHANGED … since this exact call` |
 | **the page and the server agree** | `DashboardSyncTests.EveryEndpoint_…` + `…EveryFigureTheServerSends_IsReadByAPage` | the routes in `DashboardApi.cs` against the addresses the pages ask for, both directions, and every property getter of the contract types against the getter calls in the IL of `TerseSharp.Dashboard.dll`, so a name another type also has hides nothing |
 | **every part of the dashboard has a browser test** | `DashboardSyncTests.EveryPartOfAPage_IsExercisedByABrowserTest` | every `data-testid` and the whole ids of every named tile, chart, filter and button in the `.razor` files against the string literals of `tests/TerseSharp.DashboardTests` |
 | **the docs name every page and command of the dashboard** | `DashboardSyncTests.TheDocs_NameEveryPageAndEveryDashboardCommand` | the menu in `Shell.razor` and `DashboardCommand.Create()` |

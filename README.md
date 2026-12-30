@@ -422,13 +422,14 @@ terse dashboard           # open it in your browser
 </p>
 
 It listens on `localhost` only, and nothing is ever sent anywhere. A call counts as a saving only when the built-in cost is known.
+Time saved counts two things: runs that were not repeated, and round trips that were not made.
 
 <details>
 <summary>Pages, commands and what is stored</summary>
 
 | Page | What it answers |
 |---|---|
-| **Overview** | How many tokens did I save? What went in and out? |
+| **Overview** | How many tokens and how much time did I save? What went in and out? |
 | **Calls** | What did the agent send, and what did it get back? |
 | **Sessions** | What did each run of the server do? |
 | **Repositories** | Which `.terse.json` files apply, and which rules caught something? |

@@ -1,4 +1,4 @@
-<div class="tile" data-testid="@($"tile-{Name}")">
+<div class="tile @(Wide ? "wide" : null)" data-testid="@($"tile-{Name}")">
     <span class="label">@Label</span>
     <strong title="@Value">@Value</strong>
     @if (Delta is { } delta)
@@ -21,4 +21,6 @@
     [Parameter] public string Note { get; set; } = string.Empty;
 
     [Parameter] public double? Delta { get; set; }
+
+    [Parameter] public bool Wide { get; set; }
 }

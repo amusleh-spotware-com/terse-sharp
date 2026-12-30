@@ -20,7 +20,7 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
     {
         (Get, "/api/changes") => ChangesAsync(request, cancellationToken),
         (Get, "/api/overview") => OverviewAsync(request, cancellationToken),
-        (Get, "/api/calls") => ReportedAsync(all => ApiAnswer.Success(UsageReports.Calls(all, request.Usage(clock), request.Filter()), DashboardJson.Default.CallPage), cancellationToken),
+        (Get, "/api/calls") => CallsAsync(request, cancellationToken),
         (Get, "/api/call") => DetailAsync(request, cancellationToken),
         (Get, "/api/sessions") => SessionsAsync(request, cancellationToken),
         (Get, "/api/repositories") => ReportedAsync(all => ApiAnswer.Success(new RepositoryList(Repositories(all, request)), DashboardJson.Default.RepositoryList), cancellationToken),
@@ -64,11 +64,18 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
 
     private async Task<ApiAnswer> OverviewAsync(ApiRequest request, CancellationToken cancellationToken)
     {
-        var report = UsageReports.Overview(await index.RefreshedAsync(cancellationToken).ConfigureAwait(false), request.Usage(clock));
         var chosen = await settings.CurrentAsync(cancellationToken).ConfigureAwait(false);
+        var report = UsageReports.Overview(await index.RefreshedAsync(cancellationToken).ConfigureAwait(false), request.Usage(clock) with { SecondsPerTurn = chosen.SecondsPerTurn });
 
         return ApiAnswer.Success(report with { PricePerMillion = chosen.PricePerMillion }, DashboardJson.Default.OverviewReport);
     }
+
+    private async Task<ApiAnswer> CallsAsync(ApiRequest request, CancellationToken cancellationToken) => ApiAnswer.Success(
+        UsageReports.Calls(await index.RefreshedAsync(cancellationToken).ConfigureAwait(false), await TimedAsync(request, cancellationToken).ConfigureAwait(false), request.Filter()),
+        DashboardJson.Default.CallPage);
+
+    private async Task<UsageQuery> TimedAsync(ApiRequest request, CancellationToken cancellationToken) =>
+        request.Usage(clock) with { SecondsPerTurn = (await settings.CurrentAsync(cancellationToken).ConfigureAwait(false)).SecondsPerTurn };
 
     private async Task<ApiAnswer> DetailAsync(ApiRequest request, CancellationToken cancellationToken)
     {
@@ -76,7 +83,7 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
         var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
 
         return all.Calls.FirstOrDefault(entry => entry.Id == id) is { } entry && await UsageIndex.WholeAsync(entry.Line, cancellationToken).ConfigureAwait(false) is { } whole
-            ? ApiAnswer.Success(UsageReports.Detail(entry, whole, request.Usage(clock)), DashboardJson.Default.CallDetail)
+            ? ApiAnswer.Success(UsageReports.Detail(entry, whole, await TimedAsync(request, cancellationToken).ConfigureAwait(false)), DashboardJson.Default.CallDetail)
             : ApiAnswer.Fault(404, "this call is no longer stored");
     }
 

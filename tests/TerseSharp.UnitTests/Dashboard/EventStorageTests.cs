@@ -96,6 +96,38 @@ public sealed class EventStorageTests : IDisposable
         Assert.False((await SettingsFile.ReadAsync(home, TestContext.Current.CancellationToken)).Enabled);
     }
 
+    [Theory]
+    [InlineData("""{"enabled":true,"days":30,"megabytes":64,"capturedCharacters":10}""", true, 6)]
+    [InlineData("""{"enabled":true,"days":30,"megabytes":64,"capturedCharacters":10,"secondsPerTurn":0}""", true, 0)]
+    [InlineData("""{"enabled":true,"days":30,"megabytes":64,"capturedCharacters":10,"secondsPerTurn":600}""", true, 600)]
+    [InlineData("""{"enabled":true,"days":30,"megabytes":64,"capturedCharacters":10,"secondsPerTurn":601}""", false, 6)]
+    [InlineData("""{"enabled":true,"days":30,"megabytes":64,"capturedCharacters":10,"secondsPerTurn":-1}""", false, 6)]
+    public async Task Settings_HoldTheSecondsOfAModelTurn_AndAFileFromBeforeThemKeepsItsValues(string text, bool enabled, int seconds)
+    {
+        await SettingsFile.WriteAsync(home, Settings, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(DashboardFolder.Settings(home), text, TestContext.Current.CancellationToken);
+
+        var read = await SettingsFile.ReadAsync(home, TestContext.Current.CancellationToken);
+
+        Assert.Equal((enabled, seconds), (read.Enabled, read.SecondsPerTurn));
+    }
+
+    [Fact]
+    public async Task Index_ReadsACallStoredBeforeTimeWasRecorded_AndCountsNothingForIt()
+    {
+        const string Stored = """{"kind":"call","client":"c","version":"1","milliseconds":5,"inputCharacters":4,"outputCharacters":8,"surfaceTokens":1,"findings":[],"arguments":"{\"paths\":[\"a\",\"b\"]}","answer":"build UNCHANGED","tool":"build","outcome":"ok","at":"2026-12-30T10:00:00+00:00","repository":"/work/shop","session":"s"}""";
+        var folder = Directory.CreateDirectory(Path.Combine(DashboardFolder.Events(home), "repo"));
+
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "old.jsonl"), Stored + "\n", TestContext.Current.CancellationToken);
+
+        using var index = new UsageIndex(home);
+        var snapshot = await index.RefreshedAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(5, Assert.Single(snapshot.Calls).Call.Milliseconds);
+        Assert.Equal(new TimeSaved(0, 0, 0, 6), TimeFigures.Report(snapshot, 6).Total);
+        Assert.Null(TimeFigures.Saved(snapshot.Calls[0].Call, 6));
+    }
+
     [Fact]
     public async Task Folder_IsReadableByItsOwnerAlone()
     {

@@ -1,0 +1,27 @@
+<table data-testid="time-table">
+    <thead>
+        <tr><th>Tool</th><th class="number">Runs</th><th class="number">Round trips</th><th class="number">Total</th></tr>
+    </thead>
+    <tbody>
+        @foreach (var row in Time.Tools)
+        {
+            <tr @key="row.Tool">
+                <td><a href="@($"calls?tool={row.Tool}")">@row.Tool</a></td>
+                @Figures(row.Saved)
+            </tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr>
+            <td><b>All tools</b></td>
+            @Figures(Time.Total)
+        </tr>
+    </tfoot>
+</table>
+
+@code {
+    [Parameter, EditorRequired] public required TimeReport Time { get; set; }
+
+    private static RenderFragment Figures(TimeSaved saved) =>
+        @<text><td class="number">@TimeText.Elapsed(saved.RunMilliseconds) <small>@TimeText.Runs(saved)</small></td><td class="number">@TimeText.Elapsed(saved.TurnMilliseconds) <small>@TimeText.Trips(saved)</small></td><td class="number">@TimeText.Elapsed(saved.Milliseconds)</td></text>;
+}

@@ -26,6 +26,10 @@ internal sealed record CallEvent(DateTimeOffset At, string Repository, string Se
 
     public int SurfaceTokens { get; init; }
 
+    public long? RepeatedRunMilliseconds { get; init; }
+
+    public int RoundTrips { get; init; }
+
     public ImmutableArray<RuleFinding> Findings { get; init; } = [];
 
     public string Arguments { get; init; } = string.Empty;

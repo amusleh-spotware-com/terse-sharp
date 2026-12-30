@@ -37,12 +37,14 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
             return await next(request, cancellationToken).ConfigureAwait(false);
 
         var meter = ShellMeter.Begin();
+        var run = RunMeter.Begin();
         var started = clock.GetTimestamp();
         var result = await next(request, cancellationToken).ConfigureAwait(false);
         var served = new Served(CallOutcome.Tool(request.Params?.Name), request.Params?.Arguments ?? NoArguments, Answered(result), clock.GetElapsedTime(started))
         {
             Client = request.Server.ClientInfo?.Name ?? CallOutcome.UnknownTool,
             ShellCharacters = Interlocked.Read(ref meter.Value),
+            RepeatedRun = run.Answered,
         };
 
         await KeptAsync(served, current, cancellationToken).ConfigureAwait(false);
@@ -89,6 +91,8 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
             OutputCharacters = served.Answer.Length,
             BaselineCharacters = outcome is CallOutcome.Succeeded ? await BaselineAsync(served, root, cancellationToken).ConfigureAwait(false) : null,
             SurfaceTokens = AdvertisedCost.SurfaceTokens(),
+            RepeatedRunMilliseconds = (long?)served.RepeatedRun?.TotalMilliseconds,
+            RoundTrips = outcome is CallOutcome.Succeeded && !IsPreview(served.Arguments) ? RoundTrips.Avoided(served.Tool, served.Arguments) : 0,
             Findings = Writers.Contains(served.Tool) && !IsPreview(served.Arguments) ? PolicyLines.Read(served.Answer) : [],
             Arguments = Clipped(arguments, current.CapturedCharacters),
             Answer = Clipped(served.Answer, current.CapturedCharacters),
@@ -124,5 +128,7 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
         public required string Client { get; init; }
 
         public required long ShellCharacters { get; init; }
+
+        public required TimeSpan? RepeatedRun { get; init; }
     }
 }

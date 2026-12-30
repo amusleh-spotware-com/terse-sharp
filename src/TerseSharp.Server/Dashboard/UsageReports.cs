@@ -36,6 +36,7 @@ internal static class UsageReports
             Hours = Hours(current, query),
             Latest = [.. current.Calls.Reverse().Take(LatestCalls).Select(entry => ReportParts.Row(entry, query))],
             Repositories = ReportParts.Repositories(current, query),
+            Time = TimeFigures.Report(current, query.SecondsPerTurn),
         };
     }
 
@@ -60,6 +61,7 @@ internal static class UsageReports
         Version = whole.Version,
         Clipped = whole.Arguments.Length < whole.InputCharacters || whole.Answer.Length < whole.OutputCharacters,
         BaselineTokens = whole.BaselineCharacters is { } baseline ? UsageFigures.Estimated(baseline) : null,
+        Time = TimeFigures.One(whole, query.SecondsPerTurn),
     };
 
     public static SessionList Sessions(UsageSnapshot all, UsageQuery query, FrozenSet<string> live) => new(
