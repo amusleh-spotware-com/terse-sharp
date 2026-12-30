@@ -61,8 +61,25 @@ public static partial class ToolGuard
             "DD" => arguments.Where(static token => token.StartsWith("of=", StringComparison.Ordinal)).Select(static token => token[3..]),
             "SED" when Rewrites("sed", command) => Edited(arguments),
             "PERL" when Array.Exists(command, PerlInPlace) => Edited(arguments),
+            "SORT" => Sorted(arguments),
+            "SPONGE" => BeforeRedirects(arguments).Where(static token => !token.StartsWith('-')),
             _ => WriterOperands(command),
         };
+    }
+
+    private static IEnumerable<string> Sorted(string[] arguments) => arguments.Index()
+        .Select(entry => SortedInto(entry.Item, entry.Index + 1 < arguments.Length ? arguments[entry.Index + 1] : string.Empty))
+        .OfType<string>();
+
+    private static string? SortedInto(string option, string next)
+    {
+        if (option.StartsWith("--o", StringComparison.Ordinal))
+            return option.IndexOf('=') is > 0 and var equals ? option[(equals + 1)..] : next;
+
+        if (option is not ['-', not '-', ..] || option.AsSpan().IndexOfAny("oktST") is not (> 0 and var at) || option[at] is not 'o')
+            return null;
+
+        return at + 1 < option.Length ? option[(at + 1)..] : next;
     }
 
     private static IEnumerable<string> Edited(string[] arguments)

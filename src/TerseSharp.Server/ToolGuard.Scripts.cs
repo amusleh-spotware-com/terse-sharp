@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.RegularExpressions;
 
 namespace TerseSharp.Server;
 
@@ -13,10 +14,28 @@ public static partial class ToolGuard
         if (segment.AsSpan().ContainsAny(AwkCalls) || Array.Exists(command, LoadsAwk))
             return false;
 
-        var print = segment.AsSpan().IndexOf("print", StringComparison.Ordinal);
+        var code = AwkCode(segment).AsSpan();
+        var print = code.IndexOf("print", StringComparison.Ordinal);
 
-        return print < 0 || !segment.AsSpan(print).ContainsAny(QuotedGreater, '|');
+        return print < 0 || !code[print..].ContainsAny(QuotedGreater, '|');
     }
+
+    private static string AwkCode(string segment)
+    {
+        var parts = segment.Split('\'');
+
+        if (parts is not [var before, var program, var after] || program.AsSpan().ContainsAny("/#>") || (before + after).Contains('"'))
+            return segment;
+
+        var code = AwkText().Replace(program, " ");
+
+        return code.Contains('"') ? segment : code;
+    }
+
+    [GeneratedRegex("""
+        "(?:\\.|[^"\\])*"
+        """)]
+    private static partial Regex AwkText();
 
     private static bool LoadsAwk(string token) => token is ['-', 'f' or 'i' or 'E' or 'l', ..] or ['-', '-', _, ..];
 

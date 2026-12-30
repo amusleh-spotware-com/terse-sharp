@@ -7,12 +7,13 @@ public static partial class ToolGuard
     internal const char QuotedLess = '\uE002';
     internal const char QuotedGreater = '\uE003';
     internal const char Clobber = '\uE004';
+    internal const char BothStreams = '\uE005';
 
     private const char EscapedDoubleQuote = '\uE000';
     private const char EscapedSingleQuote = '\uE001';
 
-    private static readonly SearchValues<char> Shelters = SearchValues.Create("\uE000\uE001\uE002\uE003\uE004");
-    private static readonly SearchValues<string> Sheltering = SearchValues.Create(["\"", "'", ">|"], StringComparison.Ordinal);
+    private static readonly SearchValues<char> Shelters = SearchValues.Create("\uE000\uE001\uE002\uE003\uE004\uE005");
+    private static readonly SearchValues<string> Sheltering = SearchValues.Create(["\"", "'", ">|", ">&"], StringComparison.Ordinal);
 
     private static string Sheltered(string command)
     {
@@ -32,10 +33,17 @@ public static partial class ToolGuard
     {
         ('\0', '<') when Opening(command, index) is { } heredoc => (quote, heredoc.Closed - 1),
         (not '\'', '\\') => (quote, ShelterEscape(text, index + 1, quote)),
-        ('\0', '>') when command.AsSpan(index) is ['>', '|', ..] => (quote, ShelterAs(text, index + 1, Clobber)),
+        ('\0', '>') when Attached(command.AsSpan(index + 1)) is not '\0' and var attached => (quote, ShelterAs(text, index + 1, attached)),
         (not '\0', '<') => (quote, ShelterAs(text, index, QuotedLess)),
         (not '\0', '>') => (quote, ShelterAs(text, index, QuotedGreater)),
         var (_, current) => (Quote(quote, current), index),
+    };
+
+    private static char Attached(ReadOnlySpan<char> rest) => rest switch
+    {
+        ['|', ..] => Clobber,
+        ['&', .. var target] when target.TrimStart(' ') is [not ((>= '0' and <= '9') or '-'), ..] => BothStreams,
+        _ => '\0',
     };
 
     private static int ShelterEscape(char[] text, int index, char quote) => (index < text.Length ? text[index] : '\0', quote) switch
@@ -68,5 +76,6 @@ public static partial class ToolGuard
             .Replace(EscapedSingleQuote, '\'')
             .Replace(QuotedLess, '<')
             .Replace(QuotedGreater, '>')
-            .Replace(Clobber, '|');
+            .Replace(Clobber, '|')
+            .Replace(BothStreams, '&');
 }

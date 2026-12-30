@@ -28,7 +28,7 @@ public static partial class ToolGuard
     }
 
     private static GuardVerdict Placed(Stage stage, StageDirectory place, string? cwd) =>
-        Denial(stage with { Adrift = place.Adrift, Origin = cwd }, place.Here, false);
+        Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = place.Adrift, Origin = cwd }, place.Here, false);
 
     private static List<Judgement> Judging(List<Pipeline> written, string command, string? cwd)
     {
