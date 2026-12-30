@@ -9,6 +9,12 @@ namespace TerseSharp.Server;
 public sealed record GuardVerdict(bool Denied, string Reason, string? Routing = null, string? Replaces = null, string? Rewrite = null, string? Allowance = null)
 {
     internal string? Nap { get; init; }
+
+    internal GuardWeight Weight { get; init; }
+
+    internal bool Works { get; init; }
+
+    internal bool Advised { get; init; }
 }
 
 public static partial class ToolGuard
@@ -25,12 +31,26 @@ public static partial class ToolGuard
         "get-childitem", "gci", "get-content", "gc", "select-string", "sls",
     ];
 
-    public static GuardVerdict Inspect(string tool, JsonObject input, string? cwd = null, ToolOverrides? overrides = null) =>
-            Respected(Routed(tool, input, cwd), overrides);
+    public static GuardVerdict Inspect(string tool, JsonObject input, string? cwd = null, ToolOverrides? overrides = null)
+    {
+        var outer = session;
+
+        session = cwd is { Length: > 0 } ? cwd : Environment.CurrentDirectory;
+
+        try
+        {
+            return Respected(Routed(tool, input, cwd), overrides);
+        }
+        finally
+        {
+            session = outer;
+        }
+    }
 
     private static GuardVerdict Routed(string tool, JsonObject input, string? cwd) => tool switch
     {
         "Read" or "Write" or "Edit" or "MultiEdit" or "NotebookEdit" => OnPath(tool, Text(input, "file_path")),
+        "Glob" or "Grep" when IsScratch(Text(input, "path")) => Allowed,
         "Glob" => OnPath(tool, Text(input, "pattern")),
         "Grep" => OnGrep(input),
         "Bash" => OnBash(Text(input, "command"), cwd),
@@ -39,10 +59,13 @@ public static partial class ToolGuard
         _ => Allowed,
     };
 
-    private static GuardVerdict Respected(GuardVerdict verdict, ToolOverrides? overrides) =>
-            verdict.Denied && overrides is { Configured: true } configured && !Replaceable(verdict, configured)
-                ? verdict with { Denied = false }
-                : verdict;
+    private static GuardVerdict Respected(GuardVerdict verdict, ToolOverrides? overrides) => verdict switch
+    {
+        { Denied: false, Advised: false } => verdict,
+        _ when overrides is not { Configured: true } configured || Replaceable(verdict, configured) => verdict,
+        { Advised: true } => Allowed,
+        _ => verdict with { Denied = false },
+    };
 
     private static bool Replaceable(GuardVerdict verdict, ToolOverrides overrides)
     {
@@ -138,7 +161,7 @@ public static partial class ToolGuard
         ? new GuardVerdict(true, Reason(tool, path), PathRouting(tool, path), Replacement(tool, path))
         : Allowed;
 
-    private static bool Served(string tool, string path) => Covered(path) && (tool is "Glob" or "Read" || !Untreed(path));
+    private static bool Served(string tool, string path) => Covered(path) && !IsScratch(path) && Reachable(tool, path);
 
     private static GuardVerdict OnGrep(JsonObject input)
     {
@@ -494,7 +517,9 @@ public static partial class ToolGuard
     {
         try
         {
-            return Walk(cwd is { Length: > 0 } ? cwd : Environment.CurrentDirectory);
+            var start = cwd is { Length: > 0 } ? cwd : Environment.CurrentDirectory;
+
+            return ScratchFolder.Holds(start, session) ? null : Walk(start);
         }
         catch (ArgumentException)
         {
@@ -693,7 +718,8 @@ public static partial class ToolGuard
             ["tool"] = Text(root, "tool_name"),
             ["denied"] = verdict.Denied && verdict.Rewrite is not { Length: > 0 },
             ["rewrite"] = verdict.Rewrite,
-            ["standDown"] = !verdict.Denied && verdict.Reason.Length is not 0,
+            ["standDown"] = verdict is { Denied: false, Advised: false, Reason.Length: > 0 },
+            ["advised"] = verdict.Advised,
             ["routing"] = verdict.Routing,
             ["reason"] = verdict.Reason is { Length: > 0 } reason ? reason : null,
             ["allowance"] = verdict.Allowance,
@@ -857,9 +883,12 @@ public static partial class ToolGuard
     {
         var direct = Direct(stage, cwd, compound, unfenceable);
 
-        return direct.Denied || !stage.Text.Contains("$(", StringComparison.Ordinal) || Unresolved(stage.Text)
-            ? direct
-            : Direct(stage with { Text = stage.Text.Replace("$(", " ", StringComparison.Ordinal), Fed = false }, cwd, compound, unfenceable);
+        if (direct.Denied || !stage.Text.Contains("$(", StringComparison.Ordinal) || Unresolved(stage.Text))
+            return Weighed(direct, stage.Text);
+
+        var inner = stage with { Text = stage.Text.Replace("$(", " ", StringComparison.Ordinal), Fed = false };
+
+        return Weighed(Direct(inner, cwd, compound, unfenceable), inner.Text);
     }
 
     private static readonly string[] SleepCommands = ["sleep", "start-sleep"];
@@ -963,15 +992,9 @@ public static partial class ToolGuard
 
     private static GuardVerdict Judged(string pipeline, StageDirectory place, string? origin)
     {
-        foreach (var stage in Stages(pipeline))
-        {
-            var verdict = Denial(stage with { Adrift = place.Adrift, Origin = origin }, place.Here, false);
+        var stages = Stages(pipeline);
 
-            if (verdict.Denied)
-                return verdict;
-        }
-
-        return Allowed;
+        return Combined(stages, Array.ConvertAll(stages, stage => Denial(stage with { Adrift = place.Adrift, Origin = origin }, place.Here, false)));
     }
 
     private static string Rejoined(List<Pipeline> kept)
@@ -1016,6 +1039,7 @@ public static partial class ToolGuard
         {
             Reason = Stripped(dropped, judged.Count),
             Routing = Routes(dropped),
+            Weight = Firmest(dropped.Select(static entry => entry.Verdict)),
             Rewrite = Rejoined(kept.ConvertAll(entry => entry.Pipeline)),
         };
     }
@@ -1028,10 +1052,13 @@ public static partial class ToolGuard
         if (Array.Find(verdicts, static verdict => verdict.Denied) is not { } refused)
             return Unreplaced(Array.Find(verdicts, static verdict => verdict.Allowance is not null)?.Allowance);
 
+        if (Tolerated(judged, verdicts) is { } tolerated)
+            return tolerated;
+
         var (text, placed) = Placing(judged, command, origin);
         var replaced = Array.ConvertAll(verdicts, static verdict => verdict.Denied);
 
-        return refused with { Routing = Rerouted(new Batch(judged, verdicts, replaced, text, placed), command) };
+        return refused with { Routing = Rerouted(new Batch(judged, verdicts, replaced, text, placed), command), Weight = Firmest(verdicts) };
     }
 
     private static JsonObject Denying(GuardVerdict verdict)
@@ -1384,10 +1411,12 @@ public static partial class ToolGuard
         if (Swapped(stage, site, compound, unfenceable) is { } swapped)
             return swapped;
 
-        if (EditedSource(segment, cwd) is { } edited)
+        var scratched = Scratched(segment, cwd);
+
+        if (!scratched && EditedSource(segment, cwd) is { } edited)
             return ShellEdit(segment.Trim(), site.Write(edited), compound, unfenceable);
 
-        if (!Denies(segment, cwd, stage.Fed, stage.Adrift))
+        if (scratched || WritesPlainFile(segment) || !Denies(segment, cwd, stage.Fed, stage.Adrift))
             return Allowance(segment, cwd) is { } allowance ? Allowed with { Allowance = allowance } : Allowed;
 
         return Refusal(segment, site, compound, unfenceable);
@@ -2127,7 +2156,7 @@ public static partial class ToolGuard
             judged.Add(new Judgement(written[index], Judged(written[index].Text, directory, cwd)));
         }
 
-        return judged;
+        return Lightened(judged);
     }
 
     private static bool Unsplittable(List<Judgement> kept, List<Judgement> dropped) =>

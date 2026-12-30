@@ -106,7 +106,7 @@ public sealed class PowerShellGuardTests
     [Fact]
     public void Inspect_ForAPowerShellBatchWithAReplacedPart_DeniesTheWholeCallWithoutARewrite()
     {
-        var verdict = PowerShell("Get-Content src/App/OrderService.cs; npm install");
+        var verdict = PowerShell("dotnet build; npm install");
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
@@ -173,7 +173,7 @@ public sealed class PowerShellGuardTests
 
     private static async Task<DirectoryInfo> TreeAsync()
     {
-        var tree = Directory.CreateTempSubdirectory("terse-ps-tree");
+        var tree = OtherTree.Create("terse-ps-tree-");
 
         await File.WriteAllTextAsync(Path.Combine(tree.FullName, "App.csproj"), "<Project />", TestContext.Current.CancellationToken);
 

@@ -22,7 +22,7 @@ public static partial class ToolGuard
                 : Denial(stage with { Text = Unkeyworded(stage.Text), Adrift = directory.Adrift, Origin = cwd }, directory.Here, compound, unfenceable);
         }
 
-        return verdicts;
+        return Marked(judged, bodies, verdicts);
     }
 
     private static List<Placement> Remaining(Stage[] judged, Placement[] placed, bool[] replaced)

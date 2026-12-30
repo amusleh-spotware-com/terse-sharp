@@ -7,7 +7,7 @@ namespace TerseSharp.UnitTests;
 public sealed class GuardFieldReportTests : IDisposable
 {
     private readonly DirectoryInfo plain = Directory.CreateTempSubdirectory("terse-field-front-");
-    private readonly DirectoryInfo dotnet = Directory.CreateTempSubdirectory("terse-field-backend-");
+    private readonly DirectoryInfo dotnet = OtherTree.Create("terse-field-backend-");
 
     private string Front => plain.FullName.Replace('\\', '/');
 
@@ -169,11 +169,11 @@ public sealed class GuardFieldReportTests : IDisposable
         await BackendProjectAsync();
 
         var body = string.Join('\n', Enumerable.Range(1, 19).Select(line => "print(" + line.ToString(CultureInfo.InvariantCulture) + ") # a line of the script"));
-        var verdict = Bash("cd BACKEND && ls -la openapi docs docs/* | head -40 && git log --oneline -15 && python -I - openapi/v1.json <<'EOF'\n" + body + "\nEOF");
+        var verdict = Bash("cd BACKEND && dotnet build | head -40 && python -I - openapi/v1.json <<'EOF'\n" + body + "\nEOF");
 
         Assert.True(verdict.Denied);
         Assert.Equal(
-            "find_files root=\"" + Backend + "\" globs=[\"openapi\",\"docs\",\"docs/*\"] stamps=true  then  history root=\"" + Backend + "\" maxResults=15"
+            "load_workspace path=\"" + Backend + "\"  then  build project=\"" + Backend + "/Investments.csproj\""
             + "  |  not replaced, keep each && and || condition on the replaced part and re-issue each in Bash as it stands: cd " + Backend + " && python -I - openapi/v1.json <<'EOF' ... (20 more lines, unchanged)",
             verdict.Routing);
     }
@@ -187,7 +187,6 @@ public sealed class GuardFieldReportTests : IDisposable
     [InlineData("cd BACKEND && dotnet build", "load_workspace path=\"BACKEND\"  then  build project=\"BACKEND/Investments.csproj\"")]
     [InlineData("cd src && cat notes.md", "read_text path=\"src/notes.md\"")]
     [InlineData("cd src/TerseSharp.Core && grep -n x notes.md", "search_text query=\"x\" glob=\"src/TerseSharp.Core/notes.md\"")]
-    [InlineData("cd src/TerseSharp.Core && cat > notes.txt", "write_text path=\"src/TerseSharp.Core/notes.txt\" content=\"<the text you were redirecting>\"")]
     public async Task Routing_AfterACdIntoADotNetTree_AddressesTheFileFromTheWorkspace(string command, string routing)
     {
         await BackendProjectAsync();
@@ -199,10 +198,10 @@ public sealed class GuardFieldReportTests : IDisposable
     }
 
     [Theory]
-    [InlineData("grep -q marker README.md && rm -rf build")]
-    [InlineData("cat README.md || rm -rf build")]
-    [InlineData("git status --short | grep -q clean && git push")]
-    [InlineData("git status --short | wc -l; npm test && cat README.md")]
+    [InlineData("dotnet test && rm -rf build")]
+    [InlineData("dotnet build || rm -rf build")]
+    [InlineData("dotnet build | grep -q clean && git push")]
+    [InlineData("dotnet build | wc -l; npm test && cat README.md")]
     public void Guard_ForPartsJoinedByAnAndAnOrOrAPipe_NeverRunsOneWithoutTheOther(string command)
     {
         var verdict = Bash(command);
@@ -213,8 +212,8 @@ public sealed class GuardFieldReportTests : IDisposable
     }
 
     [Theory]
-    [InlineData("grep -q marker README.md && rm -rf build", "rm -rf build")]
-    [InlineData("git status --short | grep -q clean && git push", "git push")]
+    [InlineData("dotnet test && rm -rf build", "rm -rf build")]
+    [InlineData("dotnet build | grep -q clean && git push", "git push")]
     public void Routing_ForALinkGatedOnAReplacedRead_SaysTheRemainderStillDependsOnIt(string command, string remainder)
     {
         var verdict = Bash(command);
@@ -223,8 +222,8 @@ public sealed class GuardFieldReportTests : IDisposable
     }
 
     [Theory]
-    [InlineData("npm test | tail -5; git status --short || echo x", "as it stands: npm test | tail -5  |  echo x")]
-    [InlineData("npm test | tail -5 && git status --short && gh auth status", ": npm test | tail -5 && gh auth status")]
+    [InlineData("npm test | tail -5; dotnet build || echo x", "as it stands: npm test | tail -5  |  echo x")]
+    [InlineData("npm test | tail -5 && dotnet build && gh auth status", ": npm test | tail -5 && gh auth status")]
     public void Routing_ForAPipelineNothingReplaces_ListsItWholeNotStageByStage(string command, string remainder)
     {
         var verdict = Bash(command);
@@ -240,16 +239,16 @@ public sealed class GuardFieldReportTests : IDisposable
         Assert.NotNull(Bash(command));
 
     [Fact]
-    public void PowerShell_ForAMixedBatch_NamesTheSearchCallAndTheStatementsToRunUnchanged()
+    public void PowerShell_ForAMixedBatch_NamesTheCallAndTheStatementsToRunUnchanged()
     {
         var verdict = PowerShell(
             "$s = \"FRONT\"; New-Item -ItemType Directory -Force \"$s\\dectest\" | Out-Null\n"
             + "& \"$s\\nswag-tool\\nswag.exe\" openapi2csclient /output:$s\\dectest\\Client.g.cs\n"
-            + "Select-String -Path \"$s\\dectest\\Client.g.cs\" -Pattern ' FaceValue \\{| Interest \\{' | Select-Object -First 3");
+            + "dotnet build | Select-Object -First 3");
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
-        Assert.Equal("search_regex query=\"(?i) FaceValue \\{| Interest \\{\" glob=\"" + Front + "/dectest/Client.g.cs\"", verdict.Routing);
+        Assert.Equal("build", verdict.Routing);
         Assert.Contains("NOTHING in this PowerShell batch ran", verdict.Reason, StringComparison.Ordinal);
         Assert.Contains("statement 4", verdict.Reason, StringComparison.Ordinal);
         Assert.Contains("3 ('& \"$s\\nswag-tool\\nswag.exe\"", verdict.Reason, StringComparison.Ordinal);
@@ -271,10 +270,10 @@ public sealed class GuardFieldReportTests : IDisposable
     [Fact]
     public void Render_ForADenialNoCallCanBeNamedFor_NeverPrintsAnEmptyCall()
     {
-        var context = JsonNode.Parse(ToolGuard.Render(Bash("cat \"$UNSET_BY_ANYTHING/a.md\"; npm test $(date)")))!["hookSpecificOutput"]!["additionalContext"]!.GetValue<string>();
+        var context = JsonNode.Parse(ToolGuard.Render(Bash("cat \"$UNSET_BY_ANYTHING/a.md\"; echo $(date)")))!["hookSpecificOutput"]!["additionalContext"]!.GetValue<string>();
 
         Assert.DoesNotContain("Call this instead:   ", context, StringComparison.Ordinal);
-        Assert.Contains("npm test $(date)", context, StringComparison.Ordinal);
+        Assert.Contains("echo $(date)", context, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -290,7 +289,7 @@ public sealed class GuardFieldReportTests : IDisposable
 
     [Theory]
     [InlineData("echo \"a \\\" b\" ; git log --oneline -3")]
-    [InlineData("echo \"it's \\\" fine\" && cat README.md && npm test")]
+    [InlineData("echo \"it's \\\" fine\" && dotnet build && npm test")]
     public void Guard_ForAReplacedCommandAfterAStringWithEscapedQuotes_StillDeniesItWithoutARewrite(string command)
     {
         var verdict = Bash(command);

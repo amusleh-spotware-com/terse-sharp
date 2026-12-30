@@ -206,7 +206,7 @@ one tool the same lever is `paths=`, `symbolIds=`, `queries=`, `edits=`, `files=
 too and are covered by the same gate — including later in a compound command
 (`cd src && dotnet test`). A project outside every .NET tree is allowed.
 
-**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A denied command that WRITES routes to `write_text`, not to an outline. A shell write whose only path is a `.cs` or `.csproj` outside every .NET tree (`cat > /tmp/probe/Probe.cs <<'EOF'`) is allowed; a folder that already holds a project counts as a tree. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
+**In a .NET tree the shell text tools are denied even when the command names no `.cs` file** - `grep -rn TODO`, `ls src`, `cat appsettings.json` all have a replacement there. A text command naming no .NET source whose every path operand is OUTSIDE the tree - `tail -5 /tmp/scan.out`, `wc -c ~/notes.md`, `S=<dir outside the tree>; wc -l "$S/f.log"` - is allowed; a `$VAR` assigned earlier, or an exported upper-case path like `$APPDATA`, is expanded first, a Git-Bash `/tmp/...` or `/c/...` path is mapped on Windows, and `.git/` internals are never source; a `$VAR` nothing assigns counts as in the tree. A shell write into .NET source or markup routes to `write_text`; into any other file it runs. The temp folder is outside every tree, a scratch project there included, unless your session works in it. A text tool reading STDIN is untouched (`git branch -a | head -40`). A denial names the replacing call **with your own arguments translated** - `git log --oneline -1` answers `history maxResults=1`.
 
 **`terse install --guard` enforces this.** The hook denies the call and names the tool that
 replaces it: do not run it in `Bash` or `PowerShell` again, nor in `bash -c '...'` or `env -C`. In `docker`,
@@ -227,12 +227,9 @@ check, so never shell out for them - and **`cleanup verify=true fix=ci` is both 
 
 **POLLING BY TOOL is the same breach**: never wait on `TaskOutput`/`TaskList` for a result the harness delivers itself.
 
-**One replaced command no longer kills a batch.** The guard strips those commands, rewrites the
-rest and lets them RUN, naming what it removed (on stderr too) — call the tools for those, do NOT re-run the batch. It
-rewrites only sound shapes: uniform `;`/newline separators, a whole pipeline at a time, and a plain redirect (`>`, `>>`, `2>`, `&>`, `<`) rides with its pipeline; `$NAME`, `${NAME}` and a quoted, terminated heredoc not fed to a shell are opaque words; other heredocs, a target-less redirect and `>&-` fence. `&&`, `||`, a background `&`, a subshell, a substitution, a comment, an unquoted backslash escape, a shell keyword or a read piped past stdout filters (`tee`, `xargs`) is **denied
-whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call
-**and** the unreplaced ones; past 5, when one cannot run alone, or beside a read inside a loop or `if`, only what to leave out.
-Except an `&&` chain whose replaced parts are only reads at its end, piped into stdin filters or not: it runs without them. Joined by `&&`, make those calls only if it succeeded; after a `;` or a new line, make them either way. A remainder of bare `echo`/`printf` framing is denied whole too.
+**One cheap read does not cost you a batch.** Beside a command nothing replaces, `git log`, `git status`, `git diff --stat`, `ls`, `find`, `wc` and a `cat`, `grep` or `sed -n` of a non-.NET file run as written. A read of source or patch text is stripped and the rest RUNS - call the tool named, do NOT re-run the batch - or, where stripping is not sound, runs with a note naming the call for next time.
+`dotnet build`, `test`, `format` and `clean` are stripped from a plain `;` or newline batch; in an `&&` chain, a subshell, a loop or a pipe into another program the command is **denied
+whole** — `NO part of the command ran`; `Call this instead:` names each denied segment's call **and** what to re-issue. So is a batch with a shell write to source, and one made only of replaced reads and `echo` labels.
 
 **A `maxResults=` you pass is taken as your bound.** `search_text`, `search_regex`, `find_files`,
 `changed_files` and `history` still say the cap bit - `2/38 matches truncated` - but never advise

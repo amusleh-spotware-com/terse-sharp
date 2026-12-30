@@ -22,6 +22,6 @@ public static partial class ToolGuard
 
         var unfolded = Straightened(command);
 
-        return Array.Exists(Stages(unfolded), static stage => Containerized(stage.Text)) ? unfolded : null;
+        return unfolded.Length < command.Length ? unfolded : null;
     }
 }

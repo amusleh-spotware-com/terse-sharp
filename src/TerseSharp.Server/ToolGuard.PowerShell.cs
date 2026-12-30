@@ -17,7 +17,12 @@ public static partial class ToolGuard
         var translated = Bashed(command);
         var verdict = OnBash(translated, cwd);
 
-        return verdict.Denied ? InPowerShell(verdict, command, translated, cwd) : verdict;
+        return verdict switch
+        {
+            { Denied: false } => verdict,
+            { Rewrite: { } rest, Weight: not GuardWeight.Firm } when LeavesWork(rest) => Advising([verdict]),
+            _ => InPowerShell(verdict, command, translated, cwd),
+        };
     }
 
     private static GuardVerdict InPowerShell(GuardVerdict whole, string command, string translated, string? cwd)
@@ -49,12 +54,12 @@ public static partial class ToolGuard
             {
                 (true, _) => Unsheltered(judged),
                 (_, true) => PowerShellNap(command),
-                _ => Allowed,
+                _ => judged,
             });
             place = Moving(text) ? Entered(text, place, cwd) : place;
         }
 
-        return verdicts;
+        return verdicts.Exists(static verdict => verdict.Works) ? verdicts.ConvertAll(Lightened) : verdicts;
     }
 
     private static GuardVerdict Batched(List<GuardVerdict> verdicts, List<string> shown, int first)

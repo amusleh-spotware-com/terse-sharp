@@ -415,12 +415,18 @@ If yes, all four hold, in the same commit:
    is installed user-wide and `git status` in a TypeScript repo has no replacement. Since `I549` the
    **shell-text rows carry the same scope test**: a text command naming no .NET source whose every
    path operand resolves outside that tree is allowed, so a `tail` on a temp file is not refused for
-   the cwd's sake. Since `I541` the routing also follows the **direction**: a denied command whose
-   only path operand is its own write-redirect target answers `write_text`, not an outline.
-   **"Denies" means the command does not reach `Bash`, not that the whole call is refused.** In a
-   compound command the guard STRIPS the replaced pipelines and returns `updatedInput` with the
-   remainder — `Denied` stays `true` on the verdict, `Render` chooses the shape. So a new row is
-   still written as a plain denial and needs nothing extra; but **never make the rewrite path wider
+   the cwd's sake. Since `I541` the routing also follows the **direction**: a denied command that
+   writes into .NET source or markup answers `write_text`, not an outline; a shell write to any other
+   file is allowed. A path under the machine's temp folder is outside every tree, a scratch project
+   included, unless the session's own directory lies in that tree (`ScratchFolder`).
+   **A row denies a SINGLE command; a compound one is weighed** (`GuardWeight`). Beside work nothing
+   replaces, a `Cheap` read (`git log`, `ls`, `cat` of a non-.NET file) runs as written. A `Read` of
+   source or patch text and a `Firm` row (a build, a write to source) are STRIPPED: the guard returns
+   `updatedInput` with the remainder — `Denied` stays `true` on the verdict, `Render` chooses the
+   shape. Where that is not sound, a `Read` beside work runs with a note naming the call, and only a
+   `Firm` row, or a command made only of replaced reads, refuses the whole. A new CLI row is `Firm`
+   unless `ToolGuard.Weight` says otherwise; decide it in the same commit. These rules turn a strip or a
+   refusal into "run as written" and never touch the rewrite: **never make the rewrite path wider
    without a fence**. `Fenced` is the whole safety argument: a false negative there hands the user a
    command that means something else, and three review rounds each found one — a `#` comment
    promoting commented-out text, a `\`-escaped separator splitting mid-word, and a trailing `&&`

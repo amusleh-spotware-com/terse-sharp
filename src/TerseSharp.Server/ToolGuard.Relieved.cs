@@ -11,7 +11,7 @@ public static partial class ToolGuard
         Eased(command, cwd, depth) ?? (Unfolded(command) is { } unfolded ? Passing(unfolded, cwd, depth) ?? Eased(unfolded, cwd, depth) : null);
 
     private static GuardVerdict? Eased(string command, string? cwd, int depth) =>
-        Passing(Unwritten(command), cwd, depth) ?? Passing(Unfed(command), cwd, depth);
+        Passing(Unwritten(command), cwd, depth) ?? Passing(Unfed(command), cwd, depth) ?? Passing(Unstored(command), cwd, depth);
 
     private static GuardVerdict? Passing(string? command, string? cwd, int depth) =>
         command is not null && Decided(command, cwd, depth) is { Denied: false } allowed ? allowed : null;

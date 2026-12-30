@@ -8,9 +8,9 @@ public sealed class ToolGuardBindingTests
     private static readonly string Scratch = Path.Combine(Path.GetTempPath(), "terse-guard-scratch").Replace('\\', '/');
 
     [Theory]
-    [InlineData("cat {/tmp/terse-x,/tmp/terse-y/Leak.cs}")]
-    [InlineData("head -n 3 /tmp/terse-x.{txt,cs}")]
-    [InlineData("cat /tmp/terse-{a,b}/{notes.md,Leak.cs}")]
+    [InlineData("cat {~/terse-x,~/terse-y/Leak.cs}")]
+    [InlineData("head -n 3 ~/terse-x.{txt,cs}")]
+    [InlineData("cat ~/terse-{a,b}/{notes.md,Leak.cs}")]
     public void Guard_ForABraceListOneOfWhoseAlternativesIsDotNetSourceOutsideTheTree_DeniesItAsSource(string command)
     {
         var verdict = Judge(command);
@@ -108,7 +108,7 @@ public sealed class ToolGuardBindingTests
     [Fact]
     public void Guard_ForALoopOverAnAssignedVariableLandingInTheTree_DeniesItNamingTheLiteralNotAnUnassignedVariable()
     {
-        var verdict = Judge("S=src; for i in 1 2; do sed -i 's/a/b/' \"$S/r$i.md\"; done; python x & B=$!");
+        var verdict = Judge("S=src; for i in 1 2; do sed -i 's/a/b/' \"$S/r$i.cs\"; done; python x & B=$!");
 
         Assert.True(verdict.Denied);
         Assert.False(ToolGuard.Unjudged(verdict), verdict.Reason);
@@ -116,7 +116,7 @@ public sealed class ToolGuardBindingTests
 
     [Fact]
     public void Guard_ForAStatementAfterACdIntoADirectoryThatDoesNotExist_StillJudgesItInTheTree() =>
-        Assert.True(Judge("cd SCRATCH/terse-no-such-dir && python scan.py > smoke.out; grep -n x smoke.out").Denied);
+        Assert.True(Judge("cd SCRATCH/terse-no-such-dir && python scan.py > smoke.out; dotnet build").Denied);
 
     private static GuardVerdict Judge(string template) =>
         ToolGuard.Inspect("Bash", new JsonObject { ["command"] = template.Replace("SCRATCH", Scratch, StringComparison.Ordinal) }, Fixtures.RepositoryRoot);
@@ -136,7 +136,7 @@ public sealed class ToolGuardBindingTests
     [Fact]
     public void Guard_ForABraceListWhoseSourceAlternativeLiesPastTheExpansionCapOutsideTheTree_DeniesIt()
     {
-        var command = "cd /tmp/terse-x && cat {" + string.Join(',', Enumerable.Range(1, 32).Select(length => new string('a', length))) + ",Leak.c}s";
+        var command = "cd ~/terse-x && cat {" + string.Join(',', Enumerable.Range(1, 32).Select(length => new string('a', length))) + ",Leak.c}s";
 
         Assert.True(Judge(command).Denied, command);
     }
@@ -150,7 +150,7 @@ public sealed class ToolGuardBindingTests
     [Theory]
     [InlineData("S=\"SCRATCH\"\ncat > \"$S/probe.py\" <<'EOF'\nS <\nEOF")]
     [InlineData("S=\"SCRATCH\"\ncat > \"$S/probe.sh\" <<'EOF'\nS <\nEOF\nbash \"$S/probe.sh\"")]
-    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ndotnet build\nEOF")]
     [InlineData("mkdir -p SCRATCH && cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/holder\"\nsleep 5\nEOF\necho WROTE; ls -la SCRATCH/lease.sh")]
     public void Guard_ForAQuotedHeredocWrittenToAFileOutsideTheTree_NeverReadsItsBody(string template)
     {
@@ -160,22 +160,22 @@ public sealed class ToolGuardBindingTests
     }
 
     [Theory]
-    [InlineData("cat > SCRATCH/lease.sh <<EOF\ncat \"$L/$1.lock/x\"\nEOF")]
-    [InlineData("bash <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF")]
-    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nbash SCRATCH/lease.sh")]
-    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ncat \"$L/$1.lock/x\"\nEOF\nSCRATCH/lease.sh take")]
-    [InlineData("S=SCRATCH/r.sh\ncat > \"$S\" <<'EOF'\ncat src/notes.md\nEOF\n\"$S\"")]
-    [InlineData("go() { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\ngo")]
-    [InlineData("function go { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\ngo")]
-    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ncat src/notes.md\nEOF\nsetsid SCRATCH/r.sh")]
-    [InlineData("cat > src/lease.sh <<'EOF'\necho hi\nEOF")]
-    [InlineData("# ; cat > SCRATCH/lease.sh <<'EOF'\ncat README.md\nEOF")]
+    [InlineData("cat > SCRATCH/lease.sh <<EOF\ndotnet build\nEOF")]
+    [InlineData("bash <<'EOF'\ndotnet build\nEOF")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ndotnet build\nEOF\nbash SCRATCH/lease.sh")]
+    [InlineData("cat > SCRATCH/lease.sh <<'EOF'\ndotnet build\nEOF\nSCRATCH/lease.sh take")]
+    [InlineData("S=SCRATCH/r.sh\ncat > \"$S\" <<'EOF'\ndotnet build\nEOF\n\"$S\"")]
+    [InlineData("go() { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ndotnet build\nEOF\ngo")]
+    [InlineData("function go { SCRATCH/r.sh; }\ncat > SCRATCH/r.sh <<'EOF'\ndotnet build\nEOF\ngo")]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ndotnet build\nEOF\nsetsid SCRATCH/r.sh")]
+    [InlineData("cat > src/Lease.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("# ; cat > SCRATCH/lease.sh <<'EOF'\ndotnet build\nEOF")]
     public void Guard_ForAHeredocTheShellExpandsOrRunsOrThatLandsInTheTree_StillDeniesIt(string template) =>
         Assert.True(Judge(template).Denied, template);
 
     [Theory]
-    [InlineData("cat > SCRATCH/r.sh <<'EOF'\nfunction go { cat src/notes.md; }\nEOF")]
-    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ngo() { cat src/notes.md; }\nEOF")]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\nfunction go { dotnet build; }\nEOF")]
+    [InlineData("cat > SCRATCH/r.sh <<'EOF'\ngo() { dotnet build; }\nEOF")]
     public void Guard_ForAFunctionDefinedOnlyInsideAStoredQuotedHeredoc_StillNeverReadsItsBody(string template)
     {
         var verdict = Judge(template);

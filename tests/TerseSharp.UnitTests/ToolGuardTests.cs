@@ -790,7 +790,7 @@ public sealed class ToolGuardTests
         Assert.False(coverage.Complete, NotHermetic(Path.GetTempPath(), coverage.Detail));
         Assert.Contains("git-status=allowed", coverage.Detail, StringComparison.Ordinal);
         Assert.Contains("git-diff=allowed", coverage.Detail, StringComparison.Ordinal);
-        Assert.Contains("read-cs=denied", coverage.Detail, StringComparison.Ordinal);
+        Assert.Contains("read-cs=allowed", coverage.Detail, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -906,12 +906,12 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git add src || git show --stat HEAD" },
+            new JsonObject { ["command"] = "git add src || dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
-        Assert.Contains("git show --stat HEAD", verdict.Reason, StringComparison.Ordinal);
+        Assert.Contains("dotnet build", verdict.Reason, StringComparison.Ordinal);
         Assert.Contains("NO part of the command ran", verdict.Reason, StringComparison.Ordinal);
     }
 
@@ -1051,12 +1051,12 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "echo done > out.txt && git tag --list && gh auth status" },
+            new JsonObject { ["command"] = "echo done > out.txt && dotnet build && gh auth status" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
-        Assert.Contains("history tags=true", verdict.Routing!, StringComparison.Ordinal);
+        Assert.StartsWith("build", verdict.Routing!, StringComparison.Ordinal);
         Assert.Contains("echo done > out.txt && gh auth status", verdict.Routing!, StringComparison.Ordinal);
     }
 
@@ -1120,13 +1120,13 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git add src; git commit -m \"x\"; git show --stat HEAD" },
+            new JsonObject { ["command"] = "git add src; git commit -m \"x\"; dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Equal("git add src; git commit -m \"x\"", verdict.Rewrite);
         Assert.Contains("the rest of it RAN", verdict.Reason, StringComparison.Ordinal);
-        Assert.Contains("'git show --stat HEAD'", verdict.Reason, StringComparison.Ordinal);
+        Assert.Contains("'dotnet build'", verdict.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("NO part of the command ran", verdict.Reason, StringComparison.Ordinal);
     }
 
@@ -1135,10 +1135,10 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git fetch origin; git tag --list; gh auth status" },
+            new JsonObject { ["command"] = "git fetch origin; dotnet build; gh auth status" },
             Fixtures.RepositoryRoot);
 
-        Assert.Equal("history tags=true", verdict.Routing);
+        Assert.Equal("build", verdict.Routing);
         Assert.Equal("git fetch origin; gh auth status", verdict.Rewrite);
     }
 
@@ -1147,7 +1147,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git branch -a; git status --short | head -20" },
+            new JsonObject { ["command"] = "git branch -a; dotnet build | head -20" },
             Fixtures.RepositoryRoot);
 
         Assert.Equal("git branch -a", verdict.Rewrite);
@@ -1158,7 +1158,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git branch -a | head -40; echo mid; git log --oneline -3; git remote -v" },
+            new JsonObject { ["command"] = "git branch -a | head -40; echo mid; dotnet build; git remote -v" },
             Fixtures.RepositoryRoot);
 
         Assert.Equal("git branch -a | head -40; echo mid; git remote -v", verdict.Rewrite);
@@ -1169,7 +1169,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "npm test; git log --oneline -3; npm run lint" },
+            new JsonObject { ["command"] = "npm test; dotnet build; npm run lint" },
             Fixtures.RepositoryRoot);
 
         Assert.Equal("npm test; npm run lint", verdict.Rewrite);
@@ -1189,40 +1189,39 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("for f in a b; do echo hi; done; git log --oneline -3")]
-    [InlineData("git branch -a && git fetch || git log --oneline -3")]
-    [InlineData("cat <<EOF && git log --oneline -3")]
-    [InlineData("sort <<< input && git log --oneline -3")]
-    [InlineData("echo hi > && git log --oneline -3")]
-    [InlineData("echo hi >&- && git log --oneline -3")]
-    [InlineData("echo $(date) && git log --oneline -3")]
-    [InlineData("(echo hi) && git log --oneline -3")]
-    [InlineData("git log --oneline -3 && echo hi & echo bye")]
-    [InlineData("git log --oneline -3 # && echo hi")]
+    [InlineData("for f in a b; do echo hi; done; dotnet build")]
+    [InlineData("git branch -a && git fetch || dotnet build")]
+    [InlineData("cat <<EOF && dotnet build")]
+    [InlineData("sort <<< input && dotnet build")]
+    [InlineData("echo hi > && dotnet build")]
+    [InlineData("echo hi >&- && dotnet build")]
+    [InlineData("echo $(date) && dotnet build")]
+    [InlineData("(echo hi) && dotnet build")]
+    [InlineData("dotnet build && echo hi & echo bye")]
+    [InlineData("dotnet build # && echo hi")]
     [InlineData("cat Foo.cs \\\n  Bar.txt && echo hi")]
-    [InlineData("echo a\\;git log --oneline -3 && echo hi")]
+    [InlineData("echo a\\;dotnet build && echo hi")]
     [InlineData("test -f foo ; dotnet build && rm -rf artifacts")]
-    [InlineData("git log --oneline -3\nnpm test &&\nnpm publish")]
-    [InlineData("git commit -q -F - <<EOF\nsubject\nEOF\ngit log --oneline -3")]
-    [InlineData("git commit -q -F - <<'EOF'\nsubject\ngit log --oneline -3")]
-    [InlineData("bash <<'EOF'\necho hi\nEOF\ngit log --oneline -3")]
-    [InlineData("git log --oneline -3 && npm test ${X:-$(date)}")]
-    [InlineData("git log --oneline -3 && echo $1 && npm test")]
-    [InlineData("git log --oneline -3 && npm test $'a;b'")]
-    [InlineData("git commit -q -F - <<'EOF' && git log --oneline -3\nsubject\nEOF")]
-    [InlineData("python3 - <<'EOF'; git status\nprint(1)\nEOF")]
-    [InlineData("tee notes.md <<'EOF' | git log --oneline -3\nbody\nEOF")]
-    [InlineData("git commit -q -F - <<'EOF'\r\nsubject\r\nEOF\r\ngit log --oneline -3")]
-    [InlineData("cat src/Foo.cs; cp $_ /tmp/x")]
-    [InlineData("git log --oneline -3\necho $LINENO")]
-    [InlineData("git add x && cat README.md 2>/dev/null")]
-    [InlineData("git add x && sed -n 1,5p README.md")]
+    [InlineData("dotnet build\nnpm test &&\nnpm publish")]
+    [InlineData("git commit -q -F - <<EOF\nsubject\nEOF\ndotnet build")]
+    [InlineData("git commit -q -F - <<'EOF'\nsubject\ndotnet build")]
+    [InlineData("bash <<'EOF'\necho hi\nEOF\ndotnet build")]
+    [InlineData("dotnet build && npm test ${X:-$(date)}")]
+    [InlineData("dotnet build && echo $1 && npm test")]
+    [InlineData("dotnet build && npm test $'a;b'")]
+    [InlineData("git commit -q -F - <<'EOF' && dotnet build\nsubject\nEOF")]
+    [InlineData("python3 - <<'EOF'; dotnet build\nprint(1)\nEOF")]
+    [InlineData("tee notes.md <<'EOF' | dotnet build\nbody\nEOF")]
+    [InlineData("git commit -q -F - <<'EOF'\r\nsubject\r\nEOF\r\ndotnet build")]
+    [InlineData("dotnet build; cp $_ /tmp/x")]
+    [InlineData("dotnet build\necho $LINENO")]
+    [InlineData("git add x && dotnet build 2>/dev/null")]
     [InlineData("cd src && cat appsettings.json")]
-    [InlineData("git status && git commit -m x")]
-    [InlineData("git commit -m x || git status")]
-    [InlineData("(git status; git commit -m x)")]
-    [InlineData("grep -q TODO README.md && rm README.md")]
-    [InlineData("npm test & > x.txt; git log --oneline -3")]
+    [InlineData("dotnet test && git commit -m x")]
+    [InlineData("git commit -m x || dotnet test")]
+    [InlineData("(dotnet test; git commit -m x)")]
+    [InlineData("dotnet test && rm README.md")]
+    [InlineData("npm test & > x.txt; dotnet build")]
     public void Guard_ForABatchWhoseShapeCannotBeRewrittenSoundly_DeniesItWhole(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -1257,9 +1256,9 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git stash show --include-untracked --name-only stash@{0}; git status --short", "git stash show --include-untracked --name-only stash@{0}")]
-    [InlineData("git rev-parse HEAD@{1}; git status --short", "git rev-parse HEAD@{1}")]
-    [InlineData("git rev-parse @{u}; git status --short", "git rev-parse @{u}")]
+    [InlineData("git stash show --include-untracked --name-only stash@{0}; dotnet build", "git stash show --include-untracked --name-only stash@{0}")]
+    [InlineData("git rev-parse HEAD@{1}; dotnet build", "git rev-parse HEAD@{1}")]
+    [InlineData("git rev-parse @{u}; dotnet build", "git rev-parse @{u}")]
     public void Guard_ForAGitRevisionCarryingABrace_TreatsItAsOneOpaqueWordAndStripsOnlyTheReplacedPart(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -1365,9 +1364,9 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git status --short && git stash push -u -m \"msg\" -- src/a.cs")]
+    [InlineData("dotnet build && git stash push -u -m \"msg\" -- src/a.cs")]
     [InlineData("dotnet test && git push")]
-    [InlineData("git fetch && git status --short && git pull")]
+    [InlineData("git fetch && dotnet build && git pull")]
     public void Guard_ForAnAndChainCarryingAReplacedLink_DeniesItWholeInsteadOfUngatingTheRest(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -1380,7 +1379,7 @@ public sealed class ToolGuardTests
     [Fact]
     public void Guard_ForASemicolonBatchCarryingAReplacedLink_StillStripsOnlyThatLink()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git stash list; git status --short" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git stash list; dotnet build" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Equal("git stash list", verdict.Rewrite);
@@ -1391,7 +1390,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git branch -a; git log --oneline -3; git remote -v" },
+            new JsonObject { ["command"] = "git branch -a; dotnet build; git remote -v" },
             Fixtures.RepositoryRoot);
 
         var hook = JsonNode.Parse(ToolGuard.Render(verdict))!["hookSpecificOutput"]!.AsObject();
@@ -1399,9 +1398,9 @@ public sealed class ToolGuardTests
         var command = hook["updatedInput"]!["command"]!.GetValue<string>();
 
         Assert.EndsWith("' >&2\ngit branch -a; git remote -v", command, StringComparison.Ordinal);
-        Assert.StartsWith("printf '%s\\n' 'terse guard: part of this command was removed and did NOT run - call instead: history", command, StringComparison.Ordinal);
+        Assert.StartsWith("printf '%s\\n' 'terse guard: part of this command was removed and did NOT run - call instead: build", command, StringComparison.Ordinal);
         Assert.False(hook.ContainsKey("permissionDecision"));
-        Assert.Contains("history", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("build", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1409,7 +1408,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git fetch origin || git log --oneline -3" },
+            new JsonObject { ["command"] = "git fetch origin || dotnet build" },
             Fixtures.RepositoryRoot);
 
         var hook = JsonNode.Parse(ToolGuard.Render(verdict))!["hookSpecificOutput"]!.AsObject();
@@ -1425,13 +1424,13 @@ public sealed class ToolGuardTests
             {
               "tool_name": "Bash",
               "session_id": "s-1",
-              "tool_input": { "command": "git branch -a; git log --oneline -3" }
+              "tool_input": { "command": "git branch -a; dotnet build" }
             }
             """;
 
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git branch -a; git log --oneline -3" },
+            new JsonObject { ["command"] = "git branch -a; dotnet build" },
             Fixtures.RepositoryRoot);
 
         var line = ToolGuard.Entry(payload, verdict);
@@ -1446,12 +1445,12 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "gh run list; cat src\\App\\Notes.txt; git log --oneline -3" },
+            new JsonObject { ["command"] = "gh run list; cat src\\App\\Notes.cs; dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.Equal("gh run list", verdict.Rewrite);
-        Assert.Contains("cat src\\App\\Notes.txt", verdict.Reason, StringComparison.Ordinal);
-        Assert.Contains("git log --oneline -3", verdict.Reason, StringComparison.Ordinal);
+        Assert.Contains("cat src\\App\\Notes.cs", verdict.Reason, StringComparison.Ordinal);
+        Assert.Contains("dotnet build", verdict.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1459,7 +1458,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git log --oneline -3\n\nnpm test\nnpm pack" },
+            new JsonObject { ["command"] = "dotnet build\n\nnpm test\nnpm pack" },
             Fixtures.RepositoryRoot);
 
         Assert.Equal("npm test\nnpm pack", verdict.Rewrite);
@@ -1524,7 +1523,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "git add IMPROVEMENTS.md && git commit -q -F - <<'EOF'\nsubject\nEOF\n&& git status" },
+            new JsonObject { ["command"] = "git add IMPROVEMENTS.md && git commit -q -F - <<'EOF'\nsubject\nEOF\n&& dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
@@ -1820,13 +1819,13 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("echo finished > out.txt; git log --oneline -3", "echo finished > out.txt")]
-    [InlineData("sort < in.txt > out.txt; grep foo out.txt", "sort < in.txt > out.txt")]
-    [InlineData("grep foo src > hits.txt; gh auth status", "gh auth status")]
-    [InlineData("echo a 2> err.txt; git status", "echo a 2> err.txt")]
-    [InlineData("npm test >> all.log; git log --oneline -2", "npm test >> all.log")]
-    [InlineData("npm test &> all.log; git log --oneline -2", "npm test &> all.log")]
-    [InlineData("npm test &>> all.log; git log --oneline -2", "npm test &>> all.log")]
+    [InlineData("echo finished > out.txt; dotnet build", "echo finished > out.txt")]
+    [InlineData("sort < in.txt > out.txt; dotnet test", "sort < in.txt > out.txt")]
+    [InlineData("dotnet build > hits.txt; gh auth status", "gh auth status")]
+    [InlineData("echo a 2> err.txt; dotnet clean", "echo a 2> err.txt")]
+    [InlineData("npm test >> all.log; dotnet build", "npm test >> all.log")]
+    [InlineData("npm test &> all.log; dotnet build", "npm test &> all.log")]
+    [InlineData("npm test &>> all.log; dotnet build", "npm test &>> all.log")]
     public void Guard_ForABatchWithAPlainRedirect_StripsTheReplacedPipelinesAndRunsTheRest(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -1894,7 +1893,6 @@ public sealed class ToolGuardTests
 
     [Theory]
     [InlineData("cat src/App/OrderService.cs > /dev/null")]
-    [InlineData("cat src/App/OrderService.cs > out.txt")]
     public void Inspect_ForAShellReadThatMerelyRedirectsItsOutput_StillNamesTheReadTool(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command });
@@ -1917,7 +1915,7 @@ public sealed class ToolGuardTests
     [Fact]
     public void Inspect_ForAListingRedirectedIntoAFile_NamesFindFilesRatherThanWriteText()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "ls src/App/*.cs > listing.txt" });
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "ls src/App/*.cs > Listing.cs" });
 
         Assert.True(verdict.Denied);
         Assert.DoesNotContain("write_text", verdict.Routing, StringComparison.Ordinal);
@@ -2002,7 +2000,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "echo '=== push'; git push; git show --stat HEAD" },
+            new JsonObject { ["command"] = "echo '=== push'; git push; dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
@@ -2014,7 +2012,7 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect(
             "Bash",
-            new JsonObject { ["command"] = "echo y | gh auth status; git show --stat HEAD" },
+            new JsonObject { ["command"] = "echo y | gh auth status; dotnet build" },
             Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
@@ -2119,7 +2117,6 @@ public sealed class ToolGuardTests
     [InlineData("cat README.md")]
     [InlineData("cat README.md 2>/dev/null")]
     [InlineData("sed -i s/a/b/ notes/todo.md")]
-    [InlineData("cat SCRATCH/notes.log >notes.md")]
     [InlineData("ls \"$(dirname SCRATCH/a.py)\" 2>/dev/null")]
     [InlineData("TOKEN=$(cat README.md 2>/dev/null); echo ok")]
     [InlineData("grep -eTODO README.md SCRATCH/x.log")]
@@ -2181,7 +2178,7 @@ public sealed class ToolGuardTests
     [InlineData("cat \"$S/notes.md\"; S=SCRATCH")]
     [InlineData("echo x || S=SCRATCH; cat \"$S/notes.md\"")]
     [InlineData("S=$(mktemp -d); cat \"$S/notes.md\"")]
-    [InlineData("S=SCRATCH; cat \"$S/OrderService.cs\"")]
+    [InlineData("S=~/terse-guard-probe; cat \"$S/OrderService.cs\"")]
     public void Inspect_ForAVariableThatDoesNotSoundlyExpandOutsideTheTree_StillDeniesTheRead(string template)
     {
         var root = Path.GetDirectoryName(typeof(ToolGuardTests).Assembly.Location)!;
@@ -2205,7 +2202,7 @@ public sealed class ToolGuardTests
 
     [Theory]
     [InlineData("F=src/App/OrderService.cs; echo x.cs; cat \"$F\"")]
-    [InlineData("F=src/App/OrderService.cs; git add src/App/Other.cs; cat \"$F\"")]
+    [InlineData("F=src/App/OrderService.cs; echo src/App/Other.cs; cat \"$F\"")]
     [InlineData("F=src/App/OrderService.cs; echo src/App/OrderService.cs ; cat \"$F\"")]
     public void Inspect_ForAVariableHoldingDotNetSourceBesideAnotherSourceToken_StillDeniesTheRead(string command)
     {
@@ -2360,7 +2357,7 @@ public sealed class ToolGuardTests
 
     [Theory]
     [InlineData("true & cat \"src/TerseSharp.Core/Result.cs\"")]
-    [InlineData("npm start & git status")]
+    [InlineData("npm start & dotnet build")]
     [InlineData("for f in src/TerseSharp.Core/*.cs; do cat \"$f\"; done")]
     [InlineData("for f in src/TerseSharp.Core/*.cs; do head -5 ${f}; done")]
     [InlineData("if true; then cat src/TerseSharp.Core/Result.cs; fi")]
@@ -2408,7 +2405,7 @@ public sealed class ToolGuardTests
     {
         const string Commit = "git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three && four | five\nEOF";
 
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add src/A.cs && " + Commit + "\ngit log --oneline -3\nnpm test" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add src/A.cs && " + Commit + "\ndotnet build\nnpm test" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Null(verdict.Rewrite);
@@ -2420,7 +2417,7 @@ public sealed class ToolGuardTests
     [InlineData("git add -u && git commit -q -F - <<'EOF'\nfix: guard\n\nls -l src/TerseSharp.Server routes to find_files stamps=true\nEOF")]
     [InlineData("git add -u\ngit commit -q -F - <<'EOF'\nfix: guard\nls -l src routes to find_files stamps=true\ncat CHANGELOG.md\nEOF")]
     [InlineData("git commit -q -F - <<'EOF'\nfix: guard\n\ncat src/App/OrderService.cs\nEOF")]
-    [InlineData("git commit -q -F - <<'EOF'\ngit log --oneline -3\nEOF\nnpm test")]
+    [InlineData("git commit -q -F - <<'EOF'\ndotnet build\nEOF\nnpm test")]
     public void Guard_ForACommandLineInsideASealedHeredocBody_JudgesItAsTextNotAsACommand(string command) =>
         Assert.False(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot).Denied, command);
 
@@ -2431,10 +2428,10 @@ public sealed class ToolGuardTests
     [Fact]
     public void Guard_ForARealReadAfterASealedHeredoc_DeniesOnlyThatRead()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git commit -q -F - <<'EOF'\nfix: guard\n\ncat src/App/OrderService.cs\nEOF\ncat README.md" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git commit -q -F - <<'EOF'\nfix: guard\n\ncat src/App/OrderService.cs\nEOF\ndotnet build" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
-        Assert.StartsWith("read_text path=\"README.md\"", verdict.Routing, StringComparison.Ordinal);
+        Assert.StartsWith("build", verdict.Routing, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -2466,7 +2463,6 @@ public sealed class ToolGuardTests
     [InlineData("(cd 'PLAIN' && true); git status")]
     [InlineData("cd 'PLAIN' | true; wc -l dump.txt")]
     [InlineData("cd 'PLAIN' & git status")]
-    [InlineData("cd 'PLAIN'; cat Foo.cs")]
     public void Guard_ForACdTheGuardCannotFollow_KeepsJudgingTheWorkingDirectory(string template)
     {
         var plain = Directory.CreateTempSubdirectory("terse-guard-cd");
@@ -2626,8 +2622,8 @@ public sealed class ToolGuardTests
 
     [Theory]
     [InlineData("S=SCRATCH; cat src/App/Foo.cs > \"$S/Foo.cs\"")]
-    [InlineData("S=src; cat > \"$S/ws.sh\" <<'EOF'\necho hi\nEOF")]
-    [InlineData("cat > \"$S/ws.sh\" <<'EOF'\necho hi\nEOF\nS=SCRATCH")]
+    [InlineData("S=src; cat > \"$S/Ws.cs\" <<'EOF'\necho hi\nEOF")]
+    [InlineData("cat > \"$S/Ws.cs\" <<'EOF'\necho hi\nEOF\nS=SCRATCH")]
     public void Inspect_ForAHeredocWriteThatStillLandsInsideTheTreeOrNamesSource_StillDeniesIt(string template)
     {
         var root = Path.GetDirectoryName(typeof(ToolGuardTests).Assembly.Location)!;
@@ -2656,10 +2652,10 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git status; npm test ${FLAGS}", "npm test ${FLAGS}")]
-    [InlineData("git status; cp $SRC $DST", "cp $SRC $DST")]
-    [InlineData("git commit -q -F - <<'EOF'\nsubject; body && more\nEOF\ngit status", "git commit -q -F - <<'EOF'\nsubject; body && more\nEOF")]
-    [InlineData("npm pack <<-'END'\n\tdata\n\tEND\ngit status", "npm pack <<-'END'\n\tdata\n\tEND")]
+    [InlineData("dotnet build; npm test ${FLAGS}", "npm test ${FLAGS}")]
+    [InlineData("dotnet build; cp $SRC $DST", "cp $SRC $DST")]
+    [InlineData("git commit -q -F - <<'EOF'\nsubject; body && more\nEOF\ndotnet build", "git commit -q -F - <<'EOF'\nsubject; body && more\nEOF")]
+    [InlineData("npm pack <<-'END'\n\tdata\n\tEND\ndotnet build", "npm pack <<-'END'\n\tdata\n\tEND")]
     public void Guard_ForABatchCarryingAPlainVariableOrAQuotedHeredoc_RewritesIt(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2697,15 +2693,15 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git add x && git commit -m y && git log -1", "git add x && git commit -m y")]
-    [InlineData("git stash push -u -m \"msg\" -- src/a.cs && git status --short", "git stash push -u -m \"msg\" -- src/a.cs")]
-    [InlineData("git fetch && git status --short && git log --oneline -3", "git fetch")]
-    [InlineData("git commit -m y && cat README.md", "git commit -m y")]
-    [InlineData("git add -- src/a.cs && git commit -m \"x\" && git show --stat --oneline HEAD | tail -20", "git add -- src/a.cs && git commit -m \"x\"")]
-    [InlineData("git add a && git commit -m x && git log --oneline -3 | cat", "git add a && git commit -m x")]
-    [InlineData("git add a && git commit -m x && cat CHANGELOG.md | head -5", "git add a && git commit -m x")]
+    [InlineData("git add x && git commit -m y && git diff HEAD~1", "git add x && git commit -m y")]
+    [InlineData("git stash push -u -m \"msg\" -- src/a.cs && git diff", "git stash push -u -m \"msg\" -- src/a.cs")]
+    [InlineData("git fetch && git diff && cat src/A.cs", "git fetch")]
+    [InlineData("git commit -m y && cat src/A.cs", "git commit -m y")]
+    [InlineData("git add -- src/a.cs && git commit -m \"x\" && git show HEAD | tail -20", "git add -- src/a.cs && git commit -m \"x\"")]
+    [InlineData("git add a && git commit -m x && git diff HEAD~1 | cat", "git add a && git commit -m x")]
+    [InlineData("git add a && git commit -m x && cat src/A.cs | head -5", "git add a && git commit -m x")]
     [InlineData("git commit -m y && git diff HEAD~1 | grep -n foo", "git commit -m y")]
-    [InlineData("git add x && git log -1 | head -1", "git add x")]
+    [InlineData("git add x && git show HEAD | head -1", "git add x")]
     [InlineData("git add x && git diff --cached | sed -n '1,5p;$p'", "git add x")]
     [InlineData("git add x && git diff --cached | sed -e 's/window/w x/g' | sort -rn", "git add x")]
     [InlineData("git add x && git diff --cached | cut -d / -f 1 | sort -t : -k 2,2n | uniq -c", "git add x")]
@@ -2721,11 +2717,11 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit show --stat HEAD | tail -4; git status", "git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
-    [InlineData("git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit log --oneline -3", "git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
-    [InlineData("git add x && git commit -m y; git status --short", "git add x && git commit -m y")]
-    [InlineData("git add x && git commit -m y\n\ngit log -1 && git status\n", "git add x && git commit -m y")]
-    [InlineData("npm test &&> x.txt; git log --oneline -3", "npm test &&> x.txt")]
+    [InlineData("git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit show HEAD | tail -4; git diff", "git add a && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
+    [InlineData("git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF\ngit diff", "git add src/A.cs && git commit -F - <<'EOF'\nfix: a; b\n; c\nline two; three\nEOF")]
+    [InlineData("git add x && git commit -m y; git diff", "git add x && git commit -m y")]
+    [InlineData("git add x && git commit -m y\n\ngit show HEAD && git diff\n", "git add x && git commit -m y")]
+    [InlineData("npm test &&> x.txt; git diff", "npm test &&> x.txt")]
     public void Guard_ForReadsAfterAWholeAndChain_RunsTheChainUnchangedAndSaysTheReadsDidNotDependOnIt(string command, string rewrite)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2739,17 +2735,17 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git add x &&\ngit commit -m y\ngit log -1")]
-    [InlineData("git add x && git commit -m y &&\ngit log -1")]
-    [InlineData("git add x && git commit -m y; git status; npm test")]
-    [InlineData("npm run a; git add x && git commit -m y; git status")]
-    [InlineData("git add x && git commit -m y; git diff --cached | tee out.txt")]
-    [InlineData("git add x && git commit -m y; cat README.md > copy.md")]
-    [InlineData("git add x && git status; git log -1")]
-    [InlineData("git add x && git commit -F - <<'EOF'; git log -1\nm\nEOF")]
+    [InlineData("git add x &&\ngit commit -m y\ndotnet build")]
+    [InlineData("git add x && git commit -m y &&\ndotnet build")]
+    [InlineData("git add x && git commit -m y; dotnet build; npm test")]
+    [InlineData("npm run a; git add x && git commit -m y; dotnet build")]
+    [InlineData("git add x && git commit -m y; dotnet build | tee out.txt")]
+    [InlineData("git add x && git commit -m y; cat README.md > Copy.cs")]
+    [InlineData("git add x && dotnet test; dotnet build")]
+    [InlineData("git add x && git commit -F - <<'EOF'; dotnet build\nm\nEOF")]
     [InlineData("git add x && git commit -m y; dotnet build")]
-    [InlineData("git add x && sleep 5; git log -1")]
-    [InlineData("git add x && git commit -m y & git log -1")]
+    [InlineData("git add x && sleep 5; dotnet build")]
+    [InlineData("git add x && git commit -m y & dotnet build")]
     public void Guard_ForAnAndChainFollowedByMoreThanPlainReadsOrLeftOpenAtALineEnd_StillDeniesItWhole(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2762,19 +2758,19 @@ public sealed class ToolGuardTests
     [Fact]
     public void Render_ForAnAndChainWithATrailingRead_EmitsTheChainWithoutItAndNamesTheCall()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && git commit -m y && git log -1" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && git commit -m y && git diff HEAD~1" }, Fixtures.RepositoryRoot);
 
         var hook = JsonNode.Parse(ToolGuard.Render(verdict))!["hookSpecificOutput"]!.AsObject();
 
         Assert.EndsWith("' >&2\ngit add x && git commit -m y", hook["updatedInput"]!["command"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.False(hook.ContainsKey("permissionDecision"));
-        Assert.Contains("history maxResults=1", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("diff_symbols", hook["additionalContext"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Render_ForAnAndChainWithAPipedTrailingRead_EmitsTheChainWithoutItAndNamesHistory()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && git commit -m y && git show --stat --oneline HEAD | tail -20" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && git commit -m y && git show HEAD | tail -20" }, Fixtures.RepositoryRoot);
 
         var hook = JsonNode.Parse(ToolGuard.Render(verdict))!["hookSpecificOutput"]!.AsObject();
 
@@ -2783,11 +2779,11 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("git status && git add x")]
-    [InlineData("git add x && git status --short && git commit -m y")]
+    [InlineData("dotnet test && git add x")]
+    [InlineData("git add x && dotnet test && git commit -m y")]
     [InlineData("git add x && dotnet build")]
-    [InlineData("git add x && sleep 5 && git log -1")]
-    [InlineData("echo hi && git log --oneline -3")]
+    [InlineData("git add x && sleep 5 && dotnet build")]
+    [InlineData("echo hi && dotnet build")]
     public void Guard_ForAnAndChainWhoseReplacedLinkIsNotOnlyATrailingRead_StillDeniesItWhole(string command)
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = command }, Fixtures.RepositoryRoot);
@@ -2910,13 +2906,13 @@ public sealed class ToolGuardTests
     {
         var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && tree -o listing.txt" }, Fixtures.RepositoryRoot);
 
-        Assert.True(verdict.Denied);
+        Assert.False(verdict.Denied);
         Assert.Null(verdict.Rewrite);
     }
 
     [Fact]
-    public void Guard_ForAnAndChainEndingInAPlainTree_StillRunsWithoutIt() =>
-        Assert.Equal("git add x", ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && tree src" }, Fixtures.RepositoryRoot).Rewrite);
+    public void Guard_ForAnAndChainEndingInAPlainTree_RunsItAsWritten() =>
+        Assert.False(ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && tree src" }, Fixtures.RepositoryRoot).Denied);
 
     [Theory]
     [InlineData("git diff --output=x.patch")]
@@ -3018,16 +3014,16 @@ public sealed class ToolGuardTests
     [Fact]
     public void Guard_ForAHeredocWriteAfterALiteralCdIntoTheTree_RoutesToWriteTextWithTheCdResolvedPath()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cd src && cat > notes.txt <<'EOF'\nbody line\nEOF\nnpm test" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "cd src && cat > Notes.cs <<'EOF'\nbody line\nEOF\nnpm test" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
-        Assert.StartsWith("write_text path=\"src/notes.txt\"", verdict.Routing, StringComparison.Ordinal);
+        Assert.StartsWith("write_text path=\"src/Notes.cs\"", verdict.Routing, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Guard_ForADeniedCompoundCarryingAHeredoc_ListsItsBodyWithTheSegmentThatOpenedIt()
     {
-        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF\ncat src/App/OrderService.cs\nnpm test" }, Fixtures.RepositoryRoot);
+        var verdict = ToolGuard.Inspect("Bash", new JsonObject { ["command"] = "git add x && python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF\ndotnet build\nnpm test" }, Fixtures.RepositoryRoot);
 
         Assert.True(verdict.Denied);
         Assert.Contains("python3 - <<'EOF'\nimport os\nfor n in range(3): print(n)\nEOF", verdict.Routing, StringComparison.Ordinal);
@@ -3099,7 +3095,7 @@ public sealed class ToolGuardTests
     [Fact]
     public async Task Inspect_ForAReadAfterACdIntoAnotherDotNetTreeThroughAnAssignedVariable_NamesTheResolvedPathInsteadOfCallingItUnassigned()
     {
-        var scratch = Directory.CreateTempSubdirectory("terse-guard-warm");
+        var scratch = OtherTree.Create("terse-guard-warm-");
 
         try
         {
@@ -3139,7 +3135,7 @@ public sealed class ToolGuardTests
     }
 
     [Theory]
-    [InlineData("find \"SCRATCH\" -name \"*.cs\"")]
+    [InlineData("find ~/terse-guard-probe -name \"*.cs\"")]
     [InlineData("find src -name \"*.trx\"")]
     [InlineData("find \"SCRATCH\" -iname \"*.log\" -newer src/notes.md")]
     [InlineData("find -name \"*.trx\"")]
@@ -3178,7 +3174,7 @@ public sealed class ToolGuardTests
     [InlineData("TERSE_GUARD_LOOP_SCRATCH2+=/../src; for f in \"$TERSE_GUARD_LOOP_SCRATCH2/notes.md\"; do cat \"$f\"; done")]
     public void Inspect_ForALoopOverAnExportedVariableThatNamesSourceIsReassignedOrAlsoWalksTheTree_StillDeniesIt(string command)
     {
-        Environment.SetEnvironmentVariable("TERSE_GUARD_LOOP_SCRATCH2", Path.Combine(Path.GetTempPath(), "terse-guard-scratch"));
+        Environment.SetEnvironmentVariable("TERSE_GUARD_LOOP_SCRATCH2", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "terse-guard-probe"));
 
         try
         {

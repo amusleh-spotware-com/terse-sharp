@@ -12,13 +12,13 @@ public sealed class GuardScopeTests : IDisposable
     public void Dispose() => plain.Delete(recursive: true);
 
     [Theory]
-    [InlineData("git add a.txt && git commit -F - <<'EOF' && git push\nfix: x\n\ncat src/a.cs\nEOF")]
-    [InlineData("git commit -F - <<'EOF' ; git push\nfix: x\n\nls src\nEOF")]
-    [InlineData("git add . && git commit -F - <<'EOF'\nfix: x\n\ncat src/a.cs\nEOF")]
-    [InlineData("git commit -F - <<'EOF' && bash build.sh\nfix: x\n\ncat src/a.cs\nEOF")]
-    [InlineData("git commit -F - <<'EOF' | tail -3\nfix: x\n\ncat src/a.cs\nEOF")]
-    [InlineData("git commit -F - <<'EOF' && git push && echo \"pushed it\"\nfix: x\n\ncat src/a.cs\nEOF")]
-    [InlineData("git commit -F - <<'EOF'\ncat src/a.cs\ndon't '<<' here\nEOF\ngit push")]
+    [InlineData("git add a.txt && git commit -F - <<'EOF' && git push\nfix: x\n\ndotnet build\nEOF")]
+    [InlineData("git commit -F - <<'EOF' ; git push\nfix: x\n\ndotnet test\nEOF")]
+    [InlineData("git add . && git commit -F - <<'EOF'\nfix: x\n\ndotnet build\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && bash build.sh\nfix: x\n\ndotnet build\nEOF")]
+    [InlineData("git commit -F - <<'EOF' | tail -3\nfix: x\n\ndotnet build\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && git push && echo \"pushed it\"\nfix: x\n\ndotnet build\nEOF")]
+    [InlineData("git commit -F - <<'EOF'\ndotnet build\ndon't '<<' here\nEOF\ngit push")]
     [InlineData("git commit -q -F - <<'EOF' && git push\nfix: a quoted '<<' and \"it\"\n\ngit log is served by history; `cat x.cs` too\nEOF")]
     public void Guard_ForAMessageHeredocGitReads_NeverJudgesItsBodyAsCommands(string command)
     {
@@ -28,19 +28,19 @@ public sealed class GuardScopeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("git commit -F - <<'EOF' && cat src/a.cs\nfix: x\nEOF")]
-    [InlineData("git commit -F - <<'EOF' && git push\nfix: x\nEOF\ncat src/a.cs")]
-    [InlineData("git commit -F - <<EOF && git push\n$(cat src/a.cs)\nEOF")]
-    [InlineData("git commit -F - <<'EOF' && bash <<'X'\nfix: x\nEOF\ncat src/a.cs\nX")]
-    [InlineData("bash <<'EOF' && git push\ncat src/a.cs\nEOF")]
-    [InlineData("git stripspace <<'EOF' | bash\ncat src/a.cs\nEOF")]
-    [InlineData("git stripspace <<'EOF' |bash\ncat src/a.cs\nEOF")]
-    [InlineData("git stripspace <<'EOF'|sh\ncat src/a.cs\nEOF")]
-    [InlineData("git stripspace <<'EOF' |&bash\ncat src/a.cs\nEOF")]
-    [InlineData("git stripspace <<'EOF' 2>&1 | sh\ncat src/a.cs\nEOF")]
-    [InlineData("git bisect run bash <<'EOF'\ncat src/a.cs\nEOF")]
-    [InlineData("git submodule foreach sh <<'EOF'\ncat src/a.cs\nEOF")]
-    [InlineData("# ; git commit -F - <<'EOF' && git push\ncat README.md\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && dotnet build\nfix: x\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && git push\nfix: x\nEOF\ndotnet build")]
+    [InlineData("git commit -F - <<EOF && git push\n$(dotnet build)\nEOF")]
+    [InlineData("git commit -F - <<'EOF' && bash <<'X'\nfix: x\nEOF\ndotnet build\nX")]
+    [InlineData("bash <<'EOF' && git push\ndotnet build\nEOF")]
+    [InlineData("git stripspace <<'EOF' | bash\ndotnet build\nEOF")]
+    [InlineData("git stripspace <<'EOF' |bash\ndotnet build\nEOF")]
+    [InlineData("git stripspace <<'EOF'|sh\ndotnet build\nEOF")]
+    [InlineData("git stripspace <<'EOF' |&bash\ndotnet build\nEOF")]
+    [InlineData("git stripspace <<'EOF' 2>&1 | sh\ndotnet build\nEOF")]
+    [InlineData("git bisect run bash <<'EOF'\ndotnet build\nEOF")]
+    [InlineData("git submodule foreach sh <<'EOF'\ndotnet build\nEOF")]
+    [InlineData("# ; git commit -F - <<'EOF' && git push\ndotnet build\nEOF")]
     public void Guard_ForAReadBesideAHeredocOrInOneTheShellRuns_StillDeniesItWhole(string command)
     {
         var verdict = Bash(command);
@@ -71,7 +71,6 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("cd OUT & echo $(date); cat README.md")]
     [InlineData("cd OUT | true; echo $(date); cat README.md")]
     [InlineData("cd OUT-missing; echo $(date); cat README.md")]
-    [InlineData("cd OUT && { cat Foo.cs; }")]
     public void Guard_ForACdInsideAConstructOrOneThatMayNotMoveTheShell_KeepsJudgingInTheTree(string template) =>
         Assert.True(Bash(template).Denied, template);
 
@@ -136,6 +135,7 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("cat > OUT/Probe.csproj <<'EOF'\n<Project Sdk=\"Microsoft.NET.Sdk\" />\nEOF\ncat > OUT/Program.cs <<'EOF'\nSystem.Console.WriteLine(1);\nEOF")]
     [InlineData("mkdir -p OUT/probe && cat > OUT/probe/Probe.cs <<'EOF'\nclass A;\nEOF")]
     [InlineData("cd OUT && cat > Probe.cs <<'EOF'\nclass A;\nEOF")]
+    [InlineData("cd OUT && { cat Foo.cs; }")]
     public void Guard_ForAShellWriteOfDotNetSourceOutsideEveryDotNetTree_AllowsIt(string template)
     {
         var verdict = Bash(template);
@@ -150,30 +150,38 @@ public sealed class GuardScopeTests : IDisposable
     [InlineData("cat > ROOT/src/terse-not-there-yet/A.cs <<'EOF'\nclass A;\nEOF")]
     [InlineData("cat > $TERSE_GUARD_NO_SUCH_VARIABLE/A.cs <<'EOF'\nclass A;\nEOF")]
     [InlineData("cd $TERSE_GUARD_NO_SUCH_VARIABLE; cat > A.cs <<'EOF'\nclass A;\nEOF")]
-    [InlineData("cat > OUT/A.cs <<EOF\n$(cat src/B.cs)\nEOF")]
+    [InlineData("cat > OUT/A.cs <<EOF\n$(dotnet build)\nEOF")]
     public void Guard_ForAShellWriteThatReadsSourceOrMayLandInADotNetTree_StillDeniesIt(string template) =>
         Assert.True(Bash(template).Denied, template);
 
     [Fact]
-    public async Task Guard_ForAShellWriteBesideAScratchProject_DeniesItAndNamesWriteText()
+    public async Task Guard_ForAShellWriteBesideAScratchProject_AllowsIt()
     {
         await File.WriteAllTextAsync(Path.Combine(plain.FullName, "Probe.csproj"), "<Project />", TestContext.Current.CancellationToken);
 
         var verdict = Bash("cat > OUT/Program.cs <<'EOF'\nclass A;\nEOF");
 
-        Assert.True(verdict.Denied);
-        Assert.StartsWith("write_text path=\"" + Outside + "/Program.cs\" force=true", verdict.Routing, StringComparison.Ordinal);
+        Assert.False(verdict.Denied, verdict.Reason);
     }
 
     [Fact]
-    public async Task Guard_ForAWriteBesideAScratchProject_DeniesItAndNamesTheWriteThatWorksThere()
+    public async Task Guard_ForAWriteBesideAProjectOutsideTheTempFolder_DeniesItAndNamesTheWriteThatWorksThere()
     {
-        await File.WriteAllTextAsync(Path.Combine(plain.FullName, "Probe.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        var other = OtherTree.Create("terse-guard-scope-");
 
-        var verdict = Built("Write", Path.Combine(plain.FullName, "Program.cs"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(other.FullName, "Probe.csproj"), "<Project />", TestContext.Current.CancellationToken);
 
-        Assert.True(verdict.Denied);
-        Assert.StartsWith("write_text path=\"", verdict.Routing, StringComparison.Ordinal);
+            var verdict = Built("Write", Path.Combine(other.FullName, "Program.cs"));
+
+            Assert.True(verdict.Denied);
+            Assert.StartsWith("write_text path=\"", verdict.Routing, StringComparison.Ordinal);
+        }
+        finally
+        {
+            other.Delete(recursive: true);
+        }
     }
 
     private GuardVerdict Bash(string template) => ToolGuard.Inspect(

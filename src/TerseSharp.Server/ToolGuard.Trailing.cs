@@ -25,6 +25,7 @@ public static partial class ToolGuard
         {
             Reason = Anded(dropped[0]) ? Suffixed(dropped, total) : Followed(dropped, total),
             Routing = Routes(dropped),
+            Weight = Firmest(dropped.Select(static entry => entry.Verdict)),
             Rewrite = Rejoined(kept.ConvertAll(static entry => entry.Pipeline)),
         };
     }

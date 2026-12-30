@@ -29,19 +29,40 @@ public static partial class ToolGuard
     {
         var stages = Detached(Stages(wrapping.Text));
         var bodies = Opaque(stages, Embodied(stages, wrapping.Text));
+        var refusals = Refusals(stages, bodies, wrapping);
+
+        if (Refusing(refusals) is not (>= 0 and var at) || refusals[at] is not { } refused)
+            return null;
+
+        if (refused.Weight is not GuardWeight.Firm && HasWork(Verdicts(stages, wrapping.Text, wrapping.Cwd), refusals))
+            return null;
+
+        return Whole(refused, stages[at], stages.Count(static stage => !stage.Fed) > 1);
+    }
+
+    private static int Refusing(GuardVerdict?[] refusals) =>
+        Array.FindIndex(refusals, static refusal => refusal is { Weight: GuardWeight.Firm }) is var firm and >= 0
+            ? firm
+            : Array.FindIndex(refusals, static refusal => refusal is not null);
+
+    private static bool HasWork(GuardVerdict[] verdicts, GuardVerdict?[] refusals) =>
+        verdicts.Index().Any(entry => entry.Item.Works && refusals[entry.Index] is null);
+
+    private static GuardVerdict?[] Refusals(Stage[] stages, bool[] bodies, Wrapping wrapping)
+    {
         var directories = Directories(wrapping.Text, wrapping.Cwd, stages.Length);
         var values = Assignments(wrapping.Text);
+        var refusals = new GuardVerdict?[stages.Length];
 
         for (var index = 0; index < stages.Length; index++)
         {
             var place = directories is null ? new StageDirectory(wrapping.Cwd, false) : directories[index];
             var inner = bodies[index] || stages[index].Fed ? null : Inner(stages[index].Text, values);
 
-            if (inner is not null && Enclosed(inner, place, wrapping) is { } refused)
-                return Whole(refused, stages[index], stages.Count(static stage => !stage.Fed) > 1);
+            refusals[index] = inner is null ? null : Enclosed(inner, place, wrapping);
         }
 
-        return null;
+        return refusals;
     }
 
     private static GuardVerdict? Enclosed(string inner, StageDirectory place, Wrapping wrapping)
@@ -51,7 +72,7 @@ public static partial class ToolGuard
 
         var verdict = OnBash(sited, wrapping.Cwd, wrapping.Depth + 1);
 
-        return verdict.Denied && !IsNap(verdict) ? verdict : null;
+        return verdict is { Denied: true } and not { Rewrite: not null, Weight: not GuardWeight.Firm } && !IsNap(verdict) ? verdict : null;
     }
 
     private static GuardVerdict Whole(GuardVerdict refused, Stage stage, bool beside)

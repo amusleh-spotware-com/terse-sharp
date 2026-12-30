@@ -9,7 +9,7 @@ public sealed class GuardTargetTests : IDisposable
     private const string OtherBuild = "load_workspace path=\"OTHER\"  then  build project=\"OTHER/Investments.csproj\"";
 
     private readonly DirectoryInfo plain = Directory.CreateTempSubdirectory("terse-target-front-");
-    private readonly DirectoryInfo dotnet = Directory.CreateTempSubdirectory("terse-target-backend-");
+    private readonly DirectoryInfo dotnet = OtherTree.Create("terse-target-backend-");
 
     public void Dispose()
     {
@@ -95,10 +95,10 @@ public sealed class GuardTargetTests : IDisposable
     [Theory]
     [InlineData("cd PLAIN && dotnet build $TERSE_GUARD_NO_SUCH_VARIABLE")]
     [InlineData("(cd PLAIN); dotnet build")]
-    [InlineData("(cd PLAIN && npm test); cat README.md")]
-    [InlineData("(npm test) || cd PLAIN; cat README.md")]
-    [InlineData("(npm test) | cd PLAIN; cat README.md")]
-    [InlineData("(npm test) && (npm test) && cd PLAIN; cat README.md")]
+    [InlineData("(cd PLAIN && npm test); dotnet build")]
+    [InlineData("(npm test) || cd PLAIN; dotnet build")]
+    [InlineData("(npm test) | cd PLAIN; dotnet build")]
+    [InlineData("(npm test) && (npm test) && cd PLAIN; dotnet build")]
     [InlineData("(cd PLAIN && cat a.txt) > README.md; dotnet build")]
     [InlineData("cd PLAIN && dotnet test --project=SERVED/tests/TerseSharp.UnitTests/TerseSharp.UnitTests.csproj")]
     [InlineData("cd PLAIN && dotnet test --solution:SERVED/TerseSharp.slnx")]

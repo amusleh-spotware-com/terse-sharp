@@ -30,7 +30,7 @@ public sealed class ServerPresenceTests : IDisposable
 
     [Theory]
     [InlineData("cat README.md")]
-    [InlineData("git log --stat -3 | head -80 && git status")]
+    [InlineData("dotnet test | head -80 && git status")]
     [InlineData("dotnet build; npm test")]
     public async Task Judged_WhenEveryRecordedServerIsGone_LetsTheCallThroughAndSaysHowToReconnect(string command)
     {
