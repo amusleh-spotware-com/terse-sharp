@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace TerseSharp.Core;
 
 internal static class SiblingHits
@@ -10,12 +12,14 @@ internal static class SiblingHits
 
     private const long MaxBytes = 512 * 1024;
 
+    private static readonly ConditionalWeakTable<IReadOnlyList<SiblingSolution>, SiblingFile[]> Listed = [];
+
     private static readonly EnumerationOptions Recursive = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
 
     internal static async Task<List<string>> FindAsync(LoadedWorkspace workspace, IReadOnlyList<SiblingSolution> wider, string name, CancellationToken cancellationToken)
     {
         List<string> hits = [with(MaxHits + 1)];
-        var candidates = Candidates(wider).DistinctBy(static candidate => candidate.File, PathBoundary.Comparer).Take(MaxFiles + 1).ToArray();
+        var candidates = Listed.GetValue(wider, static sought => [.. Candidates(sought).DistinctBy(static candidate => candidate.File, PathBoundary.Comparer).Take(MaxFiles + 1)]);
         string[] loose = [.. candidates.Take(MaxFiles).Select(static candidate => candidate.File).Where(file => workspace.Solution.GetDocumentIdsWithFilePath(file).IsEmpty)];
         var naming = (await workspace.Indexes.Words.Loose.NamingAsync(loose, table => table.Named(name), cancellationToken).ConfigureAwait(false)).ToHashSet(PathBoundary.Comparer);
 
@@ -31,11 +35,11 @@ internal static class SiblingHits
         return candidates.Length > MaxFiles && hits.Count < MaxHits ? [.. hits, Stopped(name)] : hits;
     }
 
-    private static IEnumerable<(SiblingSolution Sibling, string Project, string File)> Candidates(IReadOnlyList<SiblingSolution> wider) =>
+    private static IEnumerable<SiblingFile> Candidates(IReadOnlyList<SiblingSolution> wider) =>
         from sibling in wider
         from project in sibling.MissingProjects
         from file in SourceFiles(project)
-        select (sibling, project, file);
+        select new SiblingFile(sibling, project, file);
 
     private static IEnumerable<string> SourceFiles(string project) =>
         Path.GetDirectoryName(project) is { } directory && Directory.Exists(directory)
@@ -73,6 +77,8 @@ internal static class SiblingHits
     private static string Hit(string root, string file, int line, string project, SiblingSolution sibling) => string.Create(
         CultureInfo.InvariantCulture,
         $"HEURISTIC {PositionFormat.Relative(root, file)}:{line}  text match in {Path.GetFileNameWithoutExtension(project)} ({Path.GetFileName(sibling.SolutionPath)}), which is not loaded - verify it");
+
+    private sealed record SiblingFile(SiblingSolution Sibling, string Project, string File);
 
     private static string Stopped(string name) => string.Create(
         CultureInfo.InvariantCulture,

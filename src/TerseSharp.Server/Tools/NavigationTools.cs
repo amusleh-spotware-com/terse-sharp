@@ -656,7 +656,7 @@ public sealed class NavigationTools(ToolContext context, ReplayGate replay)
         if (declaring.Length is 0)
             return string.Empty;
 
-        return await GitRunner.ReadAsync(root, CoChange.LogArguments(declaring), cancellationToken).ConfigureAwait(false) is { IsOk: true, Value: { } log } ? log : string.Empty;
+        return (await GitMemo.ReadAsync(new(root, CoChange.LogArguments(declaring)) { Paths = declaring, IdLines = string.Empty }, cancellationToken).ConfigureAwait(false)).Answer is { IsOk: true, Value: { } log } ? log : string.Empty;
     }
 
     private static string[] Declaring(string root, ISymbol symbol) =>

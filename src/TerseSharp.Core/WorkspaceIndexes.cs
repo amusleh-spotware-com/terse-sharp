@@ -25,6 +25,8 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal InactiveIndex Inactive { get; } = new();
 
+    internal SiblingMemo Siblings { get; } = new();
+
     private readonly TreeLedger tree = new(root);
 
     internal RestoreMemo Restored { get; } = new(root, sync);

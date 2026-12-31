@@ -16,6 +16,14 @@ public static class SiblingSolutions
 
     public static async Task<IReadOnlyList<SiblingSolution>> WiderAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
     {
+        var moment = new SiblingMemo.Moment(workspace.Indexes.TreeTurn(), workspace.Solution.ProjectIds);
+
+        return workspace.Indexes.Siblings.Find(moment)
+            ?? workspace.Indexes.Siblings.Keep(moment, workspace.Root, await ReadWiderAsync(workspace, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task<IReadOnlyList<SiblingSolution>> ReadWiderAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
+    {
         var loaded = workspace.Solution.Projects.Select(project => project.FilePath).OfType<string>().ToHashSet(PathBoundary.Comparer);
         var wider = new List<SiblingSolution>();
 
