@@ -134,7 +134,7 @@ public static class RefactorService
 
         return symbol switch
         {
-            INamedTypeSymbol { ContainingType: not null } nested when (LiftRefusal(nested, targetNamespace) ?? FileTarget.Taken(workspace, document, nested.Name)) is { } refusal => Result.Fail<string>(refusal),
+            INamedTypeSymbol { ContainingType: not null } nested when LiftRefusal(nested, targetNamespace) is { } refusal => Result.Fail<string>(refusal),
             INamedTypeSymbol { ContainingType: not null } nested => await LiftAsync(workspace, nested, (MemberDeclarationSyntax)node, options, cancellationToken).ConfigureAwait(false),
             _ => await RenameNamespaceAsync(workspace, document, targetNamespace, options, cancellationToken).ConfigureAwait(false),
         };

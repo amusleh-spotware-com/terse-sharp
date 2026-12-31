@@ -129,6 +129,28 @@ public sealed class ConfinedBodyTests
     }
 
     [Theory]
+    [InlineData("class", "=> field ?? string.Empty;", "=> field;")]
+    [InlineData("class", "=> field;", "=> field ?? string.Empty;")]
+    [InlineData("class", "{ return field ?? string.Empty; }", "{ return field; }")]
+    [InlineData("record", "=> field ?? string.Empty;", "=> field;")]
+    [InlineData("record", "=> field;", "=> field ?? string.Empty;")]
+    public async Task AGetterThatReadsItsField_InATypeAnotherFileConstructs_CompilesTheProject(string kind, string before, string after)
+    {
+        using var probe = new ImpactProbe()
+            .Core("T.cs", Getter(kind, before))
+            .Core("Made.cs", $"#nullable enable\npublic partial {kind} T(int Count) {{ public int Twice => Count * 2; }}")
+            .Core("Far.cs", "public class Far { }").Core("A.cs", "public class A { }").Core("B.cs", "public class B { }").Core("D.cs", "public class D { }");
+
+        var verdict = await probe.EditedAsync("T.cs", Getter(kind, after));
+
+        Assert.Equal([], Trees(verdict));
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+    }
+
+    private static string Getter(string kind, string body) =>
+        $"#nullable enable\npublic partial {kind} T {{ public string Name {{ get {body} set; }} }}";
+
+    [Theory]
     [InlineData("public class T { public int Get() { return 1; } }")]
     [InlineData("public class T { public int Get() { return 0; } private int Added() => 1; }")]
     public async Task AnEditInACompliantAssembly_CompilesItsOwnDocumentAlone(string after)

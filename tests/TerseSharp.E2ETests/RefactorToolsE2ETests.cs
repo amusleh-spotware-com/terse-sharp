@@ -295,6 +295,28 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
         }
     }
 
+    [Theory]
+    [InlineData("Ledger.cs")]
+    [InlineData("LiftProbe.cs")]
+    public async Task MoveTypeToNamespace_OfANestedType_WhenAFileHasItsName_StaysInItsOwnFile(string host)
+    {
+        const string Other = "namespace Fixture.Trading;\n\npublic sealed class Other;\n";
+
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken, async root =>
+        {
+            var project = Path.Combine(root, "src", "Fixture.Trading");
+
+            await File.WriteAllTextAsync(Path.Combine(project, "Ledger.cs"), Other);
+            await File.WriteAllTextAsync(Path.Combine(project, host), LiftProbeContent);
+        });
+        var path = Path.Combine(solution.ProjectDirectory, host);
+
+        var text = await solution.CallAsync("move_type_to_namespace", new() { ["typeSymbolId"] = "T:Fixture.Trading.LiftProbe.Ledger" });
+
+        Assert.Contains("changedLines=", text, StringComparison.Ordinal);
+        Assert.Contains("\ninternal sealed record Ledger(int Count)", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task MoveTypeToNamespace_ForANestedTypeAndAnotherNamespace_RefusesAndNamesTheFileNamespace()
     {

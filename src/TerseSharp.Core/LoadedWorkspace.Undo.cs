@@ -14,6 +14,7 @@ public sealed partial class LoadedWorkspace
             return NothingToUndo();
         }
 
+        var restored = await CreatedFile.RestoredAsync(Root, entry.Created, cancellationToken).ConfigureAwait(false);
         var undone = await PairedMarkup.LandedAsync(
             this,
             [.. entry.Markup.Select(static revision => revision.Reversed)],
@@ -21,7 +22,7 @@ public sealed partial class LoadedWorkspace
             cancellationToken).ConfigureAwait(false);
 
         return undone is { IsOk: true, Value: { } answer }
-            ? answer + await RetiredAsync(entry, cancellationToken).ConfigureAwait(false)
+            ? answer + restored + await RetiredAsync(entry, cancellationToken).ConfigureAwait(false)
             : undone.Error?.Message ?? NothingToUndo();
     }
 

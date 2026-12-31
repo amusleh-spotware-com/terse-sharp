@@ -39,7 +39,12 @@ internal static class OwnPlan
 
     private static bool MovesOthers(SurfaceDelta delta) => delta.Declared || delta.Members.Exists(IsRunElsewhere);
 
-    private static bool IsRunElsewhere(ChangedMember member) =>
+    private static bool IsRunElsewhere(ChangedMember member) => ReadsItsField(member.Before) || ReadsItsField(member.After) || IsInitializedAnew(member);
+
+    private static bool ReadsItsField(SyntaxNode? member) =>
+        member is PropertyDeclarationSyntax && member.DescendantNodes().Any(static node => node.IsKind(SyntaxKind.FieldExpression));
+
+    private static bool IsInitializedAnew(ChangedMember member) =>
         member is { Before: PropertyDeclarationSyntax { Initializer: { } held }, After: PropertyDeclarationSyntax { Initializer: { } edited } } && !SyntaxFactory.AreEquivalent(held, edited);
 
     private static async Task<SyntaxTree[]?> ReachedAsync(EditedProject project, IReadOnlyList<DocumentId> changed, SurfaceDelta delta, CancellationToken cancellationToken)

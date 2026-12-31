@@ -145,6 +145,26 @@ public sealed class LoadedWorkspaceUndoTests
         Assert.NotEmpty(loaded.Workspace.Solution.GetDocumentIdsWithFilePath(path));
     }
 
+    [Fact]
+    public async Task Undo_WhenTheReplacedFileIsLocked_CanBeRepeatedOnceItIsFree()
+    {
+        const string Parked = "namespace Fixture.Trading;\n\npublic sealed class Parked;\n";
+
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to replace an open file");
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+
+        await File.WriteAllTextAsync(path, Parked, TestContext.Current.CancellationToken);
+        await CreateAsync(loaded, path);
+
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Assert.ThrowsAnyAsync<Exception>(() => loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("reverted the last change\nrestored  ", await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(Parked, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
     private static async Task CreateAsync(TemporaryWorkspace loaded, string path)
     {
         var id = DocumentId.CreateNewId(loaded.Workspace.Solution.Projects.Single().Id);

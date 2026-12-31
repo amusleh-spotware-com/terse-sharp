@@ -45,21 +45,30 @@ internal readonly record struct CreatedFile(string FullPath, string Written, boo
     {
         var told = new StringBuilder();
 
-        foreach (var file in created.Where(static file => File.Exists(file.FullPath)))
+        foreach (var file in created.Where(static file => file.Replaced is null && File.Exists(file.FullPath)))
             told.Append(await file.RetiredAsync(PositionFormat.Relative(root, file.FullPath), cancellationToken).ConfigureAwait(false));
+
+        return told.ToString();
+    }
+
+    public static async Task<string> RestoredAsync(string root, IReadOnlyList<CreatedFile> created, CancellationToken cancellationToken)
+    {
+        var told = new StringBuilder();
+
+        foreach (var file in created)
+        {
+            if (file.Replaced is not { } replaced)
+                continue;
+
+            await AtomicWrite.BytesAsync(file.FullPath, replaced, cancellationToken).ConfigureAwait(false);
+            told.Append("\nrestored  ").Append(PositionFormat.Relative(root, file.FullPath)).Append(" - the edit had replaced it");
+        }
 
         return told.ToString();
     }
 
     private async Task<string> RetiredAsync(string shown, CancellationToken cancellationToken)
     {
-        if (Replaced is { } replaced)
-        {
-            await AtomicWrite.BytesAsync(FullPath, replaced, cancellationToken).ConfigureAwait(false);
-
-            return "\nrestored  " + shown + " - the edit had replaced it";
-        }
-
         var kept = Listed
             ? "its project file lists it by name; delete it with write_text delete=true and take the item out"
             : await FileRetirement.DeleteAsync(FullPath, cancellationToken).ConfigureAwait(false);
