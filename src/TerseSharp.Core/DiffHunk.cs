@@ -38,16 +38,16 @@ public static class DiffParser
         return files;
     }
 
-    public static IReadOnlyDictionary<string, string> NameStatus(string nameStatus)
+    public static IReadOnlyDictionary<string, string> RawStatus(string raw)
     {
         var statuses = new Dictionary<string, string>(32, StringComparer.Ordinal);
 
-        foreach (var line in nameStatus.AsSpan().EnumerateLines())
+        foreach (var line in raw.AsSpan().EnumerateLines())
         {
             var tab = line.IndexOf('\t');
 
-            if (tab > 0)
-                statuses[new string(line[(tab + 1)..].Trim())] = new string(line[..tab].Trim());
+            if (tab > 0 && line[0] is ':')
+                statuses[new string(line[(tab + 1)..].Trim())] = new string(line[(line[..tab].LastIndexOf(' ') + 1)..tab]);
         }
 
         return statuses;

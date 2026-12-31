@@ -8,24 +8,30 @@ public static class DiffSymbolService
 {
     public static async Task<Result<string>> MapAsync(
         LoadedWorkspace workspace,
-        string unifiedDiff,
+        IReadOnlyList<DiffHunk> hunks,
         DiffMapping mapping,
         CancellationToken cancellationToken)
     {
         if (OutlineService.Rejected(mapping.Ids) is { } refusal)
             return refusal;
 
-        var hunks = DiffParser.Hunks(unifiedDiff);
+        var solution = workspace.Solution;
+
+        if (DiffSymbolMemo.Find(hunks, solution, mapping) is { } known)
+            return Result.Ok(known);
+
         var records = new List<DiffRecord>(Math.Min(Math.Max(hunks.Count, 1), 512));
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var group in hunks.GroupBy(hunk => hunk.Path, StringComparer.Ordinal))
-            await AppendFileAsync(workspace, group.Key, group, records, seen, cancellationToken).ConfigureAwait(false);
+            await AppendFileAsync(workspace, group.Key, group, records, seen, mapping.Ids, cancellationToken).ConfigureAwait(false);
 
         var shown = records.GetRange(0, ResultCap.Shown(records.Count, mapping.MaxResults));
         var lines = await DiffRecord.RenderedAsync(workspace, shown, mapping.Ids, cancellationToken).ConfigureAwait(false);
 
-        return Result.Ok(Rendered(lines, records.Count, hunks.Count));
+        var answer = Rendered(lines, records.Count, hunks.Count);
+
+        return Result.Ok(ReferenceEquals(workspace.Solution, solution) ? DiffSymbolMemo.Kept(hunks, solution, mapping, answer) : answer);
     }
 
     private static string Rendered(string[] lines, int total, int hunks)
@@ -51,6 +57,7 @@ public static class DiffSymbolService
         IEnumerable<DiffHunk> hunks,
         List<DiffRecord> records,
         HashSet<string> seen,
+        string ids,
         CancellationToken cancellationToken)
     {
         var document = SourceFile.IsCSharp(path) ? DocumentLookup.Find(workspace, path) : null;
@@ -63,16 +70,22 @@ public static class DiffSymbolService
         }
 
         var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        var isWritten = IsWritten(document, root, ids);
+        var model = isWritten && root is not null ? WrittenReference.ModelOf(root.SyntaxTree) : await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var folded = new List<Folded>();
 
         foreach (var hunk in hunks)
-            Place(folded, records, seen, Declared(root, model, text, path, hunk, cancellationToken), hunk);
+            Place(folded, records, seen, Declared(root, model, text, path, hunk, cancellationToken), hunk, isWritten);
 
         foreach (var entry in folded)
-            records.Add(new DiffRecord(string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}"), entry.Symbol));
+            records.Add(new DiffRecord(string.Create(CultureInfo.InvariantCulture, $"{path}:{string.Join(',', entry.Ranges)}"), entry.Symbol) { Written = isWritten ? document : null });
     }
+
+    private static bool IsWritten(Document document, SyntaxNode? root, string ids) => ids is "short"
+        && !document.Project.TryGetCompilation(out _)
+        && root is CompilationUnitSyntax unit
+        && !unit.Members.Any(static member => member is GlobalStatementSyntax or IncompleteMemberSyntax);
 
     private static void Add(List<DiffRecord> records, HashSet<string> seen, string record)
     {
@@ -128,7 +141,7 @@ public static class DiffSymbolService
         response.Note("for the hunk text these could not map, call " + string.Join(" then ", unmapped.Select(path => "diff_text path=" + path)));
     }
 
-    private static void Place(List<Folded> folded, List<DiffRecord> records, HashSet<string> seen, Mapped mapped, DiffHunk hunk)
+    private static void Place(List<Folded> folded, List<DiffRecord> records, HashSet<string> seen, Mapped mapped, DiffHunk hunk, bool isWritten)
     {
         if (mapped.Symbol is not { } symbol)
         {
@@ -137,7 +150,7 @@ public static class DiffSymbolService
             return;
         }
 
-        var id = SymbolId.From(symbol).Value;
+        var id = isWritten ? WrittenReference.IdentityOf(symbol) : SymbolId.From(symbol).Value;
         var range = string.Create(CultureInfo.InvariantCulture, $"{hunk.Start}-{hunk.End}");
 
         if (folded.Find(entry => string.Equals(entry.Id, id, StringComparison.Ordinal)).Ranges is { } ranges)

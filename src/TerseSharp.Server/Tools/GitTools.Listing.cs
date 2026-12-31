@@ -9,12 +9,11 @@ public sealed partial class GitTools
     private static async Task<Listing> ProbedListingAsync(ListingQuery query, ListingShape shape, CancellationToken cancellationToken)
     {
         var probe = await ProbeAsync(query, cancellationToken).ConfigureAwait(false);
-        var numstat = await TrackedReadAsync(query, "--numstat", probe.Status.Tracked, cancellationToken).ConfigureAwait(false);
-        var status = numstat.Answer.IsOk ? await TrackedReadAsync(query, "--name-status", probe.Status.Tracked, cancellationToken).ConfigureAwait(false) : numstat;
-        var untracked = status.Answer.IsOk ? await UntrackedReadAsync(query, probe.Status.Untracked, cancellationToken).ConfigureAwait(false) : status;
+        var tracked = await TrackedReadAsync(query, probe, cancellationToken).ConfigureAwait(false);
+        var untracked = tracked.Answer.IsOk ? await UntrackedReadAsync(query, probe, cancellationToken).ConfigureAwait(false) : tracked;
 
         return untracked.Answer.IsOk
-            ? new Listing(await RenderAsync(numstat.Answer.Value!, status.Answer.Value!, untracked.Answer.Value!, shape.Exclude, query.Paths, shape.MaxResults, shape.Outside, query.Scope.Staged ? null : Steer(query.BaseRef, query.Paths), shape.Chosen, new ListingRoot(query.Root, query.BaseRef?.Contains("..", StringComparison.Ordinal) is not true), cancellationToken).ConfigureAwait(false), Timed(probe.Read, numstat, status, untracked))
+            ? new Listing(await RenderAsync(tracked.Answer.Value ?? string.Empty, untracked.Answer.Value ?? string.Empty, shape.Exclude, query.Paths, shape.MaxResults, shape.Outside, query.Scope.Staged ? null : Steer(query.BaseRef, query.Paths), shape.Chosen, new ListingRoot(query.Root, query.BaseRef?.Contains("..", StringComparison.Ordinal) is not true), cancellationToken).ConfigureAwait(false), Timed(probe.Read, tracked, Skipped, untracked))
             : new Listing(untracked.Answer.Error!.Render(), default);
     }
 
@@ -23,7 +22,7 @@ public sealed partial class GitTools
 
     private static async Task<Probed> ProbeAsync(ListingQuery query, CancellationToken cancellationToken)
     {
-        if (query.BaseRef is { Length: > 0 })
+        if (query.BaseRef is { Length: > 0 } || query.Scope.Staged)
             return new Probed(StatusProbe.Inconclusive, Skipped);
 
         var read = await GitRunner.ReadQueuedAsync(query.Root, [.. ProbeCommand, query.ListsUntracked ? "--untracked-files=all" : "--untracked-files=no", "--", .. query.Pathspecs], cancellationToken).ConfigureAwait(false);
@@ -31,15 +30,64 @@ public sealed partial class GitTools
         return new Probed(read.Answer.IsOk ? StatusProbe.Parse(read.Answer.Value) : StatusProbe.Inconclusive, read);
     }
 
-    private static async Task<GitRead> TrackedReadAsync(ListingQuery query, string format, bool listed, CancellationToken cancellationToken) =>
-        listed
-            ? await GitRunner.ReadQueuedAsync(query.Root, Arguments([.. query.Scope.Command, format], query.BaseRef, query.Paths), cancellationToken).ConfigureAwait(false)
-            : Skipped;
+    private static async Task<GitRead> TrackedReadAsync(ListingQuery query, Probed probe, CancellationToken cancellationToken)
+    {
+        if (!probe.Status.Tracked)
+            return Skipped;
 
-    private static async Task<GitRead> UntrackedReadAsync(ListingQuery query, bool listed, CancellationToken cancellationToken) =>
-        query.ListsUntracked && listed
-            ? await GitRunner.ReadQueuedAsync(query.Root, [.. OthersCommand, .. query.Pathspecs], cancellationToken).ConfigureAwait(false)
-            : Skipped;
+        return probe.Status.Conclusive
+            ? await GitRunner.ReadQueuedAsync(query.Root, Arguments(query.Command, null, StatusPaths.Changed(probe.Read.Answer.Value) ?? query.Paths), cancellationToken).ConfigureAwait(false)
+            : await GitMemo.ReadAsync(TreeQuestion(query.Root, query.Command, query.BaseRef, query.Paths, query.Tree), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static GitQuestion TreeQuestion(string root, IReadOnlyList<string> command, string? baseRef, IReadOnlyList<string> paths, LoadedWorkspace? tree) =>
+        new(root, Arguments(command, baseRef, paths)) { Reference = baseRef, Paths = paths, ReadsTree = true, Tree = tree };
+
+    private static GitQuestion HistoryQuestion(GitQuestion asked, string? commit, string? baseRef, string? path)
+    {
+        var verb = asked.Arguments.First(static argument => !argument.StartsWith('-'));
+
+        return asked with
+        {
+            Reference = commit is { Length: > 0 } ? commit : baseRef,
+            Paths = path is { Length: > 0 } pathspec ? [pathspec] : [],
+            ListsTags = verb is "for-each-ref",
+            ReadsTree = verb is not ("log" or "for-each-ref") || asked.Arguments.Any(static argument => argument.StartsWith("-S", StringComparison.Ordinal)),
+            Tree = verb is "describe" ? null : asked.Tree,
+            IdLines = string.Empty,
+        };
+    }
+
+    private static GitQuestion DiffQuestion(string root, IReadOnlyList<string> command, string? baseRef, IReadOnlyList<string> paths, LoadedWorkspace? tree)
+    {
+        var asked = TreeQuestion(root, command, baseRef, paths, tree);
+
+        if (baseRef is not { Length: > 0 } || paths.Count > 0)
+            return asked;
+
+        var listing = new ListingQuery(root, baseRef, paths, new ChangeScope(command.Contains("--cached"), Untracked: true)).Command;
+
+        return GitMemo.Known(TreeQuestion(root, listing, baseRef, paths, tree)) is { } known && StatusPaths.Listed(known) is { } changed
+            ? asked with { Narrowed = Arguments(command, baseRef, changed) }
+            : asked;
+    }
+
+    private static async Task<GitRead> UntrackedReadAsync(ListingQuery query, Probed probe, CancellationToken cancellationToken)
+    {
+        if (!query.ListsUntracked || !probe.Status.Untracked)
+            return Skipped;
+
+        return probe.Status.Conclusive && Folder(query.Root) is { } folder && StatusPaths.Untracked(probe.Read.Answer.Value, folder) is { } listed
+            ? new(Result.Ok(listed), TimeSpan.Zero, TimeSpan.Zero)
+            : await GitRunner.ReadQueuedAsync(query.Root, [.. OthersCommand, .. query.Pathspecs], cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string? Folder(string root) => GitPlace.TopOf(root) switch
+    {
+        null => null,
+        var top when Path.GetRelativePath(top, root) is var relative and not "." => relative.Replace('\\', '/'),
+        _ => string.Empty,
+    };
 
     internal readonly record struct GitWait(TimeSpan Probe, TimeSpan Queue);
 
@@ -47,6 +95,10 @@ public sealed partial class GitTools
 
     private readonly record struct ListingQuery(string Root, string? BaseRef, IReadOnlyList<string> Paths, ChangeScope Scope)
     {
+        public LoadedWorkspace? Tree { get; init; }
+
+        public string[] Command => [.. Scope.Command, "--raw", "--numstat"];
+
         public bool ListsUntracked => BaseRef is not { Length: > 0 } && !Scope.Staged && Scope.Untracked;
 
         public IReadOnlyList<string> Pathspecs => Paths.Count is 0 ? WholeTree : Paths;

@@ -383,12 +383,12 @@ public sealed class AnalysisTools(ToolContext context, ReplayGate replay)
         if (baseRef is not { Length: > 0 } reference)
             return (null, null);
 
+        var others = GitRunner.ReadAsync(root, ["--no-optional-locks", "ls-files", "--others", "--exclude-standard"], cancellationToken);
         var diff = await GitRunner.ReadAsync(root, ["diff", "--unified=0", "--no-color", "--relative", "--end-of-options", reference], cancellationToken).ConfigureAwait(false);
+        var untracked = await others.ConfigureAwait(false);
 
         if (!diff.IsOk)
             return (null, diff.Error!);
-
-        var untracked = await GitRunner.ReadAsync(root, ["--no-optional-locks", "ls-files", "--others", "--exclude-standard"], cancellationToken).ConfigureAwait(false);
 
         return untracked.IsOk
             ? (TouchedLines.From(diff.Value!, untracked.Value!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), root, (path, token) => OriginalAsync(root, reference, path, token)), null)

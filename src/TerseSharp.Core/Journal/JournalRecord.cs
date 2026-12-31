@@ -8,6 +8,12 @@ internal readonly record struct JournalRecord(long File, uint Reason, bool IsFol
     private const uint NewName = 0x0000_2000;
     private const uint Link = 0x0010_0000;
 
+    public long Parent { get; init; }
+
+    public bool DeletesAFolder => IsFolder && (Reason & Deleted) is not 0;
+
+    public bool RenamesAFolder => IsFolder && (Reason & (OldName | NewName)) is not 0;
+
     public bool IsClosed => (Reason & Closed) is not 0;
 
     public bool MovesAFolder => IsFolder && (Reason & (Deleted | OldName | NewName | Link)) is not 0;

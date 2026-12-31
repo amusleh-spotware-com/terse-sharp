@@ -25,6 +25,10 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal InactiveIndex Inactive { get; } = new();
 
+    private readonly TreeLedger tree = new(root);
+
+    public TreeTurn? TreeTurn() => tree.Turn();
+
     public XamlResourceGraph Xaml() =>
         xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous, WalkOrder.Of(Paths(), XamlDocument.IsXaml)));
 

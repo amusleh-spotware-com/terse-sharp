@@ -23,6 +23,8 @@ internal sealed class JournalFeed
     public static JournalFeed? Start(string root) =>
         VolumeJournal.Of(root) is { } journal && journal.Tip() is { } tip ? new(journal, tip) : null;
 
+    public FolderPlace Locate(long folder) => journal.Locate(folder);
+
     public IReadOnlyList<JournalRecord>? Take()
     {
         if (journal.Tip() is not { } tip || tip.Journal != position.Journal || tip.Next - position.Next is < 0 or > FarBehind)

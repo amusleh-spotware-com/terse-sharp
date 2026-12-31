@@ -31,8 +31,9 @@ internal static class StagedDeletions
 
     private static async Task<string[]> StagedButDeletedAsync(string root, CancellationToken cancellationToken)
     {
-        var deleted = await GitRunner.ReadAsync(root, ["diff", "--name-only", "--relative", "--diff-filter=D"], cancellationToken).ConfigureAwait(false);
+        var removed = GitRunner.ReadAsync(root, ["diff", "--name-only", "--relative", "--diff-filter=D"], cancellationToken);
         var staged = await GitRunner.ReadAsync(root, ["diff", "--cached", "--name-only", "--relative"], cancellationToken).ConfigureAwait(false);
+        var deleted = await removed.ConfigureAwait(false);
 
         return deleted.IsOk && staged.IsOk ? Intersect(deleted.Value!, staged.Value!) : [];
     }

@@ -512,10 +512,16 @@ public static partial class TextSearchService
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var folded = seen.GetAlternateLookup<ReadOnlySpan<char>>();
         var rows = new List<FileRow>(counts.Count);
+        var last = ReadOnlySpan<char>.Empty;
 
         foreach (var file in files)
         {
             var prefix = Prefix(file.RelativePath, depth);
+
+            if (!prefix.IsEmpty && prefix.SequenceEqual(last))
+                continue;
+
+            last = prefix;
 
             if (prefix.IsEmpty || byPrefix[prefix] is 1)
                 rows.Add(Row(file, stamps));
@@ -535,8 +541,8 @@ public static partial class TextSearchService
         {
             var prefix = Prefix(file.RelativePath, depth);
 
-            if (!prefix.IsEmpty && !byPrefix.TryAdd(prefix, 1))
-                byPrefix[prefix] += 1;
+            if (!prefix.IsEmpty)
+                CollectionsMarshal.GetValueRefOrAddDefault(byPrefix, prefix, out _)++;
         }
 
         return counts;

@@ -5,6 +5,7 @@ namespace TerseSharp.Core;
 internal ref struct JournalPage(ReadOnlySpan<byte> records)
 {
     private const int FileOffset = 8;
+    private const int ParentOffset = 16;
     private const int ReasonOffset = 40;
     private const int AttributesOffset = 52;
 
@@ -14,7 +15,10 @@ internal ref struct JournalPage(ReadOnlySpan<byte> records)
     public readonly JournalRecord Current => new(
         BinaryPrimitives.ReadInt64LittleEndian(remaining[FileOffset..]),
         BinaryPrimitives.ReadUInt32LittleEndian(remaining[ReasonOffset..]),
-        ((FileAttributes)BinaryPrimitives.ReadInt32LittleEndian(remaining[AttributesOffset..]) & FileAttributes.Directory) is not 0);
+        ((FileAttributes)BinaryPrimitives.ReadInt32LittleEndian(remaining[AttributesOffset..]) & FileAttributes.Directory) is not 0)
+    {
+        Parent = BinaryPrimitives.ReadInt64LittleEndian(remaining[ParentOffset..]),
+    };
 
     public readonly JournalPage GetEnumerator() => this;
 
