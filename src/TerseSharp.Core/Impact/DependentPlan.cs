@@ -6,16 +6,18 @@ internal sealed class DependentPlan(EditedProject[] own, EditedProject[] depende
 {
     private const int WholeShare = 4;
 
-    public async Task<ProjectImpact[]> NamedAsync(SurfaceDelta delta, CancellationToken cancellationToken)
+    public Task<ReachedFiles> ReachedAsync(SurfaceDelta delta, CancellationToken cancellationToken) =>
+        ReachedDocuments.OfAsync([.. own, .. dependents], delta, cancellationToken);
+
+    public async Task<ProjectImpact[]> NamedAsync(EditedProject[] projects, ReachedFiles reached, CancellationToken cancellationToken)
     {
-        var reached = await ReachedDocuments.OfAsync([.. own, .. dependents], delta, cancellationToken).ConfigureAwait(false);
-        var impacts = new ProjectImpact?[dependents.Length];
+        var impacts = new ProjectImpact?[projects.Length];
 
         await Parallel.ForAsync(
             0,
-            dependents.Length,
+            projects.Length,
             ParallelWork.Options(cancellationToken),
-            async (index, token) => impacts[index] = await JudgedAsync(dependents[index], reached, token).ConfigureAwait(false)).ConfigureAwait(false);
+            async (index, token) => impacts[index] = await JudgedAsync(projects[index], reached, token).ConfigureAwait(false)).ConfigureAwait(false);
 
         return [.. impacts.OfType<ProjectImpact>()];
     }

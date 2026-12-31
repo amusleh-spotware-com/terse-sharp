@@ -5,7 +5,7 @@ using TerseSharp.Core.Impact;
 
 namespace TerseSharp.UnitTests.Impact.Net;
 
-internal sealed class NetRun(int seed, CancellationToken cancellationToken) : IDisposable
+internal sealed class NetRun(int seed, CancellationToken cancellationToken, bool isJoined = false) : IDisposable
 {
     private const int ChainLength = 25;
 
@@ -57,10 +57,13 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
         if (landed.Count > 0 && random.Next(12) is 0)
             return landed.Pop();
 
-        var drawn = await DrawnAsync(current);
+        var drawn = isJoined && random.Next(3) is 0 ? await RenamedAsync(current) : await DrawnAsync(current);
 
         if (drawn.Edited is { } first && random.Next(6) is 0 && await DrawnAsync(first) is { Edited: { } both } second)
             drawn = new(drawn.Name + " + " + second.Name, both);
+
+        if (isJoined && drawn.Edited is { } lone)
+            drawn = drawn with { Edited = await SpreadAsync(lone) };
 
         if (drawn.Edited is not { } plain)
             return current;
@@ -75,6 +78,38 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
         landed.Push(current);
 
         return edited;
+    }
+
+    private async Task<DrawnEdit> RenamedAsync(Solution current)
+    {
+        var ungenerated = NetRenames.Ungenerated(current);
+        var documents = NetRenames.Authored(ungenerated);
+        var document = documents[random.Next(documents.Length)];
+        var symbols = await NetRenames.DeclaredAsync(document, cancellationToken);
+
+        if (symbols is [])
+            return new(document.Name, Edited: null);
+
+        var symbol = symbols[random.Next(symbols.Length)];
+        var name = random.Next(4) is 0 ? symbols[random.Next(symbols.Length)].Name : symbol.Name + "Anew";
+
+        return new("renamed " + symbol.ToDisplayString() + " to " + name, await NetRenames.RenamedAsync(current, ungenerated, new(symbol, name), cancellationToken));
+    }
+
+    private async Task<Solution> SpreadAsync(Solution edited)
+    {
+        var spread = edited;
+
+        for (var left = random.Next(1, 4); left > 0; left--)
+        {
+            var documents = NetRenames.Authored(spread);
+            var document = documents[random.Next(documents.Length)];
+
+            if (document.FilePath is { } path)
+                spread = NetTexts.Written(spread, path, NetLayer.Touched(await NetTexts.ReadAsync(document), Parsing(document)));
+        }
+
+        return spread;
     }
 
     private async Task<Solution> LayeredAsync(Solution current, Solution edited)
@@ -128,7 +163,7 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
             return new("arrived " + arrived.ReplaceLineEndings(" "), NetTexts.Written(current, NetSolution.PathOf(random.Next(4) is 0 ? "App/New.cs" : "Lib/New.cs"), arrived));
         }
 
-        var documents = current.Projects.SelectMany(static project => project.Documents).Where(static document => document.FilePath?.Contains("Fill", StringComparison.Ordinal) is false).ToArray();
+        var documents = NetRenames.Authored(current);
 
         return await MutatedAsync(current, documents[random.Next(documents.Length)]);
     }
@@ -203,7 +238,7 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken) : ID
 
     private string Scope(ImpactPlan plan)
     {
-        var scope = Reach(plan) + (Array.Exists(plan.Own, static own => own.Whole) ? ", own whole" : ", own in part");
+        var scope = Reach(plan) + (Array.Exists(plan.Own, static own => own.Whole) ? ", own whole" : ", own in part") + (plan.Own.Length > 1 ? ", joined" : string.Empty);
 
         scopes[scope] = scopes.GetValueOrDefault(scope) + 1;
 

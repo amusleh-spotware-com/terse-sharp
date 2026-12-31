@@ -34,27 +34,31 @@ internal static class EditedCompilations
         if (await project.Before.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } before)
             return;
 
-        var compilation = before;
-        DocumentId[] own = [.. changed.Where(id => id.ProjectId == project.After.Id)];
-
-        foreach (var id in own)
-            compilation = Replaced(compilation, await TreeAsync(project.Before, id, cancellationToken).ConfigureAwait(false), await TreeAsync(project.After, id, cancellationToken).ConfigureAwait(false));
-
-        var held = Kept(project);
-
-        held[project.After.Id] = compilation;
-        BySolution.AddOrUpdate(project.After.Solution, held);
-        ExtendedNames.Derive(before, compilation, [.. own.Select(id => (project.After.GetDocument(id) ?? project.Before.GetDocument(id))?.FilePath).OfType<string>()]);
-    }
-
-    private static ConcurrentDictionary<ProjectId, Compilation> Kept(EditedProject project)
-    {
-        if (!BySolution.TryGetValue(project.Before.Solution, out var known))
-            return [];
-
+        var compilation = await ReplacedAsync(before, project, changed, cancellationToken).ConfigureAwait(false);
         var reached = project.Before.Solution.GetProjectDependencyGraph().GetProjectsThatTransitivelyDependOnThisProject(project.Before.Id);
 
-        return new(known.Where(entry => !reached.Contains(entry.Key)));
+        Hold(project, [.. reached], new() { [project.After.Id] = compilation });
+        ExtendedNames.Derive(before, compilation, PathsOf(project, changed));
+    }
+
+    public static async Task<Compilation> ReplacedAsync(Compilation before, EditedProject project, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
+    {
+        var compilation = before;
+
+        foreach (var id in changed.Where(id => id.ProjectId == project.After.Id))
+            compilation = Replaced(compilation, await TreeAsync(project.Before, id, cancellationToken).ConfigureAwait(false), await TreeAsync(project.After, id, cancellationToken).ConfigureAwait(false));
+
+        return compilation;
+    }
+
+    public static string[] PathsOf(EditedProject project, IReadOnlyList<DocumentId> changed) =>
+        [.. changed.Where(id => id.ProjectId == project.After.Id).Select(id => (project.After.GetDocument(id) ?? project.Before.GetDocument(id))?.FilePath).OfType<string>()];
+
+    public static void Hold(EditedProject project, HashSet<ProjectId> reached, Dictionary<ProjectId, Compilation> edited)
+    {
+        var known = BySolution.TryGetValue(project.Before.Solution, out var before) ? before.Where(entry => !reached.Contains(entry.Key) && !edited.ContainsKey(entry.Key)) : [];
+
+        BySolution.AddOrUpdate(project.After.Solution, new(known.Concat(edited)));
     }
 
     public static void Forget(Solution solution) => BySolution.Remove(solution);

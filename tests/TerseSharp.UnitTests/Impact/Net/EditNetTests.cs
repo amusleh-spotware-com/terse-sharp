@@ -40,6 +40,23 @@ public sealed class EditNetTests(ITestOutputHelper output)
         Assert.True(run.Scopes.GetValueOrDefault("named, own in part") + run.Scopes.GetValueOrDefault("project, own in part") > Edits / 10, string.Join(", ", run.Scopes));
     }
 
+    [Theory]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    [InlineData(178)]
+    public async Task ChainsOfEditsAcrossProjects_AreJudgedAsAFullCompileJudgesThem(int seed)
+    {
+        using var run = new NetRun(seed, TestContext.Current.CancellationToken, isJoined: true);
+
+        await run.ChainsAsync(Edits);
+
+        output.WriteLine(string.Join(", ", run.Scopes));
+        Assert.True(run.Mismatches.Count is 0, string.Join('\n', run.Mismatches));
+        Assert.True(run.Scopes.Where(static scope => scope.Key.EndsWith("own in part, joined", StringComparison.Ordinal)).Sum(static scope => scope.Value) > Edits / 20, string.Join(", ", run.Scopes));
+    }
+
     [Fact]
     public async Task TheSeedsAskedFor_FindNoMismatch()
     {
@@ -50,7 +67,7 @@ public sealed class EditNetTests(ITestOutputHelper output)
 
         for (var seed = int.Parse(first, System.Globalization.CultureInfo.InvariantCulture); seed <= int.Parse(last, System.Globalization.CultureInfo.InvariantCulture); seed++)
         {
-            using var run = new NetRun(seed, TestContext.Current.CancellationToken);
+            using var run = new NetRun(seed, TestContext.Current.CancellationToken, isJoined: seed % 2 is 0);
 
             await run.ChainsAsync(Edits);
             output.WriteLine($"seed {seed}: {string.Join(", ", run.Scopes)}");

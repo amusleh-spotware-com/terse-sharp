@@ -23,7 +23,27 @@ internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched,
 
         return own is [var only]
             ? await PlanAsync(only).ConfigureAwait(false)
-            : await ScopedAsync([.. await Task.WhenAll(own.Select(project => SurfaceDeltas.OfAsync(project, change.Changed, generated: true, cancellationToken))).ConfigureAwait(false)], kept: false).ConfigureAwait(false);
+            : await JoinedAsync().ConfigureAwait(false);
+    }
+
+    private async Task<ImpactPlan> JoinedAsync()
+    {
+        var kept = guesses && await PassedReferences.AreDerivedAsync(own, dependents, change.Changed, cancellationToken).ConfigureAwait(false);
+        var deltas = await Task.WhenAll(own.Select(project => SurfaceDeltas.OfAsync(project, change.Changed, !kept, cancellationToken))).ConfigureAwait(false);
+        var plan = await ScopedAsync(deltas, kept).ConfigureAwait(false);
+
+        return kept ? plan.Awaiting(Task.Run(AreRegeneratedAsync, cancellationToken)) : plan;
+    }
+
+    private async Task<bool> AreRegeneratedAsync()
+    {
+        foreach (var project in own)
+        {
+            if (await GeneratedSources.MayChangeAsync(project, change.Changed, cancellationToken).ConfigureAwait(false) && !await HeldGenerators.AreSameAsync(project, cancellationToken).ConfigureAwait(false))
+                return false;
+        }
+
+        return true;
     }
 
     private async Task<ImpactPlan> PlanAsync(EditedProject only)
@@ -49,18 +69,26 @@ internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched,
 
         await new Rebindings(own, [.. own, .. dependents], change.Changed, SurfaceReach.Friends).FollowAsync(delta, cancellationToken).ConfigureAwait(false);
 
-        var judged = kept ? [await OwnPlan.OfAsync(own[0], change.Changed, deltas[0].Inside(), cancellationToken).ConfigureAwait(false)] : Whole(own);
+        var plans = new OwnPlans(own, deltas, change.Changed);
+        var below = kept ? plans.Downstream : [];
+        var judged = kept ? await plans.AloneAsync(cancellationToken).ConfigureAwait(false) : Whole(own);
         var wide = await IsWideAsync(delta).ConfigureAwait(false);
 
-        if (delta.Unseen || (wide && await IsLiteralAsync().ConfigureAwait(false)))
+        if (delta.Unseen || (wide && await IsLiteralAsync([.. dependents, .. below]).ConfigureAwait(false)))
             return new(judged, [], Narrowed: true, judged.Length);
 
-        var passed = guesses && kept && await PassedReferences.ArePassedAsync(own[0], dependents, cancellationToken).ConfigureAwait(false);
-        var reached = new DependentPlan(own, dependents, passed);
+        var passed = guesses && kept && (own.Length > 1 || await PassedReferences.ArePassedAsync(own[0], dependents, cancellationToken).ConfigureAwait(false));
+        var reach = new DependentPlan(own, dependents, passed);
+        var files = wide ? new([]) : await reach.ReachedAsync(delta, cancellationToken).ConfigureAwait(false);
+        var further = wide ? Whole(below) : await reach.NamedAsync(below, files.Without(change.Changed), cancellationToken).ConfigureAwait(false);
 
-        return new(judged, wide ? Whole(dependents) : await reached.NamedAsync(delta, cancellationToken).ConfigureAwait(false), Narrowed: false, own.Length + dependents.Length)
+        return new(
+            await OwnPlans.JoinedAsync(judged, further, cancellationToken).ConfigureAwait(false),
+            wide ? Whole(dependents) : await reach.NamedAsync(dependents, files, cancellationToken).ConfigureAwait(false),
+            Narrowed: false,
+            own.Length + dependents.Length)
         {
-            Regenerated = Task.Run(() => reached.AreRegeneratedAsync(cancellationToken), cancellationToken),
+            Regenerated = Task.Run(() => reach.AreRegeneratedAsync(cancellationToken), cancellationToken),
         };
     }
 
@@ -74,9 +102,9 @@ internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched,
         return delta.Everything;
     }
 
-    private async Task<bool> IsLiteralAsync() =>
+    private async Task<bool> IsLiteralAsync(EditedProject[] observers) =>
         await LiteralEdits.AreInertAsync(own, change.Changed, cancellationToken).ConfigureAwait(false)
-        && await LiteralEdits.AreUnobservedAsync(dependents, cancellationToken).ConfigureAwait(false);
+        && await LiteralEdits.AreUnobservedAsync(observers, cancellationToken).ConfigureAwait(false);
 
     private async Task<bool> HoldsErrorsAsync()
     {

@@ -13,7 +13,7 @@ internal static class HeldGenerators
         if (await project.Before.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } before || await project.After.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } after)
             return false;
 
-        var prompted = await GeneratedSources.IsPromptedAsync(project.Before, cancellationToken).ConfigureAwait(false);
+        var prompted = await GeneratedSources.IsPromptedAsync(project.Before, cancellationToken).ConfigureAwait(false) || await GeneratedSources.IsPromptedAsync(project.After, cancellationToken).ConfigureAwait(false);
         var generated = await GeneratedSources.TreesAsync(project.Before, cancellationToken).ConfigureAwait(false);
         var paths = generated.Select(static tree => tree.FilePath).ToHashSet(StringComparer.Ordinal);
         var driver = await Primed.GetValue(before, compilation => Task.Run(() => Created(project.Before, prompted).RunGenerators(Written(compilation, paths), CancellationToken.None), CancellationToken.None)).WaitAsync(cancellationToken).ConfigureAwait(false);

@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using TerseSharp.Core.CodeRules;
 
 namespace TerseSharp.Core.Impact;
 
@@ -27,6 +28,30 @@ internal static class PassedReferences
         return true;
     }
 
+    public static async Task<bool> AreDerivedAsync(EditedProject[] own, EditedProject[] dependents, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)
+    {
+        var reached = own.Concat(dependents).ToDictionary(static project => project.Before.Id);
+        Dictionary<ProjectId, Compilation> derived = [with(reached.Count)];
+
+        foreach (var project in own[0].Before.Solution.GetProjectDependencyGraph().GetTopologicallySortedProjects(cancellationToken).Where(reached.ContainsKey).Select(id => reached[id]))
+        {
+            if (project.Before.Language is not LanguageNames.CSharp || await project.Before.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } before)
+                return false;
+
+            var edited = await EditedCompilations.ReplacedAsync(before, project, changed, cancellationToken).ConfigureAwait(false);
+
+            if (Passed(project.Before, edited, derived) is not { } after)
+                return false;
+
+            derived[project.Before.Id] = after;
+            ExtendedNames.Derive(before, after, EditedCompilations.PathsOf(project, changed));
+        }
+
+        EditedCompilations.Hold(own[0], [.. reached.Keys], derived);
+
+        return true;
+    }
+
     private static Compilation? Passed(Project project, Compilation compilation, Dictionary<ProjectId, Compilation> passed)
     {
         var renewed = new Dictionary<string, Compilation>(StringComparer.Ordinal);
@@ -36,6 +61,9 @@ internal static class PassedReferences
             if (passed.TryGetValue(reference.ProjectId, out var upstream) && !renewed.TryAdd(upstream.AssemblyName ?? string.Empty, upstream))
                 return null;
         }
+
+        if (renewed.Count is 0)
+            return compilation;
 
         MetadataReference[] references = [.. compilation.ExternalReferences.Select(reference => Renewed(reference, renewed))];
 
