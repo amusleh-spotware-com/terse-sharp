@@ -1,10 +1,9 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core.Impact;
-
-using System.Collections.Immutable;
 
 namespace TerseSharp.Core;
 
