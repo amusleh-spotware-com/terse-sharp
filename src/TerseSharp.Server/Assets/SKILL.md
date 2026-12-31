@@ -469,7 +469,7 @@ value that is not a round-trip UTC timestamp is refused by name. A `retryWith` t
 workspace AND the tool that issued it, so a `replace_symbol` token replayed through `add_member` is
 not recognised. With `toPath=`, `place=prepend` puts the moved section at the top of the target.
 
-**Writes run one at a time, so concurrent edits both land. A write is visible to THIS workspace's next call with no reload** - but another loaded workspace
+**Writes to one workspace run one at a time, so concurrent edits both land. A write is visible to THIS workspace's next call with no reload** - but another loaded workspace
 over the same root, and another terse process, pick it up through their own watcher, so their next
 call may still answer from the pre-write snapshot. The compile gate reads the workspace as it is NOW,
 so two new interdependent `.cs` files land in either order.

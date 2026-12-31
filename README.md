@@ -111,6 +111,7 @@ Every tool call costs the agent about **6.1 seconds** before the tool even runs.
 - **One call, not a chain.** `get_symbol usages=true` says what a symbol is, who uses it and what implements it.
 - **Batches.** 10 files, 25 edits or 10 searches in one call.
 - **Edits that land together.** A new signature and all its callers, in one step.
+- **Milliseconds at any size.** With 161 projects and 36,000 files loaded, `find_usages` takes 11 ms and a text search 15 ms.
 - **Fast tests.** Built once, run in parallel, **38% faster**.
 
 ## 🧪 Ship better code

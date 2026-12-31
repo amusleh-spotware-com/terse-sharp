@@ -28,7 +28,7 @@ keep it private when the solution is.
 ## TerseSharp.Benchmarks
 
 Calls the tools in process on a generated solution of 20 projects and 2,000 files. Run it alone: anything else on the machine moves the times.
-About 15 ms of every symbol tool there is the check of all 2,000 write times, which a server makes on each call up to exactly that size.
+On Windows the change journal proves that no file changed. On Linux and macOS about 15 ms of every symbol tool there is the check of all 2,000 write times.
 
 ```bash
 dotnet run -c Release --project benchmarks/TerseSharp.Benchmarks -- --filter "*SearchText*"
