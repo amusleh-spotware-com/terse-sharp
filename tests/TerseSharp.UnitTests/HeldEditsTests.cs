@@ -46,6 +46,19 @@ public sealed class HeldEditsTests
             "edits= entry 2 corrects no held edit of 'src/A.cs' and carries no newText= to add one",
             HeldEdits.Corrected(Root, [One, new("x", "X", Path: Other)], default, [new("p", Path: "src/A.cs"), new("q", Path: "src/A.cs")]).Error!.Message);
 
+    [Fact]
+    public void Corrected_ForSnippetsOfAFileTheBatchCreates_RewordsTheHeldTextAndStillCreatesIt() =>
+        Assert.Equal(
+            [One, new(null, "ALPHA BETA", Path: "src/New.cs")],
+            Merged([One, new(null, "alpha beta", Path: "src/New.cs")], new FileService.TextEdit("alpha", "ALPHA", Path: "src/New.cs"), new FileService.TextEdit("beta", "BETA", Path: "src/New.cs")));
+
+    [Fact]
+    public void Corrected_ForASnippetTheHeldTextLacks_IsRefusedAndNamesTheFile() =>
+        Assert.Contains(
+            "the text held for 'src/New.cs' did not take every edit",
+            HeldEdits.Corrected(Root, [new(null, "alpha", Path: "src/New.cs")], default, [new("gamma", "x", Path: "src/New.cs")]).Error?.Message,
+            StringComparison.Ordinal);
+
     private static FileService.TextEdit[] Merged(FileService.TextEdit[] held, params FileService.TextEdit[] passed) =>
         HeldEdits.Corrected(Root, held, default, passed).Value!;
 }

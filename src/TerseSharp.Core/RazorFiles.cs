@@ -4,7 +4,17 @@ public sealed record RazorAssets(string? CodeBehind, string? ScopedCss, string? 
 
 public static class RazorFiles
 {
-    private static readonly string[] GeneratedSuffixes = ["_razor.g.cs", "_cshtml.g.cs"];
+    private const string RenderEnding = ".g.cs";
+
+    private const string DeclarationEnding = ".decl.g.cs";
+
+    private static readonly string[] GeneratedSuffixes = ["_razor.g.cs", "_cshtml.g.cs", "_razor.decl.g.cs", "_cshtml.decl.g.cs"];
+
+    public static bool IsDeclarationPart(ReadOnlySpan<char> path) =>
+        path.EndsWith(DeclarationEnding, StringComparison.OrdinalIgnoreCase) && IsGenerated(path);
+
+    public static string RenderPart(string path) =>
+        IsDeclarationPart(path) ? string.Concat(path.AsSpan(0, path.Length - DeclarationEnding.Length), RenderEnding) : path;
 
     public static IEnumerable<string> Enumerate(string root) =>
         WorkspaceFiles.Enumerate(root, RazorDocument.IsRazor).Where(file => !IsGenerated(file));

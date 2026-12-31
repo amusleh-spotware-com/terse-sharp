@@ -75,6 +75,21 @@ public sealed class NavigationToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task GetTypeOutline_ForATypeInTwoFiles_ListsTheMembersOfBothUnderTheirFiles()
+    {
+        foreach (var tool in (string[])["get_type_outline", "get_symbol_source"])
+        {
+            var text = (await server.CallAsync(tool, new() { ["symbolId"] = "T:Fixture.Trading.SplitHandler" })).Replace('\\', '/');
+
+            Assert.Contains("SplitHandler  class public  parts=2\npart src/Fixture.Trading/SplitHandler.Part.cs:3-", text, StringComparison.Ordinal);
+            Assert.Contains("\npart src/Fixture.Trading/SplitHandler.cs:3-", text, StringComparison.Ordinal);
+            Assert.Contains("  SplitHandler.Route(string)  ", text, StringComparison.Ordinal);
+            Assert.Contains("  SplitHandler.Route(int)  ", text, StringComparison.Ordinal);
+            Assert.Contains("  SplitHandler.Dispatch  ", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task GetSymbolSource_OnAMemberWhosePayloadLooksLikeAConfidenceTag_ReturnsItByteForByte()
     {
         var text = await server.CallAsync("get_symbol_source", new() { ["symbolId"] = "SplitHandler.SampleTag" });

@@ -201,7 +201,7 @@ Every tool method is a one-liner delegating to `ToolContext`:
   the binder, so an argument the MCP SDK cannot coerce answers `ERROR InvalidArgument` naming the
   tool's required and accepted parameters instead of `An error occurred invoking 'X'.`
 
-`WorkspaceRegistry` (LRU, default 4) owns the loaded `MSBuildWorkspace`s. `Resolve` hands out a
+`WorkspaceRegistry` (LRU, 4 or one per 4 GB of memory) owns the loaded `MSBuildWorkspace`s. `Resolve` hands out a
 `WorkspaceLease`; an evicted or unloaded workspace is disposed only once the last lease is released,
 so a call in flight never loses its solution. Resolution is deliberate:
 an explicit `workspace` hint, else a path hint that lands inside exactly one root, else the single

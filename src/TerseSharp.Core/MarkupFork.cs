@@ -7,26 +7,40 @@ internal static class MarkupFork
 {
     public static async Task<Solution> WithAsync(Solution solution, string full, string text, CancellationToken cancellationToken)
     {
-        var ids = RazorDocument.IsRazor(full) ? Ids(solution, full) : [];
-
-        if (ids.Length is 0)
+        if (!RazorDocument.IsRazor(full))
             return solution;
 
         var source = SourceText.From(text, await EncodedFile.EncodingAsync(full, cancellationToken).ConfigureAwait(false));
 
-        return ids.Aggregate(solution, (forked, id) => forked.WithAdditionalDocumentText(id, source));
+        return Ids(solution, full) is { Length: > 0 } ids
+            ? ids.Aggregate(solution, (forked, id) => forked.WithAdditionalDocumentText(id, source))
+            : MarkupBirth.ForFile(solution, full, source).Aggregate(solution, static (forked, birth) => birth.AddedTo(forked));
     }
 
     public static bool Holds(Solution solution, string full) => Ids(solution, full).Length > 0;
 
-    public static async Task<bool> AdoptAsync(LoadedWorkspace workspace, string full, string text, CancellationToken cancellationToken)
+    public static async Task<bool> AdoptAsync(LoadedWorkspace workspace, string full, string text, CancellationToken cancellationToken) =>
+        RazorDocument.IsRazor(full) && Taken(workspace, full, SourceText.From(text, await EncodedFile.EncodingAsync(full, cancellationToken).ConfigureAwait(false)));
+
+    public static async Task<bool> RefreshAsync(LoadedWorkspace workspace, string full, CancellationToken cancellationToken)
     {
-        var ids = RazorDocument.IsRazor(full) ? Ids(workspace.Solution, full) : [];
+        var text = await EncodedFile.SourceAsync(full, cancellationToken).ConfigureAwait(false);
+        var solution = workspace.Solution;
+
+        return (Ids(solution, full) is { Length: > 0 } ids && Array.TrueForAll(ids, id => Reads(solution, id, text))) || Taken(workspace, full, text);
+    }
+
+    private static bool Taken(LoadedWorkspace workspace, string full, SourceText text)
+    {
+        if (!Holds(workspace.Solution, full))
+            workspace.Bear(MarkupBirth.ForFile(workspace.Solution, full, text));
+
+        var ids = Ids(workspace.Solution, full);
 
         if (ids.Length is 0)
             return false;
 
-        workspace.Adopt(ids, SourceText.From(text, await EncodedFile.EncodingAsync(full, cancellationToken).ConfigureAwait(false)));
+        workspace.Adopt(ids, text);
         RazorGeneratedMap.Forget();
 
         return true;

@@ -172,18 +172,8 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
     private async Task<Addition> AddAsync(string full, WorkspaceSeed seed, CancellationToken cancellationToken)
     {
         var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full), History = seed.History ?? CarriedHistory(full) }, cancellationToken).ConfigureAwait(false);
-        var evicted = Store(full, loaded);
 
-        if (evicted.Length > 0)
-        {
-            FixerCatalog.Clear();
-            Interlocked.Exchange(ref reclaimRequested, 1);
-        }
-
-        foreach (var workspace in evicted)
-            workspace.Dispose();
-
-        return new(loaded, evicted);
+        return new(loaded, Retired(Store(full, loaded)));
     }
 
     private LoadAxes CarriedAxes(string full)
@@ -230,15 +220,7 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
             evictions.Forget(full);
             carriedAxes.Remove(full);
 
-            var evicted = new List<LoadedWorkspace>();
-
-            while (workspaces.Count > maxWorkspaces && Outgoing(full) is { } key && workspaces.Remove(key, out var oldest))
-            {
-                evicted.Add(oldest);
-                evictions.Remember(key, full, maxWorkspaces, DateTimeOffset.UtcNow, WorkspaceIdentity.From(oldest) with { Evicted = true });
-            }
-
-            return [.. evicted];
+            return Trimmed(full, Limit());
         }
     }
 
@@ -313,7 +295,7 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
 
     private WorkspaceLoadResult Reported(Addition added) => added.Evicted is []
         ? added.Loaded.Load
-        : added.Loaded.Load with { Displaced = WorkspaceEviction.Displaced(added.Evicted, maxWorkspaces) };
+        : added.Loaded.Load with { Displaced = WorkspaceEviction.Displaced(added.Evicted, LimitThatEvicted(added.Evicted[0])) };
 
     private WorkspaceSeed Seed(LoadedWorkspace? previous) => previous is null
         ? WorkspaceSeed.Fresh(watch)

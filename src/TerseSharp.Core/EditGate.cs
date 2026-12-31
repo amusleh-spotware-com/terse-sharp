@@ -25,12 +25,13 @@ public static class EditGate
             return Result.Fail<string>(unheld);
 
         var diff = await DiffAsync(change, !options.AllowErrors, cancellationToken).ConfigureAwait(false);
-        var notes = await NotesAsync(workspace, change, options.Tool, cancellationToken).ConfigureAwait(false);
         var diffed = Stopwatch.GetTimestamp();
 
         var discard = workspace.LastDiscard;
-        var (report, policy) = await JudgedAsync(new(workspace, change, options, HeldBaselines.Of(change, discard)), cancellationToken).ConfigureAwait(false);
+        var request = new EditRequest(workspace, change, options, HeldBaselines.Of(change, discard));
+        var (report, policy) = await JudgedAsync(request, cancellationToken).ConfigureAwait(false);
         var judged = Stopwatch.GetTimestamp();
+        var notes = await NotesAsync(request, report, cancellationToken).ConfigureAwait(false);
 
         if (options.DryRun)
             return Result.Ok(GateTiming.Since(started, diffed, judged, policy.Took, report?.Timing ?? default).Previewed(Render(options, diff, "dryRun", report, workspace.Root, policy, notes), options.Tool, GateTiming.SlowAfter));
@@ -81,13 +82,16 @@ public static class EditGate
 
     private readonly record struct GateVerdict(GateReport? Report, PolicyVerdict Policy);
 
-    private static async Task<string[]> NotesAsync(LoadedWorkspace workspace, SolutionChange change, string tool, CancellationToken cancellationToken)
+    private static async Task<string[]> NotesAsync(EditRequest request, GateReport? report, CancellationToken cancellationToken)
     {
+        var (workspace, change, tool) = (request.Workspace, request.Change, request.Options.Tool);
         var invisible = await InvisiblePayload.NoteAsync(change.Before, change.After, change.Changed, change.Root, cancellationToken).ConfigureAwait(false);
         var redirected = await RedirectedSites.EditNoteAsync(workspace.Load.Axes, change, tool, cancellationToken).ConfigureAwait(false);
         var inactive = await InactiveReferences.EditNoteAsync(workspace, change, tool, cancellationToken).ConfigureAwait(false);
 
-        return [.. new[] { invisible, inactive, redirected }.OfType<string>()];
+        var moved = report is { NewErrors.Length: 0 } ? await LoadedRedirects.EditNoteAsync(workspace, change, tool, cancellationToken).ConfigureAwait(false) : null;
+
+        return [.. new[] { invisible, inactive, moved, redirected }.OfType<string>()];
     }
 
     private static ProjectId[] Uncompiled(GateReport? report, ForcedDiagnosis forced, SolutionChange change) =>

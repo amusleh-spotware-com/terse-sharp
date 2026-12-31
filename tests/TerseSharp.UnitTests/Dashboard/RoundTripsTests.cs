@@ -53,6 +53,7 @@ public sealed class RoundTripsTests
     [InlineData("a.md  changedLines=1\nREFUSED b.md: InvalidArgument - x; remedy: y", null)]
     [InlineData("a.md  changedLines=1\nREFUSED c.md: InvalidArgument - x\nREFUSED C:\\b: c.md: PolicyViolation - the edit introduced 1", "PolicyViolation")]
     [InlineData("REFUSED files[2] S.resx: OutOfWorkspace - x", "OutOfWorkspace")]
+    [InlineData("ERROR CompileRegression: x\nremedy: y\na.cs  1 of 2 edit(s) did not apply\nFAILED edit 2  InvalidArgument: z\nretryWith=r1", "CompileRegression")]
     [InlineData("+REFUSED b.md: PolicyViolation - in a diff", null)]
     [InlineData("REFUSED b.md: SomethingElse - x", null)]
     public void Prevented_IsTheRefusalOfAPartThatLandedNothing(string answer, string? code) => Assert.Equal(code, RefusedParts.Prevented(answer));

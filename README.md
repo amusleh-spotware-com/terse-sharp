@@ -505,8 +505,8 @@ Code sessions and terse's own call log, which keeps 30 days and never an argumen
 
 - **Will it change code behind my back?** No. Only a writing tool your agent calls does, `dryRun=true` previews it, and
   `--read-only` turns all writes off.
-- **Huge solutions, several worktrees?** Yes. Four solutions stay loaded (`--max-workspaces`), idle ones release their memory, and an
-  ambiguous request lists the candidates.
+- **Huge solutions, several worktrees?** Yes. Four solutions stay loaded, more on a machine with over 16 GB of memory
+  (`--max-workspaces` sets the number), idle ones release their memory, and an ambiguous request lists the candidates.
 - **Out of scope?** Databases, debugging and profiling. Git history is read-only.
 
 ## 🤝 Contributing

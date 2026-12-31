@@ -50,6 +50,9 @@ public sealed class RazorFaultServer : IAsyncLifetime
         await WriteAsync("Guarded.razor", RazorFaultsE2ETests.Guarded);
         await WriteAsync("Picker.razor", RazorFaultsE2ETests.Picker);
         await WriteAsync("Picked.razor", "<Picker TItem=\"string\" Value=\"@(\"a\")\" Bogus=\"1\" />\n");
+        await WriteAsync("Columns.razor", RazorFaultsE2ETests.Columns);
+        await WriteAsync("Tabled.razor", RazorFaultsE2ETests.Tabled);
+        await WriteAsync("Nested.razor", RazorFaultsE2ETests.Nested);
     }
 
     private async Task AddApplicationAsync(string folder, CancellationToken cancellationToken)

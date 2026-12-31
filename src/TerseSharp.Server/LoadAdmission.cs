@@ -17,15 +17,27 @@ internal static class LoadAdmission
         if (loaded.Count is 0 || loaded.Any(workspace => PathBoundary.SameFile(workspace.SolutionPath, Path.GetFullPath(target))))
             return null;
 
+        var incoming = await IncomingAsync(target, cancellationToken).ConfigureAwait(false);
+
+        if (Judged(loaded, incoming) is not { } refusal)
+            return null;
+
+        return await registry.YieldSpareAsync(target, cancellationToken).ConfigureAwait(false)
+            ? Judged(registry.All(), incoming)?.Render()
+            : refusal.Render();
+    }
+
+    private static TerseError? Judged(IReadOnlyList<LoadedWorkspace> loaded, int incoming)
+    {
         var memory = GC.GetGCMemoryInfo();
         var budget = new MemoryBudget(
             Environment.WorkingSet,
-            loaded.Sum(workspace => workspace.Solution.ProjectIds.Count),
-            await IncomingAsync(target, cancellationToken).ConfigureAwait(false),
+            loaded.Sum(static workspace => workspace.Solution.ProjectIds.Count),
+            incoming,
             memory.TotalAvailableMemoryBytes,
             memory.MemoryLoadBytes);
 
-        return Describe(budget, [.. loaded.Select(workspace => Path.GetFileName(workspace.SolutionPath))])?.Render();
+        return Describe(budget, [.. loaded.Select(static workspace => Path.GetFileName(workspace.SolutionPath))]);
     }
 
     internal static TerseError? Describe(MemoryBudget budget, IReadOnlyList<string> loaded)

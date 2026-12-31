@@ -7,6 +7,7 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
     private const string Uncompiled = "under an #if this load does not compile";
     private const string LeftOut = "in a file no loaded project compiles";
     private const string Redirected = "changed line(s) reach another member in the Release build: ";
+    private const string Moved = "WARNING 1 line(s) reach another member after this edit: ";
 
     [Theory]
     [InlineData("IWorker", "T:Conditional.App.Worker")]
@@ -522,6 +523,87 @@ public sealed class ConditionalBuildE2ETests(ConditionalServer server) : IClassF
         {
             await server.CallAsync("write_text", new() { ["path"] = walks, ["delete"] = true, ["force"] = true });
             await server.CallAsync("write_text", new() { ["path"] = trail, ["delete"] = true, ["force"] = true });
+        }
+    }
+
+    [Theory]
+    [InlineData("Route.Fast", "Slow", "Errands.cs:5 Route.Slow(int) instead of Route.Slow(long)")]
+    [InlineData("Route.Slow", "Fast", "Errands.cs:5 Route.Fast(int) instead of Route.Slow(long)")]
+    public async Task RenameSymbol_WhenACallOfTheLoadedBuildReachesAnotherOverload_NamesTheLine(string symbol, string renamed, string redirected)
+    {
+        await server.LoadedAsync(configuration: "Release");
+
+        var preview = await server.CallAsync("rename_symbol", new() { ["symbol"] = symbol, ["newName"] = renamed, ["dryRun"] = true });
+        var applied = await server.CallAsync("rename_symbol", new() { ["symbol"] = symbol, ["newName"] = renamed });
+
+        Assert.All([preview, applied], text => Assert.Contains(Moved + Path.Combine("src", "Conditional.App", redirected), text, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ChangeSignature_WhenARewrittenCallOfTheLoadedBuildReachesAnotherOverload_NamesTheLine()
+    {
+        await server.LoadedAsync(configuration: "Release");
+
+        var changed = await server.CallAsync("change_signature", new() { ["symbol"] = "Route.Long(long)", ["parameters"] = "long distance, bool scenic", ["arguments"] = "scenic: false" });
+
+        Assert.Contains(Moved + Path.Combine("src", "Conditional.App", "Errands.cs:9 Route.Long(int, bool) instead of Route.Long(long)"), changed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_WhenAnUnchangedCallOfADependentReachesTheRenamedOverload_NamesThatLineOnce()
+    {
+        await EvaluatedAsync();
+
+        var track = Path.Combine("src", "Conditional.Core", "Track.cs");
+        var old = Path.Combine("src", "Conditional.Core", "Track.Old.cs");
+        var hikes = Path.Combine("src", "Conditional.App", "Hikes.cs");
+
+        await server.CallAsync("write_text", new() { ["path"] = track, ["content"] = "namespace Conditional.Core;\n\npublic partial class Track\n{\n    public string Fresh(long size) => \"long\";\n}\n" });
+        await server.CallAsync("write_text", new() { ["path"] = old, ["content"] = "namespace Conditional.Core;\n\npublic partial class Track\n{\n    public string Old(int size) => \"int\";\n}\n" });
+        await server.CallAsync("write_text", new() { ["path"] = hikes, ["content"] = "using Conditional.Core;\n\nnamespace Conditional.App;\n\npublic static class Hikes\n{\n    public static string Short() => new Track().Fresh(5);\n    public static string Wide() => new Track().Fresh(5L);\n}\n" });
+
+        try
+        {
+            var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Track.Old", ["newName"] = "Fresh", ["dryRun"] = true });
+
+            Assert.Contains(Moved + hikes + ":7 Track.Fresh(int) instead of Track.Fresh(long)", renamed, StringComparison.Ordinal);
+            Assert.Equal(1, renamed.AsSpan().Count("reach another member"));
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = hikes, ["delete"] = true, ["force"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = old, ["delete"] = true, ["force"] = true });
+            await server.CallAsync("write_text", new() { ["path"] = track, ["delete"] = true, ["force"] = true });
+        }
+    }
+
+    [Fact]
+    public async Task RenameSymbol_ToANameAnotherTypeDeclares_AddsNoWarningWhenEveryCallKeepsItsMember()
+    {
+        await server.LoadedAsync();
+
+        var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "Gate.Check", ["newName"] = "Twice", ["dryRun"] = true });
+
+        Assert.Contains("+    public static int Twice(int value) => value;", renamed, StringComparison.Ordinal);
+        Assert.DoesNotContain("reach another member", renamed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RenameSymbol_WithItsFile_DoesNotTakeTheMovedDeclarationForAnotherMember()
+    {
+        await server.LoadedAsync();
+
+        try
+        {
+            var renamed = await server.CallAsync("rename_symbol", new() { ["symbol"] = "T:Conditional.App.Crew", ["newName"] = "Team", ["renameFile"] = true });
+
+            Assert.Contains("Team.cs", renamed, StringComparison.Ordinal);
+            Assert.DoesNotContain("did not rename the file", renamed, StringComparison.Ordinal);
+            Assert.DoesNotContain("reach another member", renamed, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await server.CallAsync("write_text", new() { ["path"] = "src/Conditional.App/Team.cs", ["delete"] = true, ["force"] = true });
         }
     }
 }

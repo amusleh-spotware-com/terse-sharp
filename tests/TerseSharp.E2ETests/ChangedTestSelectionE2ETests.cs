@@ -714,6 +714,58 @@ public sealed class ChangedTestSelectionE2ETests
         }
     }
 
+    [Fact]
+    public async Task RunTests_WhileAFileOfAnotherLoadedSolutionIsEdited_EndsWithoutAStaleNote()
+    {
+        var root = IsolatedSelectionCopy();
+        var other = IsolatedSelectionCopy();
+
+        try
+        {
+            var server = await StartAsync(root);
+
+            try
+            {
+                Assert.DoesNotContain("STALE", await EditedElsewhereMidRunAsync(server, other), StringComparison.Ordinal);
+            }
+            finally
+            {
+                await server.StopAsync();
+            }
+        }
+        finally
+        {
+            TerseTempSolution.Delete(root);
+            TerseTempSolution.Delete(other);
+        }
+    }
+
+    private static async Task<string> EditedElsewhereMidRunAsync(TerseServerProcess server, string other)
+    {
+        var running = await StalledAsync(server, () => CallAsync(server, "run_tests", new()
+        {
+            ["project"] = "Selection.Other.Tests",
+            ["timeoutSeconds"] = 40,
+            ["properties"] = new[] { "TerseStallBuild=true" },
+        }));
+
+        await CallAsync(server, "load_workspace", new() { ["path"] = Path.Combine(other, "SelectionSolution.slnx"), ["name"] = "elsewhere" });
+
+        var edit = await CallAsync(server, "edit_text", new()
+        {
+            ["workspace"] = "elsewhere",
+            ["path"] = "tests/Selection.Other.Tests/StandaloneTests.cs",
+            ["oldText"] = "Assert.True(true)",
+            ["newText"] = "Assert.False(false)",
+            ["allowErrors"] = true,
+        });
+
+        Assert.Contains("changedLines=1", edit, StringComparison.Ordinal);
+        Assert.False(running.IsCompleted, "the run ended before the edit landed, so it proves nothing: " + edit);
+
+        return await running;
+    }
+
     private static async Task<string> EditedMidRunAsync(TerseServerProcess server, string path, string oldText, string newText)
     {
         var running = await StalledAsync(server, () => CallAsync(server, "run_tests", new()

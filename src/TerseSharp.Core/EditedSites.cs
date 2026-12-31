@@ -44,7 +44,7 @@ internal static class EditedSites
     internal static int Moved(TextChange[] edits, int end) =>
         end + edits.Where(edit => edit.Span.Start < end).Sum(static edit => (edit.NewText?.Length ?? 0) - edit.Span.Length);
 
-    private static SyntaxNode? NodeEnding(SyntaxNode root, int end)
+    internal static SyntaxNode? NodeEnding(SyntaxNode root, int end)
     {
         if (end < 1 || end > root.FullSpan.End)
             return null;

@@ -176,7 +176,7 @@ internal sealed class RazorScanner
 
         index = open;
 
-        var body = Balanced('{', '}');
+        var body = Balanced();
 
         blocks.Add(new RazorCodeBlock(keyword, LineAt(start), new RazorSpan(start, index - start), body));
     }
@@ -188,7 +188,7 @@ internal sealed class RazorScanner
         index++;
 
         if (index < text.Length && text[index] is '(')
-            Balanced('(', ')');
+            Balanced();
         else
             Chain();
 
@@ -201,68 +201,16 @@ internal sealed class RazorScanner
             index++;
 
         if (index < text.Length && text[index] is '(')
-            Balanced('(', ')');
+            Balanced();
     }
 
-    private RazorSpan Balanced(char open, char close)
+    private RazorSpan Balanced()
     {
         var start = index;
-        var depth = 0;
 
-        while (index < text.Length)
-        {
-            if (SkipLiteral())
-                continue;
-
-            depth += text[index] == open ? 1 : 0;
-            depth -= text[index] == close ? 1 : 0;
-            index++;
-
-            if (depth is 0)
-                break;
-        }
+        index = RazorBrackets.EndOf(text, start) ?? text.Length;
 
         return new RazorSpan(start + 1, Math.Max(index - start - 2, 0));
-    }
-
-    private bool SkipLiteral()
-    {
-        if (Starts("//"))
-        {
-            index = LineEnd(index);
-
-            return true;
-        }
-
-        if (Starts("/*"))
-        {
-            SkipPast("*/");
-
-            return true;
-        }
-
-        if (text[index] is not ('"' or '\''))
-            return false;
-
-        SkipQuotedLiteral();
-
-        return true;
-    }
-
-    private void SkipQuotedLiteral()
-    {
-        var quote = text[index];
-        var verbatim = index > 0 && text[index - 1] is '@';
-
-        index++;
-
-        while (index < text.Length && text[index] != quote)
-            index += !verbatim && text[index] is '\\' ? 2 : 1;
-
-        index = Math.Min(index + 1, text.Length);
-
-        if (verbatim && index < text.Length && text[index] == quote)
-            SkipQuotedLiteral();
     }
 
     private void Tag()
@@ -397,7 +345,7 @@ internal sealed class RazorScanner
         var start = index;
 
         while (index < text.Length && text[index] != quote)
-            SkipValueCharacter();
+            index = RazorValueEnd.OfPart(text, index);
 
         var value = text[start..Math.Min(index, text.Length)];
 
@@ -407,25 +355,11 @@ internal sealed class RazorScanner
         return value;
     }
 
-    private void SkipValueCharacter()
-    {
-        if (text[index] is '@' && index + 1 < text.Length && text[index + 1] is '(')
-        {
-            index++;
-            Balanced('(', ')');
-
-            return;
-        }
-
-        index++;
-    }
-
     private string Bare()
     {
         var start = index;
 
-        while (index < text.Length && !char.IsWhiteSpace(text[index]) && text[index] is not '>')
-            index++;
+        index = RazorValueEnd.OfUnquoted(text, start);
 
         return text[start..index];
     }

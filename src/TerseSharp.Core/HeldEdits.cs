@@ -16,7 +16,12 @@ public static class HeldEdits
         var passed = lone ? [direct] : edits;
         var slots = HeldSlots.Matched(root, held, passed);
 
-        return HeldSlots.Stray(held.Count, passed, slots) is { } stray ? Refused(stray) : Countable(Merged(held, passed, slots));
+        if (HeldSlots.Stray(held.Count, passed, slots) is { } stray)
+            return Refused(stray);
+
+        var reworded = HeldCreations.Reworded(root, held, passed, slots);
+
+        return reworded is { IsOk: true, Value: { } whole } ? Countable(Merged(held, whole, slots)) : reworded;
     }
 
     public static IEnumerable<FileService.TextEdit> Landing(string root, IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> passed) =>
@@ -34,7 +39,7 @@ public static class HeldEdits
     private static bool Corrects(FileService.TextEdit edit) =>
         edit is { OldText.Length: > 0 } or { NewText: not null } or { Section.Length: > 0 } or { Place.Length: > 0 } or { Occurrence: > 0 } or { ReplaceAll: true };
 
-    private static FileService.TextEdit[] Merged(IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> passed, int[] slots)
+    private static FileService.TextEdit[] Merged(IReadOnlyList<FileService.TextEdit> held, FileService.TextEdit[] passed, int[] slots)
     {
         FileService.TextEdit[] merged = [.. held, .. passed.Where((_, index) => slots[index] < 0)];
 

@@ -68,7 +68,7 @@ internal static class NamedSites
         return Array.Exists(names, name => text.Contains(name, StringComparison.Ordinal));
     }
 
-    private static async Task<IEnumerable<EditedSite>> WithinAsync(Document before, Document? after, string[] names, CancellationToken cancellationToken)
+    internal static async Task<IEnumerable<EditedSite>> WithinAsync(Document before, Document? after, string[] names, CancellationToken cancellationToken)
     {
         if (after is null || await before.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
             return [];

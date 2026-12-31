@@ -7,6 +7,9 @@ public sealed partial class LoadedWorkspace
         if (Latest() is not { } entry)
             return NothingToUndo();
 
+        if (entry.Deleted is { } deleted)
+            return await UndeletedAsync(entry, deleted, cancellationToken).ConfigureAwait(false);
+
         if ((await PairedMarkup.MovedAsync(entry.Markup, cancellationToken).ConfigureAwait(false) ?? await CreatedFile.MovedAsync(entry.Created, cancellationToken).ConfigureAwait(false)) is { } moved)
         {
             DropSnapshots([moved]);

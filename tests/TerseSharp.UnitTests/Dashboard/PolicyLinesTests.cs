@@ -51,6 +51,17 @@ public sealed class PolicyLinesTests
     [InlineData("TERSE112  src/A.cs:3  A.Go  has a comment")]
     public void Read_OfAnythingElse_IsEmpty(string answer) => Assert.Empty(PolicyLines.Read(answer));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_OfAGateAnswer_CountsNoEdit_FoldedOrNot(bool verbose)
+    {
+        var advised = Injection with { Fix = "pass it in" };
+        var gate = new GateFindings([advised.Diagnostic(), (advised with { Line = 9 }).Diagnostic()], 0);
+
+        Assert.Empty(PolicyLines.Read("FAILED  analyzed=1 fixed=0 remaining=2\n" + string.Join('\n', gate.Lines(verbose))));
+    }
+
     [Fact]
     public void Read_OfABatchThatLandedInPart_ReturnsWhatPolicyRefused_AndNothingAfterAnotherRefusal()
     {

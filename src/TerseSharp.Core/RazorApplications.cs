@@ -16,7 +16,7 @@ internal static class RazorApplications
 
     private static bool IsHost(Project project) => (HoldsRazor(project) || IsRunnable(project)) && !TestScope.IsTest(project);
 
-    private static bool HoldsRazor(Project project) =>
+    internal static bool HoldsRazor(Project project) =>
         project.AdditionalDocuments.Any(static document => document.FilePath is { } path && RazorDocument.IsRazor(path));
 
     private static bool IsRunnable(Project project) =>

@@ -109,6 +109,27 @@ public sealed class EditTextBatchE2ETests(TerseServerFixture server)
         Assert.Equal(1, text.Split("+using System.Text;").Length - 1);
     }
 
+    [Fact]
+    public async Task EditText_ARolledBackBatch_NamesTheEntriesThatDidNotApplyAboveItsToken()
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, Token);
+        var original = await File.ReadAllBytesAsync(Full(solution, Alpha), Token);
+
+        var rejected = await solution.CallAsync("edit_text", Batch(
+            Entry(Alpha, Count, "public int Count() => MissingHelper();"),
+            Entry(Alpha, "no-such-anchor-anywhere", "x"),
+            Entry("src/Fixture.Trading/NoSuchFile.cs", "anything", "x")));
+        var lines = rejected.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tally = Array.FindIndex(lines, static line => line.EndsWith("TwinAlpha.cs  1 of 2 edit(s) did not apply", StringComparison.Ordinal));
+
+        Assert.StartsWith("ERROR CompileRegression", rejected, StringComparison.Ordinal);
+        Assert.InRange(tally, 1, lines.Length - 2);
+        Assert.StartsWith("FAILED edit 2  InvalidArgument: oldText matched 0 times", lines[tally + 1], StringComparison.Ordinal);
+        Assert.Contains("\nREFUSED src/Fixture.Trading/NoSuchFile.cs: DocumentNotFound", rejected, StringComparison.Ordinal);
+        Assert.Matches(@"^retryWith=r\d+$", lines[^1]);
+        Assert.Equal(original, await File.ReadAllBytesAsync(Full(solution, Alpha), Token));
+    }
+
     [Theory]
     [InlineData(Alpha, "FAILED edit 1")]
     [InlineData("no-such-file.md", "DocumentNotFound")]
@@ -201,6 +222,26 @@ public sealed class EditTextBatchE2ETests(TerseServerFixture server)
         {
             await server.CallAsync("write_text", new() { ["path"] = Probe, ["delete"] = true });
         }
+    }
+
+    [Theory]
+    [InlineData("Missing()", "7")]
+    [InlineData(null, FreshText)]
+    public async Task EditText_ACorrectionOfAHeldFileTheBatchCreates_CreatesItWithTheOtherEntries(string? oldText, string newText)
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, Token);
+        var broken = FreshText.Replace("=> 7;", "=> Missing();", StringComparison.Ordinal);
+
+        var rejected = await solution.CallAsync("edit_text", Batch(Entry(Alpha, Count, "public int Count() => CreatedProbe.Value();"), Created(Fresh, broken)));
+        var retry = Batch(new Dictionary<string, object?> { ["path"] = Fresh, ["oldText"] = oldText, ["newText"] = newText });
+        retry["retryWith"] = rejected[(rejected.LastIndexOf('=') + 1)..].Trim();
+        var applied = await solution.CallAsync("edit_text", retry);
+
+        Assert.StartsWith("ERROR CompileRegression", rejected, StringComparison.Ordinal);
+        Assert.DoesNotContain("ERROR", applied, StringComparison.Ordinal);
+        Assert.DoesNotContain("REFUSED", applied, StringComparison.Ordinal);
+        Assert.Equal(FreshText.TrimEnd(), (await File.ReadAllTextAsync(Full(solution, Fresh), Token)).ReplaceLineEndings("\n").TrimEnd());
+        Assert.Contains("CreatedProbe.Value();", await File.ReadAllTextAsync(Full(solution, Alpha), Token), StringComparison.Ordinal);
     }
 
     private static string Full(TerseTempSolution solution, string path) => Path.GetFullPath(path, solution.Root);

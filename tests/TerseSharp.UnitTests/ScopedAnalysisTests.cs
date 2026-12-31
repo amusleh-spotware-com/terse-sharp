@@ -170,7 +170,7 @@ public sealed class ScopedAnalysisTests
         var project = Trading(loaded.Workspace.Solution.WithDocumentText(document.Id, SourceText.From("System.Console.WriteLine(1);\n\npartial class Program { private static int Dead() => 1; }\n")));
         var found = await DeadCodeService.FindAsync(loaded.Workspace, [project], DiagnosticScope.Of(loaded.Workspace.Root, [document.FilePath!]), Token);
 
-        Assert.Equal(2, found.Count(static finding => finding.StartsWith("TERSE001", StringComparison.Ordinal) && (finding.Contains("'<Main>$'", StringComparison.Ordinal) || finding.Contains("'Dead'", StringComparison.Ordinal))));
+        Assert.Contains("'Dead' is never referenced", Assert.Single(found, static finding => finding.StartsWith("TERSE001", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     private static Task<ImmutableArray<Diagnostic>> FoundAsync(FileScope scope) =>

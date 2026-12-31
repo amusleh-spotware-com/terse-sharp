@@ -46,7 +46,7 @@ internal static class HeldSlots
         {
             for (var slot = 0; slot < Held.Count; slot++)
             {
-                if (Array.IndexOf(slots, slot) < 0 && Rank(slot, index) == rank)
+                if (Rank(slot, index) == rank && (Array.IndexOf(slots, slot) < 0 || HeldCreations.Takes(Root, Held[slot], Passed[index])))
                     return slot;
             }
 
@@ -76,8 +76,8 @@ internal static class HeldSlots
         private bool SameFile(int slot, int index) =>
             Held[slot].Path is { Length: > 0 } held
             && Passed[index].Path is { Length: > 0 } passed
-            && PathBoundary.Comparer.Equals(Full(held), Full(passed));
-
-        private string Full(string path) => Root.Length is 0 ? path : Path.GetFullPath(path, Root);
+            && PathBoundary.Comparer.Equals(Full(Root, held), Full(Root, passed));
     }
+
+    public static string Full(string root, string path) => root.Length is 0 ? path : Path.GetFullPath(path, root);
 }

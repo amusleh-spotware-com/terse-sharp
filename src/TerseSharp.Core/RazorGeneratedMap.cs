@@ -6,7 +6,7 @@ namespace TerseSharp.Core;
 
 public sealed record RazorGenerated(string RazorPath, INamedTypeSymbol Type, Project Project);
 
-public static class RazorGeneratedMap
+public static partial class RazorGeneratedMap
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Sources =
         new(StringComparer.OrdinalIgnoreCase);
@@ -22,7 +22,7 @@ public static class RazorGeneratedMap
     }
 
     public static string? SourceOf(string? generatedPath) =>
-        generatedPath is { Length: > 0 } path && Sources.TryGetValue(path, out var razor) ? razor : null;
+        generatedPath is { Length: > 0 } path && Sources.TryGetValue(RazorFiles.RenderPart(path), out var razor) ? razor : null;
 
     public static string Describe(string generatedPath) =>
         SourceOf(generatedPath) ?? "(razor-generated) " + Path.GetFileName(generatedPath);
@@ -44,7 +44,7 @@ public static class RazorGeneratedMap
         var generated = await project.GetSourceGeneratedDocumentsAsync(cancellationToken).ConfigureAwait(false);
         var found = new List<RazorGenerated>();
 
-        foreach (var document in generated.Where(candidate => RazorFiles.IsGenerated(candidate.HintName)))
+        foreach (var document in generated.Where(candidate => RazorFiles.IsGenerated(candidate.HintName) && !RazorFiles.IsDeclarationPart(candidate.HintName)))
         {
             if (await DescribeAsync(project, document, cancellationToken).ConfigureAwait(false) is { } entry)
                 found.Add(entry);

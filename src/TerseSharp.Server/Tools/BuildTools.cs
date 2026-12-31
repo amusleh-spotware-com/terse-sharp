@@ -46,7 +46,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         },
         cancellationToken: cancellationToken,
         spawns: "build",
-        wait: Seconds(timeoutSeconds)), Roots, written => context.OutsideAsync(workspace, project, projects, written)),
+        wait: Seconds(timeoutSeconds)), () => Ground(workspace, project), written => context.OutsideAsync(workspace, project, projects, written)),
         cancellationToken);
 
     private static async Task<string> DefaultedAsync(
@@ -197,7 +197,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
                 "run_tests",
                 noBuild,
                 Seconds(timeoutSeconds),
-                token), Roots, written => context.OutsideAsync(workspace, project, projects, written)),
+                token), () => Ground(workspace, project), written => context.OutsideAsync(workspace, project, projects, written)),
             token);
     }
 
@@ -890,7 +890,14 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
 
     private Task<bool> SyncedAsync(CancellationToken cancellationToken) => RunStamp.SyncedAsync(context.Registry, cancellationToken);
 
-    private IReadOnlyList<string> Roots() => [.. context.Registry.All().Select(loaded => loaded.Root)];
+    private RunGround? Ground(string? workspace, string? project)
+    {
+        if (context.Registry.Resolve(workspace, project) is not { IsOk: true, Value: { } lease })
+            return null;
+
+        using (lease)
+            return RunGround.Around(lease.Workspace, context.Registry.All());
+    }
 
     private static int Searched(WorkspaceTarget target, string? resolved, bool changed, string? filter) =>
         resolved is null && !changed && filter is { Length: > 0 } ? TestProjectCount(target) : 0;

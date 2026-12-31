@@ -39,7 +39,7 @@ this table once.
 | **Navigate** | `Read` to see one method | `get_symbol_source(symbolId, path)` - with its file, a member reads from syntax and realizes no compilation; an absolute path outside every workspace works too |
 | **Navigate** | `Read` to see **several** methods | `get_symbol_source(symbolIds: [...])` |
 | **Navigate** | one `get_type_outline` call per type | `get_type_outline(symbolIds: [...])` |
-| **Navigate** | `Read` to learn a class's API | `get_type_outline(symbolId)` · `inherited: true` adds base classes |
+| **Navigate** | `Read` to learn a class's API | `get_type_outline(symbolId)` · `inherited: true` adds base classes; a type in several files answers `parts=N`, each under its `part <path>` line |
 | **Navigate** | — | `get_symbol(symbolId)` |
 | **Navigate** | one `get_symbol` call per symbol | `get_symbol(symbolIds: [...])` |
 | **Navigate** | a name an outline printed that answers `SaturatedName` or `AmbiguousSymbol` | `get_symbol_source(symbolId, path: "src/Trading/OrderService.cs")` — `get_symbol`, `get_type_outline`, `replace_symbol` and `replace_symbol_body` take `path=` too |
@@ -117,7 +117,7 @@ this table once.
 | **Edit code** | removing several members | `delete_symbol(symbolIds: [...])` — one gated edit; a file left declaring nothing is deleted |
 | **Edit code** | an interface member and every implementation, or an enum value and its use | `add_member(typeSymbolIds: [...], declarations: [...])` — ONE gated edit |
 | **Edit code** | find-and-replace a name | `rename_symbol(symbolId, newName)` — interfaces, overrides, doc crefs and XAML follow; `renameFile: true` renames `Old.cs` too |
-| **Edit code** | reverting an edit you regret, a file it created too | `undo_last_change` |
+| **Edit code** | reverting an edit you regret, a file created or deleted too | `undo_last_change` |
 | **Refactor** | hand-writing an interface from a class | `extract_interface(symbolId)` |
 | **Refactor** | cut-and-paste between files, un-nesting a type | `move_type_to_file` (a file's only type moves the file whole) · `move_type_to_namespace` (a nested type id lifts it to namespace level in its own file) |
 | **Refactor** | editing a signature and every call site by hand | `change_signature(symbolId, …)` |
@@ -275,8 +275,8 @@ A silent drop is the breach. **Built-in `Edit`/`Write` refuse a file only `read_
 
 ## Behaviour the table cannot carry
 
-**Four solutions stay loaded at once**, the least recently used unloaded beyond that; a
-solution holding the server's own directory goes last. A call naming an evicted one loads it again and says so. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` changes the limit — a
+**Four solutions stay loaded at once**, and one for each 4 GB of the machine's memory (16 at most) while a quarter of it is free; beyond that the least recently used is unloaded, and a
+solution holding the server's own directory goes last. A call naming an evicted one loads it again and says so. `terse serve --max-workspaces N` or `TERSE_MAX_WORKSPACES` sets an exact limit — a
 148-project tree costs 3 GB.
 **The advertised surface is derived from what the solution holds** — no `.xaml`/`.axaml` hides the 13
 `xaml_*` tools, no `.razor`/`.cshtml` the 10 `razor_*`, no `.resx`/`.resw` the 8 `resx_*`: 55 tools instead of 86 on a plain C# solution. Loading a
@@ -296,7 +296,7 @@ what it needs, then warms the rest in the background. Text, file and git
 tools answer during the startup load and for an evicted solution. A plain load compiles every target framework, as Debug;
 `load_workspace(targetFramework: "net11.0")` or `(configuration: "Release")` loads that build alone and a reload keeps it.
 A line no loaded build compiles is not searched: a lookup, outline or empty `search_symbols` names it (`HEURISTIC N line(s) name X under an #if`, or `in a file no loaded project compiles` for a file its project leaves out or links; `may use it through [...]`: by shape).
-`rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` - fix by hand; `WARNING N [un]changed line(s) reach another member`: lines both builds compile. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
+`rename_symbol`/`change_signature` rewrite it when the other of Debug/Release proves it; otherwise `WARNING` - fix by hand; `WARNING N [un]changed line(s) reach another member`: lines both builds compile; `WARNING N line(s) reach another member after this edit`: in the loaded build. `WARNING subset` names a sibling solution with projects this one lacks (`find_usages` adds `NOTE incomplete` and text hits); `replace=true` swaps. `WARNING config-mapping` names a project built at another Configuration|Platform; its severities are re-read.
 `the workspace was NOT unloaded`: every named holder is another live process. A second load that would exhaust memory answers `ERROR InsufficientMemory`: unload first. Auto-discovery prefers the solution named for the host OS (`App.sln` over `App.Mac.slnx` on Windows); `.terse.json` `{"workspace":{"path":"App.sln"}}`, or one path per `windows`/`macos`/`linux`, overrides it.
 
 **Analyzers and generators load from a shadow copy** (`terse-analyzers/`), so an external `dotnet build` succeeds while the workspace is loaded; a `WARNING` naming an assembly that *did* get mapped means restart the server. One **rebuilt while the server runs is still served from the first copy** - restart to see it.
@@ -413,7 +413,8 @@ modified`; the end-of-task gate over a task's touched files is **one** call, not
 `sinceLast=true` reports only what appeared since the previous run of the same scope, plus what was
 fixed. `format`, `cleanup` and `gate` never rewrite generated code, even named by path (`add_member` inserts there verbatim), and `clean` is not covered by `undo_last_change`.
 `gate` answers **one verdict line** - `clean` or `FAILED` - and, when it is not clean, each step's
-own line plus the diagnostics that are still unfixed; never a diff. **`analyzed=N` on that line counts
+own line plus the diagnostics that are still unfixed; never a diff. Policy findings that share a fix print it once, with
+each place indented below; `verbose=true` prints each in full. **`analyzed=N` on that line counts
 the documents the gate had in scope, not the diagnostics it found**, so `analyzed=0` cannot happen and a
 clean verdict is never a gate that ran over nothing; a scope matching no document answers an `ERROR`
 naming it instead of a verdict, and a `.resx`/`.xaml` path or glob is run through its validator: `clean  validated=N (resx_validate 23, xaml_validate 1)`, or `FAILED` plus findings. It condenses to that single line
@@ -701,7 +702,8 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    `replace_symbol_body`, `add_member`, `write_text` and `edit_text` replay it from the token - after adding the
    missing callee, or with `allowErrors: true`. A corrected
    `declaration=`/`body=`/`content=` beside it REPLACES the held text; `write_text files=` replaces the files
-   it names, adds the rest, `edit_text edits=` corrects by path or held order, `{}` keeps one; it edits a `write_text` token's text.
+   it names, adds the rest, `edit_text edits=` corrects by path or held order, `{}` keeps one; it edits the held text of a `write_text` token
+   or of a file the batch creates. A rolled back batch also names each `FAILED edit N`.
    **One wrong entry of a batch**: `fix=["2=<corrected>"]` replaces the held entry at that 0-based
    index and replays the rest (`fix=["add:1=..."]` for a held `add=` helper; refused beside a replacing
    declaration). **`append: true` ADDS the `symbolIds=`/`declarations=` pairs you pass** - how a
@@ -977,8 +979,7 @@ attribute that matches no `[Parameter]` (compiles clean, throws at render) · `R
 `RZR006` two components of one application on one route · `RZR007` a mistyped `@ref` · `RZR008` an orphan `.razor.css` ·
 `RZR009` an `@inject` nothing registers (`HEURISTIC`; services the Blazor host provides —
 `NavigationManager`, `HttpClient`, `IJSRuntime`, `IStringLocalizer` and friends — are never reported,
-and when the scan meets `Add*` extension calls whose registered types it cannot read the finding says
-the service may live inside one of them rather than asserting a runtime failure) · `RZR010` markup that will not parse · `RZR011` a route segment whose
+and beside `Add*` calls it cannot read the finding says the service may come from one of them) · `RZR010` markup that will not parse · `RZR011` a route segment whose
 property has no `[Parameter]` or another type · `RZR012` an `EditForm` with both or neither of `Model` and `EditContext` ·
 `RZR013` `Model="new X()"` · `RZR014` a static form without its name or antiforgery token · `RZR015` a
 `<button @onclick>` without `type` in a form · `RZR016` an `@ref` used in `OnInitialized` · `RZR017` validation attributes
@@ -995,10 +996,9 @@ the regeneration when you are mid-refactor.
 
 **The C# edit tools work on `@code` members.** `replace_symbol_body`, `replace_symbol`,
 `delete_symbol` and `add_member` recognise a member declared in a `.razor` and edit the Razor source
-through the generator's mapping — you do not need a Razor-specific tool for the code half of a
-component. `rename_symbol` on a component renames the **file** (its class name comes from the file
-name), its `.razor.cs`/`.razor.css`/`.razor.js` siblings and every markup usage; reload the workspace
-afterwards.
+through the generator's mapping. `rename_symbol` on a component renames the **file** (its class name comes from the file
+name), its `.razor.cs`/`.razor.css`/`.razor.js` siblings and every markup usage. No reload is needed
+after a `.razor` file is changed or created, here or by another program.
 
 `workspace_status` reports `razor=<n> files generator=ok|unavailable`. **`generator=unavailable`
 means the Razor source generator did not run** — usually the target SDK is newer than the Roslyn the
@@ -1009,8 +1009,7 @@ server ships. Component and parameter answers are then unavailable rather than e
 
 **A green run answers in one line** —
 `run_tests PASSED  passed=478 skipped=0 total=478 durationMs=122371 elapsedMs=476900` — where
-`durationMs` is summed test time and `elapsedMs` is wall clock — so running the suite after every
-change is nearly free. **A suite pathologically slow for its own size names itself**: past 5 000 ms per test the verdict gains
+`durationMs` is summed test time and `elapsedMs` wall clock. **A suite pathologically slow for its own size names itself**: past 5 000 ms per test the verdict gains
 ` slowAssembly=<name> <n>ms/test`.
 It needs **at least five executed tests** in that project, below which the mean is all fixed cost.
 A run that spanned **more than one project** appends `concurrency=<summed/wall>x` plus
@@ -1057,7 +1056,7 @@ produced no results says so, and never `0 failures`. A `filter=` carrying `&amp;
 
 **`STALE n document(s) changed after this run started`** ends a `build`/`run_tests` verdict when an
 edit landed mid-run: the answer is about the tree as it WAS - re-run it. Markdown never
-counts, nor under `project=`/`projects=` does a `.cs` file that run's projects do not compile - beside
+counts, nor a file of another loaded solution or worktree, nor under `project=`/`projects=` does a `.cs` file that run's projects do not compile - beside
 one that counts it is `N outside this run's projects`. It **names up to three of them**,
 workspace-relative, in parentheses after the count.
 
@@ -1099,8 +1098,8 @@ workspace THIS CALL RESOLVED TO, retries and reloads, reporting it in a `NOTE` �
 named, one
 `holder pid=… <name> startedUtc=… age=… exe=… cmd=…` line each — the age says how long it has run and `cmd=` is the command line from its assembly name on (Windows and Linux; absent where the platform cannot answer it), which is what telling a live run from a stranded one needs — the executable workspace-relative when it lives
 under the root, which tells a test host running out of *this* tree's `bin/` from another session's —
-classified as this terse server, an MSBuild or BuildHost (including one an earlier terse load spawned
-out of this tree's `bin/`), a live `testhost` to wait for rather than stop, a bare `dotnet` host, or a
+classified as this terse server, an MSBuild or BuildHost (one a killed terse left is ended by the next
+server from that folder, on Windows), a live `testhost` to wait for rather than stop, a bare `dotnet` host, or a
 pid already gone, and when MSBuild names none they are scanned for in-server. **A bare `dotnet` holder is classified against the process table**: when a test host
 of *this* tree is running, the line says so by name and pid and tells you to wait rather than stop it -
 tagged `HEURISTIC`, because the association is by tree and not by parentage - and when none is, it says

@@ -21,6 +21,46 @@ public sealed class WorkspaceEvictionTests
         Assert.Null(registry.All()[0].Load.Eviction);
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task LoadAsync_PastTheLimit_KeepsTheSpareSolutionOnlyWhileTheMachineHasRoom(bool room, int kept)
+    {
+        using var registry = new WorkspaceRegistry(maxWorkspaces: 1, watch: false) { Spare = 1, HasRoom = () => room };
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        var second = await registry.LoadAsync(Fixtures.RazorSolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.Equal(kept, registry.All().Count);
+        Assert.Equal(room, second.Displaced is null);
+    }
+
+    [Fact]
+    public async Task YieldSpareAsync_WithASolutionPastTheLimit_UnloadsTheLeastRecentlyUsedOnceAndRemembersIt()
+    {
+        using var registry = new WorkspaceRegistry(maxWorkspaces: 1, watch: false) { Spare = 1, HasRoom = static () => WorkspaceRegistry.IsRoomy(32, 8) };
+        var incoming = Path.GetFullPath(Path.Join(Fixtures.RepositoryRoot, "Incoming.slnx"));
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        await registry.LoadAsync(Fixtures.RazorSolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.True(await registry.YieldSpareAsync(incoming, TestContext.Current.CancellationToken));
+        Assert.Equal(Path.GetFullPath(Fixtures.RazorSolutionPath), Assert.Single(registry.All()).SolutionPath);
+        Assert.False(await registry.YieldSpareAsync(incoming, TestContext.Current.CancellationToken));
+
+        var again = await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+
+        Assert.Equal(incoming, again.Eviction?.EvictedBy);
+        Assert.Equal(1, again.Eviction?.Capacity);
+    }
+
+    [Theory]
+    [InlineData(32, 24, true)]
+    [InlineData(32, 25, false)]
+    [InlineData(32, 0, true)]
+    public void IsRoomy_WhileAQuarterOfTheMemoryIsFree(long total, long load, bool expected) =>
+        Assert.Equal(expected, WorkspaceRegistry.IsRoomy(total, load));
+
     [Fact]
     public void Remember_PastSixteenEvictions_ForgetsTheOldestAndKeepsTheNewest()
     {

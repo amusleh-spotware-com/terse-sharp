@@ -258,6 +258,28 @@ public sealed class RazorToolsE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadTools_ForAComponentOfTwoGeneratedParts_AnswerEveryMemberUnderItsRazorFile()
+    {
+        foreach (var tool in (string[])["get_symbol_source", "get_type_outline"])
+        {
+            var home = (await RazorAsync(tool, new() { ["symbolId"] = "T:Fixture.Blazor.Components.Home" })).Replace('\\', '/');
+            var badge = (await RazorAsync(tool, new() { ["symbolId"] = "T:Fixture.Blazor.Components.Badge" })).Replace('\\', '/');
+
+            Assert.Contains("Home  class public  parts=1\npart src/Fixture.Blazor/Components/Home.razor\n", home, StringComparison.Ordinal);
+            Assert.Contains("  Home.Summary  public string Summary  :", home, StringComparison.Ordinal);
+            Assert.Contains("  Home.Orders  private IOrderService Orders  :2-2", home, StringComparison.Ordinal);
+            Assert.Contains("  Home.BuildRenderTree  ", home, StringComparison.Ordinal);
+            Assert.Contains("  Badge.Kind  public string Kind  :7-9", badge, StringComparison.Ordinal);
+            Assert.Contains("  Badge.BuildRenderTree  ", badge, StringComparison.Ordinal);
+            Assert.DoesNotContain(".g.cs", home + badge, StringComparison.Ordinal);
+        }
+
+        var described = (await RazorAsync("get_symbol", new() { ["symbolId"] = "T:Fixture.Blazor.Components.Badge" })).Replace('\\', '/');
+
+        Assert.Contains("at src/Fixture.Blazor/Components/Badge.razor:1:1 in ", described, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SearchSymbols_FindsAComponentDeclaredInARazorFile()
     {
         var text = (await RazorAsync("search_symbols", new() { ["query"] = "Badge" })).Replace('\\', '/');

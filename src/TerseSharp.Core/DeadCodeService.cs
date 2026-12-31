@@ -119,7 +119,7 @@ public static class DeadCodeService
         && !member.IsImplicitlyDeclared
         && member.Locations.Any(location => location.IsInSource)
         && member.Kind is SymbolKind.Method or SymbolKind.Property or SymbolKind.Field
-        && member is not IMethodSymbol { MethodKind: not MethodKind.Ordinary };
+        && member is not IMethodSymbol { MethodKind: not MethodKind.Ordinary } and not { Name: WellKnownMemberNames.TopLevelStatementsEntryPointMethodName };
 
     public const string RuleId = "TERSE001";
 }

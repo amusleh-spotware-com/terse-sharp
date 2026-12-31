@@ -18,7 +18,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
 
     var guardOption = new Option<bool>("--guard") { Description = "Also install a Claude Code PreToolUse hook that blocks Read/Grep/Edit on C#/.NET and XAML files, and PreToolUse, PostToolUse, PostToolBatch and SessionStart hooks that hand a terse call the nested CLAUDE.md files above the paths it touched." };
 
-    var maxWorkspacesOption = new Option<int?>("--max-workspaces") { Description = "How many solutions stay loaded at once; the least recently used is unloaded beyond that. Default 4. TERSE_MAX_WORKSPACES does the same. A large solution costs gigabytes, so set 1 when you only ever work in one." };
+    var maxWorkspacesOption = new Option<int?>("--max-workspaces") { Description = "How many solutions stay loaded at once; the least recently used is unloaded beyond that. Default 4, and one for each 4 GB of the machine's memory, 16 at most, while a quarter of it is free. A number given here is kept exactly. TERSE_MAX_WORKSPACES does the same. A large solution costs gigabytes, so set 1 when you only ever work in one." };
 
     var idleMinutesOption = new Option<int?>("--idle-minutes") { Description = "Drop a workspace's Roslyn compilations after it has been idle this long, and return the memory. Default 60; 0 keeps them for the life of the process. TERSE_IDLE_MINUTES does the same, and .terse.json workspace.idleMinutes sets it below both - read from the directory the server starts in, so it is server-wide, not per workspace. The next semantic call re-realizes what it needs." };
 
@@ -43,7 +43,7 @@ static async Task<int> CommandLineAsync(string[] arguments)
             result.GetValue(workspaceOption),
             result.GetValue(readOnlyOption),
             Watching(result.GetValue(noWatchOption)),
-            WorkspaceLimit.Resolve(result.GetValue(maxWorkspacesOption)),
+            WorkspaceLimit.Allowed(result.GetValue(maxWorkspacesOption)),
             await IdleLimit.ResolveAsync(result.GetValue(idleMinutesOption), Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false),
             result.GetValue(toolsOption),
             cancellationToken).ConfigureAwait(false));

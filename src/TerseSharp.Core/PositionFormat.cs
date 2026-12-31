@@ -36,7 +36,12 @@ public static class PositionFormat
     {
         var mapped = location.GetMappedLineSpan();
 
-        return mapped.HasMappedPath ? mapped : location.GetLineSpan();
+        if (mapped.HasMappedPath)
+            return mapped;
+
+        return location.SourceTree is { } tree && RazorFiles.IsGenerated(tree.FilePath)
+            ? new FileLinePositionSpan(RazorGeneratedMap.SourceOf(tree.FilePath) ?? tree.FilePath, LinePosition.Zero, LinePosition.Zero)
+            : location.GetLineSpan();
     }
 
     public static string Range(Location location)
@@ -48,9 +53,22 @@ public static class PositionFormat
             $"{span.Path}:{span.StartLinePosition.Line + 1}-{span.EndLinePosition.Line + 1}");
     }
 
+    private static bool IsUnmappedRazor(Location location) =>
+        RazorFiles.IsGenerated(location.SourceTree?.FilePath) && !location.GetMappedLineSpan().HasMappedPath;
+
+    private static Location Written(SyntaxNode node) =>
+        node is Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax property && IsUnmappedRazor(node.GetLocation())
+            ? property.Identifier.GetLocation()
+            : node.GetLocation();
+
     public static string LineRange(SyntaxNode node)
     {
-        var span = Source(node.GetLocation());
+        var location = Written(node);
+
+        if (IsUnmappedRazor(location))
+            return "generated";
+
+        var span = Source(location);
 
         return string.Create(
             CultureInfo.InvariantCulture,

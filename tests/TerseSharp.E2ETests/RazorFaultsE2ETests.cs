@@ -65,6 +65,32 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         }
         """;
 
+    internal const string Columns = """
+        @typeparam TKey
+        @typeparam TRow
+        @typeparam TCell
+        <p>@ChildContent?.Invoke("a")</p>
+        @code {
+            [Parameter]
+            public RenderFragment<string>? ChildContent { get; set; }
+        }
+        """;
+
+    internal const string Tabled = """
+        @using Microsoft.AspNetCore.Components.Authorization
+        <AuthorizeView Context="auth">@auth.User.Identity?.Name</AuthorizeView>
+        <Columns TKey="int" TRow="long" TCell="bool" Context="row">@row.Length</Columns>
+        <Columns TKey="int" TRow="long" TCell="bool" Bogus="1" />
+        <Badge Kind="a" Context="none" />
+        """;
+
+    internal const string Nested = """
+        <Badge Kind="outer">
+            <Badge Kind=@(1 > 0 ? "a" : "b") />
+        </Badge>
+        <p>after</p>
+        """;
+
     internal const string Secured = """
         @attribute [Microsoft.AspNetCore.Authorization.Authorize]
         <p>secret</p>
@@ -123,6 +149,22 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
 
         Assert.DoesNotContain(declared, static line => line.StartsWith("RZR", StringComparison.Ordinal));
         Assert.True(IsAt(found, "RZR002", "Picked.razor", 1) && found.Contains("Picker.Bogus  UNKNOWN_PARAMETER", StringComparison.Ordinal), found);
+    }
+
+    [Fact]
+    public async Task RazorValidate_OverContextOnAComponentAndThreeTypeParameters_ReportsOnlyWhatNothingDeclares() =>
+        Assert.Collection(
+            (await LinesAsync("Tabled.razor")).Where(static line => line.StartsWith("RZR", StringComparison.Ordinal)),
+            static found => Assert.True(IsAt(found, "RZR002", "Tabled.razor", 4) && found.Contains("Columns.Bogus  UNKNOWN_PARAMETER", StringComparison.Ordinal), found),
+            static found => Assert.True(IsAt(found, "RZR002", "Tabled.razor", 5) && found.Contains("Badge.Context  UNKNOWN_PARAMETER", StringComparison.Ordinal), found));
+
+    [Fact]
+    public async Task RazorRemoveElement_AroundASelfClosedCopyWithAnUnquotedValue_TakesOutTheWholeElement()
+    {
+        var preview = await server.CallAsync("razor_remove_element", new() { ["path"] = "src/Fixture.Blazor/Components/Nested.razor", ["target"] = "Badge", ["dryRun"] = true });
+        var removed = preview.Split('\n').Select(static line => line.TrimEnd()).Where(static line => line.StartsWith('-') && !line.StartsWith("---", StringComparison.Ordinal));
+
+        Assert.Equal(["-<Badge Kind=\"outer\">", "-    <Badge Kind=@(1 > 0 ? \"a\" : \"b\") />", "-</Badge>"], removed);
     }
 
     [Fact]
@@ -286,6 +328,44 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         Assert.Contains("Dashboard.razor", refused, StringComparison.Ordinal);
         Assert.Equal(saved, kept);
     }
+
+    [Fact]
+    public async Task WriteText_CreatingAComponentAndTheCodeThatNamesIt_IsGatedOnBothAndTheNextEditSeesIt()
+    {
+        const string Services = "src/Fixture.Blazor/Services/Newborns.cs";
+        object[] files =
+        [
+            new Dictionary<string, object?> { ["path"] = "src/Fixture.Blazor/Components/Newborn.razor", ["content"] = "<p>@Weight</p>\n\n@code {\n    [Parameter]\n    public int Weight { get; set; }\n}\n" },
+            new Dictionary<string, object?> { ["path"] = Services, ["content"] = Naming("Newborn") },
+        ];
+
+        var landed = await server.CallAsync("write_text", new() { ["files"] = files });
+        var known = await server.CallAsync("edit_text", new() { ["path"] = Services, ["oldText"] = "Components.Newborn", ["newText"] = "Components.Newborn.Weight", ["dryRun"] = true });
+        var unknown = await server.CallAsync("edit_text", new() { ["path"] = Services, ["oldText"] = "Components.Newborn", ["newText"] = "Components.Newborn.Height", ["dryRun"] = true });
+
+        Assert.DoesNotContain("ERROR ", landed, StringComparison.Ordinal);
+        Assert.DoesNotContain("UNRESOLVED", landed, StringComparison.Ordinal);
+        Assert.True(File.Exists(server.PathOf("src/Fixture.Blazor/Components/Newborn.razor")));
+        Assert.Contains("errors=0 (+0)", known, StringComparison.Ordinal);
+        Assert.Contains("does not contain a definition for 'Height'", unknown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WriteText_NamingAComponentAnotherProgramWrote_ResolvesItWithoutAReload()
+    {
+        const string Stray = "src/Fixture.Blazor/Components/Stray.razor";
+
+        await File.WriteAllTextAsync(server.PathOf(Stray), "<p>stray</p>\n", TestContext.Current.CancellationToken);
+        await server.CallAsync("razor_outline", new() { ["path"] = Stray });
+
+        var previewed = await server.CallAsync("write_text", new() { ["path"] = "src/Fixture.Blazor/Services/Strays.cs", ["content"] = Naming("Stray"), ["dryRun"] = true });
+
+        Assert.Contains("errors=0 (+0)", previewed, StringComparison.Ordinal);
+        Assert.DoesNotContain("UNRESOLVED", previewed, StringComparison.Ordinal);
+    }
+
+    private static string Naming(string component) =>
+        $"namespace Fixture.Blazor.Services;\n\npublic static class {component}s\n{{\n    public static string Name {{ get; }} = nameof(Fixture.Blazor.Components.{component});\n}}\n";
 
     private async Task<byte[][]> BothAsync() =>
     [

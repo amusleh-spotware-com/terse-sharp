@@ -14,7 +14,7 @@ public static class McpHost
             string? workspace,
             bool readOnly,
             bool watch,
-            int maxWorkspaces,
+            WorkspaceAllowance workspaces,
             TimeSpan idleFor,
             string? tools,
             CancellationToken cancellationToken)
@@ -25,7 +25,9 @@ public static class McpHost
         var builder = Host.CreateApplicationBuilder();
         var overrides = await ToolSettings.LoadAsync(Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false);
         var surface = ToolProfile.Resolve(tools) with { Overrides = overrides };
-        var context = new ToolContext(new WorkspaceRegistry(maxWorkspaces, watch) { IdleFor = idleFor }, readOnly, surface);
+        var context = new ToolContext(new WorkspaceRegistry(workspaces.Kept, watch) { IdleFor = idleFor, Spare = workspaces.Spare }, readOnly, surface);
+
+        var sweep = new FirstRequest(OrphanedBuildHosts.SweepAsync, cancellationToken);
 
         builder.Logging.ClearProviders();
         builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
@@ -52,6 +54,8 @@ public static class McpHost
                 filters.AddCallToolFilter(SlowCallNote.Filter);
                 filters.AddCallToolFilter(ServerPresence.Announcing);
                 filters.AddListToolsFilter(ServerPresence.Announcing);
+                filters.AddCallToolFilter(sweep.Filter);
+                filters.AddListToolsFilter(sweep.Filter);
                 filters.AddCallToolFilter(ToolArgumentFilter.Structured);
                 filters.AddCallToolFilter(next => (request, token) => WorkspaceRouting.RoutedAsync(context.Registry, next, request, token));
                 filters.AddCallToolFilter(WriteSerializer.Filter);

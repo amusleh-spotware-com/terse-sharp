@@ -36,14 +36,14 @@ public static class SymbolFormat
 
     public static string Location(ISymbol symbol)
     {
-        var location = symbol.Locations.FirstOrDefault(candidate => candidate.IsInSource);
+        var location = DeclaredParts.Place(symbol);
 
         return location is null ? "-" : PositionFormat.Describe(location);
     }
 
     public static string Location(string root, ISymbol symbol)
     {
-        var location = symbol.Locations.FirstOrDefault(candidate => candidate.IsInSource);
+        var location = DeclaredParts.Place(symbol);
 
         return location is null ? "-" : PositionFormat.Describe(root, location);
     }

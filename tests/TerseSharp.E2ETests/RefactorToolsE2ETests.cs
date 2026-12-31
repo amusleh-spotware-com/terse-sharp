@@ -184,6 +184,33 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
     }
 
     [Fact]
+    public async Task WriteText_DeletingABrokenFile_DropsItsErrors_AndUndoBringsFileAndErrorsBack()
+    {
+        const string Broken = "namespace Fixture.Trading;\n\npublic static class DeleteProbe\n{\n    public static int Probe() => \"text\";\n}\n";
+        Dictionary<string, object?> delete = new() { ["path"] = "src/Fixture.Trading/DeleteProbe.cs", ["delete"] = true, ["force"] = true };
+        Dictionary<string, object?> errors = new() { ["minSeverity"] = "error" };
+
+        await using var solution = await TerseTempSolution.StartAsync(watch: true, TestContext.Current.CancellationToken);
+        var probe = Path.Combine(solution.ProjectDirectory, "DeleteProbe.cs");
+
+        await solution.CallAsync("write_text", new() { ["path"] = "src/Fixture.Trading/DeleteProbe.cs", ["content"] = Broken, ["force"] = true, ["allowErrors"] = true });
+        Assert.Contains("CS0029", await solution.CallAsync("get_diagnostics", errors), StringComparison.Ordinal);
+
+        var written = await File.ReadAllBytesAsync(probe, TestContext.Current.CancellationToken);
+
+        Assert.Contains("write_text deleted  src/Fixture.Trading/DeleteProbe.cs", await solution.CallAsync("write_text", delete), StringComparison.Ordinal);
+        Assert.StartsWith("0 diagnostics", await solution.CallAsync("get_diagnostics", errors), StringComparison.Ordinal);
+
+        Assert.Contains("reverted the last change\nrestored  ", await solution.CallAsync("undo_last_change", []), StringComparison.Ordinal);
+        Assert.Equal(written, await File.ReadAllBytesAsync(probe, TestContext.Current.CancellationToken));
+        Assert.Contains("CS0029", await solution.CallAsync("get_diagnostics", errors), StringComparison.Ordinal);
+
+        await solution.CallAsync("write_text", delete);
+        Assert.False(File.Exists(probe));
+        Assert.StartsWith("0 diagnostics", await solution.CallAsync("get_diagnostics", errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task UndoLastChange_WhenTheCreatedFileWasSavedSince_KeepsItAndSaysWhy()
     {
         await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken);

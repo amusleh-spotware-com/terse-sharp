@@ -698,44 +698,10 @@ public static partial class FileService
         if (!File.Exists(full))
             return Result.Fail<string>(Errors.DocumentNotFound(path));
 
-        if (DocumentLookup.Find(workspace, path) is { } document)
-            return await RemovedAsync(workspace, document, path, dryRun, cancellationToken).ConfigureAwait(false);
-
-        if (!dryRun)
-            File.Delete(full);
-
-        return Result.Ok(Removed(path, dryRun));
+        return dryRun
+            ? Result.Ok("write_text dryRun  " + path)
+            : await FileDeletion.DeletedAsync(workspace, path, DocumentLookup.Find(workspace, path)?.FilePath ?? full, cancellationToken).ConfigureAwait(false);
     }
-
-    private static async Task<Result<string>> RemovedAsync(
-        LoadedWorkspace workspace,
-        Microsoft.CodeAnalysis.Document document,
-        string path,
-        bool dryRun,
-        CancellationToken cancellationToken)
-    {
-        if (dryRun)
-            return Result.Ok(Removed(path, true));
-
-        var applied = await EditGate.ApplyAsync(
-            workspace,
-            workspace.Solution.RemoveDocument(document.Id),
-            [document.Id],
-            new EditOptions("write_text", false, true, false),
-            cancellationToken).ConfigureAwait(false);
-
-        if (!applied.IsOk)
-            return applied;
-
-        if (document.FilePath is { Length: > 0 } file && File.Exists(file))
-            File.Delete(file);
-
-        return Result.Ok(Removed(path, false));
-    }
-
-    private static string Removed(string path, bool dryRun) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"write_text {(dryRun ? "dryRun" : "deleted")}  {path}");
 
     private static void AppendPastEnd(ResponseBuilder response, LineRange range, LineSelection selection)
     {
@@ -884,13 +850,13 @@ public static partial class FileService
         var (rewrites, pending) = await PrunedRewritesAsync(workspace, groups, request, cancellationToken).ConfigureAwait(false);
         var policy = await PolicedAsync(workspace, Unpoliced(rewrites, request is { AllowErrors: true, DryRun: true } ? [] : pending), request.DryRun, request.AllowPolicy, cancellationToken).ConfigureAwait(false);
 
-        if (!policy.IsOk)
-            return Result.Fail<BatchAnswer>(policy.Error!);
+        if (policy.Error is { } blocked)
+            return RejectedBatch(workspace, blocked, rewrites);
 
         var gated = await CompileGatedAsync(workspace, pending, Markup(rewrites), request, cancellationToken).ConfigureAwait(false);
 
         if (gated is { IsOk: false, Error: { } rejected })
-            return Result.Fail<BatchAnswer>(rejected);
+            return RejectedBatch(workspace, rejected, rewrites);
 
         var answer = await AnsweredAsync(workspace, rewrites, gated is null ? [] : pending, gated, cancellationToken).ConfigureAwait(false);
 
@@ -1740,7 +1706,7 @@ public static partial class FileService
         var error = answer.Error!;
 
         failures.Add(error.Render());
-        refused.Add(string.Create(CultureInfo.InvariantCulture, $"REFUSED {path}: {error.Code} - {error.Message}; remedy: {error.Remedy}"));
+        refused.Add(Refused(path, error));
     }
 
     private static bool SplitCarriageReturn(ReadOnlySpan<char> before, int start) =>
@@ -1917,7 +1883,10 @@ public static partial class FileService
         }
 
         if (!dryRun)
+        {
             Directory.Delete(full);
+            workspace.Drop(full, DeletedFile.OfDirectory(full));
+        }
 
         return Result.Ok("write_text " + (dryRun ? "dryRun" : "deleted") + "  " + path + "  directory");
     }
@@ -2344,11 +2313,14 @@ public static partial class FileService
         }
 
         if (!dryRun)
+        {
             Directory.Delete(full, recursive: true);
+            workspace.DropTree(full, files);
+        }
 
         return Result.Ok(string.Create(
             CultureInfo.InvariantCulture,
-            $"write_text {(dryRun ? "dryRun" : "deleted")}  {path}  directory  files={files.Length}"));
+            $"write_text {(dryRun ? "dryRun" : "deleted")}  {path}  directory  files={files.Length}{(dryRun ? string.Empty : FileDeletion.Final)}"));
     }
 
     private static List<string> Compiled(LoadedWorkspace workspace, string[] files)
@@ -2817,7 +2789,7 @@ public static partial class FileService
     private static string? CreatedText(LoadedWorkspace workspace, TextEditGroup group) =>
         group.Edits is [var edit] && Creates(edit) && Absent(workspace, group.Path) ? edit.NewText : null;
 
-    private static bool Creates(TextEdit edit) =>
+    internal static bool Creates(TextEdit edit) =>
         edit is { NewText.Length: > 0, OldText: null or "", Section: null or "", Place: null or "", Occurrence: 0, ReplaceAll: false };
 
     private static bool Absent(LoadedWorkspace workspace, string path) =>

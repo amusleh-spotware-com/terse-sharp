@@ -72,7 +72,7 @@ public static class GateService
         Step(response, "format", formatted);
         Step(response, "cleanup", cleaned);
 
-        foreach (var line in after.Reported)
+        foreach (var line in after.Lines(request.Verbose))
             response.Line(line);
 
         return response.ToString();
@@ -110,6 +110,8 @@ public readonly record struct GateFindings(IReadOnlyList<string> Reported, int P
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     public GateFindings Beside(GateFindings earlier) => this with { Notes = [.. earlier.Notes.Union(Notes, StringComparer.Ordinal)] };
+
+    public IEnumerable<string> Lines(bool verbose) => verbose ? Reported : AdviceFold.Lines(Reported);
 
     public string NoteLines() => string.Concat(Notes.Select(static note => "\nNOTE policy  " + note));
 }

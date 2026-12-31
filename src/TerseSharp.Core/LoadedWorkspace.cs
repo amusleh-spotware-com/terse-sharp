@@ -284,6 +284,9 @@ public sealed partial class LoadedWorkspace : IDisposable
 
     private static HistoryEntry? Remapped(Solution solution, HistoryEntry entry)
     {
+        if (entry.Deleted is not null)
+            return entry;
+
         var documents = new List<DocumentRevision>(entry.Documents.Count);
 
         foreach (var revision in entry.Documents)
@@ -524,7 +527,7 @@ public sealed partial class LoadedWorkspace : IDisposable
 
     private void Record(HistoryEntry entry)
     {
-        if (entry.Documents.Count + entry.Created.Count is 0)
+        if (entry.Documents.Count + entry.Created.Count is 0 && entry.Deleted is null)
             return;
 
         dropped = null;
@@ -586,6 +589,8 @@ public sealed partial class LoadedWorkspace : IDisposable
         public IReadOnlyList<MarkupRevision> Markup { get; init; } = [];
 
         public IReadOnlyList<CreatedFile> Created { get; init; } = [];
+
+        public DeletedFile? Deleted { get; init; }
 
         public bool Covers(IReadOnlyList<string> paths) =>
             Paths.Concat(Markup.Select(static revision => revision.Full)).Concat(Created.Select(static file => file.FullPath)).Any(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));

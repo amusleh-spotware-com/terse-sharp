@@ -172,18 +172,40 @@ public sealed class ShellTests(DashboardBrowser browser)
         await Expect(site.Find("live")).ToHaveTextAsync("Live");
     }
 
-    [Fact]
-    public async Task WhenTheServerStops_ThePageSaysSoAndKeepsItsNumbers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenTheServerStops_ThePageSaysSoAndKeepsItsNumbers(bool isAnsweredWithAStatus)
     {
         await using var site = await (await StartAsync(browser)).OpenAsync();
 
-        site.Expect("ERR_CONNECTION");
-        site.Expect("ERR_EMPTY_RESPONSE");
         await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
         site.Stop();
+
+        if (isAnsweredWithAStatus)
+        {
+            await site.Page.RouteAsync("**/api/changes*", static route => route.FulfillAsync(new() { Status = 503 }));
+            await site.Page.WaitForResponseAsync(static response => response.Status is 503);
+        }
+
         await Expect(site.Find("lost")).ToBeVisibleAsync();
         await Expect(site.Find("live")).ToHaveTextAsync("Offline");
         await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
+    }
+
+    [Fact]
+    public async Task AnErrorStatus_WhileTheServerRuns_IsStillAProblemOfThePage()
+    {
+        var site = await (await StartAsync(browser)).OpenAsync();
+
+        await Expect(site.Tile("tile-calls")).ToHaveTextAsync("8");
+        await site.Page.RouteAsync("**/api/changes*", static route => route.FulfillAsync(new() { Status = 503 }));
+        await site.Home.AppendAsync(site.Home.Call(site.Home.Shop, DashboardHome.FirstSession, "clean", 4, 4, 0));
+        await Expect(site.Find("lost")).ToBeVisibleAsync();
+
+        var failure = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => site.DisposeAsync().AsTask());
+
+        Assert.Contains("Failed to load resource", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

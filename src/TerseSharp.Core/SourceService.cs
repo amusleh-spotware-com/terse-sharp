@@ -37,18 +37,16 @@ public static class SourceService
             SourceFormat format,
             CancellationToken cancellationToken)
     {
-        foreach (var reference in symbol.DeclaringSyntaxReferences)
+        foreach (var reference in DeclaredParts.InOrder(symbol))
         {
             var rendered = await RenderedAsync(symbol, reference, format, cancellationToken).ConfigureAwait(false);
 
-            response.Note(string.Create(
-                CultureInfo.InvariantCulture,
-                $"{PositionFormat.Relative(root, rendered.Span.Path)}:{rendered.Span.StartLinePosition.Line + 1}-{rendered.Span.EndLinePosition.Line + 1}"));
+            response.Note(DeclaredParts.Label(root, rendered.Place));
             response.Line(format.Verbose ? rendered.Source.Trim() : TextCompressor.Source(rendered.Source));
         }
     }
 
-    private readonly record struct RenderedSource(FileLinePositionSpan Span, string Source);
+    private readonly record struct RenderedSource(Location Place, string Source);
 
     private static async Task<RenderedSource> RenderedAsync(
         ISymbol symbol,
@@ -64,7 +62,7 @@ public static class SourceService
     }
 
     private static RenderedSource Whole(SyntaxNode node, SourceFormat format) =>
-        new(node.GetLocation().GetLineSpan(), format.Comments ? node.ToFullString() : CommentStripper.Without(node));
+        new(node.GetLocation(), format.Comments ? node.ToFullString() : CommentStripper.Without(node));
 
     private static async Task<RenderedSource> HeaderAsync(
         TypeDeclarationSyntax type,
@@ -75,7 +73,7 @@ public static class SourceService
         var text = await type.SyntaxTree.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var shown = TextSpan.FromBounds(format.Comments ? type.FullSpan.Start : type.SpanStart, end);
 
-        return new(type.SyntaxTree.GetLineSpan(TextSpan.FromBounds(type.SpanStart, end), cancellationToken), text.ToString(shown));
+        return new(Location.Create(type.SyntaxTree, TextSpan.FromBounds(type.SpanStart, end)), text.ToString(shown));
     }
 
     private static int HeaderEnd(TypeDeclarationSyntax type)

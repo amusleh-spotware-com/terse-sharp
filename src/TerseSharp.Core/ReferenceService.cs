@@ -240,7 +240,7 @@ public static class ReferenceService
 
     private static (string Path, int Line) Ordinal(string root, ISymbol symbol)
     {
-        var location = symbol.Locations.FirstOrDefault(candidate => candidate.IsInSource);
+        var location = DeclaredParts.Place(symbol);
 
         return location is null
             ? (string.Empty, 0)

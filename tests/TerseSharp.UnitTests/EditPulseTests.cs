@@ -51,7 +51,7 @@ public sealed class EditPulseTests
 
         EditPulse.Bump(Path.Combine(root, "src", "OrderService.cs"));
 
-        var note = TerseSharp.Server.StaleRun.Note(before, EditPulse.Material, [root]);
+        var note = TerseSharp.Server.StaleRun.Note(before, EditPulse.Material, new RunGround(root, []));
 
         Assert.NotNull(note);
         Assert.Contains("OrderService.cs)", note, StringComparison.Ordinal);
@@ -67,7 +67,7 @@ public sealed class EditPulseTests
         EditPulse.Bump(Path.Combine(Path.GetTempPath(), "terse-stale-elsewhere", "Other.cs"));
         EditPulse.Bump(Path.Combine(root, ".claude", "worktrees", "agent-x", "src", "Sibling.cs"));
 
-        Assert.Null(StaleRun.Note(before, EditPulse.Material, [root]));
+        Assert.Null(StaleRun.Note(before, EditPulse.Material, new RunGround(root, [])));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class EditPulseTests
         EditPulse.Bump(Path.Combine(Path.GetTempPath(), "terse-stale-elsewhere", "Other.cs"));
         EditPulse.Bump(Path.Combine(root, "src", "Inside.cs"));
 
-        var note = StaleRun.Note(before, EditPulse.Material, [root]);
+        var note = StaleRun.Note(before, EditPulse.Material, new RunGround(root, []));
 
         Assert.NotNull(note);
         Assert.StartsWith("STALE 1 document(s) changed after this run started (src", note, StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public sealed class EditPulseTests
         EditPulse.Bump(outside);
         EditPulse.Bump(Path.Combine(root, "src", "Inside.cs"));
 
-        var note = StaleRun.Note(before, EditPulse.Material, [root], new[] { outside }.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
+        var note = StaleRun.Note(before, EditPulse.Material, new RunGround(root, []), new[] { outside }.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
 
         Assert.NotNull(note);
         Assert.StartsWith("STALE 1 document(s) changed after this run started (src", note, StringComparison.Ordinal);

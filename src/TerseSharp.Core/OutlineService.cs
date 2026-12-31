@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core;
 
-public static class OutlineService
+public static partial class OutlineService
 {
     public static async Task<Result<string>> FileAsync(
         LoadedWorkspace workspace,
@@ -53,24 +53,14 @@ public static class OutlineService
         if (Rejected(ids) is { } refusal)
             return refusal;
 
-        var reference = symbol.DeclaringSyntaxReferences.FirstOrDefault();
-
-        if (reference is null)
+        if (symbol.DeclaringSyntaxReferences.IsEmpty)
         {
             return symbol is INamedTypeSymbol metadata && MetadataSearch.IsMetadata(symbol)
                 ? Result.Ok(Metadata(metadata, parameterNames, contains))
                 : Result.Fail<string>(Errors.SymbolNotFound(SymbolId.From(symbol).Value, []));
         }
 
-        var node = await reference.GetSyntaxAsync(cancellationToken).ConfigureAwait(false);
-        var document = workspace.Solution.GetDocument(node.SyntaxTree);
-        var model = document is null
-            ? null
-            : await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-
-        return model is null || node is not MemberDeclarationSyntax declaration || !IsTypeDeclaration(declaration)
-            ? Result.Fail<string>(Errors.SymbolNotFound(SymbolId.From(symbol).Value, []))
-            : Result.Ok(Render("get_type_outline", symbol.Name, [declaration], model, new OutlineFormat(signatures, ids, null, parameterNames, contains, Batchable: false, All: all)));
+        return await DeclaredAsync(workspace, symbol, new OutlineFormat(signatures, ids, null, parameterNames, contains, Batchable: false, All: all), cancellationToken).ConfigureAwait(false);
     }
 
     internal static Result<string>? Rejected(string ids) =>

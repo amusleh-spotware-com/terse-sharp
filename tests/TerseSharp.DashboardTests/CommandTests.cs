@@ -47,6 +47,33 @@ public sealed class CommandTests : IAsyncDisposable
         Assert.True((await home.SettingsAsync()).Enabled);
     }
 
+    [Fact]
+    public async Task Dashboard_WhoseTestRunIsGone_Stops()
+    {
+        await home.EnableAsync();
+
+        using var owned = await DashboardProcess.StartAsync(home.Path);
+
+        Assert.Equal(0, await owned.AbandonedAsync());
+    }
+
+    [Fact]
+    public async Task Dashboard_StartedByAUser_GoesOnWhenItsInputEnds()
+    {
+        await home.EnableAsync();
+
+        using var started = DashboardProcess.Launched(home.Path, ["dashboard", "--no-browser"], owner: string.Empty);
+
+        started.StandardInput.Close();
+
+        var line = await started.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => started.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        started.Kill(entireProcessTree: true);
+
+        Assert.StartsWith("dashboard  http://localhost:", line, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("80")]
     [InlineData("70000")]

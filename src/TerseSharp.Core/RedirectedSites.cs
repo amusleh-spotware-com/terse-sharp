@@ -96,15 +96,9 @@ internal static class RedirectedSites
         return edited;
     }
 
-    private static string? Described(Redirect[] found, string kind, string configuration)
-    {
-        if (found is [])
-            return null;
-
-        var more = found.Length > Shown ? string.Create(CultureInfo.InvariantCulture, $", +{found.Length - Shown} more") : string.Empty;
-
-        return string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} {kind} line(s) reach another member in the {configuration} build: {string.Join(", ", found.Take(Shown).Select(static redirect => redirect.Place + " " + redirect.Members))}{more} - load_workspace configuration={configuration} shows them");
-    }
+    private static string? Described(Redirect[] found, string kind, string configuration) => found is []
+        ? null
+        : string.Create(CultureInfo.InvariantCulture, $"WARNING {found.Length} {kind} line(s) reach another member in the {configuration} build: {Redirect.Listed(found)} - load_workspace configuration={configuration} shows them");
 
     private static string Unchecked(string lines, string reason) =>
         Unproven + lines + ": " + reason + "; load_workspace configuration= loads it";

@@ -293,7 +293,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
             var (code, kinds) = Sort(paths);
             var changed = await AbsorbAsync(workspace, code, kinds, cancellationToken).ConfigureAwait(false);
 
-            Settle(workspace, paths, changed, kinds);
+            await SettledAsync(workspace, paths, changed, kinds, cancellationToken).ConfigureAwait(false);
         }
         catch
         {

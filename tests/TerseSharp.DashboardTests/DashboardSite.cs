@@ -5,11 +5,14 @@ namespace TerseSharp.DashboardTests;
 internal sealed class DashboardSite : IAsyncDisposable
 {
     private const int Patience = 60_000;
+    private const string FailedLoad = "Failed to load resource";
 
     private readonly DashboardProcess process;
     private readonly IBrowserContext context;
     private readonly ConcurrentQueue<string> problems = new();
     private readonly List<string> expected = [];
+
+    private volatile bool stopped;
 
     private DashboardSite(DashboardHome home, DashboardProcess process, IBrowserContext context, IPage page)
     {
@@ -60,7 +63,11 @@ internal sealed class DashboardSite : IAsyncDisposable
 
     public static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 
-    public void Stop() => process.Stop();
+    public void Stop()
+    {
+        stopped = true;
+        process.Stop();
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -79,9 +86,11 @@ internal sealed class DashboardSite : IAsyncDisposable
 
     private void Heard(object? sender, IConsoleMessage message)
     {
-        if (message.Type is "error" or "warning")
+        if (message.Type is "error" or "warning" && !IsOfTheStop(message.Text))
             problems.Enqueue(message.Text);
     }
+
+    private bool IsOfTheStop(string problem) => stopped && problem.StartsWith(FailedLoad, StringComparison.Ordinal);
 
     private void Broke(object? sender, string error) => problems.Enqueue(error);
 }

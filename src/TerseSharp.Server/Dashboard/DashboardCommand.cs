@@ -77,7 +77,7 @@ internal static class DashboardCommand
         if (open)
             Open(host.Address);
 
-        await host.RunAsync(cancellationToken).ConfigureAwait(false);
+        await OwnerWatch.RunAsync(host, cancellationToken).ConfigureAwait(false);
 
         return 0;
     }

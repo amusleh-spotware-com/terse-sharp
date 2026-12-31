@@ -10,6 +10,8 @@ public sealed record RazorParameter(string Name, string Type, bool Required, boo
         (true, _) => "[Parameter, EditorRequired]",
         _ => "[Parameter]",
     };
+
+    public bool Takes(string attribute) => CaptureUnmatched || string.Equals(Name, attribute, StringComparison.Ordinal);
 }
 
 public sealed record RazorComponent(
@@ -23,9 +25,9 @@ public sealed record RazorComponent(
         .FirstOrDefault(parameter => string.Equals(parameter.Name, name, StringComparison.Ordinal));
 
     public bool Accepts(string attribute) =>
-        Parameter(attribute) is not null
+        Parameters.Any(parameter => parameter.Takes(attribute))
         || Type.TypeParameters.Any(parameter => string.Equals(parameter.Name, attribute, StringComparison.Ordinal))
-        || Parameters.Any(static parameter => parameter.CaptureUnmatched);
+        || RazorTemplates.TakesContext(Type, attribute);
 }
 
 public static class RazorSemantics
@@ -116,9 +118,7 @@ public static class RazorSemantics
     private static string? Attribute(AttributeData attribute) => attribute.AttributeClass?.Name;
 
     private static INamedTypeSymbol? Qualified(Compilation compilation, string name) =>
-        compilation.GetTypeByMetadataName(name)
-        ?? compilation.GetTypeByMetadataName(name + "`1")
-        ?? compilation.GetTypeByMetadataName(name + "`2");
+        compilation.GetTypeByMetadataName(name) ?? RazorGenericTypes.Find(compilation, name);
 
     private static string Normalize(string declaration) => declaration
         .Replace("static ", string.Empty, StringComparison.Ordinal)

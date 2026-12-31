@@ -34,24 +34,12 @@ public static class RazorEditGate
         if (report is { NewErrors.Count: > 0 })
             return Result.Fail<string>(Errors.CompileRegression([.. report.NewErrors], tool: options.Tool));
 
-        await AtomicWrite.TextAsync(context.FullPath, updatedText, cancellationToken).ConfigureAwait(false);
+        if (await FileService.StoredIfUnchangedAsync(context.Workspace, context.FullPath, context.Document.Text, updatedText, cancellationToken).ConfigureAwait(false) is { } overtaken)
+            return Result.Fail<string>(overtaken);
+
         context.Workspace.Sync.Noticed(context.FullPath, ChangeKind.Razor);
 
-        var refreshed = await RefreshAsync(context, updatedText, cancellationToken).ConfigureAwait(false);
-
-        return Result.Ok(Render(context, updatedText, options, "applied", report, refreshed));
-    }
-
-    private static async Task<bool> RefreshAsync(RazorContext context, string updatedText, CancellationToken cancellationToken)
-    {
-        if (AdditionalId(context) is not { } id)
-            return false;
-
-        var encoding = await EncodedFile.EncodingAsync(context.FullPath, cancellationToken).ConfigureAwait(false);
-
-        return await context.Workspace.AdoptAsync(
-            context.Workspace.Solution.WithAdditionalDocumentText(id, SourceText.From(updatedText, encoding)),
-            cancellationToken).ConfigureAwait(false);
+        return Result.Ok(Render(context, updatedText, options, "applied", report, MarkupFork.Holds(context.Workspace.Solution, context.FullPath)));
     }
 
     private static DocumentId? AdditionalId(RazorContext context) => context

@@ -70,6 +70,14 @@ internal sealed class DashboardProcess : IDisposable
         return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
+    public async Task<int> AbandonedAsync()
+    {
+        process.StandardInput.Close();
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(StartLimit, TestContext.Current.CancellationToken);
+
+        return process.ExitCode;
+    }
+
     public void Stop()
     {
         if (process.HasExited)
@@ -85,7 +93,7 @@ internal sealed class DashboardProcess : IDisposable
         process.Dispose();
     }
 
-    public static Process Launched(string home, IEnumerable<string> arguments)
+    public static Process Launched(string home, IEnumerable<string> arguments, string owner = OwnerWatch.Input)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -102,6 +110,7 @@ internal sealed class DashboardProcess : IDisposable
 
         start.Environment["TERSE_HOME"] = home;
         start.Environment["TERSE_UPDATE"] = "0";
+        start.Environment[OwnerWatch.Variable] = owner;
         start.Environment.Remove("CLAUDE_CONFIG_DIR");
 
         return Process.Start(start) ?? throw new InvalidOperationException("terse did not start");

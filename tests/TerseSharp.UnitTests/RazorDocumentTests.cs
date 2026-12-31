@@ -187,6 +187,8 @@ public sealed class RazorDocumentTests
     {
         Assert.True(RazorFiles.IsGenerated("Components/Card_razor.g.cs"));
         Assert.True(RazorFiles.IsGenerated("Pages/Index_cshtml.g.cs"));
+        Assert.True(RazorFiles.IsGenerated("Components/Card_razor.decl.g.cs"));
+        Assert.Equal("Components/Card_razor.g.cs", RazorFiles.RenderPart("Components/Card_razor.decl.g.cs"));
         Assert.False(RazorFiles.IsGenerated("Components/Card.razor.cs"));
     }
 
