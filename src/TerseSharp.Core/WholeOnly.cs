@@ -2,6 +2,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using TerseSharp.Core.Impact;
+
 namespace TerseSharp.Core;
 
 internal static class WholeOnly
@@ -17,7 +19,7 @@ internal static class WholeOnly
         || model.SyntaxTree.GetRoot(cancellationToken).DescendantNodes(IsOuter).Any(node => (splits || node is not TypeDeclarationSyntax) && IsJudgedWithOthers(node, model, cancellationToken));
 
     public static bool MayMove(Compilation compilation, SyntaxTree[] trees, CancellationToken cancellationToken) =>
-        compilation.Options.MainTypeName is not null || Array.Exists(trees, tree => NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken));
+        compilation.Options.MainTypeName is not null || Array.Exists(trees, tree => NeedsOthers(compilation.ModelOf(tree), cancellationToken));
 
     public static bool IsCompliant(Compilation compilation) => compilation.Assembly
         .GetAttributes()

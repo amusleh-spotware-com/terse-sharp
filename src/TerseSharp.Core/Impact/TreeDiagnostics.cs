@@ -45,6 +45,6 @@ internal static class TreeDiagnostics
         diagnostic.Location.SourceTree is { } tree && Array.Exists(trees, judged => judged == tree || (tree.FilePath.Length > 0 && string.Equals(judged.FilePath, tree.FilePath, StringComparison.Ordinal)));
 
     private static ImmutableArray<Diagnostic> Of(Compilation compilation, SyntaxTree tree, CancellationToken cancellationToken) =>
-        UnawaitedCalls.AsABuildReports(compilation, compilation.GetSemanticModel(tree).GetDiagnostics(cancellationToken: cancellationToken), cancellationToken)
+        UnawaitedCalls.AsABuildReports(compilation, compilation.ModelOf(tree).GetDiagnostics(cancellationToken: cancellationToken), cancellationToken)
             .RemoveAll(diagnostic => diagnostic.Location.SourceTree is { } other && other != tree);
 }

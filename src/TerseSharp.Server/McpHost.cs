@@ -58,7 +58,7 @@ public static class McpHost
                 filters.AddListToolsFilter(sweep.Filter);
                 filters.AddCallToolFilter(ToolArgumentFilter.Structured);
                 filters.AddCallToolFilter(next => (request, token) => WorkspaceRouting.RoutedAsync(context.Registry, next, request, token));
-                filters.AddCallToolFilter(WriteSerializer.Filter);
+                filters.AddCallToolFilter(WriteSerializer.Filter(context.Registry));
                 filters.AddCallToolFilter(RepeatSteer.Filter());
                 if (AssetBanner.FirstNoticeEnabled(Environment.GetEnvironmentVariable(AssetBanner.Variable)))
                     filters.AddCallToolFilter(AssetBanner.Filter());

@@ -23,7 +23,8 @@ public static class PolicyGate
 
         var before = new PolicyTarget(workspace.Solution, changed, workspace.Root) { IsRelocation = PolicyRelocation.IsMadeBy(edit.Tool) };
         var target = before with { Solution = after, Held = InOneProject(after, changed) ? workspace.Solution : null };
-        var (ruled, analyzed) = await RuledAndAnalyzedAsync(before, target, options, cancellationToken).ConfigureAwait(false);
+        var judged = await RenamedUses.AnalyzedAsync(edit.Tool, before, target, cancellationToken).ConfigureAwait(false);
+        var (ruled, analyzed) = await RuledAndAnalyzedAsync(before, target, judged, options, cancellationToken).ConfigureAwait(false);
 
         return Verdict([.. ruled.Findings, .. analyzed.Findings, .. await ChangeFindingsAsync(before, target, options, cancellationToken).ConfigureAwait(false)], options, edit.AllowPolicy) with
         {
@@ -118,12 +119,13 @@ public static class PolicyGate
         return true;
     }
 
-    private static async Task<(PolicyScan Ruled, PolicyScan Analyzed)> RuledAndAnalyzedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)
+    private static async Task<(PolicyScan Ruled, PolicyScan Analyzed)> RuledAndAnalyzedAsync(PolicyTarget before, PolicyTarget after, DocumentId[] judged, PolicyOptions options, CancellationToken cancellationToken)
     {
-        var analyzing = Task.Run(() => PolicyAnalyzers.IntroducedAsync(before, after, options, PolicyAnalyzers.Budget, cancellationToken), cancellationToken);
+        var analyzing = Task.Run(() => PolicyAnalyzers.IntroducedAsync(before with { Changed = judged }, after with { Changed = judged }, options, PolicyAnalyzers.Budget, cancellationToken), cancellationToken);
         var ruled = await IntroducedAsync(before, after, options, cancellationToken).ConfigureAwait(false);
+        var analyzed = await analyzing.ConfigureAwait(false);
 
-        return (ruled, await analyzing.ConfigureAwait(false));
+        return (ruled, RenamedUses.Note(judged.Length, after.Changed.Count) is { } note && !PolicyAnalyzerIds.From(options).IsEmpty ? analyzed with { Notes = [.. analyzed.Notes, note] } : analyzed);
     }
 
     private static async Task<PolicyScan> IntroducedAsync(PolicyTarget before, PolicyTarget after, PolicyOptions options, CancellationToken cancellationToken)

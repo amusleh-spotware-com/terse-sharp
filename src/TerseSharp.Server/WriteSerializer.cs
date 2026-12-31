@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using TerseSharp.Core;
 
 namespace TerseSharp.Server;
 
@@ -9,26 +10,20 @@ internal static class WriteSerializer
 {
     private const string Undo = "undo_last_change";
 
-    private static readonly SemaphoreSlim Gate = new(1, 1);
+    public static McpRequestFilter<CallToolRequestParams, CallToolResult> Filter(WorkspaceRegistry registry) => Filter(registry, new());
 
-    public static McpRequestFilter<CallToolRequestParams, CallToolResult> Filter => next => async (request, cancellationToken) =>
+    private static McpRequestFilter<CallToolRequestParams, CallToolResult> Filter(WorkspaceRegistry registry, WriteLanes lanes) => next => async (request, cancellationToken) =>
     {
         if (!Writes(request))
             return await next(request, cancellationToken).ConfigureAwait(false);
 
         var queued = Stopwatch.GetTimestamp();
 
-        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var turn = await lanes.EnterAsync(WriteScope.Of(registry, request.Params?.Arguments), cancellationToken).ConfigureAwait(false);
+
         SlowCallNote.Queued(Stopwatch.GetElapsedTime(queued));
 
-        try
-        {
-            return await next(request, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            Gate.Release();
-        }
+        return await next(request, cancellationToken).ConfigureAwait(false);
     };
 
     internal static bool Writes(string? tool, JsonElement? schema, IDictionary<string, JsonElement>? arguments) =>

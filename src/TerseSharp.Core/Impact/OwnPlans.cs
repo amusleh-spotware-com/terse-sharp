@@ -31,7 +31,7 @@ internal sealed class OwnPlans(EditedProject[] own, SurfaceDeltas[] deltas, IRea
         if (alone.Trees is not { } trees || further.Trees is not { } others || await alone.Project.After.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return null;
 
-        return Array.Exists(others.After, tree => WholeOnly.NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken))
+        return Array.Exists(others.After, tree => WholeOnly.NeedsOthers(compilation.ModelOf(tree), cancellationToken))
             ? null
             : new([.. trees.Before.Union(others.Before)], [.. trees.After.Union(others.After)]);
     }

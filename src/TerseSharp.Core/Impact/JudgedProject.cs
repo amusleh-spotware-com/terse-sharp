@@ -23,7 +23,7 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
         if (await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return [];
 
-        whole = !edited && impact.Trees is { After: var judged } && Array.Exists(judged, tree => WholeOnly.NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken));
+        whole = !edited && impact.Trees is { After: var judged } && Array.Exists(judged, tree => WholeOnly.NeedsOthers(compilation.ModelOf(tree), cancellationToken));
 
         if (!whole && impact.Trees is { } trees)
         {

@@ -41,6 +41,6 @@ internal static class ConfinedChange
     private static IEnumerable<SyntaxTree> Parts(SyntaxNode? member, Compilation compilation, CancellationToken cancellationToken) => (member?.Ancestors() ?? [])
         .OfType<TypeDeclarationSyntax>()
         .Where(IsPartial)
-        .SelectMany(type => compilation.GetSemanticModel(type.SyntaxTree).GetDeclaredSymbol(type, cancellationToken)?.DeclaringSyntaxReferences ?? [])
+        .SelectMany(type => compilation.ModelOf(type.SyntaxTree).GetDeclaredSymbol(type, cancellationToken)?.DeclaringSyntaxReferences ?? [])
         .Select(static reference => reference.SyntaxTree);
 }

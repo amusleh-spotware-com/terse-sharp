@@ -9,16 +9,19 @@ internal sealed record PolicyScan(IReadOnlyList<PolicyFinding> Findings, Immutab
 {
     public static async Task<PolicyScan> OfAsync(PolicyTarget target, PolicyOptions options, CancellationToken cancellationToken)
     {
-        var found = ImmutableArray.CreateBuilder<PolicyFinding>();
+        Document[] documents = [.. target.Documents()];
+        var found = new IReadOnlyList<PolicyFinding>[documents.Length];
         var shared = new RuleContext(options, null) { Token = cancellationToken };
 
-        foreach (var document in target.Documents())
-        {
-            if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root)
-                found.AddRange(await FoundAsync(document, root, shared with { Path = PositionFormat.Relative(target.Root, document.FilePath), Project = target.Around(document), Edited = document.Project }).ConfigureAwait(false));
-        }
+        await Parallel.ForAsync(
+            0,
+            documents.Length,
+            ParallelWork.Options(cancellationToken),
+            async (index, token) => found[index] = await documents[index].GetSyntaxRootAsync(token).ConfigureAwait(false) is { } root
+                ? await FoundAsync(documents[index], root, shared with { Path = PositionFormat.Relative(target.Root, documents[index].FilePath), Project = target.Around(documents[index]), Edited = documents[index].Project }).ConfigureAwait(false)
+                : []).ConfigureAwait(false);
 
-        return new(found.ToImmutable(), [.. shared.Notes.Keys.Order(StringComparer.Ordinal)], [.. shared.Skipped.Keys.Order(StringComparer.Ordinal)]);
+        return new([.. found.SelectMany(static findings => findings)], [.. shared.Notes.Keys.Order(StringComparer.Ordinal)], [.. shared.Skipped.Keys.Order(StringComparer.Ordinal)]);
     }
 
     private static async Task<IReadOnlyList<PolicyFinding>> FoundAsync(Document document, SyntaxNode root, RuleContext shared)

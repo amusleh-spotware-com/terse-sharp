@@ -26,7 +26,7 @@ internal static class EditedCompilations
         await document.Project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation
         && await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is { } tree
         && compilation.ContainsSyntaxTree(tree)
-            ? compilation.GetSemanticModel(tree)
+            ? compilation.ModelOf(tree)
             : await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
 
     public static async Task DeriveAsync(EditedProject project, IReadOnlyList<DocumentId> changed, CancellationToken cancellationToken)

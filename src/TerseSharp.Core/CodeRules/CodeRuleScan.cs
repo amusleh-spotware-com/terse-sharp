@@ -12,36 +12,68 @@ internal static class CodeRuleScan
 
     public static bool NeedsModel(SyntaxNode root, PolicyOptions options, string path)
     {
-        var candidates = new RuleContext(options, null) { Path = path };
-
-        return Matches(root, candidates, static rule => !rule.Syntactic).Any();
-    }
-
-    public static IReadOnlyList<PolicyFinding> Findings(SyntaxNode root, RuleContext context, PolicyMatch? match) =>
-    [
-        .. Matches(root, context, rule => rule.Syntactic || context.Model is not null)
-            .Select(found => Finding(found, context, match))
-            .OfType<PolicyFinding>(),
-    ];
-
-    private static IEnumerable<RuleMatch> Matches(SyntaxNode root, RuleContext context, Func<CodeRule, bool> runs)
-    {
-        var rules = Enforced.GetValue(context.Options, ByKind);
+        var rules = Enforced.GetValue(options, ByKind);
 
         if (rules.Count is 0)
-            return [];
+            return false;
 
-        return root.DescendantNodesAndSelf(descendIntoTrivia: false).SelectMany(node =>
-            rules.TryGetValue(node.Kind(), out var judges)
-                ? judges.Where(runs).SelectMany(rule => Judged(rule, node, context))
-                : []);
+        var candidates = new RuleContext(options, null) { Path = path };
+
+        foreach (var node in root.DescendantNodesAndSelf(descendIntoTrivia: false))
+        {
+            if (rules.TryGetValue(node.Kind(), out var judges) && IsCandidate(judges, node, candidates))
+                return true;
+        }
+
+        return false;
     }
 
-    private static IEnumerable<RuleMatch> Judged(CodeRule rule, SyntaxNode node, RuleContext context)
+    public static IReadOnlyList<PolicyFinding> Findings(SyntaxNode root, RuleContext context, PolicyMatch? match)
+    {
+        var rules = Enforced.GetValue(context.Options, ByKind);
+        List<PolicyFinding> findings = [];
+
+        if (rules.Count is 0)
+            return findings;
+
+        foreach (var node in root.DescendantNodesAndSelf(descendIntoTrivia: false))
+        {
+            if (rules.TryGetValue(node.Kind(), out var judges) && Matches(judges, node, context) is { Length: > 0 } matches)
+                findings.AddRange(matches.Select(found => Finding(found, context, match)).OfType<PolicyFinding>());
+        }
+
+        return findings;
+    }
+
+    private static bool IsCandidate(ImmutableArray<CodeRule> judges, SyntaxNode node, RuleContext context)
+    {
+        foreach (var rule in judges)
+        {
+            if (!rule.Syntactic && !Judged(rule, node, context).IsDefaultOrEmpty)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static RuleMatch[] Matches(ImmutableArray<CodeRule> judges, SyntaxNode node, RuleContext context)
+    {
+        RuleMatch[] matches = [];
+
+        foreach (var rule in judges)
+        {
+            if ((rule.Syntactic || context.Model is not null) && Judged(rule, node, context) is { IsDefaultOrEmpty: false } hits)
+                matches = [.. matches, .. hits.Select(hit => new RuleMatch(rule, node, hit))];
+        }
+
+        return matches;
+    }
+
+    private static ImmutableArray<RuleHit> Judged(CodeRule rule, SyntaxNode node, RuleContext context)
     {
         try
         {
-            return rule.Judge(node, context).Select(hit => new RuleMatch(rule, node, hit));
+            return rule.Judge(node, context);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -30,7 +30,7 @@ internal sealed record ExtendedNames(ILookup<string, string[]> Written, FrozenSe
 
     private static IEnumerable<INamedTypeSymbol> Declared(Compilation compilation, SyntaxTree tree)
     {
-        var model = compilation.GetSemanticModel(tree);
+        var model = Impact.SharedModels.ModelOf(compilation, tree);
 
         return tree.GetRoot().DescendantNodes(DeclaredNameIndex.Container).Select(node => model.GetDeclaredSymbol(node)).OfType<INamedTypeSymbol>();
     }

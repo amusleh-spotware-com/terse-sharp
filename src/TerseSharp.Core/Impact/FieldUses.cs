@@ -92,7 +92,7 @@ internal sealed class FieldUses(Compilation compilation, SyntaxTree[] edited, Ca
     private ISymbol? Bound(IdentifierNameSyntax name)
     {
         ref var model = ref CollectionsMarshal.GetValueRefOrAddDefault(models, name.SyntaxTree, out _);
-        model ??= compilation.GetSemanticModel(name.SyntaxTree);
+        model ??= compilation.ModelOf(name.SyntaxTree);
         var info = model.GetSymbolInfo(name, cancellationToken);
 
         return info.Symbol ?? info.CandidateSymbols.FirstOrDefault();

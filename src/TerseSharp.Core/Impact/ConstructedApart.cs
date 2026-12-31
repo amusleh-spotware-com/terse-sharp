@@ -24,7 +24,7 @@ internal static class ConstructedApart
     private static bool IsJudgedAsOne(Compilation compilation, SyntaxTree[] trees, CancellationToken cancellationToken) =>
         compilation.Options.MainTypeName is not null
         || WholeOnly.IsCompliant(compilation)
-        || Array.Exists(trees, tree => WholeOnly.NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken, splits: false));
+        || Array.Exists(trees, tree => WholeOnly.NeedsOthers(compilation.ModelOf(tree), cancellationToken, splits: false));
 
     private static IEnumerable<string> Named(ChangedMember member) =>
         member.InBodyOnly ? [] : new[] { member.Before, member.After }.OfType<MemberDeclarationSyntax>().SelectMany(SurfaceSyntax.Names);

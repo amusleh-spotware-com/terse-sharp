@@ -18,7 +18,7 @@ internal static class PolicyAnalyzers
     {
         var wanted = PolicyAnalyzerIds.From(options);
 
-        if (wanted.IsEmpty)
+        if (wanted.IsEmpty || after.Changed is [])
             return new([], [], []);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -57,16 +57,22 @@ internal static class PolicyAnalyzers
 
     private static async Task<List<PolicyFinding>> FoundAsync(PolicyTarget target, AnalyzerRun run)
     {
-        List<PolicyFinding> found = [];
+        Document[] documents = [.. target.Documents()];
+        var found = new PolicyFinding[documents.Length][];
 
-        foreach (var document in target.Documents())
-        {
-            if (await document.ModelAsync(run.Token).ConfigureAwait(false) is { } model)
-                found.AddRange(await FoundAsync(document, model, PositionFormat.Relative(target.Root, document.FilePath), run).ConfigureAwait(false));
-        }
+        await Parallel.ForAsync(
+            0,
+            documents.Length,
+            ParallelWork.Options(run.Token),
+            async (index, _) => found[index] = await InAsync(target.Root, documents[index], run).ConfigureAwait(false)).ConfigureAwait(false);
 
-        return found;
+        return [.. found.SelectMany(static findings => findings)];
     }
+
+    private static async Task<PolicyFinding[]> InAsync(string root, Document document, AnalyzerRun run) =>
+        await document.ModelAsync(run.Token).ConfigureAwait(false) is { } model
+            ? await FoundAsync(document, model, PositionFormat.Relative(root, document.FilePath), run).ConfigureAwait(false)
+            : [];
 
     private static async Task<PolicyFinding[]> FoundAsync(Document document, SemanticModel model, string path, AnalyzerRun run)
     {
@@ -88,10 +94,9 @@ internal static class PolicyAnalyzers
         if (analyzers.IsEmpty)
             return [];
 
-        var enabled = run.Wanted.Enabled(model.Compilation);
-        var driver = enabled.WithAnalyzers(analyzers, run.Settings(document.Project));
+        var driver = run.Drivers.Of(document.Project, model.Compilation, analyzers);
         var syntax = await driver.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, run.Token).ConfigureAwait(false);
-        var semantic = await driver.GetAnalyzerSemanticDiagnosticsAsync(enabled.GetSemanticModel(model.SyntaxTree), filterSpan: null, run.Token).ConfigureAwait(false);
+        var semantic = await driver.GetAnalyzerSemanticDiagnosticsAsync(driver.Compilation.GetSemanticModel(model.SyntaxTree), filterSpan: null, run.Token).ConfigureAwait(false);
         var context = new RuleContext(PolicyOptions.Off, model) { Token = run.Token };
         var declared = DeclaredSeverities.Of(document.Project, model.Compilation);
 
@@ -117,7 +122,6 @@ internal static class PolicyAnalyzers
 
     private sealed record AnalyzerRun(PolicyOptions Options, PolicyAnalyzerIds Wanted, PolicyAnalyzerFaults Faults, CancellationToken Token)
     {
-        public CompilationWithAnalyzersOptions Settings(Project project) =>
-            new(project.AnalyzerOptions, onAnalyzerException: (cause, analyzer, _) => Faults.Add(analyzer, cause), concurrentAnalysis: true, logAnalyzerExecutionTime: false);
+        public PolicyAnalyzerDrivers Drivers { get; } = new(Wanted, Faults);
     }
 }
