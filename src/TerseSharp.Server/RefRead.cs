@@ -14,7 +14,9 @@ internal static class RefRead
             CancellationToken cancellationToken)
     {
         var relative = Relative(workspace, path);
+        var sizing = request.Bytes ? SizeAsync(workspace.Root, reference, relative, cancellationToken) : Task.FromResult<long?>(null);
         var shown = await GitRunner.ShowAsync(workspace.Root, reference, relative, cancellationToken).ConfigureAwait(false);
+        var size = await sizing.ConfigureAwait(false);
 
         if (!shown.IsOk)
             return Failed(shown.Error!, workspace.Root, relative, reference);
@@ -25,10 +27,6 @@ internal static class RefRead
         var answer = whole && SourceFile.IsCSharp(relative)
             ? Historic(OutlineService.FromText(label, text, signatures: true, "short", usings: false), reference)
             : FileService.Rendered(relative, label, text, request);
-
-        var size = request.Bytes
-            ? await SizeAsync(workspace.Root, reference, relative, cancellationToken).ConfigureAwait(false)
-            : null;
 
         return NavigationTools.Unwrap(Stamped(answer, request, text.Length, size));
     }
@@ -150,8 +148,8 @@ internal static class RefRead
         var relative = Relative(workspace, path);
         var shown = await GitRunner.ShowAsync(workspace.Root, reference, relative, cancellationToken).ConfigureAwait(false);
 
-        return shown.IsOk
-            ? (NavigationTools.Unwrap(OutlineService.FromText(relative + "@" + reference, shown.Value!, options.Signatures, options.Ids, options.Usings, options.ParameterNames, options.Contains, options.All)), true)
+        return shown is { IsOk: true, Value: { } text }
+            ? (RefOutlines.Of(text, relative + "@" + reference, options), true)
             : (Failed(shown.Error!, workspace.Root, relative, reference), false);
     }
 
@@ -164,11 +162,10 @@ internal static class RefRead
     {
         var response = new ResponseBuilder("get_file_outline", string.Empty);
         var answered = 0;
+        var outlined = await Task.WhenAll(paths.Select(path => OutlineTextAsync(workspace, path, reference, options, cancellationToken))).ConfigureAwait(false);
 
-        foreach (var path in paths)
+        foreach (var (path, (text, read)) in paths.Zip(outlined))
         {
-            var (text, read) = await OutlineTextAsync(workspace, path, reference, options, cancellationToken).ConfigureAwait(false);
-
             answered += read ? 1 : 0;
             response.Line(NavigationTools.Outlined(path, text));
         }

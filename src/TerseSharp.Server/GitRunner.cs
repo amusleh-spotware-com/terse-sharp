@@ -79,12 +79,12 @@ internal static class GitRunner
         return trimmed.Length <= 300 ? trimmed : trimmed[..300] + "...";
     }
 
-    public static Task<Result<string>> ShowAsync(
+    public static async Task<Result<string>> ShowAsync(
             string workingDirectory,
             string reference,
             string relativePath,
             CancellationToken cancellationToken) =>
-            ReadAsync(workingDirectory, ["show", "--end-of-options", reference + ":./" + relativePath.Replace('\\', '/')], cancellationToken);
+            (await GitMemo.ReadAsync(new(workingDirectory, ["show", "--end-of-options", reference + ":./" + relativePath.Replace('\\', '/')]) { Reference = reference, ReadsIndex = true }, cancellationToken).ConfigureAwait(false)).Answer;
 
     private static readonly KeyValuePair<string, string>[] Unattended = [new("GIT_TERMINAL_PROMPT", "0"), new("GIT_ASKPASS", string.Empty), new("GCM_INTERACTIVE", "never")];
 }

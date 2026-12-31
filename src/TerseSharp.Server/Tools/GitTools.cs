@@ -11,6 +11,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
 {
     private const string EndOfOptions = "--end-of-options";
     private const int MaxDiffLines = 3000;
+    private const int HunkWeight = 16;
     private const string UntrackedOnDisk = "D (untracked on disk)";
 
     [McpServerTool(Name = "changed_files", ReadOnly = true)]
@@ -42,15 +43,15 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         var chosen = maxResults > 0;
 
         return root is { Length: > 0 }
-            ? OutsideAsync(root, full => ListAsync(full, baseRef, scoped, exclude, cap, full, scope, chosen, cancellationToken))
+            ? OutsideAsync(root, full => ListAsync(full, baseRef, scoped, exclude, cap, full, scope, chosen, null, cancellationToken))
             : context.WithRootAsync(
                 workspace,
-                early => ListAsync(early, baseRef is { Length: > 0 } ? baseRef : null, scoped, exclude, cap, null, scope, chosen, cancellationToken),
+                early => ListAsync(early, baseRef is { Length: > 0 } ? baseRef : null, scoped, exclude, cap, null, scope, chosen, null, cancellationToken),
                 () => context.WithWorkingWorkspaceAsync(
                     workspace,
                     hint,
                     loaded => baseRef is { Length: > 0 }
-                        ? ListAsync(loaded.Root, baseRef, scoped, exclude, cap, null, scope, chosen, cancellationToken)
+                        ? ListAsync(loaded.Root, baseRef, scoped, exclude, cap, null, scope, chosen, loaded, cancellationToken)
                         : ListMemoizedAsync(loaded, scoped, exclude, cap, scope, chosen, cancellationToken)));
     }
 
@@ -122,14 +123,14 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         var shape = shaped.Value;
 
         return root is { Length: > 0 }
-            ? OutsideAsync(root, full => TextAsync(full, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), full, shape, skipLines, cancellationToken))
+            ? OutsideAsync(root, full => TextAsync(full, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), full, shape, skipLines, null, cancellationToken))
             : context.WithRootAsync(
                 workspace,
-                early => TextAsync(early, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), null, shape, skipLines, cancellationToken),
+                early => TextAsync(early, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), null, shape, skipLines, null, cancellationToken),
                 () => context.WithWorkingWorkspaceAsync(
                     workspace,
                     hint,
-                    loaded => TextAsync(loaded.Root, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), null, shape, skipLines, cancellationToken)));
+                    loaded => TextAsync(loaded.Root, baseRef, scoped, NavigationTools.Cap(maxLines, MaxDiffLines), null, shape, skipLines, loaded, cancellationToken)));
     }
 
     private async Task<string> ListAsync(
@@ -141,9 +142,10 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             string? outside,
             ChangeScope scope,
             bool chosen,
+            LoadedWorkspace? tree,
             CancellationToken cancellationToken)
     {
-        var listing = await ListTimedAsync(root, baseRef, paths, exclude, maxResults, outside, scope, chosen, cancellationToken).ConfigureAwait(false);
+        var listing = await ListTimedAsync(root, baseRef, paths, exclude, maxResults, outside, scope, chosen, tree, cancellationToken).ConfigureAwait(false);
 
         return listing.Timing.Appended(listing.Text, listings.SlowAfter);
     }
@@ -157,8 +159,9 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         string? outside,
         ChangeScope scope,
         bool chosen,
+        LoadedWorkspace? tree,
         CancellationToken cancellationToken) =>
-        ProbedListingAsync(new ListingQuery(root, baseRef, paths, scope), new ListingShape(exclude, maxResults, outside, chosen), cancellationToken);
+        ProbedListingAsync(new ListingQuery(root, baseRef, paths, scope) { Tree = tree }, new ListingShape(exclude, maxResults, outside, chosen), cancellationToken);
 
     private readonly record struct Listing(string Text, GitTiming Timing);
 
@@ -174,8 +177,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
     }
 
     private static async Task<string> RenderAsync(
-                string numstat,
-                string nameStatus,
+                string changes,
                 string untracked,
                 string? exclude,
                 IReadOnlyList<string> paths,
@@ -187,7 +189,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
                 CancellationToken cancellationToken)
     {
         var excluded = Excluded(exclude);
-        var listed = Lines(Tracked(numstat, nameStatus, excluded, root), untracked, excluded, paths);
+        var listed = Lines(Tracked(changes, excluded, root), untracked, excluded, paths);
 
         await CountUntrackedAsync(root.Path, listed.Rows, listed.Tracked, cancellationToken).ConfigureAwait(false);
 
@@ -237,14 +239,12 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
     {
         string[] command = staged ? ["diff", "--cached", "--unified=0", "--no-color"] : ["diff", "--unified=0", "--no-color"];
 
-        var diff = await GitRunner.ReadAsync(
-            workspace.Root,
-            Arguments(command, baseRef, paths),
-            cancellationToken).ConfigureAwait(false);
+        var question = DiffQuestion(workspace.Root, command, baseRef, paths, workspace);
+        var diff = await GitMemo.DerivedAsync(question, DiffParser.Hunks, static hunks => hunks.Count * HunkWeight, cancellationToken).ConfigureAwait(false);
 
-        return diff.IsOk
-            ? NavigationTools.Unwrap(await DiffSymbolService.MapAsync(workspace, diff.Value!, mapping, cancellationToken).ConfigureAwait(false))
-            : diff.Error!.Render();
+        return diff.Answer is { IsOk: true, Value: { } hunks }
+            ? NavigationTools.Unwrap(await DiffSymbolService.MapAsync(workspace, hunks, mapping, cancellationToken).ConfigureAwait(false))
+            : diff.Answer.Error!.Render();
     }
 
     private static async Task<string> TextAsync(
@@ -255,17 +255,17 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             string? outside,
             DiffShape shape,
             int skipLines,
+            LoadedWorkspace? tree,
             CancellationToken cancellationToken)
     {
-        var diff = await GitRunner.ReadAsync(
-        root,
-        Arguments(shape.Command, baseRef, paths),
-        cancellationToken).ConfigureAwait(false);
+        var beside = UntrackedDiffAsync(root, baseRef, paths, shape, tree, cancellationToken);
+        var read = await GitMemo.ReadAsync(DiffQuestion(root, shape.Command, baseRef, paths, tree) with { IdLines = "index " }, cancellationToken).ConfigureAwait(false);
+        var untracked = await beside.ConfigureAwait(false);
+        var diff = read.Answer;
 
         if (!diff.IsOk)
             return diff.Error!.Render();
 
-        var untracked = await UntrackedDiffAsync(root, baseRef, paths, shape, cancellationToken).ConfigureAwait(false);
         var skipped = Math.Max(0, skipLines);
         var lines = new List<string>(Math.Min(maxLines, 512));
         var total = Windowed(untracked.Length is 0 ? diff.Value! : diff.Value! + untracked, skipped, maxLines, lines);
@@ -352,10 +352,10 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         return new Listed(rows, tracked + kept.Count, tracked);
     }
 
-    private static List<string> Tracked(string numstat, string nameStatus, FileGlob? exclude, ListingRoot root)
+    private static List<string> Tracked(string changes, FileGlob? exclude, ListingRoot root)
     {
-        var statuses = DiffParser.NameStatus(nameStatus);
-        var files = DiffParser.NumStat(numstat);
+        var statuses = DiffParser.RawStatus(changes);
+        var files = DiffParser.NumStat(changes);
         var rows = new List<string>(files.Count + 8);
 
         foreach (var file in files)
@@ -417,14 +417,14 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             return Task.FromResult(positioned.Render());
 
         return root is { Length: > 0 }
-            ? OutsideAsync(root, full => HistoryAsync(full, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), full, maxResults > 0, cancellationToken))
+            ? OutsideAsync(root, full => HistoryAsync(full, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), full, maxResults > 0, null, cancellationToken))
             : context.WithRootAsync(
                 workspace,
-                early => HistoryAsync(early, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), null, maxResults > 0, cancellationToken),
+                early => HistoryAsync(early, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), null, maxResults > 0, null, cancellationToken),
                 () => context.WithWorkingWorkspaceAsync(
                     workspace,
                     path,
-                    loaded => HistoryAsync(loaded.Root, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), null, maxResults > 0, cancellationToken)));
+                    loaded => HistoryAsync(loaded.Root, baseRef, path, contains, message, commit, tags, describe, remote, NavigationTools.Cap(maxResults, 50), null, maxResults > 0, loaded, cancellationToken)));
     }
 
     private static async Task<string> HistoryAsync(
@@ -440,13 +440,14 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
             int maxResults,
             string? outside,
             bool chosen,
+            LoadedWorkspace? tree,
             CancellationToken cancellationToken)
     {
         if (remote)
             return await RemoteTagsAsync(root, maxResults, outside, chosen, cancellationToken).ConfigureAwait(false);
 
         var arguments = Requested(baseRef, path, contains, message, commit, tags, describe, maxResults);
-        var run = await GitRunner.ReadAsync(root, arguments, cancellationToken).ConfigureAwait(false);
+        var run = (await GitMemo.ReadAsync(HistoryQuestion(new(root, arguments) { Tree = tree }, commit, baseRef, path), cancellationToken).ConfigureAwait(false)).Answer;
 
         if (!run.IsOk)
             return (await UnresolvedAsync(root, commit ?? baseRef, run.Error!, cancellationToken).ConfigureAwait(false)).Render();
@@ -816,7 +817,7 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
         if (stamp.Value is not null && listings.Replay(key, stamp.Value, started) is { } replay)
             return replay;
 
-        var listing = await ListTimedAsync(loaded.Root, null, paths, exclude, maxResults, null, scope, capped, cancellationToken).ConfigureAwait(false);
+        var listing = await ListTimedAsync(loaded.Root, null, paths, exclude, maxResults, null, scope, capped, loaded, cancellationToken).ConfigureAwait(false);
         var note = listing.Text.StartsWith("ERROR", StringComparison.Ordinal) ? null : listings.Remember(key, stamp.Value, stamp.Unavailable, listing.Text, started);
         var text = StampMove.Appended(listing.Text, note);
 
@@ -940,12 +941,12 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
 
     private static async Task<string> RemoteTagsAsync(string root, int maxResults, string? outside, bool chosen, CancellationToken cancellationToken)
     {
-        var local = await GitRunner.ReadAsync(root, EveryTagArguments, cancellationToken).ConfigureAwait(false);
+        var tags = GitMemo.ReadAsync(new(root, EveryTagArguments) { ListsTags = true, IdLines = string.Empty }, cancellationToken);
+        var published = await GitRunner.ReadAsync(root, RemoteTagArguments, cancellationToken).ConfigureAwait(false);
+        var local = (await tags.ConfigureAwait(false)).Answer;
 
         if (!local.IsOk)
             return local.Error!.Render();
-
-        var published = await GitRunner.ReadAsync(root, RemoteTagArguments, cancellationToken).ConfigureAwait(false);
 
         return published.IsOk
             ? Rendered(MergedTags(local.Value!, published.Value!), "tags", string.Empty, maxResults, outside, chosen)
@@ -1153,12 +1154,12 @@ public sealed partial class GitTools(ToolContext context, ListingMemo listings)
     private const string UncountedUntracked = "  +? -? ?";
     private const int UntrackedCountBudget = 100;
 
-    private static async Task<string> UntrackedDiffAsync(string root, string? baseRef, IReadOnlyList<string> paths, DiffShape shape, CancellationToken cancellationToken)
+    private static async Task<string> UntrackedDiffAsync(string root, string? baseRef, IReadOnlyList<string> paths, DiffShape shape, LoadedWorkspace? tree, CancellationToken cancellationToken)
     {
         if (shape.Staged || baseRef is { Length: > 0 } || paths.Count is 0)
             return string.Empty;
 
-        var listed = await GitRunner.ReadAsync(root, ["--no-optional-locks", "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", .. paths], cancellationToken).ConfigureAwait(false);
+        var listed = (await GitMemo.ReadAsync(new(root, [.. OthersCommand, .. paths]) { Paths = paths, ReadsTree = true, Tree = tree }, cancellationToken).ConfigureAwait(false)).Answer;
 
         return await BudgetedAsync(root, Kept(listed.IsOk ? listed.Value! : string.Empty, null), cancellationToken).ConfigureAwait(false);
     }

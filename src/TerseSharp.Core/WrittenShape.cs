@@ -35,6 +35,14 @@ internal static class WrittenShape
         || node.Ancestors().Any(static ancestor => ancestor is ExtensionBlockDeclarationSyntax)
         || IsIn(node, qualifier);
 
+    public static bool IsNamed(SyntaxNode node, string? qualifier)
+    {
+        var names = node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Reverse().Select(static type => type.Identifier.ValueText);
+        var space = Space(node);
+
+        return qualifier is null || SymbolReference.IsSuffix(string.Join('.', space.Length > 0 ? names.Prepend(space) : names), qualifier);
+    }
+
     public static bool IsOfKind(SyntaxNode node, string? kind) => string.IsNullOrWhiteSpace(kind) || Array.Exists(Kinds(node), known => known.Equals(kind, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsIn(SyntaxNode node, string qualifier)

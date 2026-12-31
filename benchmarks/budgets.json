@@ -11,7 +11,7 @@
   {"tool": "write_text", "budgetKb": 480, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/Budgeted.cs", "content": "namespace Fixture.Trading;\n\npublic sealed record Budgeted(int Kilobytes);\n", "dryRun": true, "allowPolicy": true}]},
   {"tool": "add_member", "budgetKb": 920, "rounds": 10, "variants": [{"typeSymbolId": "OrderService", "declaration": "private static int Probe() => 1;", "dryRun": true, "allowPolicy": true}]},
   {"tool": "changed_files", "budgetKb": 60, "rounds": 10, "variants": [{}]},
-  {"tool": "diff_text", "budgetKb": 280, "rounds": 10, "variants": [{"path": "src/Fixture.Trading"}]},
+  {"tool": "diff_text", "budgetKb": 280, "rounds": 10, "variants": [{"path": ":(literal)src/Fixture.Trading"}]},
   {"tool": "analyze", "budgetKb": 240, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "sinceLast": true}]},
   {"tool": "cleanup", "budgetKb": 32000, "rounds": 10, "variants": [{"path": "src/Fixture.Trading/OrderService.cs", "fix": "ci", "verify": true}]}
 ]

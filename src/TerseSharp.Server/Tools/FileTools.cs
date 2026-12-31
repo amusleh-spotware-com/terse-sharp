@@ -599,17 +599,20 @@ context.RejectWrite() is { } rejection
         string root,
         CancellationToken cancellationToken)
     {
-        var listed = await GitRunner.ReadAsync(
-            root,
-            ["--no-optional-locks", "-c", "core.quotePath=false", "ls-files", "--cached"],
+        var listed = await GitMemo.DerivedAsync(
+            new(root, ["--no-optional-locks", "-c", "core.quotePath=false", "ls-files", "--cached"]) { ReadsIndex = true },
+            Tracked,
+            static tracked => tracked.Sum(static path => path.Length),
             cancellationToken).ConfigureAwait(false);
 
-        if (!listed.IsOk)
-            return Result.Fail<HashSet<string>>(listed.Error!);
+        return listed.Answer;
+    }
 
-        var tracked = new HashSet<string>(PathBoundary.Comparer);
+    private static HashSet<string> Tracked(string listed)
+    {
+        HashSet<string> tracked = [with(listed.AsSpan().Count('\n'), PathBoundary.Comparer)];
 
-        foreach (var line in listed.Value!.AsSpan().EnumerateLines())
+        foreach (var line in listed.AsSpan().EnumerateLines())
         {
             var path = line.Trim();
 
@@ -617,7 +620,7 @@ context.RejectWrite() is { } rejection
                 tracked.Add(Hosted(path));
         }
 
-        return Result.Ok(tracked);
+        return tracked;
     }
 
     private static string Hosted(ReadOnlySpan<char> path)

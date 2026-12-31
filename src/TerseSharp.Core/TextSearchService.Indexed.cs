@@ -70,8 +70,14 @@ public static partial class TextSearchService
         string? name = null,
         int depth = 0,
         bool chosen = false,
-        string? exclude = null) =>
-        ListedUnder(workspace.Indexes.Paths(), workspace.Root, glob, maxResults, stamps, name, depth, chosen, tracked, exclude);
+        string? exclude = null)
+    {
+        var paths = workspace.Indexes.Paths();
+
+        return tracked is null || stamps || !Globbed(glob)
+            ? ListedUnder(paths, workspace.Root, glob, maxResults, stamps, name, depth, chosen, tracked, exclude)
+            : TrackedListings.Of(tracked, paths, new(glob, maxResults, name, depth, chosen, exclude), () => ListedUnder(paths, workspace.Root, glob, maxResults, stamps: false, name, depth, chosen, tracked, exclude));
+    }
 
     private static string ListedUnder(PathIndex index, string root, string glob, int maxResults, bool stamps, string? name, int depth, bool chosen, IReadOnlySet<string>? tracked, string? exclude)
     {
