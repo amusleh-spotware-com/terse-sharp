@@ -144,32 +144,9 @@ public static class AtomicWrite
         if (IsReadOnly(path))
             return Errors.WriteDenied(path, readOnly: true);
 
-        for (var attempt = 1; IsHeld(path); attempt++)
-        {
-            if (attempt is OpenAttempts)
-                return Errors.WriteDenied(path, readOnly: false);
+        using var reserved = await ReservedFiles.OfAsync([path], cancellationToken).ConfigureAwait(false);
 
-            await BackoffAsync(attempt, cancellationToken).ConfigureAwait(false);
-        }
-
-        return null;
-    }
-
-    private const int OpenAttempts = 4;
-
-    private static bool IsHeld(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous).Dispose();
-
-            return false;
-        }
-        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
+        return reserved is null ? Errors.WriteDenied(path, readOnly: false) : null;
     }
 
     internal static void RefuseReadOnly(string path)

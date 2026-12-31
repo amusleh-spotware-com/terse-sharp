@@ -190,7 +190,9 @@ public sealed partial class LoadedWorkspace : IDisposable
             await SnapshotsAsync(snapshots, solution, added, cancellationToken).ConfigureAwait(false);
             await Sync.StampUnseenAsync(this, entry.Documents, cancellationToken).ConfigureAwait(false);
 
-            return Landed(new(before, solution, rebased, AreGlobbed(snapshots, added)), entry, changed);
+            using var write = await ReservedAsync(OwnOf(before, rebased, snapshots, added.Count), cancellationToken).ConfigureAwait(false);
+
+            return write is not null && Landed(new(before, solution, rebased, write), entry, changed);
         }
         catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
         {
@@ -307,7 +309,7 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         lock (historyGate)
         {
-            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(landing.Rebased, landing.Origin))
+            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(landing.Rebased, landing.Write))
                 return false;
 
             Record(entry);
@@ -345,7 +347,11 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, target, added, cancellationToken).ConfigureAwait(false);
-            answer = Adopted(new(origin, restored, target, AreGlobbed(snapshots, added)), entry);
+            using var write = await ReservedAsync(OwnOf(origin, target, snapshots, added.Count), cancellationToken).ConfigureAwait(false);
+
+            answer = write is null
+                ? "another program holds a file of the last change open, so nothing was reverted - close it there and call undo_last_change again"
+                : Adopted(new(origin, restored, target, write), entry);
         }
         finally
         {
@@ -355,14 +361,22 @@ public sealed partial class LoadedWorkspace : IDisposable
         return answer + TakeUnrestored();
     }
 
+    private string? Refused(Landing landing, HistoryEntry entry)
+    {
+        if (Array.Exists(entry.Paths, Sync.SavedOutside))
+            return "a file of the last change was saved outside meanwhile, so nothing was reverted";
+
+        return Applied(landing.Rebased, landing.Write) ? null : "the workspace refused the revert";
+    }
+
     private string Adopted(Landing landing, HistoryEntry entry)
     {
         lock (historyGate)
         {
-            if (!Applied(landing.Rebased, landing.Origin))
-                return "the workspace refused the revert";
+            if (Refused(landing, entry) is { } refused)
+                return refused;
 
-            Solution = landing.Forked;
+            Solution = WithAbsorbed(landing.Forked, entry.Paths);
             writes.Wrote(entry.Paths);
 
             foreach (var path in entry.Paths)

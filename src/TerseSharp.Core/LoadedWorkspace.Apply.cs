@@ -6,15 +6,15 @@ public sealed partial class LoadedWorkspace
 {
     internal Action? BeforeAttempt { get; set; }
 
-    private bool Applied(Solution rebased, Solution? origin = null)
+    private bool Applied(Solution rebased, ReservedWrite? write = null)
     {
         var held = workspace.CurrentSolution;
         var applied = false;
 
         try
         {
-            applied = origin is not null && OwnAdditions.Between(origin, rebased) is { Added: not [] } additions
-                ? AppliedDirectly(additions)
+            applied = write is { Own: { } own, Files: var files }
+                ? AppliedDirectly(own, files)
                 : BuildHostRetry.Once(() => Attempted(rebased), () => IsUntouched(held, rebased));
         }
         finally
@@ -26,23 +26,28 @@ public sealed partial class LoadedWorkspace
         return applied;
     }
 
-    private readonly record struct Landing(Solution Before, Solution Forked, Solution Rebased, bool Globbed)
+    private readonly record struct Landing(Solution Before, Solution Forked, Solution Rebased, ReservedWrite Write);
+
+    private sealed record ReservedWrite(OwnChanges? Own, ReservedFiles Files) : IDisposable
     {
-        public Solution? Origin => Globbed ? Before : null;
+        public void Dispose() => Files.Dispose();
     }
 
-    private bool AppliedDirectly(OwnAdditions additions)
+    private static async Task<ReservedWrite?> ReservedAsync(OwnChanges? own, CancellationToken cancellationToken) =>
+        await ReservedFiles.OfAsync(own?.Paths ?? [], cancellationToken).ConfigureAwait(false) is { } files ? new(own, files) : null;
+
+    private bool AppliedDirectly(OwnChanges own, ReservedFiles files)
     {
-        if (additions.IsOvertakenIn(workspace.CurrentSolution))
+        if (own.IsOvertakenIn(workspace.CurrentSolution))
             return false;
 
-        var landed = additions.LandedIn(workspace);
+        own.LandIn(workspace, files);
 
-        return additions.Changed is [] || workspace.TryApplyChanges(landed);
+        return true;
     }
 
-    private static bool AreGlobbed(List<ProjectSnapshot> snapshots, Dictionary<ProjectId, List<string>> added) =>
-        added.Count > 0 && snapshots.Count == added.Count && snapshots.TrueForAll(static snapshot => snapshot.Synced);
+    private static OwnChanges? OwnOf(Solution origin, Solution rebased, List<ProjectSnapshot> snapshots, int projects) =>
+        snapshots.Count == projects && snapshots.TrueForAll(static snapshot => snapshot.Synced) ? OwnChanges.Between(origin, rebased) : null;
 
     private bool Attempted(Solution rebased)
     {

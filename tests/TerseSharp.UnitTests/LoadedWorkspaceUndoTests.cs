@@ -208,6 +208,40 @@ public sealed class LoadedWorkspaceUndoTests
         Assert.True(await loaded.Workspace.TryApplyAsync(updated, [document.Id, .. added], TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Undo_WhenTheEditedFileIsHeld_RevertsNothingAndCanBeRepeated()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to write a file another program holds open");
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var before = await TextOfAsync(loaded);
+        var path = await EditAsync(loaded, "// Edited\n");
+        var refused = string.Empty;
+
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            refused = await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("another program holds a file of the last change open, so nothing was reverted", refused, StringComparison.Ordinal);
+        Assert.Equal(before + "// Edited\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal(before + "// Edited\n", await TextOfAsync(loaded));
+        Assert.Equal("reverted the last change", await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(before, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Undo_WhenTheEditedFileWasSavedOutsideUnreported_RevertsNothingAndKeepsTheSave()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var path = await EditAsync(loaded, "// Edited\n");
+
+        await File.AppendAllTextAsync(path, "// mine\n", TestContext.Current.CancellationToken);
+
+        var refused = await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("a file of the last change was saved outside meanwhile, so nothing was reverted", refused, StringComparison.Ordinal);
+        Assert.EndsWith("// Edited\n// mine\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     private static async Task CreateAsync(TemporaryWorkspace loaded, string path)
     {
         var id = DocumentId.CreateNewId(loaded.Workspace.Solution.Projects.Single().Id);

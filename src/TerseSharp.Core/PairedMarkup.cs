@@ -6,7 +6,7 @@ internal static class PairedMarkup
 
     public static async Task<TerseError?> RefusalAsync(LoadedWorkspace workspace, SolutionChange change, EditOptions options, CancellationToken cancellationToken)
     {
-        foreach (var path in change.Changed.Select(change.Before.GetDocument).Select(static document => document?.FilePath).OfType<string>())
+        foreach (var path in change.Changed.Where(id => ChangedSource.Between(change.Before.GetDocument(id), change.After.GetDocument(id)) is not { IsSame: true }).Select(change.Before.GetDocument).Select(static document => document?.FilePath).OfType<string>())
         {
             if (await AtomicWrite.UnwritableAsync(path, cancellationToken).ConfigureAwait(false) is { } unwritable)
                 return unwritable;

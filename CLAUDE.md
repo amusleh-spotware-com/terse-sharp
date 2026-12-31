@@ -242,8 +242,10 @@ folded across records; only a file outside the workspace root is printed in full
 ### Edits
 
 An **added** document — `move_type_to_file`, and `write_text` creating a `.cs` file under a project
-that globs its sources — is written by `OwnAdditions`, without MSBuild's build host: that process cost 450 ms per file
+that globs its sources — is written by `OwnChanges`, without MSBuild's build host: that process cost 450 ms per file
 and dropped the call under load. It is still used, and writes to the user's `.csproj`, when the project lists its files or another project or framework shares them.
+Changed files are written by `OwnChanges` too, never by Roslyn, which hides a failed save: `ReservedFiles` opens each one for writing
+before the check for outside saves, so a file that cannot be written refuses the whole edit or undo. Only what the edit itself changed is written.
 `LoadedWorkspace.TryApplyAsync` snapshots that project's bytes first — but only when
 `ProjectGlobs.CompilesByGlob` says the SDK already globs the file, read from MSBuild's *evaluated*
 `EnableDefaultItems`/`EnableDefaultCompileItems`, never from text — and restores them afterwards

@@ -7,7 +7,7 @@ namespace TerseSharp.UnitTests;
 public sealed class LoadedWorkspacePartialApplyTests
 {
     [Fact]
-    public async Task TryApplyAsync_WhenOneDocumentCannotBeWritten_AnswersFalseAndLeavesTheSolutionMatchingDisk()
+    public async Task TryApplyAsync_WhenOneDocumentCannotBeWritten_AnswersFalseAndChangesNoneOfThem()
     {
         using var temporary = TemporarySolution.Create();
         using var registry = new WorkspaceRegistry(watch: false);
@@ -39,7 +39,7 @@ public sealed class LoadedWorkspacePartialApplyTests
         var onDisk = await File.ReadAllTextAsync(first.FilePath!, TestContext.Current.CancellationToken);
 
         Assert.False(applied);
-        Assert.Contains("// rewritten", onDisk, StringComparison.Ordinal);
+        Assert.DoesNotContain("// rewritten", onDisk, StringComparison.Ordinal);
 
         var known = await workspace.Solution
             .GetDocument(first.Id)!
