@@ -3,7 +3,12 @@ using System.Text.Json;
 
 namespace TerseSharp.Server;
 
-internal sealed record LiveServer(int Pid, DateTime StartedUtc, string Directory, string Version, long? StartTicks = null);
+internal sealed record LoadedRoot(string Root, int Files);
+
+internal sealed record LiveServer(int Pid, DateTime StartedUtc, string Directory, string Version, long? StartTicks = null)
+{
+    public IReadOnlyList<LoadedRoot>? Loaded { get; init; }
+}
 
 internal readonly record struct ServerRoll(List<LiveServer> Live, bool Unread);
 

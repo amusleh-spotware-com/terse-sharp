@@ -25,7 +25,8 @@ public static class McpHost
         var builder = Host.CreateApplicationBuilder();
         var overrides = await ToolSettings.LoadAsync(Directory.GetCurrentDirectory(), cancellationToken).ConfigureAwait(false);
         var surface = ToolProfile.Resolve(tools) with { Overrides = overrides };
-        var context = new ToolContext(new WorkspaceRegistry(workspaces.Kept, watch) { IdleFor = idleFor, Spare = workspaces.Spare }, readOnly, surface);
+        using var record = new LiveRecord(ClientRegistrar.Home());
+        var context = new ToolContext(new WorkspaceRegistry(workspaces.Kept, watch) { IdleFor = idleFor, Spare = workspaces.Spare, LoadedSetChanged = record.Follow }, readOnly, surface);
 
         var sweep = new FirstRequest(OrphanedBuildHosts.SweepAsync, cancellationToken);
 
@@ -52,8 +53,8 @@ public static class McpHost
                 filters.AddCallToolFilter(new UsageRecorder(ClientRegistrar.Home(), context.Registry, TimeProvider.System).Filter);
 
                 filters.AddCallToolFilter(SlowCallNote.Filter);
-                filters.AddCallToolFilter(ServerPresence.Announcing);
-                filters.AddListToolsFilter(ServerPresence.Announcing);
+                filters.AddCallToolFilter(record.Announcing);
+                filters.AddListToolsFilter(record.Announcing);
                 filters.AddCallToolFilter(sweep.Filter);
                 filters.AddListToolsFilter(sweep.Filter);
                 filters.AddCallToolFilter(ToolArgumentFilter.Structured);
@@ -93,7 +94,7 @@ public static class McpHost
         }
         finally
         {
-            ServerPresence.Retire(ClientRegistrar.Home());
+            await record.RetireAsync(CancellationToken.None).ConfigureAwait(false);
         }
     }
 

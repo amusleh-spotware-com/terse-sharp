@@ -83,6 +83,7 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
 
         FixerCatalog.Clear();
         workspace.Dispose();
+        LoadedSetChanged(this);
 
         if (reclaim)
             Collect();
@@ -173,7 +174,11 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
     {
         var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full), History = seed.History ?? CarriedHistory(full) }, cancellationToken).ConfigureAwait(false);
 
-        return new(loaded, [.. Yielded(full), .. Retired(Store(full, loaded))]);
+        string[] displaced = [.. Yielded(full), .. Retired(Store(full, loaded))];
+
+        LoadedSetChanged(this);
+
+        return new(loaded, displaced);
     }
 
     private LoadAxes CarriedAxes(string full)

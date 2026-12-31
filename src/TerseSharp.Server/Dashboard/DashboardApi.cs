@@ -23,7 +23,7 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
         (Get, "/api/calls") => CallsAsync(request, cancellationToken),
         (Get, "/api/call") => DetailAsync(request, cancellationToken),
         (Get, "/api/sessions") => SessionsAsync(request, cancellationToken),
-        (Get, "/api/repositories") => ReportedAsync(all => ApiAnswer.Success(Repositories(all, request), DashboardJson.Default.RepositoryList), cancellationToken),
+        (Get, "/api/repositories") => RepositoriesAsync(request, cancellationToken),
         (Get, "/api/repository") => RepositoryAsync(request, cancellationToken),
         (Get, "/api/protection") => ReportedAsync(all => ApiAnswer.Success(UsageReports.Protection(all, request.Usage(clock)), DashboardJson.Default.ProtectionReport), cancellationToken),
         (Get, "/api/settings") => SettingsAsync(cancellationToken),
@@ -35,11 +35,17 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
     public async Task LimitAsync(CancellationToken cancellationToken) =>
         EventStorage.Limited(home, await settings.CurrentAsync(cancellationToken).ConfigureAwait(false), clock.GetUtcNow());
 
-    private RepositoryList Repositories(UsageSnapshot all, ApiRequest request)
+    private async Task<ApiAnswer> RepositoriesAsync(ApiRequest request, CancellationToken cancellationToken)
     {
+        var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
         var query = request.Usage(clock) with { Repository = null };
+        var list = new RepositoryList(ReportParts.Repositories(query.Current(all), query))
+        {
+            RecordedSince = query.RecordedSince(all),
+            Memory = await MemoryReports.ReadAsync(home, all, cancellationToken).ConfigureAwait(false),
+        };
 
-        return new(ReportParts.Repositories(query.Current(all), query)) { RecordedSince = query.RecordedSince(all) };
+        return ApiAnswer.Success(list, DashboardJson.Default.RepositoryList);
     }
 
     private async Task<ApiAnswer> ReportedAsync(Func<UsageSnapshot, ApiAnswer> report, CancellationToken cancellationToken) =>
@@ -65,9 +71,14 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
     private async Task<ApiAnswer> OverviewAsync(ApiRequest request, CancellationToken cancellationToken)
     {
         var chosen = await settings.CurrentAsync(cancellationToken).ConfigureAwait(false);
-        var report = UsageReports.Overview(await index.RefreshedAsync(cancellationToken).ConfigureAwait(false), request.Usage(clock) with { SecondsPerTurn = chosen.SecondsPerTurn });
+        var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
+        var report = UsageReports.Overview(all, request.Usage(clock) with { SecondsPerTurn = chosen.SecondsPerTurn }) with
+        {
+            PricePerMillion = chosen.PricePerMillion,
+            Memory = await MemoryReports.ReadAsync(home, all, cancellationToken).ConfigureAwait(false),
+        };
 
-        return ApiAnswer.Success(report with { PricePerMillion = chosen.PricePerMillion }, DashboardJson.Default.OverviewReport);
+        return ApiAnswer.Success(report, DashboardJson.Default.OverviewReport);
     }
 
     private async Task<ApiAnswer> CallsAsync(ApiRequest request, CancellationToken cancellationToken)
@@ -103,9 +114,12 @@ internal sealed class DashboardApi(string home, TimeProvider clock) : IDisposabl
     {
         var all = await index.RefreshedAsync(cancellationToken).ConfigureAwait(false);
 
-        return await RepositoryReports.DetailAsync(all, request.Usage(clock), cancellationToken).ConfigureAwait(false) is { } detail
-            ? ApiAnswer.Success(detail, DashboardJson.Default.RepositoryDetail)
-            : ApiAnswer.Fault(404, "this repository has no recorded activity");
+        if (await RepositoryReports.DetailAsync(all, request.Usage(clock), cancellationToken).ConfigureAwait(false) is not { } detail)
+            return ApiAnswer.Fault(404, "this repository has no recorded activity");
+
+        var memory = await MemoryReports.ReadAsync(home, all, cancellationToken).ConfigureAwait(false);
+
+        return ApiAnswer.Success(detail with { Memory = memory.ShareOf(detail.Repository.Key) }, DashboardJson.Default.RepositoryDetail);
     }
 
     private async Task<ApiAnswer> SettingsAsync(CancellationToken cancellationToken)

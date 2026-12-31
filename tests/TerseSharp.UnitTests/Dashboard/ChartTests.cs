@@ -65,6 +65,9 @@ public sealed class ChartTests
     [InlineData(1_536, "2 KB")]
     [InlineData(1_048_063, "1023 KB")]
     [InlineData(1_048_064, "1.0 MB")]
+    [InlineData(1_073_689_395, "1023.9 MB")]
+    [InlineData(1_073_689_396, "1.0 GB")]
+    [InlineData(2_684_354_560, "2.5 GB")]
     public void Bytes_StepToTheNextUnitBeforeTheyRoundToIt(double bytes, string expected) => Assert.Equal(expected, Show.Bytes(bytes));
 
     [Theory]

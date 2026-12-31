@@ -439,10 +439,10 @@ tokenizer (`o200k_base`). Claude's own tokenizer is not public, so its count can
 
 | Page | What it answers |
 |---|---|
-| **Overview** | How many tokens and how much time did I save? What went in and out? |
+| **Overview** | How many tokens and how much time did I save? What went in and out? How much memory do the running servers hold now? |
 | **Calls** | What did the agent send, and what did it get back? |
 | **Sessions** | What did each run of the server do? |
-| **Repositories** | Which `.terse.json` files apply, and which rules caught something? |
+| **Repositories** | Which `.terse.json` files apply, and which rules caught something? How much memory does each repository take now? |
 | **Protection** | Which mistakes never landed? |
 | **Settings** | How long and how much to keep, and buttons to delete it. |
 
@@ -452,6 +452,9 @@ tokenizer (`o200k_base`). Claude's own tokenizer is not public, so its count can
 | `terse dashboard enable` | Turns recording on, in running servers too. |
 | `terse dashboard disable` | Turns it off. What was recorded stays. |
 | `terse dashboard clear` | Deletes what was recorded. |
+
+Memory is read from the operating system when a page loads, for every running server, also with recording off. A server that has several
+repositories loaded is split by their loaded files, which is an estimate; the parts add up to the total.
 
 Events live in `~/.terse/dashboard`, by default for 30 days and up to 64 MB, with the first 2,000 characters of each input and
 answer; the ids that say which agent made a call stay twice as long. That text can hold source code and secrets: set it to 0 in Settings to keep none of it. Policy findings always keep

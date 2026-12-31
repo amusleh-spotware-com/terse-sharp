@@ -15,6 +15,9 @@ public static class Definitions
     private static readonly Definition Rejected = new("Edits rejected by policy", "Edits that a rule stopped. One edit counts once, whatever number of rules it broke; a second try counts again.");
     private static readonly Definition Security = new("Security findings", "Findings of security rules, rejected or only warned about, as far as the server named them: past 12 in one edit it only counts. Not part of the mistakes prevented.");
     private static readonly Definition Repository = new("Repositories", "A worktree or a subfolder counts as its main checkout.");
+    private static readonly Definition MemoryTotal = new("Memory in use now", "Physical memory that the system reports for every running terse server, recording or not. Memory they share counts in each, their child processes in none. Not tied to the period.");
+    private static readonly Definition MemoryShare = new("Memory of a repository", "The servers that have it loaded. A server with several is split by their loaded files, which is an estimate and says about. The rows add up to the total.");
+    private static readonly Definition MemoryUnheld = new("No repository", "Servers with nothing loaded, and servers of an older version, which do not say what they have loaded.");
     private static readonly Definition Time = new("Time", "From the request to the answer inside the server, waiting included.");
     private static readonly Definition TimeSaved = new("Time saved", "An estimate: a run not repeated, or built-in calls that one call replaced. The overview says how it is made.");
 
@@ -29,6 +32,9 @@ public static class Definitions
         Security,
         new("Sessions", "Runs of the terse server with a call in this period. Subagents share the run of their agent."),
         Repository,
+        MemoryTotal,
+        MemoryShare,
+        MemoryUnheld,
         new("Median call", "Half of the calls took this long or less, and 95% took the second time or less. Waiting is included."),
         new("vs period before", "The same number of days just before. Shown only when recording reaches back that far."),
         new("Charts", "In local time. A bar marked (part) covers only a part of its hours or its day."),
@@ -63,9 +69,12 @@ public static class Definitions
         Calls,
         Prevented,
         Warnings,
+        MemoryTotal,
+        MemoryShare,
+        MemoryUnheld,
     ];
 
-    public static IReadOnlyList<Definition> OneRepository { get; } = [Tokens, Saved, Calls, Rejected, Warnings];
+    public static IReadOnlyList<Definition> OneRepository { get; } = [Tokens, Saved, Calls, Rejected, Warnings, MemoryShare with { Figure = "Memory in use now" }];
 
     public static IReadOnlyList<Definition> Protection { get; } =
     [

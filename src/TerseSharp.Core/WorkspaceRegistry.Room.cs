@@ -10,6 +10,8 @@ public sealed partial class WorkspaceRegistry
 
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    public Action<WorkspaceRegistry> LoadedSetChanged { get; init; } = static _ => { };
+
     internal static bool IsRoomy(long totalBytes, long loadBytes) => loadBytes <= totalBytes / 4 * 3;
 
     public async Task<bool> YieldSpareAsync(string incoming, CancellationToken cancellationToken)
@@ -21,6 +23,9 @@ public sealed partial class WorkspaceRegistry
             var retired = Retired(Surplus(Path.GetFullPath(incoming)));
 
             yielded = [.. yielded, .. retired];
+
+            if (retired.Length > 0)
+                LoadedSetChanged(this);
 
             return retired.Length > 0;
         }

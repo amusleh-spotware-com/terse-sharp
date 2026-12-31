@@ -22,6 +22,8 @@ public sealed record OverviewReport(Totals Current, Totals? Previous, ImmutableA
     public required TimeReport Time { get; init; }
 
     public decimal? PricePerMillion { get; init; }
+
+    public MemoryReport Memory { get; init; } = MemoryReport.None;
 }
 
 public sealed record CallRow(long Id, DateTimeOffset At, string Repository, string Tool, string Outcome)
@@ -79,9 +81,14 @@ public sealed record RepositoryRow(string Key, string Name, string Path, DateTim
 public sealed record RepositoryList(ImmutableArray<RepositoryRow> Rows)
 {
     public DateTimeOffset? RecordedSince { get; init; }
+
+    public MemoryReport Memory { get; init; } = MemoryReport.None;
 }
 
-public sealed record RepositoryDetail(RepositoryRow Repository, PolicyState Policy, ImmutableArray<ConfigFile> Files, ImmutableArray<RuleUsage> Rules);
+public sealed record RepositoryDetail(RepositoryRow Repository, PolicyState Policy, ImmutableArray<ConfigFile> Files, ImmutableArray<RuleUsage> Rules)
+{
+    public MemoryShare? Memory { get; init; }
+}
 
 public sealed record ConfigFile(string Path, string Text, bool Shared);
 

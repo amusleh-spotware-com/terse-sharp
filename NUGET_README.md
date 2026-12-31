@@ -119,6 +119,9 @@ A call counts as a saving only when the built-in cost is known, and a file once 
 Claude Code after `terse install --guard`; other file reads are left out, and the page says how many. Tokens and time saved are estimates: the token count is 4% off on
 average against a public tokenizer (`o200k_base`), and Claude's own count can differ by more. Each page explains its numbers.
 
+**Overview** and **Repositories** also show the memory all running servers hold now and how much of it each repository takes, with
+recording off too. A server that has several repositories loaded is split by their loaded files, which is an estimate.
+
 `terse dashboard disable` stops recording and `terse dashboard clear` deletes what was recorded. `--port` picks the port,
 `--no-browser` only prints the address.
 

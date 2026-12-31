@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using ModelContextProtocol.Server;
 
 namespace TerseSharp.Server;
 
@@ -17,16 +16,6 @@ internal static class ServerPresence
 
     private static readonly TimeSpan HookLifetime = TimeSpan.FromMinutes(1);
 
-    private static int announced;
-
-    public static McpRequestHandler<TRequest, TResult> Announcing<TRequest, TResult>(McpRequestHandler<TRequest, TResult> next) => async (request, cancellationToken) =>
-    {
-        if (Interlocked.Exchange(ref announced, 1) is 0 && !await AnnounceAsync(ClientRegistrar.Home(), await ServerRecords.StampedAsync(Current(), CancellationToken.None).ConfigureAwait(false), Peers(), CancellationToken.None).ConfigureAwait(false))
-            Volatile.Write(ref announced, 0);
-
-        return await next(request, cancellationToken).ConfigureAwait(false);
-    };
-
     public static async Task<bool> AnnounceAsync(string home, LiveServer server, IReadOnlyList<ServerProcess> peers, CancellationToken cancellationToken)
     {
         if (!await ServerRecords.WriteAsync(home, server, cancellationToken).ConfigureAwait(false))
@@ -42,8 +31,6 @@ internal static class ServerPresence
 
         return true;
     }
-
-    public static void Retire(string home) => ServerRecords.Delete(ServerRecords.PathOf(home, Environment.ProcessId));
 
     public static async Task<ServerReach> ReachAsync(string home, IReadOnlyList<string> directories, CancellationToken cancellationToken)
     {
@@ -68,7 +55,7 @@ internal static class ServerPresence
         return new(Environment.ProcessId, process.StartTime.ToUniversalTime(), Directory.GetCurrentDirectory(), UpdateSettings.Version());
     }
 
-    private static ServerProcess[] Peers() => Environment.GetEnvironmentVariable(HomeVariable) is { Length: > 0 }
+    internal static ServerProcess[] Peers() => Environment.GetEnvironmentVariable(HomeVariable) is { Length: > 0 }
         ? []
         : [.. LingeringServers.Others().Where(static peer => DateTime.UtcNow - peer.StartedUtc > HookLifetime)];
 

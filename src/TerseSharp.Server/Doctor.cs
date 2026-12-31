@@ -435,7 +435,7 @@ public static class Doctor
             "a loaded solution costs roughly 3 GB on a 148-project tree - unload_workspace on the ones you are done with, or lower --max-workspaces");
     }
 
-    private static long Resident(Process process)
+    internal static long Resident(Process process)
     {
         try
         {
