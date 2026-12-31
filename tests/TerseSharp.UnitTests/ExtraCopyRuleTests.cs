@@ -70,6 +70,7 @@ public sealed class ExtraCopyRuleTests
     [InlineData("string Run(string text) { foreach (var at in new[] { 1, 2 }) { if (at < text.Length) { text = text.Remove(at); break; } } return text; }")]
     [InlineData("void Run(string[] rows) { foreach (var row in rows) { var text = row; text = text.Remove(1); Console.Write(text); } }")]
     [InlineData("void Run(string[] rows, string text) { foreach (var row in rows) { text = row.Remove(1); Console.Write(text); } }")]
+    [InlineData("void Run(TextReader reader) { string? line; while ((line = reader.ReadLine()) is not null) { if (line.Length > 1) line = line.Remove(0, 1); Console.Write(line); } }")]
     [InlineData("string Run(string[] rows) { var text = \"\"; if (rows.Length > 0) text += rows[0]; return text; }")]
     [InlineData("void Run(string[] rows) { foreach (var row in rows) { var text = row; text += \";\"; Console.Write(text); } }")]
     [InlineData("string Run(string[] rows) { var text = \"\"; foreach (var row in rows) { if (row.Length > 3) { text += row; break; } } return text; }")]

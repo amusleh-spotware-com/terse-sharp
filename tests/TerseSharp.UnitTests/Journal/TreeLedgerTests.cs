@@ -105,6 +105,51 @@ public sealed class TreeLedgerTests : IDisposable
         Assert.NotNull(ledger.Turn());
     }
 
+    [Theory]
+    [InlineData(@"\\?\D:", @"\\?\D:\", true)]
+    [InlineData(@"\\?\D:", @"\\?\D:\src", true)]
+    [InlineData(@"\\?\D:", @"\\?\D:\.git\objects", false)]
+    [InlineData(@"\\?\D:\repo", @"\\?\D:\repo\.git\modules\a", true)]
+    [InlineData(@"\\?\D:\repo", @"\\?\D:\repository", false)]
+    public void Reads_ForAFolderOfTheTree_IsTrueAlsoWhenTheTreeIsADrive(string root, string folder, bool isRead)
+    {
+        if (JournalSupport.IsAvailable)
+            Assert.Equal(isRead, TreeWatch.Reads(root, folder));
+    }
+
+    [Fact]
+    public async Task Turn_OfATreeThatHoldsALinkedFolder_ProvesNothing()
+    {
+        Settled();
+
+        var target = Directory.CreateDirectory(Path.Combine(outside.FullName, "target")).FullName;
+        var link = Path.Combine(root, "linked");
+
+        await JunctionAsync(link, target);
+
+        Assert.Null(ledger.Turn());
+
+        using var tree = new SketchedTree(root);
+
+        Assert.True(tree.Indexes.Paths().HoldsLinks);
+        Assert.Null(tree.Indexes.TreeTurn());
+
+        Directory.Delete(link);
+
+        using var plain = new SketchedTree(root);
+
+        Assert.NotNull(plain.Indexes.TreeTurn());
+    }
+
+    private static async Task JunctionAsync(string link, string target)
+    {
+        using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target]) { CreateNoWindow = true, RedirectStandardOutput = true });
+
+        Assert.NotNull(made);
+        await made.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(Directory.Exists(link));
+    }
+
     private static Task Ran(Action change)
     {
         change();

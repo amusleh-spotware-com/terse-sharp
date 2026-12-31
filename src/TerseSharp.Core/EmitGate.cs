@@ -94,7 +94,7 @@ internal static class EmitGate
         member.DescendantTokens().Any(static token => token.IsKind(SyntaxKind.AwaitKeyword) || token.IsKind(SyntaxKind.YieldKeyword));
 
     private static INamedTypeSymbol? TypeOf(SyntaxNode member, SemanticModel model) =>
-        member.FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } type ? model.GetDeclaredSymbol(type) : null;
+        member.FirstAncestorOrSelf<TypeDeclarationSyntax>(static type => type is not ExtensionBlockDeclarationSyntax) is { } type ? model.GetDeclaredSymbol(type) : null;
 
     private readonly record struct SuspendingMember(DocumentId Document, TextSpan Span, INamedTypeSymbol? Type);
 

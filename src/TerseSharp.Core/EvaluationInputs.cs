@@ -6,16 +6,30 @@ internal sealed record EvaluationInputs(string[] Paths, FileProof[] Proofs)
 {
     private static readonly string[] Inherited = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
 
-    public bool AreRead => Proofs.AsSpan(0, Read).IndexOf(FileProof.Unproven) < 0;
+    public bool AreRead => IsTold && Proofs.AsSpan(0, Read).IndexOf(FileProof.Unproven) < 0;
 
     private int Read { get; init; }
+
+    private bool IsTold { get; init; }
 
     public static EvaluationInputs Of(Project project)
     {
         string[] read = [.. project.Imports.Select(static import => import.ImportedProject.FullPath).Prepend(project.FullPath).Distinct(PathBoundary.Comparer)];
-        string[] paths = [.. read, .. Ancestors(project.DirectoryPath).SelectMany(static folder => Inherited.Select(name => Path.Join(folder, name)))];
+        var skipped = SkippedImports.Of(project);
+        string[] paths = [.. read, .. Ancestors(project.DirectoryPath).SelectMany(static folder => Inherited.Select(name => Path.Join(folder, name))), .. skipped ?? []];
 
-        return new(paths, Array.ConvertAll(paths, FileProof.Of)) { Read = read.Length };
+        return new(paths, Array.ConvertAll(paths, FileProof.Of)) { Read = read.Length, IsTold = skipped is not null };
+    }
+
+    public bool AreSettled(string root, DateTimeOffset moment)
+    {
+        for (var index = 0; index < Paths.Length; index++)
+        {
+            if (Proofs[index].IsProven && !Proofs[index].IsSettledBefore(moment) && !PathBoundary.Contains(root, Paths[index]))
+                return false;
+        }
+
+        return true;
     }
 
     public bool AreSame()

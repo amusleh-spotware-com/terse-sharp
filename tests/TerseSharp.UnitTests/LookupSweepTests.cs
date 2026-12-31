@@ -104,7 +104,7 @@ public sealed class LookupSweepTests : IDisposable
             Assert.Equal(7, answer.Composed);
             Assert.Equal(6, answer.Usages.Count);
             Assert.All(answer.Usages, static usage => Assert.Equal(2, usage.Line));
-            await tree.SearchAsync("no such text");
+            await tree.SketchedAsync(Encoding.UTF8.CodePage + "b.cs");
         }
     }
 

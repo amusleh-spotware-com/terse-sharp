@@ -142,7 +142,7 @@ internal sealed class ResxReader : IDisposable
 
         var length = reader.ReadValueChunk(buffer, 0, buffer.Length);
 
-        return length < buffer.Length ? pool.Shared(buffer.AsSpan(0, length)) : reader.GetAttribute("name");
+        return length < buffer.Length - 1 ? pool.Shared(buffer.AsSpan(0, length)) : reader.GetAttribute("name");
     }
 
     private int LineStart(int number)

@@ -14,6 +14,8 @@ internal readonly record struct JournalRecord(long File, uint Reason, bool IsFol
 
     public bool RenamesAFolder => IsFolder && (Reason & (OldName | NewName)) is not 0;
 
+    public bool LinksAFolder => IsFolder && (Reason & Link) is not 0;
+
     public bool IsClosed => (Reason & Closed) is not 0;
 
     public bool MovesAFolder => IsFolder && (Reason & (Deleted | OldName | NewName | Link)) is not 0;

@@ -98,6 +98,9 @@ public static class WorkspaceFiles
         Path.GetFileName(parent).Equals(ClaudeDirectory, StringComparison.OrdinalIgnoreCase)
         && !Matches(name, AuthoredUnderClaude);
 
+    public static bool IsLinked(ref FileSystemEntry entry) =>
+        (entry.Attributes & FileAttributes.ReparsePoint) != 0 && !Matches(entry.FileName, ExcludedDirectories);
+
     public static bool Traversable(ref FileSystemEntry entry) =>
         (entry.Attributes & FileAttributes.ReparsePoint) == 0
         && !Matches(entry.FileName, ExcludedDirectories)

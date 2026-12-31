@@ -6,7 +6,8 @@ namespace TerseSharp.Core.Impact;
 
 internal static class HeldGenerators
 {
-    private static readonly ConditionalWeakTable<Compilation, Task<GeneratorDriver>> Primed = [];
+    private static readonly ConditionalWeakTable<Compilation, Task<GeneratorDriver>> Unprompted = [];
+    private static readonly ConditionalWeakTable<Compilation, Task<GeneratorDriver>> Prompted = [];
 
     public static async Task<bool> AreSameAsync(EditedProject project, CancellationToken cancellationToken)
     {
@@ -16,7 +17,7 @@ internal static class HeldGenerators
         var prompted = await GeneratedSources.IsPromptedAsync(project.Before, cancellationToken).ConfigureAwait(false) || await GeneratedSources.IsPromptedAsync(project.After, cancellationToken).ConfigureAwait(false);
         var generated = await GeneratedSources.TreesAsync(project.Before, cancellationToken).ConfigureAwait(false);
         var paths = generated.Select(static tree => tree.FilePath).ToHashSet(StringComparer.Ordinal);
-        var driver = await Primed.GetValue(before, compilation => Task.Run(() => Created(project.Before, prompted).RunGenerators(Written(compilation, paths), CancellationToken.None), CancellationToken.None)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var driver = await (prompted ? Prompted : Unprompted).GetValue(before, compilation => Task.Run(() => Created(project.Before, prompted).RunGenerators(Written(compilation, paths), CancellationToken.None), CancellationToken.None)).WaitAsync(cancellationToken).ConfigureAwait(false);
 
         return AreSame(driver, driver.RunGenerators(Written(after, paths), cancellationToken), cancellationToken);
     }

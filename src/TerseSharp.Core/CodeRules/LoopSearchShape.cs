@@ -48,7 +48,11 @@ internal static class LoopSearchShape
         _ => false,
     };
 
-    private static bool HasKey(LoopSearch search, RuleContext context) => IsHashed(context.TypeOf(search.Test.Key)) && Varies(search.Test.Wanted, search.Loop, context);
+    private static bool HasKey(LoopSearch search, RuleContext context) => IsHashed(context.TypeOf(search.Test.Key)) && IsAsked(search, context) && Varies(search.Test.Wanted, search.Loop, context);
+
+    private static bool IsAsked(LoopSearch search, RuleContext context) =>
+        SymbolEqualityComparer.Default.Equals(context.TypeOf(search.Test.Key), context.TypeOf(search.Test.Wanted))
+        && !EnclosingLoop.Writes(search.Loop, search.Test.Key.Name.Identifier.ValueText);
 
     private static bool Varies(ExpressionSyntax wanted, SyntaxNode loop, RuleContext context) => wanted.DescendantNodesAndSelf()
         .OfType<IdentifierNameSyntax>()

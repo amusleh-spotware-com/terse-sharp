@@ -23,6 +23,7 @@ public readonly record struct FileMark
 
     private static FileSight Seen(string path) => FileSight.Of(path) switch
     {
+        { Kind: FileSightKind.Folder } when !FolderTimes.TellOfEntries(path) => new(FileSightKind.Unknown, FileProof.Unproven),
         { Kind: FileSightKind.Folder } folder => folder with { Proof = FileProof.Unproven with { Written = folder.Proof.Written } },
         var seen => seen,
     };
@@ -36,6 +37,6 @@ public readonly record struct FileMark
         while (folder is { Length: > 0 } && !Directory.Exists(folder))
             folder = Path.GetDirectoryName(folder);
 
-        return folder is not { Length: > 0 } || Of(folder).IsSettledBefore(moment);
+        return folder is not { Length: > 0 } || (Of(folder) is { IsProven: true } seen && seen.IsSettledBefore(moment));
     }
 }

@@ -1,10 +1,10 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace TerseSharp.Core;
 
 internal sealed class ResxStore
 {
-    private readonly ConcurrentDictionary<string, ResxFacts> families = new(PathBoundary.Comparer);
+    private readonly ConditionalWeakTable<ResxEntries, ResxFacts> families = [];
 
     private Tally? named;
 
@@ -12,12 +12,12 @@ internal sealed class ResxStore
 
     public int Names(ResxEntries[] read)
     {
-        if (named is { } known && known.Read.AsSpan().SequenceEqual(read))
+        if (named is { } known && known.IsOf(read))
             return known.Names;
 
         var names = read.SelectMany(static file => file.All).Select(static entry => entry.Name).ToHashSet(StringComparer.Ordinal).Count;
 
-        named = new(read, names);
+        named = new(Array.ConvertAll(read, static file => new WeakReference<ResxEntries>(file)), names);
 
         return names;
     }
@@ -41,10 +41,21 @@ internal sealed class ResxStore
         return facts;
     }
 
-    private ResxFacts Known(ResxFamily family, ResxEntries[] read) =>
-        families.TryGetValue(family.Neutral.Path, out var known) && known.IsOf(family, read)
-            ? known
-            : families[family.Neutral.Path] = new(family, read);
+    private ResxFacts Known(ResxFamily family, ResxEntries[] read)
+    {
+        if (families.TryGetValue(read[0], out var known) && known.IsOf(family, read))
+            return known;
 
-    private sealed record Tally(ResxEntries[] Read, int Names);
+        var facts = new ResxFacts(family, read);
+
+        families.AddOrUpdate(read[0], facts);
+
+        return facts;
+    }
+
+    private sealed record Tally(WeakReference<ResxEntries>[] Read, int Names)
+    {
+        public bool IsOf(ResxEntries[] read) =>
+            Read.Length == read.Length && Read.Zip(read).All(static pair => pair.First.TryGetTarget(out var held) && ReferenceEquals(held, pair.Second));
+    }
 }

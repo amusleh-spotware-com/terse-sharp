@@ -4,6 +4,14 @@ namespace TerseSharp.Core.Impact;
 
 internal readonly record struct EditedProject(Project Before, Project After)
 {
+    public bool HasOtherInputs => After.GetChanges(Before) is var changes
+        && (changes.GetAddedAdditionalDocuments().Any()
+            || changes.GetChangedAdditionalDocuments().Any()
+            || changes.GetRemovedAdditionalDocuments().Any()
+            || changes.GetAddedAnalyzerConfigDocuments().Any()
+            || changes.GetChangedAnalyzerConfigDocuments().Any()
+            || changes.GetRemovedAnalyzerConfigDocuments().Any());
+
     public static async Task<SyntaxTree[]> TreesAsync(Project project, IReadOnlyList<DocumentId> documents, CancellationToken cancellationToken)
     {
         List<SyntaxTree> trees = [with(documents.Count)];

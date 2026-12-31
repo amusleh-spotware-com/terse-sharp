@@ -18,6 +18,8 @@ public sealed class PathIndex
 
     public int Count => paths.Length;
 
+    public bool HoldsLinks { get; private init; }
+
     public ReadOnlySpan<WorkspacePath> Paths => paths;
 
     internal ReadOnlyMemory<WorkspacePath> Listed => paths;
@@ -40,7 +42,8 @@ public sealed class PathIndex
 
     private static PathIndex Indexed(string root, Func<string, ContentSlot?> slotOf)
     {
-        WorkspacePath[] paths = [.. PathWalk.Under(root)];
+        var walked = PathWalk.Under(root);
+        WorkspacePath[] paths = [.. walked.Files];
         Dictionary<string, ContentSlot?> slots = [with(paths.Length, StringComparer.OrdinalIgnoreCase)];
 
         foreach (ref var path in paths.AsSpan())
@@ -51,6 +54,6 @@ public sealed class PathIndex
                 path = path with { Slot = slot };
         }
 
-        return new PathIndex(paths, slots);
+        return new PathIndex(paths, slots) { HoldsLinks = walked.HoldsLinks };
     }
 }

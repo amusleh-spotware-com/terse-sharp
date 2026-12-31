@@ -48,6 +48,7 @@ public static class GitRefInputs
     [
         Path.Join(place.Own, "HEAD"),
         Path.Join(place.Common, "packed-refs"),
+        Path.Join(place.Common, "refs", "replace"),
         Path.Join(place.Common, "shallow"),
         Path.Join(place.Common, "info", "grafts"),
         Path.Join(place.Objects, "info", "alternates"),

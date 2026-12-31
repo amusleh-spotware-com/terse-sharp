@@ -1,20 +1,20 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.Impact;
 
 internal static class CapturedParameters
 {
-    public static bool Differ(MemberDeclarationSyntax? container, IEnumerable<SyntaxNode?> before, IEnumerable<SyntaxNode?> after) =>
-        container is StructDeclarationSyntax { ParameterList: { } parameters }
-        && !Mentioned(before, parameters).SetEquals(Mentioned(after, parameters));
-
-    private static HashSet<string> Mentioned(IEnumerable<SyntaxNode?> members, ParameterListSyntax parameters)
+    public static bool MayMove(MemberDeclarationSyntax? container, IEnumerable<SyntaxNode?> members) => container switch
     {
-        HashSet<string> mentioned = [with(StringComparer.Ordinal), .. members.OfType<SyntaxNode>().SelectMany(static member => member.DescendantTokens()).Select(static token => token.ValueText)];
+        StructDeclarationSyntax { ParameterList: { } parameters } => Mentions(members, parameters),
+        StructDeclarationSyntax type => type.Modifiers.Any(SyntaxKind.PartialKeyword) && members.Any(static member => member is not null),
+        _ => false,
+    };
 
-        mentioned.IntersectWith(parameters.Parameters.Select(static parameter => parameter.Identifier.ValueText));
-
-        return mentioned;
-    }
+    private static bool Mentions(IEnumerable<SyntaxNode?> members, ParameterListSyntax parameters) => members
+        .OfType<SyntaxNode>()
+        .SelectMany(static member => member.DescendantTokens())
+        .Any(token => token.IsKind(SyntaxKind.IdentifierToken) && parameters.Parameters.Any(parameter => string.Equals(parameter.Identifier.ValueText, token.ValueText, StringComparison.Ordinal)));
 }

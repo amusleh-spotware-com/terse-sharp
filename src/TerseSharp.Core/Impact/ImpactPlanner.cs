@@ -39,12 +39,16 @@ internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched,
     {
         foreach (var project in own)
         {
-            if (await GeneratedSources.MayChangeAsync(project, change.Changed, cancellationToken).ConfigureAwait(false) && !await HeldGenerators.AreSameAsync(project, cancellationToken).ConfigureAwait(false))
+            if (await GeneratedSources.MayChangeAsync(project, change.Changed, cancellationToken).ConfigureAwait(false) && !await AreSameAsync(project).ConfigureAwait(false))
                 return false;
         }
 
         return true;
     }
+
+    private Task<bool> AreSameAsync(EditedProject project) => project.HasOtherInputs
+        ? GeneratedSources.AreSameAsync(project, cancellationToken)
+        : HeldGenerators.AreSameAsync(project, cancellationToken);
 
     private async Task<ImpactPlan> PlanAsync(EditedProject only)
     {
@@ -83,7 +87,7 @@ internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched,
         var further = wide ? Whole(below) : await reach.NamedAsync(below, files.Without(change.Changed), cancellationToken).ConfigureAwait(false);
 
         return new(
-            await OwnPlans.JoinedAsync(judged, further, cancellationToken).ConfigureAwait(false),
+            await plans.JoinedAsync(judged, further, files, cancellationToken).ConfigureAwait(false),
             wide ? Whole(dependents) : await reach.NamedAsync(dependents, files, cancellationToken).ConfigureAwait(false),
             Narrowed: false,
             own.Length + dependents.Length)

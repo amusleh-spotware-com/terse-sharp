@@ -11,7 +11,22 @@ internal sealed class OwnPlans(EditedProject[] own, SurfaceDeltas[] deltas, IRea
     public async Task<ProjectImpact[]> AloneAsync(CancellationToken cancellationToken) =>
         await Task.WhenAll(own.Select((project, index) => OwnPlan.OfAsync(project, changed, deltas[index].Inside(), cancellationToken))).ConfigureAwait(false);
 
-    public static async Task<ProjectImpact[]> JoinedAsync(ProjectImpact[] alone, ProjectImpact[] reached, CancellationToken cancellationToken)
+    public async Task<ProjectImpact[]> JoinedAsync(ProjectImpact[] alone, ProjectImpact[] further, ReachedFiles reached, CancellationToken cancellationToken) =>
+        await Task.WhenAll((await JoinedAsync(alone, further, cancellationToken).ConfigureAwait(false)).Select(impact => ReachedAsync(impact, reached, cancellationToken))).ConfigureAwait(false);
+
+    private async Task<ProjectImpact> ReachedAsync(ProjectImpact impact, ReachedFiles reached, CancellationToken cancellationToken)
+    {
+        var project = impact.Project.After;
+
+        if (impact.Trees is null || !below.Contains(project.Id) || await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
+            return impact;
+
+        var edited = await EditedProject.TreesAsync(project, [.. reached.Documents(project.Id).Intersect(changed)], cancellationToken).ConfigureAwait(false);
+
+        return Array.Exists(edited, tree => WholeOnly.NeedsOthers(compilation.ModelOf(tree), cancellationToken)) ? impact with { Trees = null } : impact;
+    }
+
+    private static async Task<ProjectImpact[]> JoinedAsync(ProjectImpact[] alone, ProjectImpact[] reached, CancellationToken cancellationToken)
     {
         var impacts = reached.ToDictionary(static impact => impact.Project.Before.Id);
         List<ProjectImpact> joined = [with(alone.Length)];

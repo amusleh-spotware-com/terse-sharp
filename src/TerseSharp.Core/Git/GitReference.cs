@@ -43,13 +43,16 @@ public static class GitReference
         return id.Length >= ShortestId && !id.ContainsAnyExcept(Hex) ? new string(id[..2]).ToLowerInvariant() : null;
     }
 
+    private static bool IsOfAnotherWorktree(ReadOnlySpan<char> name) =>
+        name.StartsWith("main-worktree/", StringComparison.OrdinalIgnoreCase) || name.StartsWith("worktrees/", StringComparison.OrdinalIgnoreCase);
+
     private static string? Named(ReadOnlySpan<char> end)
     {
         var bare = end.TrimStart('^');
         var step = bare.IndexOfAny(Steps);
         var name = step < 0 ? bare : bare[..step];
 
-        if (name.IsEmpty || name[0] is '/' or '-' || name.ContainsAny(Unusable))
+        if (name.IsEmpty || name[0] is '/' or '-' || name.ContainsAny(Unusable) || IsOfAnotherWorktree(name))
             return null;
 
         return name is "@" ? Head : new string(name);

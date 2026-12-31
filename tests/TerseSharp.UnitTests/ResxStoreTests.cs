@@ -38,10 +38,69 @@ public sealed class ResxStoreTests : IDisposable
         var cache = new ResxEntryCache();
 
         Write("Strings.resx", ("Alpha", "First"));
+        File.SetLastWriteTimeUtc(Full("Strings.resx"), new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         cache.Of(Full("Strings.resx"));
         cache.Of(Full("Strings.resx"));
 
         Assert.Equal(2, cache.Reads);
+    }
+
+    [Fact]
+    public async Task Of_AFileAnotherProgramHolds_KeepsNothingAndReadsItOnceItIsFree()
+    {
+        await SettledAsync();
+
+        var cache = new ResxEntryCache();
+
+        await using (new FileStream(Full("Strings.resx"), FileMode.Open, FileAccess.Read, FileShare.None, 0, FileOptions.Asynchronous))
+            Assert.False(cache.Of(Full("Strings.resx")).IsRead);
+
+        Assert.True(cache.Of(Full("Strings.resx")).IsRead);
+    }
+
+    [Fact]
+    public async Task Facts_OfFilesTheCacheDropped_AreNotKeptAlive()
+    {
+        await SettledAsync();
+
+        var store = new ResxStore();
+        var held = Asked(store);
+
+        store.Entries.Forget(Full("Strings.resx"));
+        store.Entries.Forget(Full("Strings.de.resx"));
+
+        for (var round = 0; round < 10 && IsAlive(held); round++)
+            GC.Collect();
+
+        Assert.False(IsAlive(held));
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsAlive(WeakReference<ResxEntries> held) => held.TryGetTarget(out _);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private WeakReference<ResxEntries> Asked(ResxStore store)
+    {
+        var facts = store.Facts([.. tree.Indexes.Resx().Families]);
+
+        Assert.Equal(2, store.Names([facts[0].Neutral]));
+        Assert.NotNull(facts[0].Findings());
+
+        return new(facts[0].Neutral);
+    }
+
+    [Fact]
+    public void Shared_AfterMoreTextThanThePoolHolds_ForgetsWhatItHeld()
+    {
+        var pool = new TextPool();
+        var first = pool.Shared("first");
+
+        Assert.Same(first, pool.Shared("first".AsSpan()));
+
+        for (var index = 0; index < 90; index++)
+            pool.Shared(new string((char)('a' + (index % 26)), 100_000 + index));
+
+        Assert.NotSame(first, pool.Shared("first"));
     }
 
     [Fact]

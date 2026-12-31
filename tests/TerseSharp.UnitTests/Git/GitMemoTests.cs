@@ -1,3 +1,4 @@
+using TerseSharp.Core;
 using TerseSharp.Server;
 
 namespace TerseSharp.UnitTests;
@@ -30,6 +31,7 @@ public sealed class GitMemoTests : IAsyncLifetime
     [InlineData("switch --quiet --detach HEAD~1")]
     [InlineData("reset --quiet --soft HEAD~1")]
     [InlineData("config core.abbrev 12")]
+    [InlineData("replace HEAD HEAD~1")]
     public async Task ReadAsync_AfterACommandThatChangesTheAnswer_AsksGitAgain(string command)
     {
         var kept = await KeptAsync(Log(git.Root));
@@ -115,6 +117,34 @@ public sealed class GitMemoTests : IAsyncLifetime
         Assert.Contains("+edited", await AskedAsync(question), StringComparison.Ordinal);
         Assert.Null(question.Turn());
     }
+
+    [Fact]
+    public async Task ReadAsync_ForANarrowedQuestion_NarrowsItAfterTheProofStarted()
+    {
+        var isNarrowed = false;
+        var question = Log(git.Root) with
+        {
+            Narrowed = () =>
+            {
+                isNarrowed = true;
+
+                return ["log", "--format=%s", "--max-count=1", "HEAD"];
+            },
+        };
+
+        Assert.False(isNarrowed);
+        Assert.Equal("two\n", await AskedAsync(question));
+        Assert.True(isNarrowed);
+    }
+
+    [Theory]
+    [InlineData("NTFS", true)]
+    [InlineData("ReFS", true)]
+    [InlineData("exFAT", false)]
+    [InlineData("FAT32", false)]
+    [InlineData(null, false)]
+    public void TellOfEntriesOn_ForAFileSystemThatDatesAFolderWhenAFileArrives_IsTrue(string? format, bool tells) =>
+        Assert.Equal(tells, FolderTimes.TellOfEntriesOn(format));
 
     private static GitQuestion Log(string root) => new(root, ["log", "--format=%h %s", "HEAD"]) { Reference = "HEAD", IdLines = string.Empty };
 

@@ -12,7 +12,9 @@ internal sealed class TreeWatch(JournalFeed feed, FolderWatch above, string root
     private readonly Dictionary<long, bool> within = [];
     private readonly HashSet<long> writing = [];
 
-    public bool IsSettled => writing.Count is 0;
+    private bool isLinked;
+
+    public bool IsSettled => writing.Count is 0 && !isLinked;
 
     public static TreeWatch? Start(string root)
     {
@@ -22,7 +24,7 @@ internal sealed class TreeWatch(JournalFeed feed, FolderWatch above, string root
             && WindowsFileStat.TryIdentifyFolder(root, out var identity)
             && JournalFeed.Start(root) is { } feed
             && feed.Locate(identity).Path is { } located
-                ? new(feed, above, located)
+                ? new(feed, above, located.TrimEnd('\\'))
                 : null;
     }
 
@@ -69,6 +71,8 @@ internal sealed class TreeWatch(JournalFeed feed, FolderWatch above, string root
         if (!IsWithin(record.Parent, gone))
             return false;
 
+        isLinked |= record.LinksAFolder;
+
         if (!record.IsClosed)
             writing.Add(record.File);
 
@@ -82,13 +86,13 @@ internal sealed class TreeWatch(JournalFeed feed, FolderWatch above, string root
 
         return within[folder] = feed.Locate(folder) switch
         {
-            { Path: { } path } => IsRead(path),
+            { Path: { } path } => Reads(root, path),
             { IsDenied: true } => false,
             _ => !gone.TryGetValue(folder, out var parent) || IsWithin(parent, gone),
         };
     }
 
-    private bool IsRead(ReadOnlySpan<char> folder)
+    internal static bool Reads(string root, ReadOnlySpan<char> folder)
     {
         if (!folder.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             return false;

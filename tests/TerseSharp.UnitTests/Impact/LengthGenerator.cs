@@ -21,6 +21,13 @@ internal sealed class MemberGenerator : IIncrementalGenerator
         static (output, count) => output.AddSource("Members.g.cs", "public static class Members { public const byte Count = " + (count > 3 ? "300" : "3") + "; }"));
 }
 
+internal sealed class EchoGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) => context.RegisterSourceOutput(
+        context.AdditionalTextsProvider.Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect(),
+        static (output, texts) => output.AddSource("Echo.g.cs", string.Concat(texts)));
+}
+
 internal sealed class GeneratorReference(ISourceGenerator generator) : AnalyzerReference
 {
     public override string? FullPath => null;

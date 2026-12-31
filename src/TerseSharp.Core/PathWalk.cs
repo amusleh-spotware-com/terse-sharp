@@ -8,7 +8,7 @@ internal static class PathWalk
 
     private static readonly EnumerationOptions Shallow = new() { IgnoreInaccessible = false, AttributesToSkip = 0 };
 
-    public static List<WorkspacePath> Under(string root)
+    public static WalkedTree Under(string root)
     {
         var prefix = root.Length + (Path.EndsInDirectorySeparator(root) ? 0 : 1);
         var top = new Folder(root);
@@ -26,13 +26,16 @@ internal static class PathWalk
         return Listed(top, root);
     }
 
-    private static List<WorkspacePath> Listed(Folder top, string root)
+    private static WalkedTree Listed(Folder top, string root)
     {
         var pending = new Stack<Folder>([top]);
         List<WorkspacePath> listed = [];
+        var holdsLinks = false;
 
         while (pending.TryPop(out var folder))
         {
+            holdsLinks |= folder.HoldsLink;
+
             foreach (var child in folder.Children)
                 pending.Push(child);
 
@@ -40,14 +43,16 @@ internal static class PathWalk
                 listed.AddRange(folder.Files);
         }
 
-        return listed;
+        return new(listed, holdsLinks);
     }
 
-    private static FileSystemEnumerable<(string Path, bool IsDirectory)> Entries(string directory) =>
-        new(directory, static (ref entry) => (entry.ToSpecifiedFullPath(), entry.IsDirectory), Shallow)
+    private static FileSystemEnumerable<Entry> Entries(string directory) =>
+        new(directory, static (ref entry) => new(entry.ToSpecifiedFullPath(), entry.IsDirectory, entry.IsDirectory && WorkspaceFiles.IsLinked(ref entry)), Shallow)
         {
-            ShouldIncludePredicate = static (ref entry) => !entry.IsDirectory || WorkspaceFiles.Traversable(ref entry),
+            ShouldIncludePredicate = static (ref entry) => !entry.IsDirectory || WorkspaceFiles.Traversable(ref entry) || WorkspaceFiles.IsLinked(ref entry),
         };
+
+    private readonly record struct Entry(string Path, bool IsDirectory, bool IsLinked);
 
     private sealed class Folder(string path)
     {
@@ -57,13 +62,17 @@ internal static class PathWalk
 
         public List<Folder> Children { get; } = [];
 
+        public bool HoldsLink { get; private set; }
+
         public void Read(int prefix)
         {
             try
             {
-                foreach (var (entry, isDirectory) in Entries(Path))
+                foreach (var (entry, isDirectory, isLinked) in Entries(Path))
                 {
-                    if (isDirectory)
+                    if (isLinked)
+                        HoldsLink = true;
+                    else if (isDirectory)
                         Children.Add(new Folder(entry));
                     else
                         Files.Add(new WorkspacePath(entry, entry[prefix..]));

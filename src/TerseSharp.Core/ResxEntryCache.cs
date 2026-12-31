@@ -39,7 +39,8 @@ internal sealed class ResxEntryCache(long maxBytes = ResxEntryCache.MaxBytes)
 
         Interlocked.Increment(ref reads);
 
-        var read = Read(path);
+        if (Read(path) is not { } read)
+            return new(null);
 
         if (proof.IsProven && FileProof.Of(path) == proof)
             Keep(path, read, proof);
@@ -85,7 +86,7 @@ internal sealed class ResxEntryCache(long maxBytes = ResxEntryCache.MaxBytes)
             bytes -= held.Proof.Length;
     }
 
-    private ResxEntries Read(string path)
+    private ResxEntries? Read(string path)
     {
         try
         {
@@ -94,9 +95,13 @@ internal sealed class ResxEntryCache(long maxBytes = ResxEntryCache.MaxBytes)
 
             return new(ResxReader.Read(text.Memory, pool));
         }
-        catch (Exception exception) when (exception is IOException or XmlException)
+        catch (XmlException)
         {
             return new(null);
+        }
+        catch (IOException)
+        {
+            return null;
         }
     }
 

@@ -94,7 +94,7 @@ internal static class DefinedConstants
             [.. own.Select(static file => file.FullPath).Concat(FileChoices.Watched(build.Path)).Distinct(PathBoundary.Comparer).Select(SourceStamp.Taken)]);
     }
 
-    private static ProjectRootElement[] OwnFiles(Project project)
+    internal static ProjectRootElement[] OwnFiles(Project project)
     {
         string[] shipped = [.. new[] { project.GetPropertyValue("MSBuildExtensionsPath"), project.GetPropertyValue("NuGetPackageRoot") }.Where(static folder => folder.Length > 0)];
 

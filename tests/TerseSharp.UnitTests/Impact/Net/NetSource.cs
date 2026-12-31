@@ -585,6 +585,25 @@ internal static class NetSource
         ### App/UseExtent.cs
         namespace App;
         public static class UseExtent { public static int F() => new Lib.Extent(1, 2).Length; public static void P<TPlain>() where TPlain : unmanaged { } public static void Q() => P<Lib.Kept>(); }
+        ### Lib/Cover.cs
+        namespace Lib;
+        public struct Cover(string name) { public int One() { var name = "a"; return name.Length; } }
+        public struct Lid(string name) { public int One() => nameof(name).Length; }
+        ### Lib/Slab.A.cs
+        namespace Lib;
+        public partial struct Slab(string name) { }
+        ### Lib/Slab.B.cs
+        namespace Lib;
+        public partial struct Slab { public int One() => 1; }
+        ### App/UseCover.cs
+        namespace App;
+        public static class UseCover { public static void Q() => UseExtent.P<Lib.Cover>(); }
+        ### App/UseLid.cs
+        namespace App;
+        public static class UseLid { public static void Q() => UseExtent.P<Lib.Lid>(); }
+        ### App/UseSlab.cs
+        namespace App;
+        public static class UseSlab { public static void Q() => UseExtent.P<Lib.Slab>(); }
         ### App/Flare.A.cs
         namespace App;
         public partial class Flare { public int Size { get; } = Lit(); private static int Lit() => 1; public int Go() => 1; }

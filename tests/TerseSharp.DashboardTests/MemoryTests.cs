@@ -7,7 +7,8 @@ namespace TerseSharp.DashboardTests;
 
 public sealed partial class MemoryTests(DashboardBrowser browser)
 {
-    private const double RoundingMegabytes = 0.11;
+    private const double Rounding = 0.11;
+    private const double RoundingOfGigabytes = Rounding * 1024;
 
     [Fact]
     public async Task Overview_ShowsTheMemoryOfEveryServer_SplitBetweenTheRepositoriesItHolds()
@@ -27,8 +28,11 @@ public sealed partial class MemoryTests(DashboardBrowser browser)
 
         Assert.True(total > 10);
         Assert.All(shown, static text => Assert.StartsWith("about ", text, StringComparison.Ordinal));
-        Assert.InRange(Megabytes(shown[0]), (total * 0.75) - RoundingMegabytes, (total * 0.75) + RoundingMegabytes);
-        Assert.InRange(Megabytes(shown[1]), (total * 0.25) - RoundingMegabytes, (total * 0.25) + RoundingMegabytes);
+
+        var rounding = total < 1024 ? Rounding : RoundingOfGigabytes;
+
+        Assert.InRange(Megabytes(shown[0]), (total * 0.75) - rounding, (total * 0.75) + rounding);
+        Assert.InRange(Megabytes(shown[1]), (total * 0.25) - rounding, (total * 0.25) + rounding);
 
         await bars.First.ClickAsync();
         await Expect(site.Page.Locator("h1")).ToHaveTextAsync("shop");

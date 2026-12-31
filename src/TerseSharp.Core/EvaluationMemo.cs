@@ -6,7 +6,7 @@ internal readonly record struct DeclaredProperty(string Name, string Line);
 
 internal sealed record EvaluatedProperties(DeclaredProperty[] Declared, EvaluationInputs Inputs);
 
-internal sealed class EvaluationMemo(WorkspaceSync sync)
+internal sealed class EvaluationMemo(string root, WorkspaceSync sync)
 {
     private const int MaxProjects = 64;
 
@@ -21,12 +21,13 @@ internal sealed class EvaluationMemo(WorkspaceSync sync)
         if (IsWatching && held.TryGetValue(projectPath, out var known) && known.Stirred == stirred && known.Properties.Inputs.AreSame())
             return known.Properties;
 
+        var started = TimeProvider.System.GetUtcNow();
         var evaluated = evaluate(projectPath);
 
         if (held.Count >= MaxProjects)
             held.Clear();
 
-        if (evaluated.Inputs.AreRead)
+        if (evaluated.Inputs.AreRead && evaluated.Inputs.AreSettled(root, started))
             held[projectPath] = new(evaluated, stirred);
 
         return evaluated;

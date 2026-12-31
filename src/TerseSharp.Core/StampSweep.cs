@@ -6,7 +6,7 @@ internal static class StampSweep
 {
     public const int DocumentLimit = 2_000;
 
-    public static int Limit(string root) => JournalSupport.IsAvailable && VolumeJournal.Of(root) is not null ? int.MaxValue : DocumentLimit;
+    public static int Limit(string root) => JournalSupport.IsAvailable && VolumeJournal.Of(root) is not null && new FolderWatch().Covers(Path.Join(root, "any")) ? int.MaxValue : DocumentLimit;
 
     public static IReadOnlyCollection<string> Documents(Solution solution, string root, int limit)
     {

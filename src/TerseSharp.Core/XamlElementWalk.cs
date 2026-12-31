@@ -30,7 +30,6 @@ internal sealed class XamlElementWalk
         foreach (var child in parent.Element.Elements())
             siblings[child.Name] = siblings.GetValueOrDefault(child.Name).More();
 
-        var from = pending.Count;
         Step[] children = siblings.Count is 0 ? [] : [.. parent.Element.Elements().Select(child => new Step(child, parent.Path + "/" + Segment(child.Name)))];
 
         for (var index = children.Length - 1; index >= 0; index--)

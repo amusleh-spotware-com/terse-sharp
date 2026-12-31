@@ -19,13 +19,13 @@ internal sealed record GitQuestion(string Root, IReadOnlyList<string> Arguments)
 
     public string Key => string.Join(Separator, [Root, .. Arguments, string.Empty]);
 
-    public IReadOnlyList<string>? Narrowed { get; init; }
+    public Func<IReadOnlyList<string>?>? Narrowed { get; init; }
 
     public bool ListsTags { get; init; }
 
     public Task<GitRead> RunAsync(CancellationToken cancellationToken) => ListsTags
         ? GitTagReader.ReadAsync(this, cancellationToken)
-        : GitRunner.ReadQueuedAsync(Root, Narrowed ?? Arguments, cancellationToken);
+        : GitRunner.ReadQueuedAsync(Root, Narrowed?.Invoke() ?? Arguments, cancellationToken);
 
     public TreeTurn? Turn() => (ReadsTree, Paths.All(IsPlain)) switch
     {

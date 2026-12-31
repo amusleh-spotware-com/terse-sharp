@@ -25,6 +25,8 @@ public sealed class GitReferenceTests
     [InlineData(":0:file")]
     [InlineData("--all")]
     [InlineData("main side")]
+    [InlineData("main-worktree/HEAD")]
+    [InlineData("worktrees/other/HEAD")]
     public void Names_ForAReferenceMoreThanNamesDecide_ProvesNothing(string reference) => Assert.Null(GitReference.Names(reference));
 
     [Theory]

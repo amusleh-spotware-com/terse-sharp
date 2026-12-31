@@ -8,22 +8,31 @@ internal readonly struct PooledBytes(byte[] buffer, int length) : IDisposable
 {
     public ReadOnlySpan<byte> Span => buffer.AsSpan(0, length);
 
-    public static async ValueTask<PooledBytes> ReadAsync(string path, CancellationToken cancellationToken)
+    public static ValueTask<PooledBytes> ReadAsync(string path, CancellationToken cancellationToken) =>
+        OpenedAsync(path, FileShare.ReadWrite | FileShare.Delete, cancellationToken);
+
+    public static ValueTask<PooledBytes> UnwrittenAsync(string path, CancellationToken cancellationToken) =>
+        OpenedAsync(path, FileShare.Read, cancellationToken);
+
+    private static async ValueTask<PooledBytes> OpenedAsync(string path, FileShare share, CancellationToken cancellationToken)
     {
-        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var buffer = Rented(handle);
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, share, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var length = RandomAccess.GetLength(handle);
+        var buffer = Rented(length);
         var filled = 0;
 
         try
         {
             while (true)
             {
-                filled += await RandomAccess.ReadAsync(handle, buffer.AsMemory(filled), filled, cancellationToken).ConfigureAwait(false);
+                var read = await RandomAccess.ReadAsync(handle, buffer.AsMemory(filled), filled, cancellationToken).ConfigureAwait(false);
 
-                if (filled < buffer.Length)
+                filled += read;
+
+                if (IsWhole(read, filled, length))
                     return new(buffer, filled);
 
-                buffer = Grown(buffer);
+                buffer = Roomy(buffer, filled);
             }
         }
         catch
@@ -38,19 +47,22 @@ internal readonly struct PooledBytes(byte[] buffer, int length) : IDisposable
     public static PooledBytes Read(string path)
     {
         using var handle = File.OpenHandle(path, options: FileOptions.SequentialScan);
-        var buffer = Rented(handle);
+        var length = RandomAccess.GetLength(handle);
+        var buffer = Rented(length);
         var filled = 0;
 
         try
         {
             while (true)
             {
-                filled += RandomAccess.Read(handle, buffer.AsSpan(filled), filled);
+                var read = RandomAccess.Read(handle, buffer.AsSpan(filled), filled);
 
-                if (filled < buffer.Length)
+                filled += read;
+
+                if (IsWhole(read, filled, length))
                     return new(buffer, filled);
 
-                buffer = Grown(buffer);
+                buffer = Roomy(buffer, filled);
             }
         }
         catch
@@ -63,15 +75,19 @@ internal readonly struct PooledBytes(byte[] buffer, int length) : IDisposable
 
     public void Dispose() => ArrayPool<byte>.Shared.Return(buffer);
 
-    private static byte[] Rented(SafeFileHandle handle) =>
-        ArrayPool<byte>.Shared.Rent(checked((int)RandomAccess.GetLength(handle) + 1));
+    private static bool IsWhole(int read, int filled, long length) => read is 0 || (length > 0 && filled >= length);
 
-    private static byte[] Grown(byte[] full)
+    private static byte[] Rented(long length) => ArrayPool<byte>.Shared.Rent(checked((int)length + 1));
+
+    private static byte[] Roomy(byte[] buffer, int filled)
     {
-        var larger = ArrayPool<byte>.Shared.Rent(checked(full.Length * 2));
+        if (filled < buffer.Length)
+            return buffer;
 
-        full.CopyTo(larger, 0);
-        ArrayPool<byte>.Shared.Return(full);
+        var larger = ArrayPool<byte>.Shared.Rent(checked(buffer.Length * 2));
+
+        buffer.CopyTo(larger, 0);
+        ArrayPool<byte>.Shared.Return(buffer);
 
         return larger;
     }

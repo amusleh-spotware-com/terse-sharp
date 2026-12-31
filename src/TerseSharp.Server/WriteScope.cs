@@ -9,7 +9,7 @@ internal readonly record struct WriteScope(string[]? Folders)
     private const string Path = "path";
     private const string Token = "retryWith";
 
-    private static readonly string[] Single = [Path, "toPath", "project", "solution", "reference"];
+    private static readonly string[] Single = [Path, "toPath", "project", "solution"];
     private static readonly string[] Batches = ["files", "edits"];
 
     public static WriteScope Everything { get; } = new(null);
@@ -35,7 +35,9 @@ internal readonly record struct WriteScope(string[]? Folders)
         {
             string[] folders = [lease.Workspace.Root, .. lease.Workspace.FoldersOutsideTheRoot];
 
-            return named.All(path => !System.IO.Path.IsPathFullyQualified(path) || folders.Any(folder => PathBoundary.Contains(folder, path))) ? new(folders) : Everything;
+            return named.All(path => !System.IO.Path.IsPathFullyQualified(path) || folders.Any(folder => PathBoundary.Contains(folder, path)))
+                ? new(Array.ConvertAll(folders, PathBoundary.RealDirectory))
+                : Everything;
         }
     }
 

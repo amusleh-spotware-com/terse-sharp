@@ -428,12 +428,14 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         foreach (var path in paths.Where(path => KindOf(path) is { } kind and not ChangeKind.Code && (kind is not ChangeKind.Project || kinds.Contains(kind))))
             stamps[path] = FileStamp.Of(path);
         workspace.DropSnapshots(changed);
+        var isMisplaced = Array.Exists(paths, path => KindOf(path) is ChangeKind.Xaml or ChangeKind.Resx or ChangeKind.Razor && Contents.Misplaces(path));
+
         lock (generationGate)
         {
             foreach (var kind in kinds.Where(Countable))
                 generations = generations.Bump(kind);
 
-            if (Array.Exists(paths, path => KindOf(path) is ChangeKind.Xaml or ChangeKind.Resx or ChangeKind.Razor && Contents.Misplaces(path)))
+            if (isMisplaced)
                 generations = generations.Bump(ChangeKind.Files);
         }
 

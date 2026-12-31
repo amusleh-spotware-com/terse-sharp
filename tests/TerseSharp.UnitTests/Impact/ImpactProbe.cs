@@ -64,6 +64,37 @@ internal sealed class ImpactProbe : IDisposable
         return await JudgedAsync(solution.WithDocumentText(id, SourceText.From(source)), id);
     }
 
+    public ImpactProbe Markup(string name, string text)
+    {
+        solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(caller), name, text, filePath: PathOf(name));
+
+        return this;
+    }
+
+    public async Task<ImpactVerdict> EditedTogetherAsync(params (string Name, string Source)[] edits)
+    {
+        var edited = solution;
+        List<DocumentId> changed = [];
+
+        foreach (var (name, source) in edits)
+        {
+            var id = solution.GetDocumentIdsWithFilePath(PathOf(name)).Single();
+            var text = SourceText.From(source);
+
+            if (edited.ContainsAdditionalDocument(id))
+            {
+                edited = edited.WithAdditionalDocumentText(id, text);
+            }
+            else
+            {
+                edited = edited.WithDocumentText(id, text);
+                changed.Add(id);
+            }
+        }
+
+        return await JudgedAsync(edited, [.. changed]);
+    }
+
     public async Task<ImpactVerdict> CreatedAsync(string name, string source)
     {
         var id = DocumentId.CreateNewId(core);
@@ -73,10 +104,10 @@ internal sealed class ImpactProbe : IDisposable
 
     public void Dispose() => workspace.Dispose();
 
-    private async Task<ImpactVerdict> JudgedAsync(Solution edited, DocumentId id)
+    private async Task<ImpactVerdict> JudgedAsync(Solution edited, params DocumentId[] ids)
     {
         var token = TestContext.Current.CancellationToken;
-        var change = new SolutionChange(solution, edited, [id], AppContext.BaseDirectory);
+        var change = new SolutionChange(solution, edited, ids, AppContext.BaseDirectory);
         var plan = await ImpactPlanner.GuessedAsync(change, token);
         var judged = await JudgedTally.OfAsync(plan, change.Root, token);
         var replanned = !await plan.Regenerated;

@@ -67,9 +67,12 @@ public sealed partial class GitTools
 
         var listing = new ListingQuery(root, baseRef, paths, new ChangeScope(command.Contains("--cached"), Untracked: true)).Command;
 
-        return GitMemo.Known(TreeQuestion(root, listing, baseRef, paths, tree)) is { } known && StatusPaths.Listed(known) is { } changed
-            ? asked with { Narrowed = Arguments(command, baseRef, changed) }
-            : asked;
+        return asked with
+        {
+            Narrowed = () => GitMemo.Known(TreeQuestion(root, listing, baseRef, paths, tree)) is { } known && StatusPaths.Listed(known) is { } changed
+                ? Arguments(command, baseRef, changed)
+                : null,
+        };
     }
 
     private static async Task<GitRead> UntrackedReadAsync(ListingQuery query, Probed probe, CancellationToken cancellationToken)

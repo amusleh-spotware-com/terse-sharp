@@ -17,6 +17,7 @@ public sealed class RoslynLoweringTests
     [InlineData("public struct Judged { " + Held + " }", 1)]
     [InlineData("public class Judged<T> { public IEnumerable<T> Yielded(T[] items) { Span<T> all = items; yield return all[0]; yield return all[1]; } }", 1)]
     [InlineData("public partial class Judged { private readonly Func<int[], Task<int>> go = async numbers => { Span<int> all = numbers; await Task.Yield(); return all.Length; }; }\npublic partial class Judged { public Judged() { } }", 1)]
+    [InlineData("public static class Judged { extension(int[] numbers) { public async Task<int> Held() { Span<int> all = numbers; await Task.Yield(); return all.Length; } } }", 1)]
     [InlineData("public class Judged { public async Task<int> Fine(int[] numbers) { await Task.Yield(); return numbers.Length; } }", 0)]
     public void Diagnose_ForOneType_FindsWhatAnEmitOfTheProjectFindsInIt(string judged, int expected)
     {

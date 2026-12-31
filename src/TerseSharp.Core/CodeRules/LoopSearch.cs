@@ -36,6 +36,7 @@ internal readonly record struct LoopSearch(IdentifierNameSyntax List, MemberAcce
     public static LoopSearch? From(SyntaxNode node) =>
         node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax list } access, ArgumentList.Arguments: [var predicate] }
         && Picks.TryGetValue(access.Name.Identifier.ValueText, out var pick)
+        && !EnclosingLoop.EndsWith(node)
         && (KeyTest.From(predicate.Expression), EnclosingLoop.Around(node)) is ({ } test, { } loop)
             ? new(list, access, test, loop, pick)
             : null;

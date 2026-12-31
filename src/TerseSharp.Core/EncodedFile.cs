@@ -10,7 +10,7 @@ internal static class EncodedFile
     {
         try
         {
-            using var content = await PooledBytes.ReadAsync(path, cancellationToken).ConfigureAwait(false);
+            using var content = await PooledBytes.UnwrittenAsync(path, cancellationToken).ConfigureAwait(false);
 
             return FileEncoding.Detect(content.Span);
         }
@@ -22,7 +22,7 @@ internal static class EncodedFile
 
     public static async Task<string> TextAsync(string path, CancellationToken cancellationToken)
     {
-        using var content = await PooledBytes.ReadAsync(path, cancellationToken).ConfigureAwait(false);
+        using var content = await PooledBytes.UnwrittenAsync(path, cancellationToken).ConfigureAwait(false);
 
         return Text(content.Span);
     }
