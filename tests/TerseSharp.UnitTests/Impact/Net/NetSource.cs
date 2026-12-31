@@ -144,6 +144,77 @@ internal static class NetSource
         ### App/UseVault.cs
         namespace App;
         public static class UseVault { public static int F() => new Lib.Vault<Lib.V1.Order>().Old; }
+        ### Lib/Spread.A.cs
+        namespace Lib;
+        public partial class Spread { internal System.Action Weak { get; } = () => { var at = 1; at = at; }; public int Size { get; } = Api.Get(3); public int Go() => 1; }
+        ### Lib/Spread.B.cs
+        namespace Lib;
+        public partial class Spread { public Spread() { } }
+        ### Lib/Lone.A.cs
+        namespace Lib;
+        public partial class Lone { internal System.Action Weak { get; } = () => { var at = 1; at = at; }; }
+        ### Lib/Lone.B.cs
+        namespace Lib;
+        public partial class Lone { public Lone() { } }
+        ### Lib/Ring.A.cs
+        namespace Lib;
+        public partial class Ring { public int Go() => size; }
+        ### Lib/Ring.B.cs
+        namespace Lib;
+        public partial class Ring(int size) { }
+        ### Lib/Pair.A.cs
+        namespace Lib;
+        public partial class Pair { public string Label { get; set; } public int Go() => 1; }
+        ### Lib/Pair.B.cs
+        namespace Lib;
+        public partial class Pair { public Pair() { Label = ""; } }
+        ### Lib/Elder.cs
+        namespace Lib;
+        public class Elder { }
+        ### Lib/Younger.cs
+        namespace Lib;
+        public class Younger : Elder { public int gain() => 1; }
+        ### Mid/Marks.cs
+        [assembly: System.CLSCompliant(true)]
+        ### Mid/Youth.cs
+        namespace Mid;
+        public class Youth : Lib.Elder { public int gain() => 2; }
+        ### Lib/Dusk.cs
+        namespace Lib;
+        public class Dusk { }
+        ### Lib/LowDusk.cs
+        namespace Lib;
+        internal class dusk { }
+        ### Lib/Husk.cs
+        namespace Lib;
+        public class Husk { public class Grain { } }
+        ### Lib/UseHusk.cs
+        using static Lib.Husk;
+        namespace Lib;
+        public static class UseHusk { public static Husk Get() => new(); }
+        public static class UseGrain { public static Grain Get() => new(); }
+        ### Lib/OnlyGrain.cs
+        using static Lib.Husk;
+        namespace Lib;
+        public static class OnlyGrain { public static Grain Get() => new(); }
+        ### Mid/TakeHusk.cs
+        namespace Mid;
+        public class TakeHusk : Lib.Husk { public Grain Get() => new(); }
+        ### App/Wide.A.cs
+        namespace App;
+        public partial class Wide { public int Size { get; } = Lib.Api.Get(4); public int Go() => 1; }
+        ### App/Wide.B.cs
+        namespace App;
+        public partial class Wide { public Wide() { } }
+        ### Lib/Twin.cs
+        namespace Lib;
+        public class Twin { public int Go() => 1; }
+        ### Lib/LowTwin.cs
+        namespace Lib;
+        public class twin { public int Go() => 1; }
+        ### Tool/Odd.cs
+        namespace Tool;
+        internal static class Odd { private static void Main(int count) { } public static int Go() => 1; }
         ### Lib/Inside.cs
         namespace Lib
         {
@@ -500,7 +571,7 @@ internal static class NetSource
         public static class UseGrid { public static int F() => Lib.GridSource.Get()[0]; }
         ### Lib/Open.A.cs
         namespace Lib;
-        public partial class Open { }
+        public partial class Open { public int Wall => 1; }
         ### Lib/Open.B.cs
         namespace Lib;
         partial class Open { public int Door => 1; }

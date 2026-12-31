@@ -1,4 +1,6 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace TerseSharp.Core.Impact;
 
@@ -30,9 +32,15 @@ internal static class OwnPlan
             return null;
 
         SyntaxTree[] others = [.. reached.Except(judged.Before).Except(judged.After)];
+        var trees = new JudgedTrees([.. judged.Before, .. others], [.. judged.After, .. others]);
 
-        return new([.. judged.Before, .. others], [.. judged.After, .. others]);
+        return MovesOthers(delta) && (WholeOnly.MayMove(before, trees.Before, cancellationToken) || WholeOnly.MayMove(after, trees.After, cancellationToken)) ? null : trees;
     }
+
+    private static bool MovesOthers(SurfaceDelta delta) => delta.Declared || delta.Members.Exists(IsRunElsewhere);
+
+    private static bool IsRunElsewhere(ChangedMember member) =>
+        member is { Before: PropertyDeclarationSyntax { Initializer: { } held }, After: PropertyDeclarationSyntax { Initializer: { } edited } } && !SyntaxFactory.AreEquivalent(held, edited);
 
     private static async Task<SyntaxTree[]?> ReachedAsync(EditedProject project, IReadOnlyList<DocumentId> changed, SurfaceDelta delta, CancellationToken cancellationToken)
     {
