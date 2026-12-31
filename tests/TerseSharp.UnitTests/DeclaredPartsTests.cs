@@ -53,6 +53,18 @@ public sealed class DeclaredPartsTests
             outline.Value);
     }
 
+    [Fact]
+    public async Task TypeAsync_ForAHandWrittenAndAGeneratedPart_ListsTheHandWrittenOneFirst()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var card = await CardAsync(loaded.Workspace, "Aaa.g.cs,Card.razor.cs");
+
+        var outline = await OutlineService.TypeAsync(loaded.Workspace, card, true, "short", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(outline.Value);
+        Assert.InRange(outline.Value.IndexOf("part Card.razor.cs:", StringComparison.Ordinal), 1, outline.Value.IndexOf("part Aaa.g.cs:", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("Card_razor.decl.g.cs,Card_razor.g.cs")]
     [InlineData("Card_razor.g.cs,Card_razor.decl.g.cs")]

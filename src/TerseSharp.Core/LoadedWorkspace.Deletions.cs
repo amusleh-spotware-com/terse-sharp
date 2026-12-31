@@ -29,6 +29,16 @@ public sealed partial class LoadedWorkspace
         }
     }
 
+    internal HistoryEntry[]? LatestDeletions()
+    {
+        lock (historyGate)
+        {
+            var from = history.FindLastIndex(static entry => entry.Deleted is null) + 1;
+
+            return from < history.Count ? [.. history.Skip(from)] : null;
+        }
+    }
+
     private bool Detached(string full)
     {
         var held = workspace.CurrentSolution;

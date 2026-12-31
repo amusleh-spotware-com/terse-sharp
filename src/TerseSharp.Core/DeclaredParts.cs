@@ -13,6 +13,7 @@ public static class DeclaredParts
         return symbol is INamedTypeSymbol && parts.Length > 1
             ? [.. parts
                 .OrderBy(static part => !IsRazor(part.SyntaxTree))
+                .ThenBy(static part => GeneratedCode.IsGeneratedName(part.SyntaxTree.FilePath))
                 .ThenBy(static part => part.SyntaxTree.FilePath, StringComparer.Ordinal)
                 .ThenBy(static part => part.Span.Start)]
             : parts;

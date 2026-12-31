@@ -39,5 +39,16 @@ public sealed class RunGroundTests
         Assert.True(ground.Covers(Path.Combine(Fixture, "Order.cs")));
     }
 
+    [Fact]
+    public void Covers_AFileOfAProjectOutsideTheSolutionFolder_IsTrue()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "terse-ground-libs", "Core");
+        var ground = RunGround.Between(Main, [Main]) with { Outside = [library] };
+
+        Assert.True(ground.Covers(Path.Combine(library, "Order.cs")));
+        Assert.False(ground.Covers(Path.Combine(library, "obj", "Order.g.cs")));
+        Assert.False(ground.Covers(Path.Combine(Path.GetTempPath(), "terse-ground-libs", "Other", "Order.cs")));
+    }
+
     private static GitContext Git(string root, string head) => new("main", Path.GetFileName(root)) { Root = root, HeadPath = head };
 }

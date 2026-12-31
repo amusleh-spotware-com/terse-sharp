@@ -112,6 +112,8 @@ public sealed partial class LoadedWorkspace : IDisposable
         return false;
     }
 
+    public IReadOnlyList<string> FoldersOutsideTheRoot => ProjectDirectories();
+
     private string[] ProjectDirectories()
     {
         var solution = Solution;

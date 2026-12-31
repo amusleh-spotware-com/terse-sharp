@@ -2,6 +2,8 @@ namespace TerseSharp.Core;
 
 public sealed partial class WorkspaceRegistry
 {
+    private string[] yielded = [];
+
     public int Spare { get; init; }
 
     public Func<bool> HasRoom { get; init; } = static () => GC.GetGCMemoryInfo() is var memory && IsRoomy(memory.TotalAvailableMemoryBytes, memory.MemoryLoadBytes);
@@ -16,7 +18,11 @@ public sealed partial class WorkspaceRegistry
 
         try
         {
-            return Retired(Surplus(Path.GetFullPath(incoming))).Length > 0;
+            var retired = Retired(Surplus(Path.GetFullPath(incoming)));
+
+            yielded = [.. yielded, .. retired];
+
+            return retired.Length > 0;
         }
         finally
         {
@@ -24,6 +30,9 @@ public sealed partial class WorkspaceRegistry
             ReclaimIfRequested();
         }
     }
+
+    private IEnumerable<string> Yielded(string arriving) =>
+        Interlocked.Exchange(ref yielded, []).Where(path => !PathBoundary.SameFile(path, arriving));
 
     private LoadedWorkspace[] Surplus(string incoming)
     {
@@ -33,8 +42,7 @@ public sealed partial class WorkspaceRegistry
 
     private int Limit() => Spare > 0 && HasRoom() ? maxWorkspaces + Spare : maxWorkspaces;
 
-    private int LimitThatEvicted(LoadedWorkspace evicted) =>
-        evictions.Recalled(Path.GetFullPath(evicted.SolutionPath))?.Capacity ?? maxWorkspaces;
+    private int LimitThatEvicted(string evicted) => evictions.Recalled(Path.GetFullPath(evicted))?.Capacity ?? maxWorkspaces;
 
     private LoadedWorkspace[] Trimmed(string kept, int limit)
     {
@@ -49,7 +57,7 @@ public sealed partial class WorkspaceRegistry
         return [.. evicted];
     }
 
-    private LoadedWorkspace[] Retired(LoadedWorkspace[] evicted)
+    private string[] Retired(LoadedWorkspace[] evicted)
     {
         if (evicted.Length > 0)
         {
@@ -60,6 +68,6 @@ public sealed partial class WorkspaceRegistry
         foreach (var workspace in evicted)
             workspace.Dispose();
 
-        return evicted;
+        return Array.ConvertAll(evicted, static workspace => workspace.SolutionPath);
     }
 }

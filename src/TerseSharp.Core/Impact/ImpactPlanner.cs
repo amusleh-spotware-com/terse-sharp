@@ -2,16 +2,16 @@ using Microsoft.CodeAnalysis;
 
 namespace TerseSharp.Core.Impact;
 
-internal sealed class ImpactPlanner(SolutionChange change, bool guesses, CancellationToken cancellationToken)
+internal sealed class ImpactPlanner(SolutionChange change, DocumentId[] touched, bool guesses, CancellationToken cancellationToken)
 {
-    private readonly EditedProject[] own = [.. change.Changed.Select(static id => id.ProjectId).Distinct().Select(id => Edited(change, id)).OfType<EditedProject>()];
-    private readonly EditedProject[] dependents = [.. EditGate.Dependents(change.Before, change.Changed).Select(id => Edited(change, id)).OfType<EditedProject>()];
+    private readonly EditedProject[] own = [.. touched.Select(static id => id.ProjectId).Distinct().Select(id => Edited(change, id)).OfType<EditedProject>()];
+    private readonly EditedProject[] dependents = [.. EditGate.Dependents(change.Before, touched).Select(id => Edited(change, id)).OfType<EditedProject>()];
 
     public static Task<ImpactPlan> PlanAsync(SolutionChange change, CancellationToken cancellationToken) =>
-        new ImpactPlanner(change, guesses: false, cancellationToken).PlanAsync();
+        new ImpactPlanner(change, EditedMarkup.With(change), guesses: false, cancellationToken).PlanAsync();
 
     public static Task<ImpactPlan> GuessedAsync(SolutionChange change, CancellationToken cancellationToken) =>
-        new ImpactPlanner(change, guesses: true, cancellationToken).PlanAsync();
+        new ImpactPlanner(change, EditedMarkup.With(change), guesses: true, cancellationToken).PlanAsync();
 
     private static EditedProject? Edited(SolutionChange change, ProjectId id) =>
         change.Before.GetProject(id) is { } before && change.After.GetProject(id) is { } after ? new EditedProject(before, after) : null;

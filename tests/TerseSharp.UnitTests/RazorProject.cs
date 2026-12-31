@@ -17,12 +17,14 @@ internal sealed class RazorProject : IDisposable
 
     public LoadedWorkspace Workspace => registry.All()[0];
 
-    public static async Task<RazorProject> OpenAsync(CancellationToken cancellationToken)
+    public static Task<RazorProject> OpenAsync(CancellationToken cancellationToken) => OpenAsync(string.Empty, cancellationToken);
+
+    public static async Task<RazorProject> OpenAsync(string settings, CancellationToken cancellationToken)
     {
         var project = new RazorProject();
         var file = project.PathOf("Probe.csproj");
 
-        await File.WriteAllTextAsync(file, "<Project Sdk=\"Microsoft.NET.Sdk.Razor\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>", cancellationToken);
+        await File.WriteAllTextAsync(file, "<Project Sdk=\"Microsoft.NET.Sdk.Razor\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>" + settings + "</Project>", cancellationToken);
         await File.WriteAllTextAsync(project.Page, Loaded, cancellationToken);
         await File.WriteAllTextAsync(project.Code, "namespace Probe;\n\npublic sealed class Code;\n", cancellationToken);
         await project.registry.LoadAsync(file, cancellationToken);

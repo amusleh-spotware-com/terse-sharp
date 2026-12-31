@@ -54,6 +54,21 @@ public sealed class WorkspaceEvictionTests
         Assert.Equal(1, again.Eviction?.Capacity);
     }
 
+    [Fact]
+    public async Task LoadAsync_AfterASpareSolutionWasYieldedForIt_NamesTheOneThatWasUnloaded()
+    {
+        using var registry = new WorkspaceRegistry(maxWorkspaces: 1, watch: false) { Spare = 1, HasRoom = static () => true };
+        var incoming = Path.Join(Fixtures.RepositoryRoot, "fixtures", "SelectionSolution", "SelectionSolution.slnx");
+
+        await registry.LoadAsync(Fixtures.SolutionPath, TestContext.Current.CancellationToken);
+        await registry.LoadAsync(Fixtures.RazorSolutionPath, TestContext.Current.CancellationToken);
+        await registry.YieldSpareAsync(incoming, TestContext.Current.CancellationToken);
+
+        var loaded = await registry.LoadAsync(incoming, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("unloaded " + Path.GetFullPath(Fixtures.SolutionPath) + ", the least recently used - at most 1 ", loaded.Displaced, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(32, 24, true)]
     [InlineData(32, 25, false)]

@@ -9,6 +9,7 @@ public static class ProjectGlobs
     private const int MaxRememberedProjects = 256;
     private const string FrameworkProperty = "TargetFramework";
     private const string SharedProperties = "Directory.Build.props";
+    private static readonly string[] PageProperties = ["EnableDefaultItems", "EnableDefaultContentItems", "EnableDefaultRazorComponentItems", "EnableDefaultRazorGenerateItems"];
     private static readonly ConcurrentDictionary<ShapeKey, ProjectShape> Shapes = new();
 
     internal static readonly Lock EvaluationGate = new();
@@ -16,6 +17,8 @@ public static class ProjectGlobs
     public static bool? CompilesByGlob(string projectPath) => Shape(projectPath)?.Globs;
 
     public static bool Memoized(string projectPath) => Remembered(projectPath) is { Globs: true };
+
+    internal static bool IncludesPages(string projectPath) => Remembered(projectPath) is { Pages: true };
 
     internal static string? AssetsFile(string projectPath) => Remembered(projectPath)?.AssetsFile;
 
@@ -51,7 +54,10 @@ public static class ProjectGlobs
                 return new(
                     Sdk(project) && Enabled(project, "EnableDefaultItems") && Enabled(project, "EnableDefaultCompileItems"),
                     Rooted(project.DirectoryPath, project.GetPropertyValue("ProjectAssetsFile")),
-                    project.GetItems("PackageReference").Any(static package => TestFrameworks.IsPackage(package.EvaluatedInclude)));
+                    project.GetItems("PackageReference").Any(static package => TestFrameworks.IsPackage(package.EvaluatedInclude)))
+                {
+                    Pages = Sdk(project) && Array.TrueForAll(PageProperties, property => Enabled(project, property)),
+                };
             }
             finally
             {
@@ -116,7 +122,10 @@ public static class ProjectGlobs
         return default;
     }
 
-    private readonly record struct ProjectShape(bool Globs, string? AssetsFile, bool Tests);
+    private readonly record struct ProjectShape(bool Globs, string? AssetsFile, bool Tests)
+    {
+        public bool Pages { get; init; }
+    }
 
     private readonly record struct ShapeKey(string Path, DateTime LastWriteUtc, long Length, DateTime SharedWriteUtc)
     {

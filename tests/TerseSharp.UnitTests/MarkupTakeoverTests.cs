@@ -50,6 +50,19 @@ public sealed class MarkupTakeoverTests
         Assert.Equal(Path.Combine("Parts #1", "Fresh.razor"), TargetPathOf(project, fresh));
     }
 
+    [Theory]
+    [InlineData("EnableDefaultContentItems", "Content")]
+    [InlineData("EnableDefaultRazorComponentItems", "RazorComponent")]
+    public async Task SyncAsync_ForMarkupCreatedInAProjectThatListsItsPages_DoesNotTakeItForAPageOfTheProject(string property, string item)
+    {
+        using var project = await RazorProject.OpenAsync($"<PropertyGroup><{property}>false</{property}></PropertyGroup><ItemGroup><{item} Remove=\"Page.razor\" /><{item} Include=\"Page.razor\" /></ItemGroup>", Token);
+        var fresh = Fresh(project);
+
+        Assert.Equal(RazorProject.Loaded, (await project.HeldAsync(project.Page, Token)).ToString());
+        Assert.False(await project.SavedOutsideAsync(fresh, RazorProject.Outside, Token));
+        Assert.False(MarkupFork.Holds(project.Workspace.Solution, fresh));
+    }
+
     [Fact]
     public async Task SyncAsync_ForMarkupDeletedOutside_AsksForAFullReload()
     {

@@ -167,13 +167,13 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
         }
     }
 
-    private readonly record struct Addition(LoadedWorkspace Loaded, LoadedWorkspace[] Evicted);
+    private readonly record struct Addition(LoadedWorkspace Loaded, string[] Evicted);
 
     private async Task<Addition> AddAsync(string full, WorkspaceSeed seed, CancellationToken cancellationToken)
     {
         var loaded = await WorkspaceLoader.LoadAsync(full, seed with { ChangedSinceUtc = seed.ChangedSinceUtc ?? Carried(full), History = seed.History ?? CarriedHistory(full) }, cancellationToken).ConfigureAwait(false);
 
-        return new(loaded, Retired(Store(full, loaded)));
+        return new(loaded, [.. Yielded(full), .. Retired(Store(full, loaded))]);
     }
 
     private LoadAxes CarriedAxes(string full)
@@ -319,7 +319,7 @@ public sealed partial class WorkspaceRegistry(int maxWorkspaces = 4, bool watch 
             if (stale is not null && !ReferenceEquals(previous, stale))
                 return new(previous ?? stale, []);
 
-            var seed = Seed(previous);
+            var seed = Seed(previous) with { History = stale?.LatestDeletions() };
             var added = await AddAsync(Key(previous, full), seed with { Axes = axes.Over(seed.Axes) }, cancellationToken).ConfigureAwait(false);
 
             previous?.Dispose();

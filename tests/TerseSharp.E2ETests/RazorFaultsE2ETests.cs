@@ -350,6 +350,42 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         Assert.Contains("does not contain a definition for 'Height'", unknown, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Fixture.Blazor")]
+    [InlineData("Fixture.Admin")]
+    public async Task WriteText_CreatingAComponentWithAnError_RollsTheBatchBack_WhicheverProjectTheCodeIsIn(string project)
+    {
+        const string Page = "src/Fixture.Blazor/Components/Flawed.razor";
+        var code = $"src/{project}/Plain.cs";
+        object[] files =
+        [
+            new Dictionary<string, object?> { ["path"] = Page, ["content"] = "<p>@Weight</p>\n\n@code {\n    public int Weight { get; set; } = \"heavy\";\n}\n" },
+            new Dictionary<string, object?> { ["path"] = code, ["content"] = "namespace Fixture.Plainly;\n\npublic static class Plain;\n" },
+        ];
+
+        var answer = await server.CallAsync("write_text", new() { ["files"] = files });
+
+        Assert.StartsWith("ERROR CompileRegression", answer, StringComparison.Ordinal);
+        Assert.Contains("CS0029", answer, StringComparison.Ordinal);
+        Assert.False(File.Exists(server.PathOf(Page)));
+        Assert.False(File.Exists(server.PathOf(code)));
+    }
+
+    [Fact]
+    public async Task UndoLastChange_AfterAPageWasDeleted_BringsItBackAcrossTheReload()
+    {
+        const string Page = "src/Fixture.Blazor/Components/Erased.razor";
+
+        await server.CallAsync("write_text", new() { ["path"] = Page, ["content"] = "<p>erased</p>\n" });
+
+        var written = await File.ReadAllBytesAsync(server.PathOf(Page), TestContext.Current.CancellationToken);
+
+        Assert.Contains("deleted", await server.CallAsync("write_text", new() { ["path"] = Page, ["delete"] = true }), StringComparison.Ordinal);
+        await server.CallAsync("get_diagnostics", new() { ["minSeverity"] = "error" });
+        Assert.Contains("restored  ", await server.CallAsync("undo_last_change", []), StringComparison.Ordinal);
+        Assert.Equal(written, await File.ReadAllBytesAsync(server.PathOf(Page), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task WriteText_NamingAComponentAnotherProgramWrote_ResolvesItWithoutAReload()
     {

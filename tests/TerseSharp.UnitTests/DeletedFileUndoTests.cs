@@ -153,6 +153,30 @@ public sealed class DeletedFileUndoTests
     private static async Task<string?> DeletedAsync(TemporaryWorkspace loaded, string path) =>
         (await FileService.DeleteAsync(loaded.Workspace, path, dryRun: false, force: true, recursive: Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any(), Token)).Value;
 
+    [Fact]
+    public async Task PutBackAsync_OfAnExecutableFile_KeepsItsMode()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows has no file mode");
+
+            return;
+        }
+
+        const UnixFileMode Executable = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead;
+        var script = Path.Combine(Directory.CreateTempSubdirectory("terse-mode-").FullName, "run.sh");
+
+        await File.WriteAllTextAsync(script, "exit 0\n", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(script, Executable);
+
+        var deleted = await DeletedFile.ReadAsync(script, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(deleted);
+        File.Delete(script);
+        await deleted.PutBackAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(Executable, File.GetUnixFileMode(script));
+    }
+
     private static async Task EditedAsync(TemporaryWorkspace loaded)
     {
         var document = loaded.Document("OrderService.cs");

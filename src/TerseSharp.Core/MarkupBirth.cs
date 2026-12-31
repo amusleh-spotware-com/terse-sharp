@@ -13,7 +13,7 @@ internal sealed record MarkupBirth(DocumentInfo Page, DocumentInfo Metadata)
     {
         var nearest = solution.Projects.Where(project => Reaches(project, full)).MaxBy(static project => FolderOf(project).Length);
 
-        return nearest?.FilePath is { } path && ProjectGlobs.Memoized(path)
+        return nearest?.FilePath is { } path && ProjectGlobs.IncludesPages(path)
             ? [.. solution.Projects.Where(project => PathBoundary.SameFile(project.FilePath, path) && RazorApplications.HoldsRazor(project)).Select(project => Placed(project, full, text))]
             : [];
     }
