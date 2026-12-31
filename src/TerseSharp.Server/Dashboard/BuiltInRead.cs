@@ -22,7 +22,7 @@ internal static class BuiltInRead
         {
             return (file.Length > LargestWholeFile, partial) switch
             {
-                (true, true) => new(Key(file.FullName, string.Create(CultureInfo.InvariantCulture, $"{file.Length}-{file.LastWriteTimeUtc.Ticks}")), file.Length, file.Length),
+                (true, true) => new(Key(PathBoundary.RealPath(file.FullName), string.Create(CultureInfo.InvariantCulture, $"{file.Length}-{file.LastWriteTimeUtc.Ticks}")), file.Length, file.Length),
                 (true, false) => null,
                 _ => await MeasuredAsync(file.FullName, cancellationToken).ConfigureAwait(false),
             };
@@ -46,7 +46,7 @@ internal static class BuiltInRead
         {
             var size = await CountedAsync(reader, buffer, content, cancellationToken).ConfigureAwait(false);
 
-            return new(Key(path, Convert.ToHexStringLower(content.GetHashAndReset())), size.Characters, size.Tokens);
+            return new(Key(PathBoundary.RealPath(path), Convert.ToHexStringLower(content.GetHashAndReset())), size.Characters, size.Tokens);
         }
         finally
         {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TerseSharp.Core;
 using TerseSharp.Dashboard.Contracts;
 using TerseSharp.Server.Dashboard;
 
@@ -105,7 +106,7 @@ public sealed class UsageReportsTests
     [Fact]
     public async Task Identity_OfALinkedWorktreeOrASubfolder_IsTheMainCheckout()
     {
-        var root = Directory.CreateTempSubdirectory("terse-identity").FullName;
+        var root = PathBoundary.RealDirectory(Directory.CreateTempSubdirectory("terse-identity").FullName);
 
         try
         {
@@ -122,6 +123,43 @@ public sealed class UsageReportsTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepositoryAndFile_ReachedThroughALink_AreTheSameAsOnTheirRealPath()
+    {
+        var root = PathBoundary.RealDirectory(Directory.CreateTempSubdirectory("terse-identity").FullName);
+
+        try
+        {
+            var (real, link) = (Path.Combine(root, "real"), Path.Combine(root, "link"));
+
+            Directory.CreateDirectory(Path.Combine(real, "shop", ".git"));
+            await File.WriteAllTextAsync(Path.Combine(real, "shop", "a.md"), "a", TestContext.Current.CancellationToken);
+            LinkOrSkip(link, real);
+
+            var seen = await Task.WhenAll(new[] { real, link }.Select(static folder => BuiltInRead.SeenAsync(new(Path.Combine(folder, "shop", "a.md")), partial: false, TestContext.Current.CancellationToken)));
+
+            Assert.Equal(Path.Combine(real, "shop"), await RepositoryIdentity.FindAsync(Path.Combine(link, "shop"), TestContext.Current.CancellationToken));
+            Assert.NotNull(seen[0]);
+            Assert.Equal(seen[0], seen[1]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void LinkOrSkip(string link, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("this machine does not allow symbolic links: " + exception.Message);
         }
     }
 

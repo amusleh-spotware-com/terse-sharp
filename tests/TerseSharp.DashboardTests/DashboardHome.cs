@@ -25,7 +25,7 @@ internal sealed class DashboardHome : IAsyncDisposable
         Directory.CreateDirectory(System.IO.Path.Combine(Ledger, ".git"));
     }
 
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "terse-dashboard-tests", Guid.NewGuid().ToString("N"));
+    public string Path { get; } = PathBoundary.RealDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "terse-dashboard-tests", Guid.NewGuid().ToString("N")));
 
     public string Shop => System.IO.Path.Combine(Path, "repos", "shop");
 

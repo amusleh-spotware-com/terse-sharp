@@ -13,12 +13,12 @@ internal static class RepositoryIdentity
 
     public static async Task<string> FindAsync(string directory, CancellationToken cancellationToken)
     {
-        var start = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var start = PathBoundary.RealDirectory(Path.TrimEndingDirectorySeparator(directory));
         var checkout = Checkout(new DirectoryInfo(start));
 
         return checkout is null
             ? start
-            : await LinkedWorktree.MainCheckoutAsync(checkout, cancellationToken).ConfigureAwait(false) ?? checkout;
+            : PathBoundary.RealDirectory(await LinkedWorktree.MainCheckoutAsync(checkout, cancellationToken).ConfigureAwait(false) ?? checkout);
     }
 
     public static bool IsInCheckout(string path) => Checkout(new DirectoryInfo(path)) is not null;
