@@ -6,14 +6,14 @@ public sealed partial class LoadedWorkspace
 {
     internal Action? BeforeAttempt { get; set; }
 
-    private bool Applied(Solution rebased, bool globbed = false)
+    private bool Applied(Solution rebased, Solution? origin = null)
     {
         var held = workspace.CurrentSolution;
         var applied = false;
 
         try
         {
-            applied = globbed && OwnAdditions.Between(held, rebased) is { Added: not [] } additions
+            applied = origin is not null && OwnAdditions.Between(origin, rebased) is { Added: not [] } additions
                 ? AppliedDirectly(additions)
                 : BuildHostRetry.Once(() => Attempted(rebased), () => IsUntouched(held, rebased));
         }
@@ -26,10 +26,16 @@ public sealed partial class LoadedWorkspace
         return applied;
     }
 
-    private readonly record struct Landing(Solution Before, Solution Forked, Solution Rebased, bool Globbed);
+    private readonly record struct Landing(Solution Before, Solution Forked, Solution Rebased, bool Globbed)
+    {
+        public Solution? Origin => Globbed ? Before : null;
+    }
 
     private bool AppliedDirectly(OwnAdditions additions)
     {
+        if (additions.IsOvertakenIn(workspace.CurrentSolution))
+            return false;
+
         var landed = additions.LandedIn(workspace);
 
         return additions.Changed is [] || workspace.TryApplyChanges(landed);

@@ -227,6 +227,29 @@ public sealed class RazorFaultsE2ETests(RazorFaultServer server) : IClassFixture
         Assert.Equal(before, await BothAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABatchWithACSharpFileAnotherProgramHolds_IsRefusedAndLeavesEveryFileAsItWas(bool isAlone)
+    {
+        const string Service = "src/Fixture.Blazor/Services/IOrderService.cs";
+
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to write a file another program holds open");
+
+        var before = await BothAsync();
+        var service = new Dictionary<string, object?> { ["path"] = Service, ["oldText"] = "public interface", ["newText"] = "public partial interface" };
+        var order = new Dictionary<string, object?> { ["path"] = Order, ["oldText"] = "public sealed record", ["newText"] = "public sealed partial record" };
+        var refused = string.Empty;
+
+        await using (new FileStream(server.PathOf(Service), FileMode.Open, FileAccess.Read, FileShare.Read))
+            refused = await server.CallAsync("edit_text", new() { ["edits"] = isAlone ? new object[] { service } : [order, service] });
+
+        Assert.StartsWith("ERROR FileLocked", refused, StringComparison.Ordinal);
+        Assert.Contains("IOrderService.cs", refused, StringComparison.Ordinal);
+        Assert.Equal(before, await BothAsync());
+        Assert.DoesNotContain("partial", await server.CallAsync("get_symbol", new() { ["symbolId"] = "IOrderService" }), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WriteText_RewritingAMemberAndItsUseInMarkup_LandsBothAndUndoRevertsBoth()
     {

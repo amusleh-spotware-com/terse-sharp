@@ -78,6 +78,46 @@ public sealed class ConcurrentSaveTests
     }
 
     [Fact]
+    public async Task TryApplyAsync_AddingAFileWhileAReadAbsorbsAnotherSave_LandsAndKeepsTheSave()
+    {
+        using var loaded = await OpenedAsync();
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+        var added = loaded.Workspace.Solution.Projects.Single().AddDocument("Fresh.cs", "namespace Fixture.Trading;\n\npublic sealed class Fresh;\n", filePath: path);
+
+        Assert.True(await AppliedAcrossASaveAsync(loaded, added.Project.Solution, [added.Id]));
+        Assert.True(File.Exists(path));
+        Assert.EndsWith(Saved, await File.ReadAllTextAsync(loaded.Files.OrderServicePath, Token), StringComparison.Ordinal);
+        Assert.EndsWith(Saved, await HeldAsync(loaded, Service(loaded)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TryApplyAsync_AddingAFileAndChangingTheOneAReadAbsorbs_RefusesAndKeepsTheSave()
+    {
+        using var loaded = await OpenedAsync();
+        var path = Path.Combine(loaded.Files.ProjectDirectory, "Fresh.cs");
+        var forked = await ForkedAsync(loaded, Service(loaded), "// edit\n");
+        var added = forked.Projects.Single().AddDocument("Fresh.cs", "namespace Fixture.Trading;\n\npublic sealed class Fresh;\n", filePath: path);
+
+        Assert.False(await AppliedAcrossASaveAsync(loaded, added.Project.Solution, [Service(loaded), added.Id]));
+        Assert.False(File.Exists(path));
+        Assert.EndsWith(Saved, await File.ReadAllTextAsync(loaded.Files.OrderServicePath, Token), StringComparison.Ordinal);
+    }
+
+    private static async Task<bool> AppliedAcrossASaveAsync(TemporaryWorkspace loaded, Solution edited, DocumentId[] changed)
+    {
+        Task<bool> applying;
+
+        await using (await ProjectFileGate.EnterAsync([loaded.Files.ProjectPath], Token))
+        {
+            applying = loaded.Workspace.TryApplyAsync(edited, changed, Token);
+            await SaveAsync(loaded, Saved);
+            await loaded.SyncAsync(null, Token);
+        }
+
+        return await applying;
+    }
+
+    [Fact]
     public async Task TryApplyAsync_RightAfterAnUndo_LandsWithoutWaitingForTheWatcher()
     {
         using var loaded = await OpenedAsync();

@@ -4,19 +4,28 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace TerseSharp.Core;
 
-internal sealed record OwnAdditions(AddedSource[] Added, (DocumentId Id, SourceText Text)[] Changed)
+internal sealed record OwnAdditions(Solution Origin, AddedSource[] Added, (DocumentId Id, SourceText Text)[] Changed)
 {
-    public static OwnAdditions? Between(Solution held, Solution target)
+    public static OwnAdditions? Between(Solution origin, Solution target)
     {
-        ProjectChanges[] changes = [.. target.GetChanges(held).GetProjectChanges()];
+        ProjectChanges[] changes = [.. target.GetChanges(origin).GetProjectChanges()];
         DocumentId[] added = [.. changes.SelectMany(static change => change.GetAddedDocuments())];
         DocumentId[] changed = [.. changes.SelectMany(static change => change.GetChangedDocuments())];
         var known = new OwnAdditions(
+            origin,
             [.. added.Select(id => AddedSource.From(target.GetDocument(id))).OfType<AddedSource>()],
             [.. changed.SelectMany(id => TextOf(target, id))]);
 
         return known.Added.Length == added.Length && known.Changed.Length == changed.Length ? known : null;
     }
+
+    public bool IsOvertakenIn(Solution current) =>
+        !ReferenceEquals(current, Origin) && Array.Exists(Changed, change => !IsSameText(Origin.GetDocument(change.Id), current.GetDocument(change.Id)));
+
+    private static bool IsSameText(Document? before, Document? now) =>
+        Held(before) is { } held && Held(now) is { } text && held.ContentEquals(text);
+
+    private static SourceText? Held(Document? document) => document is not null && document.TryGetText(out var text) ? text : null;
 
     public Solution LandedIn(Workspace workspace)
     {

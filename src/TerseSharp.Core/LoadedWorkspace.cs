@@ -178,7 +178,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         CancellationToken cancellationToken)
     {
         var before = workspace.CurrentSolution;
-        var rebased = await RebasedAsync(solution, changed, cancellationToken).ConfigureAwait(false);
+        var rebased = await RebasedAsync(before, solution, changed, cancellationToken).ConfigureAwait(false);
         var entry = (await CaptureAsync(before, changed, cancellationToken).ConfigureAwait(false)) with { Markup = markup, Created = await CreatedFile.ReadAsync(before, rebased, changed, cancellationToken).ConfigureAwait(false) };
         var added = AddedByProject(before, solution, changed);
         var snapshots = new List<ProjectSnapshot>(added.Count);
@@ -307,7 +307,7 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         lock (historyGate)
         {
-            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(landing.Rebased, landing.Globbed))
+            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(landing.Rebased, landing.Origin))
                 return false;
 
             Record(entry);
@@ -324,7 +324,8 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         Sync.Disturb();
 
-        var target = workspace.CurrentSolution;
+        var origin = workspace.CurrentSolution;
+        var target = origin;
         var restored = Solution;
         var readded = new List<DocumentRevision>();
 
@@ -344,7 +345,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         try
         {
             await SnapshotsAsync(snapshots, target, added, cancellationToken).ConfigureAwait(false);
-            answer = Adopted(new(Solution, restored, target, AreGlobbed(snapshots, added)), entry);
+            answer = Adopted(new(origin, restored, target, AreGlobbed(snapshots, added)), entry);
         }
         finally
         {
@@ -358,7 +359,7 @@ public sealed partial class LoadedWorkspace : IDisposable
     {
         lock (historyGate)
         {
-            if (!Applied(landing.Rebased, landing.Globbed))
+            if (!Applied(landing.Rebased, landing.Origin))
                 return "the workspace refused the revert";
 
             Solution = landing.Forked;
@@ -582,12 +583,13 @@ public sealed partial class LoadedWorkspace : IDisposable
             .Select(document => document.FilePath)
             .FirstOrDefault(file => file is { Length: > 0 } && SourceFile.IsCSharp(file) && !GeneratedCode.IsGenerated(Root, file));
 
-    private async Task<Solution> RebasedAsync(
+    private static async Task<Solution> RebasedAsync(
+        Solution origin,
         Solution solution,
         IReadOnlyList<DocumentId> changed,
         CancellationToken cancellationToken)
     {
-        var target = workspace.CurrentSolution;
+        var target = origin;
 
         foreach (var id in changed)
             target = await ProjectedAsync(solution, target, id, cancellationToken).ConfigureAwait(false);
