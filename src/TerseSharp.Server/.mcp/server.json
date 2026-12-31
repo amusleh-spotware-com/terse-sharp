@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.amusleh-spotware-com/terse-sharp",
+  "title": "TerseSharp",
+  "description": "Roslyn for your coding agent: navigate, edit, build and test C#. Broken edits are rolled back.",
+  "version": "0.0.0",
+  "websiteUrl": "https://github.com/amusleh-spotware-com/terse-sharp#readme",
+  "repository": {
+    "url": "https://github.com/amusleh-spotware-com/terse-sharp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
+      "identifier": "TerseSharp",
+      "version": "0.0.0",
+      "runtimeHint": "dnx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

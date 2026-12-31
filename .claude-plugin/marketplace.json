@@ -1,0 +1,15 @@
+{
+  "name": "tersesharp",
+  "description": "TerseSharp, Roslyn for your coding agent",
+  "owner": {
+    "name": "amusleh",
+    "url": "https://github.com/amusleh-spotware-com"
+  },
+  "plugins": [
+    {
+      "name": "terse-sharp",
+      "source": "./plugin",
+      "description": "Roslyn for C# and .NET solutions: find usages, rename, edit, build and test by symbol."
+    }
+  ]
+}

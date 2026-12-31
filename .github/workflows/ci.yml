@@ -124,6 +124,8 @@ jobs:
             test "$(unzip -l "$package" | grep -c '/dashboard/index.html.br$')" -eq 1
           done
           version=$(echo TerseSharp.[0-9]*.nupkg | sed -E 's/^TerseSharp\.(.*)\.nupkg$/\1/')
+          unzip -p TerseSharp.[0-9]*.nupkg TerseSharp.nuspec | grep -F 'name="McpServer"'
+          unzip -p TerseSharp.[0-9]*.nupkg .mcp/server.json | jq -e '.packages[0].identifier == "TerseSharp"'
           packages="$PWD"
           cd "$RUNNER_TEMP"
           dotnet tool install --tool-path "$RUNNER_TEMP/terse" TerseSharp --add-source "$packages" --version "$version"

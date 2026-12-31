@@ -53,7 +53,13 @@ The `Release` workflow then, on the tag:
    package is the one that resolved, and runs `terse doctor` against the fixture solution, so a
    broken package cannot be published,
 5. exchanges the GitHub OIDC token for a short-lived NuGet key and pushes to NuGet.org,
-6. creates or updates the GitHub Release with auto-generated notes and every `.nupkg` attached.
+6. creates or updates the GitHub Release with auto-generated notes and every `.nupkg` attached,
+7. in a job of its own, `registry`, waits until nuget.org serves the new version and publishes
+   `src/TerseSharp.Server/.mcp/server.json` to the [MCP Registry](https://registry.modelcontextprotocol.io)
+   with the same OIDC token. The version in that file is `0.0.0` in the repository and is stamped from the
+   tag. The registry proves ownership by the `mcp-name:` line in `NUGET_README.md`, so that line must stay.
+   A prerelease is not published there, and neither is a tag older than that file. If nuget.org takes
+   longer than 15 minutes, the job fails although the release is good: re-run the failed job.
 
 A tag containing `-` (e.g. `v0.3.0-rc.1`) is marked as a GitHub prerelease automatically.
 

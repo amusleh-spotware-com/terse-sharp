@@ -22,6 +22,8 @@ jobs:
     name: build, verify and publish
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      listed: ${{ steps.manifest.outputs.listed }}
 
     steps:
       - name: Resolve the tag being released
@@ -46,6 +48,21 @@ jobs:
       - name: Test the dashboard in a browser
         run: dotnet test tests/TerseSharp.DashboardTests/TerseSharp.DashboardTests.csproj --no-build -c Release
 
+      - name: Stamp the version into the MCP manifest, which a tag before it does not hold
+        id: manifest
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          manifest=src/TerseSharp.Server/.mcp/server.json
+          if [ ! -f "$manifest" ]; then
+            echo "listed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "listed=true" >> "$GITHUB_OUTPUT"
+          jq --arg version "${TAG#v}" '.version = $version | .packages[].version = $version' "$manifest" > "$RUNNER_TEMP/server.json"
+          mv "$RUNNER_TEMP/server.json" "$manifest"
+
       - name: Pack
         run: dotnet pack src/TerseSharp.Server/TerseSharp.Server.csproj -c Release -o artifacts/nupkg -p:TerseRidPackages=true
 
@@ -64,6 +81,11 @@ jobs:
           precompiled=$(unzip -l TerseSharp.linux-x64.*.nupkg | awk '$NF ~ /\/Microsoft\.CodeAnalysis\.dll$/ {print $1}')
           portable=$(unzip -l TerseSharp.any.*.nupkg | awk '$NF ~ /\/Microsoft\.CodeAnalysis\.dll$/ {print $1}')
           test "$precompiled" -gt "$portable"
+          if [ "${{ steps.manifest.outputs.listed }}" = "true" ]; then
+            version=$(echo TerseSharp.[0-9]*.nupkg | sed -E 's/^TerseSharp\.(.*)\.nupkg$/\1/')
+            test "$(unzip -p TerseSharp.[0-9]*.nupkg .mcp/server.json | jq -r '.packages[0].version')" = "$version"
+            unzip -p TerseSharp.[0-9]*.nupkg TerseSharp.nuspec | grep -F 'name="McpServer"'
+          fi
           for package in TerseSharp.linux-x64.*.nupkg TerseSharp.win-x64.*.nupkg TerseSharp.osx-arm64.*.nupkg TerseSharp.any.*.nupkg; do
             test "$(unzip -l "$package" | grep -c '/dashboard/index.html.br$')" -eq 1
           done
@@ -103,3 +125,60 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(steps.target.outputs.tag, '-') }}
+
+  registry:
+    name: publish to the MCP Registry
+    needs: release
+    if: ${{ needs.release.outputs.listed == 'true' && !contains(github.event.inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      MCP_PUBLISHER_VERSION: v1.8.63
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Install the verified mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl -fsSLO --max-time 120 "$base_url/$archive"
+          curl -fsSLO --max-time 120 "$base_url/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            "$archive"
+          tar xzf "$archive" -C "$RUNNER_TEMP" mcp-publisher
+
+      - name: Stamp the version into the MCP manifest
+        run: |
+          set -euo pipefail
+          jq --arg version "${TAG#v}" '.version = $version | .packages[].version = $version' src/TerseSharp.Server/.mcp/server.json > "$RUNNER_TEMP/server.json"
+
+      - name: Wait until nuget.org serves the package
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if readme=$(curl -fsSL --max-time 20 "https://api.nuget.org/v3-flatcontainer/tersesharp/${TAG#v}/readme") && grep -qF 'mcp-name:' <<< "$readme"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "nuget.org does not serve TerseSharp ${TAG#v} after 15 minutes"
+          exit 1
+
+      - name: Publish to the MCP Registry
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing server.json

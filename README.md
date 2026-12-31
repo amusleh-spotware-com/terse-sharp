@@ -63,6 +63,8 @@ No IDE, no licence, no API key. `terse doctor` checks the setup.
 - **Requirements.** The .NET 11 runtime. A solution pinned to the .NET 10 SDK still loads.
 - **Updates.** `terse update` prints the command, and on Windows the running servers that lock the files. A daily check for new
   releases can be turned off with `TERSE_UPDATE=0`.
+- **As a Claude Code plugin.** After the `dotnet tool install`, `/plugin marketplace add amusleh-spotware-com/terse-sharp`, then
+  `/plugin install terse-sharp@tersesharp`. It connects the server alone, without the skill and the guard.
 - **From source.** `dotnet pack src/TerseSharp.Server -c Release -o artifacts/nupkg`, then, outside the repository,
   `dotnet tool install -g TerseSharp --add-source <repo>/artifacts/nupkg --prerelease`.
 - **Without a client.** `terse call batch` runs up to 25 tool calls from the shell.

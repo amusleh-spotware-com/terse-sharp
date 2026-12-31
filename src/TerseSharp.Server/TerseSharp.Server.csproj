@@ -6,6 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>terse</ToolCommandName>
     <PackageId>TerseSharp</PackageId>
+    <PackageType>McpServer</PackageType>
     <Description>Token-efficient Roslyn MCP server for C# and .NET. Navigate, read, edit and refactor a solution semantically instead of reading whole files.</Description>
     <PackageTags>mcp;roslyn;csharp;dotnet;code-navigation;refactoring;ai-agent</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -33,6 +34,7 @@
     <EmbeddedResource Include="Assets/REPORT_SKILL.md" LogicalName="TerseSharp.Server.Assets.REPORT_SKILL.md" />
     <EmbeddedResource Include="Assets/POLICY_SKILL.md" LogicalName="TerseSharp.Server.Assets.POLICY_SKILL.md" />
     <None Include="../../NUGET_README.md" Pack="true" PackagePath="README.md" />
+    <None Include=".mcp/server.json" Pack="true" PackagePath="/.mcp/" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
