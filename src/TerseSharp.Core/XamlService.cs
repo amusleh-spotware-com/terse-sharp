@@ -223,18 +223,19 @@ public static class XamlService
     public static Result<string> Find(LoadedWorkspace workspace, string query, string kind, int maxResults, string? path = null)
     {
         var graph = workspace.Indexes.Xaml();
-        var files = XamlPathScope.Filter(workspace.Root, graph.Files, path);
+        var files = path is { Length: > 0 } ? XamlPathScope.Filter(workspace.Root, graph.Files, path).ToHashSet(ReferenceEqualityComparer.Instance) : null;
 
-        if (path is { Length: > 0 } && !files.Any())
-            return Result.Fail<string>(XamlPathScope.NoMatch(path));
+        if (files is { Count: 0 })
+            return Result.Fail<string>(XamlPathScope.NoMatch(path ?? string.Empty));
 
-        var hits = files.SelectMany(file => Found(file, query, kind)).ToArray();
+        var found = graph.Elements.Of(XamlElementIndex.FieldOf(kind), query);
+        var hits = files is null ? found : [.. found.Where(hit => files.Contains(graph.Files[hit.File]))];
         var response = new ResponseBuilder("xaml_find", query);
 
-        response.Summary(ResultCap.Shown(hits.Length, maxResults), hits.Length, "matches", "kind= or maxResults=");
+        response.Summary(ResultCap.Shown(hits.Count, maxResults), hits.Count, "matches", "kind= or maxResults=");
 
         foreach (var hit in hits.Capped(maxResults))
-            response.Line(hit);
+            response.Line(Found(graph.Files[hit.File], hit.Element));
 
         return Result.Ok(response.ToString());
     }
@@ -340,21 +341,9 @@ public static class XamlService
         _ => _ => true,
     };
 
-    private static IEnumerable<string> Found(XamlFileRecord file, string query, string kind) => file
-        .Elements
-        .Where(element => Matches(element, query, kind))
-        .Select(element => string.Create(
-            CultureInfo.InvariantCulture,
-            $"{file.Relative}:{element.Line}  HEURISTIC {element.TypeName}  {element.Path}"));
-
-    private static bool Matches(XamlElementFact element, string query, string kind) => kind.ToLowerInvariant() switch
-    {
-        "name" => string.Equals(element.Name, query, StringComparison.Ordinal),
-        "resource" or "key" => string.Equals(element.Key, query, StringComparison.Ordinal),
-        "uid" => string.Equals(element.Uid, query, StringComparison.Ordinal),
-        "binding" => element.Attributes.Any(attribute => attribute.Value.Contains(query, StringComparison.Ordinal)),
-        _ => element.TypeName.Equals(query, StringComparison.Ordinal),
-    };
+    private static string Found(XamlFileRecord file, int element) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{file.Relative}:{file.Elements[element].Line}  HEURISTIC {file.Elements[element].TypeName}  {file.Elements[element].Path}");
 
     internal static Result<XamlIssue[]> IssuesOf(LoadedWorkspace workspace, string fullPath)
     {

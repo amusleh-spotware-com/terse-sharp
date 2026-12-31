@@ -23,6 +23,9 @@ internal sealed class ContentLedger(string root)
         return index;
     }
 
+    public bool Misplaces(string fullPath) =>
+        Volatile.Read(ref followed) is { } index && index.Contains(fullPath) != File.Exists(fullPath) && !WorkspaceFiles.IsExcluded(fullPath, root);
+
     public void Changed(string fullPath) => Volatile.Read(ref followed)?.Forget(fullPath);
 
     public void Appeared(string fullPath)

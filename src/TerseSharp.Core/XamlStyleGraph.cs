@@ -18,7 +18,8 @@ public static class XamlStyleGraph
     public static Result<string> Render(XamlResourceGraph graph, string typeName, int maxResults)
     {
         var styles = graph.Styles;
-        var applicable = styles.Where(style => Applies(style, typeName)).ToArray();
+        var target = Simple(typeName) ?? typeName;
+        var applicable = styles.Where(style => string.Equals(style.TargetType, target, StringComparison.Ordinal)).ToArray();
         var response = new ResponseBuilder("xaml_styles", typeName);
 
         response.Summary(ResultCap.Shown(applicable.Length, maxResults), applicable.Length, "styles", "maxResults=");
@@ -32,7 +33,7 @@ public static class XamlStyleGraph
             .ThenBy(style => style.File, StringComparer.Ordinal)
             .Take(ResultCap.Shown(applicable.Length, maxResults)))
         {
-            response.Line(Describe(style, styles));
+            response.Line(Describe(style, graph));
         }
 
         return Result.Ok(response.ToString());
@@ -45,12 +46,9 @@ public static class XamlStyleGraph
 
     private static string Scope(XamlElementInfo element) => element.Key is null ? "implicit" : "keyed";
 
-    private static bool Applies(XamlStyle style, string typeName) =>
-        string.Equals(style.TargetType, Simple(typeName) ?? typeName, StringComparison.Ordinal);
-
-    private static string Describe(XamlStyle style, IReadOnlyList<XamlStyle> all)
+    private static string Describe(XamlStyle style, XamlResourceGraph graph)
     {
-        var chain = Chain(style, all);
+        var chain = Chain(style, graph);
         var key = style.Key is null ? "-" : style.Key;
 
         return string.Create(
@@ -58,7 +56,7 @@ public static class XamlStyleGraph
             $"{style.File}:{style.Line}  HEURISTIC {style.Scope}  key={key}  targets={style.TargetType}{chain}");
     }
 
-    private static string Chain(XamlStyle style, IReadOnlyList<XamlStyle> all)
+    private static string Chain(XamlStyle style, XamlResourceGraph graph)
     {
         var names = new List<string>();
         var current = style.BasedOn;
@@ -67,7 +65,7 @@ public static class XamlStyleGraph
         while (current is { Length: > 0 } && guard++ < 16 && !names.Contains(current, StringComparer.Ordinal))
         {
             names.Add(current);
-            current = all.FirstOrDefault(candidate => string.Equals(candidate.Key, current, StringComparison.Ordinal))?.BasedOn;
+            current = graph.BaseOf(current);
         }
 
         return names.Count is 0 ? string.Empty : "  basedOn=" + string.Join(" -> ", names);

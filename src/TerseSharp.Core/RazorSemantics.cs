@@ -32,8 +32,6 @@ public sealed record RazorComponent(
 
 public static class RazorSemantics
 {
-    private const string ComponentInterface = "Microsoft.AspNetCore.Components.IComponent";
-
     private static readonly string[] AmbientScopes =
     [
         "Microsoft.AspNetCore.Components",
@@ -58,25 +56,23 @@ public static class RazorSemantics
 
     public static INamedTypeSymbol? Resolve(Compilation compilation, IReadOnlyList<string> scopes, string tagName)
     {
-        if (Qualified(compilation, tagName) is { } qualified)
+        if (RazorTypeFacts.Find(compilation, tagName) is { } qualified)
             return qualified;
 
         foreach (var scope in scopes)
         {
-            if (Qualified(compilation, scope + "." + tagName) is { } found)
+            if (RazorTypeFacts.Find(compilation, scope + "." + tagName) is { } found)
                 return found;
         }
 
         return null;
     }
 
-    public static bool IsComponent(INamedTypeSymbol type) => type.AllInterfaces
-        .Any(contract => string.Equals(
-            contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-            "global::" + ComponentInterface,
-            StringComparison.Ordinal));
+    public static bool IsComponent(INamedTypeSymbol type) => RazorTypeFacts.For(type).IsComponent;
 
-    public static RazorComponent Describe(INamedTypeSymbol type) =>
+    public static RazorComponent Describe(INamedTypeSymbol type) => RazorTypeFacts.For(type).Described;
+
+    internal static RazorComponent Read(INamedTypeSymbol type) =>
         new(type, [.. Parameters(type)], [.. Routes(type)]);
 
     public static IEnumerable<string> Routes(INamedTypeSymbol type) => type
@@ -116,9 +112,6 @@ public static class RazorSemantics
                          && argument.Value.Value is true);
 
     private static string? Attribute(AttributeData attribute) => attribute.AttributeClass?.Name;
-
-    private static INamedTypeSymbol? Qualified(Compilation compilation, string name) =>
-        compilation.GetTypeByMetadataName(name) ?? RazorGenericTypes.Find(compilation, name);
 
     private static string Normalize(string declaration) => declaration
         .Replace("static ", string.Empty, StringComparison.Ordinal)

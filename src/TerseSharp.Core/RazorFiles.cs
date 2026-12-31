@@ -19,6 +19,8 @@ public static class RazorFiles
     public static IEnumerable<string> Enumerate(string root) =>
         WorkspaceFiles.Enumerate(root, RazorDocument.IsRazor).Where(file => !IsGenerated(file));
 
+    internal static bool IsAuthored(ReadOnlySpan<char> path) => RazorDocument.IsRazor(path) && !IsGenerated(path);
+
     public static bool IsGenerated(ReadOnlySpan<char> path)
     {
         foreach (var suffix in GeneratedSuffixes)

@@ -7,6 +7,7 @@ public static class ResxService
     public static Result<string> Files(LoadedWorkspace workspace, string? filter, int maxResults)
     {
         var index = workspace.Indexes.Resx();
+        var projects = workspace.Indexes.ProjectFolders();
         var families = index.Families;
         var matched = filter is { Length: > 0 }
             ? families.Where(family => family.Relative.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray()
@@ -16,8 +17,8 @@ public static class ResxService
 
         response.Summary(ResultCap.Shown(matched.Length, maxResults), matched.Length, "families", "filter=");
 
-        foreach (var family in matched.Capped(maxResults))
-            response.Line(Describe(index, family));
+        foreach (var facts in index.Facts([.. matched.Capped(maxResults)]))
+            response.Line(Describe(facts, projects));
 
         return Result.Ok(response.ToString());
     }
@@ -48,24 +49,20 @@ public static class ResxService
 
     public static Result<string> Find(LoadedWorkspace workspace, string query, string scope, string? culture, int maxResults, bool chosen)
     {
-        var hits = Hits(workspace.Indexes.Resx(), query, scope, culture).ToArray();
+        var index = workspace.Indexes.Resx();
+        ResxFile[] files = [.. index.Families.SelectMany(static family => family.Files).Where(file => InCulture(file, culture))];
+        var read = index.Entries(files);
+        var hits = PathSweep.Parts(files.Length, at => Array.FindAll(read[at].All, entry => Matches(entry, query, scope)), CancellationToken.None);
+        var total = hits.Sum(static found => found.Length);
+        var shown = chosen ? ResultCap.Shown(total, maxResults) : ResultCap.Whole(total, maxResults);
         var response = new ResponseBuilder("resx_find", query).Chosen(chosen);
 
-        response.Summary(chosen ? ResultCap.Shown(hits.Length, maxResults) : ResultCap.Whole(hits.Length, maxResults), hits.Length, "entries", "culture=");
+        response.Summary(shown, total, "entries", "culture=");
 
-        foreach (var hit in chosen ? hits.Capped(maxResults) : hits.CappedWhole(maxResults))
-            response.Line(hit);
+        foreach (var line in hits.SelectMany((found, at) => found.Select(entry => (File: files[at], Entry: entry))).Take(shown))
+            response.Line(Hit(line.File, line.Entry, scope));
 
         return Result.Ok(response.ToString());
-    }
-
-    private static IEnumerable<string> Hits(ResxIndex index, string query, string scope, string? culture)
-    {
-        foreach (var file in index.Families.SelectMany(family => family.Files).Where(file => InCulture(file, culture)))
-        {
-            foreach (var entry in index.Entries(file).Where(entry => Matches(entry, query, scope)))
-                yield return Hit(file, entry, scope);
-        }
     }
 
     private static bool InCulture(ResxFile file, string? culture) => culture switch
@@ -109,10 +106,27 @@ public static class ResxService
         response.Summary(ResultCap.Shown(keys.Count, maxResults), keys.Count, "keys", "prefix=");
         response.Note(Header(family, selected));
 
-        foreach (var name in keys.Capped(maxResults))
-            response.Line(Row(index, name, selected, selection.Values));
+        string[] shown = [.. keys.Capped(maxResults)];
+        var rows = Enumerable.Range(0, shown.Length).ToDictionary(row => shown[row], StringComparer.Ordinal);
+        var columns = Array.ConvertAll(index.Entries(selection.Values ? selected : selected.Take(1)), read => Column(read, rows));
+
+        for (var row = 0; row < shown.Length; row++)
+            response.Line(Row(shown[row], selected, Array.ConvertAll(columns, column => column[row]), selection.Values));
 
         return response.ToString();
+    }
+
+    private static ResxEntry?[] Column(ResxEntries read, Dictionary<string, int> rows)
+    {
+        var column = new ResxEntry?[rows.Count];
+
+        foreach (var entry in rows.Count is 0 ? [] : read.All)
+        {
+            if (rows.TryGetValue(entry.Name, out var row))
+                column[row] ??= entry;
+        }
+
+        return column;
     }
 
     private static IReadOnlyList<string> Keys(ResxIndex index, ResxFamily family, Selection selection) =>
@@ -129,12 +143,11 @@ public static class ResxService
         CultureInfo.InvariantCulture,
         $"cultures={string.Join(",", selected.Select(file => file.Culture ?? "neutral"))}  designer={family.Designer ?? "-"}  kind={Kind(family)}");
 
-    private static string Row(ResxIndex index, string name, IReadOnlyList<ResxFile> selected, bool values)
+    private static string Row(string name, IReadOnlyList<ResxFile> selected, ResxEntry?[] entries, bool values)
     {
-        var entries = selected.Select(file => (File: file, Entry: index.Entries(file).FirstOrDefault(entry => string.Equals(entry.Name, name, StringComparison.Ordinal)))).ToArray();
-        var tagged = string.Concat(name, "  ", Tag(entries[0].Entry?.Kind ?? ResxEntryKind.Text));
+        var tagged = string.Concat(name, "  ", Tag(entries[0]?.Kind ?? ResxEntryKind.Text));
 
-        return values ? string.Concat(tagged, " ", string.Join("  ", entries.Select(pair => Column(pair.File, pair.Entry)))) : tagged;
+        return values ? string.Concat(tagged, " ", string.Join("  ", entries.Select((entry, at) => Column(selected[at], entry)))) : tagged;
     }
 
     private static string Tag(ResxEntryKind kind) => kind switch
@@ -157,16 +170,16 @@ public static class ResxService
             .Any(wanted => string.Equals(file.Culture ?? "neutral", wanted, StringComparison.OrdinalIgnoreCase)))],
     };
 
-    private static string Describe(ResxIndex index, ResxFamily family)
+    private static string Describe(ResxFacts facts, ProjectFolders projects)
     {
-        var neutral = Names(index, family.Neutral).Distinct(StringComparer.Ordinal).Count();
+        var family = facts.Family;
         var cultures = family.Cultures.Count is 0
             ? "-"
-            : string.Join(" ", family.Cultures.Select(file => string.Create(CultureInfo.InvariantCulture, $"{file.Culture}={Names(index, file).Distinct(StringComparer.Ordinal).Count()}")));
+            : string.Join(" ", family.Cultures.Zip(facts.CultureCounts, static (file, count) => string.Create(CultureInfo.InvariantCulture, $"{file.Culture}={count}")));
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{family.Relative}  {Kind(family)}  neutral={neutral}  {cultures}  missing={Missing(index, family)}  designer={family.Designer ?? "-"}  project={Project(family)}");
+            $"{family.Relative}  {Kind(family)}  neutral={facts.NeutralCount}  {cultures}  missing={facts.Missing}  designer={family.Designer ?? "-"}  project={Project(family, projects)}");
     }
 
     private static string Kind(ResxFamily family) => family.Kind switch
@@ -176,20 +189,6 @@ public static class ResxService
         _ => "localization",
     };
 
-    public static int Missing(ResxIndex index, ResxFamily family)
-    {
-        if (family.Kind is ResxKind.WinForms)
-        {
-            return 0;
-        }
-
-        var neutral = Names(index, family.Neutral).ToHashSet(StringComparer.Ordinal);
-
-        return family.Cultures.Sum(file => neutral.Except(Names(index, file), StringComparer.Ordinal).Count());
-    }
-
-    private static IEnumerable<string> Names(ResxIndex index, ResxFile file) => index.TranslatableNames(file);
-
     private static string Shorten(string value)
     {
         var single = value.ReplaceLineEndings(" ");
@@ -197,8 +196,8 @@ public static class ResxService
         return single.Length <= ValueWidth ? single : single[..ValueWidth] + "...";
     }
 
-    private static string Project(ResxFamily family) =>
-        ResxProject.Nearest(Path.GetDirectoryName(family.Neutral.Path)) is { } project
+    private static string Project(ResxFamily family, ProjectFolders projects) =>
+        projects.Nearest(Path.GetDirectoryName(family.Neutral.Path)) is { } project
             ? Path.GetFileNameWithoutExtension(project)
             : "-";
 

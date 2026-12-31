@@ -180,7 +180,7 @@ public static class RazorService
 
         var type = context.Resolve(element.TagName);
         var resolved = type is not null && RazorSemantics.IsComponent(type)
-            ? "  EXACT " + type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)
+            ? "  EXACT " + RazorTypeFacts.For(type).Shown
             : "  HEURISTIC unresolved";
 
         return resolved + Attributes(element);

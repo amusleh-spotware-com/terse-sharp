@@ -15,6 +15,14 @@ internal readonly record struct FileProof(long Written, long Changed, long Lengt
             ? proof
             : Portable(fullPath);
 
+    public static FileProof Settled(string fullPath)
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var proof = Of(fullPath);
+
+        return proof.IsSettledBefore(now) ? proof : Unproven;
+    }
+
     public bool IsSettledBefore(DateTimeOffset moment) => IsProven && Math.Max(Written, Changed) < moment.UtcTicks - Margin;
 
     internal static FileProof Portable(string fullPath)

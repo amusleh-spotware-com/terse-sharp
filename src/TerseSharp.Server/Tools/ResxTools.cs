@@ -123,9 +123,14 @@ public sealed class ResxTools(ToolContext context)
         [Description("Comma-separated rule ids to keep, e.g. RESX001,RESX002.")] string? rules = null,
         [Description("Include RESX003 unused keys. Costs a solution-wide scan and is HEURISTIC.")] bool includeUnused = false,
         [Description("Workspace or worktree name.")] string? workspace = null,
-        [Description("Max results (200).")] int maxResults = 0) =>
-        context.WithWorkspace(workspace, path, loaded => NavigationTools.Unwrap(
-            ResxValidation.Validate(loaded, path, rules, includeUnused, NavigationTools.Cap(maxResults, 200))), semantic: false);
+        [Description("Max results (200).")] int maxResults = 0,
+        CancellationToken cancellationToken = default) =>
+        context.WithWorkspaceAsync(workspace, path, async loaded => NavigationTools.Unwrap(
+            await ResxValidation
+                .ValidateAsync(loaded, path, rules, includeUnused, NavigationTools.Cap(maxResults, 200), cancellationToken)
+                .ConfigureAwait(false)),
+            semantic: false,
+            cancellationToken: cancellationToken);
 
     private static Result<string>? Mixed(string? key, string? value, string? entries) =>
         key is { Length: > 0 } || value is { Length: > 0 } || entries is { Length: > 0 }

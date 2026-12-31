@@ -2,7 +2,7 @@ namespace TerseSharp.UnitTests;
 
 public sealed class BannedApiTests
 {
-    private const int MaxSuppressions = 15;
+    private const int MaxSuppressions = 12;
 
     private static readonly string Source = Path.Combine(Fixtures.RepositoryRoot, "src");
 
@@ -27,6 +27,7 @@ public sealed class BannedApiTests
             "M:System.IO.File.ReadAllLines(System.String)",
             "M:System.IO.File.ReadLines(System.String)",
             "M:System.IO.File.ReadAllBytes(System.String)",
+            "M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Span{System.Byte},System.Int64)",
             "M:System.IO.File.WriteAllText(System.String,System.String)",
             "M:System.IO.File.WriteAllBytes(System.String,System.Byte[])",
             "M:System.IO.StreamReader.ReadToEnd()",

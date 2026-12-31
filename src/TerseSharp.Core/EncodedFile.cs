@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.CodeAnalysis.Text;
 
@@ -11,7 +10,9 @@ internal static class EncodedFile
     {
         try
         {
-            return FileEncoding.Detect(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+            using var content = await PooledBytes.ReadAsync(path, cancellationToken).ConfigureAwait(false);
+
+            return FileEncoding.Detect(content.Span);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -19,11 +20,19 @@ internal static class EncodedFile
         }
     }
 
-    public static async Task<string> TextAsync(string path, CancellationToken cancellationToken) =>
-        Text(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+    public static async Task<string> TextAsync(string path, CancellationToken cancellationToken)
+    {
+        using var content = await PooledBytes.ReadAsync(path, cancellationToken).ConfigureAwait(false);
 
-    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one synchronous read of the Razor and .resx index leaves, whose callers are synchronous projections over a file set. Removing it means an async index, not a local change.")]
-    public static string Text(string path) => Text(File.ReadAllBytes(path));
+        return Text(content.Span);
+    }
+
+    public static string Text(string path)
+    {
+        using var content = PooledBytes.Read(path);
+
+        return Text(content.Span);
+    }
 
     public static async Task<string> TextAsync(Stream stream, CancellationToken cancellationToken)
     {

@@ -42,12 +42,15 @@ public sealed partial class XamlResourceGraph
     private readonly Dictionary<string, List<XamlResourceDeclaration>> declarations = [with(StringComparer.Ordinal)];
     private readonly Dictionary<string, XamlFileRecord> byPath = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly ParsedDocumentCache documents;
+    private readonly Lazy<Dictionary<string, XamlStyle>> based;
 
     private XamlResourceGraph(ParsedDocumentCache documents, IReadOnlyList<XamlFileRecord> files)
     {
         this.documents = documents;
         Files = files;
+        Elements = new(files);
         Styles = [.. files.SelectMany(file => file.Styles)];
+        based = new(() => FirstOfEachKey(Styles));
 
         foreach (var file in files)
             Index(file);
@@ -55,7 +58,11 @@ public sealed partial class XamlResourceGraph
 
     public IReadOnlyList<XamlFileRecord> Files { get; }
 
+    internal XamlElementIndex Elements { get; }
+
     public IReadOnlyList<XamlStyle> Styles { get; }
+
+    internal string? BaseOf(string key) => based.Value.GetValueOrDefault(key)?.BasedOn;
 
     public int FileCount => Files.Count;
 
@@ -66,14 +73,27 @@ public sealed partial class XamlResourceGraph
     public static XamlResourceGraph Build(
         string root,
         ParsedDocumentCache documents,
-        XamlResourceGraph? previous)
+        XamlResourceGraph? previous) =>
+        Build(root, documents, previous, [.. XamlFiles.Enumerate(root)]);
+
+    internal static XamlResourceGraph Build(string root, ParsedDocumentCache documents, XamlResourceGraph? previous, string[] files)
     {
-        var records = new List<XamlFileRecord>();
+        var records = PathSweep.Parts(files.Length, at => Reuse(files[at], root, documents, previous), CancellationToken.None);
 
-        foreach (var file in XamlFiles.Enumerate(root))
-            records.Add(Reuse(file, root, documents, previous));
+        return new XamlResourceGraph(documents, [.. records.OfType<XamlFileRecord>()]);
+    }
 
-        return new XamlResourceGraph(documents, records);
+    private static Dictionary<string, XamlStyle> FirstOfEachKey(IReadOnlyList<XamlStyle> styles)
+    {
+        Dictionary<string, XamlStyle> first = [with(StringComparer.Ordinal)];
+
+        foreach (var style in styles)
+        {
+            if (style.Key is { } key)
+                first.TryAdd(key, style);
+        }
+
+        return first;
     }
 
     public static XamlFileRecord Scan(string fullPath, string root, ParsedDocumentCache documents) =>
@@ -96,13 +116,16 @@ public sealed partial class XamlResourceGraph
     [GeneratedRegex(@"\{(?:DynamicResource|StaticResource|ThemeResource)\s+([^}\s]+)\s*\}")]
     internal static partial Regex ResourceReference();
 
-    private static XamlFileRecord Reuse(
+    private static XamlFileRecord? Reuse(
         string file,
         string root,
         ParsedDocumentCache documents,
         XamlResourceGraph? previous)
     {
         var stamp = FileStamp.Of(file);
+
+        if (stamp == FileStamp.Missing)
+            return null;
 
         return previous?.Record(file) is { } known && known.Stamp == stamp
             ? known
@@ -136,10 +159,10 @@ public sealed partial class XamlResourceGraph
             stamp,
             null,
             document.Dialect,
-            found.Elements,
-            found.References,
-            found.Styles,
-            found.Uids,
+            [.. found.Elements],
+            [.. found.References],
+            [.. found.Styles],
+            [.. found.Uids],
             mentions);
     }
 

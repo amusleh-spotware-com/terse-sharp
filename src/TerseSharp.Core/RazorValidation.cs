@@ -37,7 +37,7 @@ public static class RazorValidation
 
     private static IReadOnlyList<string> Targets(LoadedWorkspace workspace, string? path, string scope) =>
         string.Equals(scope, "solution", StringComparison.OrdinalIgnoreCase)
-            ? [.. RazorFiles.Enumerate(workspace.Root)]
+            ? WalkOrder.Of(workspace.Indexes.Paths(), RazorFiles.IsAuthored)
             : Single(workspace, path);
 
     private static IReadOnlyList<string> Single(LoadedWorkspace workspace, string? path)
@@ -57,12 +57,18 @@ public static class RazorValidation
         var context = opened.Value!;
 
         run.Contexts.Add(context);
-        run.Findings.AddRange(Parse(context));
-        run.Findings.AddRange(Components(context));
-        run.Findings.AddRange(Bindings(context));
-        run.Findings.AddRange(RouteParameters(context).Concat(RazorValidationPage.FindingsOf(context, cancellationToken)));
+        run.Findings.AddRange(RazorFileFindings.Of(context, judged => FindingsOf(judged, cancellationToken)));
         run.Findings.AddRange(await InjectionsAsync(context, run.Registrations, cancellationToken).ConfigureAwait(false));
     }
+
+    private static IEnumerable<RazorFinding> FindingsOf(RazorContext context, CancellationToken cancellationToken) =>
+    [
+        .. Parse(context),
+        .. Components(context),
+        .. Bindings(context),
+        .. RouteParameters(context),
+        .. RazorValidationPage.FindingsOf(context, cancellationToken),
+    ];
 
     private static IEnumerable<RazorFinding> Parse(RazorContext context) => context.Document.Issues
         .Select(issue => new RazorFinding(
@@ -287,8 +293,8 @@ public static class RazorValidation
         if (!string.Equals(scope, "solution", StringComparison.OrdinalIgnoreCase))
             return [];
 
-        return WorkspaceFiles
-            .Enumerate(workspace.Root, file => file.EndsWith(".razor.css", StringComparison.OrdinalIgnoreCase))
+        return WalkOrder
+            .Of(workspace.Indexes.Paths(), static file => file.EndsWith(".razor.css", StringComparison.OrdinalIgnoreCase))
             .Where(file => !File.Exists(file[..^4]))
             .Select(file => new RazorFinding(
                 "RZR008",

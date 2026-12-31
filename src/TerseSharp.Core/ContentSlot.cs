@@ -17,13 +17,11 @@ internal sealed class ContentSlot
         Volatile.Write(ref sketch, null);
     }
 
-    public bool ProvesAbsence(string fullPath, SearchNeed need, ContentWatch? watch = null)
-    {
-        if (Current is not { } held || need.MayMatch(held))
-            return false;
+    public bool ProvesAbsence(string fullPath, SearchNeed need, ContentWatch? watch = null) =>
+        Current is { } held && !need.MayMatch(held) && Proves(fullPath, held, watch);
 
-        return held.IsHeldBy(watch) || IsUnchanged(fullPath, held, watch);
-    }
+    public bool Proves(string fullPath, ContentSketch held, ContentWatch? watch) =>
+        held.IsHeldBy(watch) || IsUnchanged(fullPath, held, watch);
 
     private bool IsUnchanged(string fullPath, ContentSketch held, ContentWatch? watch)
     {
