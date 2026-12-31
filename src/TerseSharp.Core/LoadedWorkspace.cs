@@ -190,7 +190,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             await SnapshotsAsync(snapshots, solution, added, cancellationToken).ConfigureAwait(false);
             await Sync.StampUnseenAsync(this, entry.Documents, cancellationToken).ConfigureAwait(false);
 
-            return Landed(before, solution, rebased, entry, changed);
+            return Landed(new(before, solution, rebased, AreGlobbed(snapshots, added)), entry, changed);
         }
         catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
         {
@@ -303,16 +303,16 @@ public sealed partial class LoadedWorkspace : IDisposable
 
     private Solution Forked() => SeverityRemaps.Rebound(AnalyzerRebind.Rebound(workspace.CurrentSolution, ShadowCopyAnalyzerLoader.Shared), Load.Remapped);
 
-    private bool Committed(Solution rebased, Solution forked, HistoryEntry entry)
+    private bool Committed(Landing landing, HistoryEntry entry)
     {
         lock (historyGate)
         {
-            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(rebased))
+            if (writes.Overtaken(entry.Paths, Sync.SavedOutside).Length > 0 || !Applied(landing.Rebased, landing.Globbed))
                 return false;
 
             Record(entry);
 
-            Solution = WithAbsorbed(forked, entry.Paths);
+            Solution = WithAbsorbed(landing.Forked, entry.Paths);
             LastDiscard = CompilationDiscard.Edit;
             writes.Wrote(entry.Paths);
 
@@ -337,13 +337,14 @@ public sealed partial class LoadedWorkspace : IDisposable
             restored = Restored(restored, revision);
         }
 
+        var added = ByProject(readded);
         var snapshots = new List<ProjectSnapshot>();
         string answer;
 
         try
         {
-            await SnapshotsAsync(snapshots, target, ByProject(readded), cancellationToken).ConfigureAwait(false);
-            answer = Adopted(target, restored, entry);
+            await SnapshotsAsync(snapshots, target, added, cancellationToken).ConfigureAwait(false);
+            answer = Adopted(new(Solution, restored, target, AreGlobbed(snapshots, added)), entry);
         }
         finally
         {
@@ -353,14 +354,14 @@ public sealed partial class LoadedWorkspace : IDisposable
         return answer + TakeUnrestored();
     }
 
-    private string Adopted(Solution target, Solution restored, HistoryEntry entry)
+    private string Adopted(Landing landing, HistoryEntry entry)
     {
         lock (historyGate)
         {
-            if (!Applied(target))
+            if (!Applied(landing.Rebased, landing.Globbed))
                 return "the workspace refused the revert";
 
-            Solution = restored;
+            Solution = landing.Forked;
             writes.Wrote(entry.Paths);
 
             foreach (var path in entry.Paths)
@@ -717,14 +718,9 @@ public sealed partial class LoadedWorkspace : IDisposable
         }
     }
 
-    private bool Landed(
-        Solution before,
-        Solution forked,
-        Solution rebased,
-        HistoryEntry entry,
-        IReadOnlyList<DocumentId> changed)
+    private bool Landed(Landing landing, HistoryEntry entry, IReadOnlyList<DocumentId> changed)
     {
-        if (!Committed(rebased, forked, entry))
+        if (!Committed(landing, entry))
             return false;
 
         foreach (var path in entry.Paths)
@@ -732,7 +728,7 @@ public sealed partial class LoadedWorkspace : IDisposable
 
         Sync.Bumped(ChangeKind.Code);
 
-        if (Moved(before, Solution, changed))
+        if (Moved(landing.Before, Solution, changed))
             Sync.Bumped(ChangeKind.Files);
 
         return true;
