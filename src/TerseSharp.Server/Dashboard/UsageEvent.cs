@@ -8,6 +8,7 @@ namespace TerseSharp.Server.Dashboard;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(CallEvent), "call")]
 [JsonDerivedType(typeof(BlockEvent), "block")]
+[JsonDerivedType(typeof(AgentEvent), "agent")]
 internal closed record UsageEvent(DateTimeOffset At, string Repository, string Session);
 
 internal sealed record CallEvent(DateTimeOffset At, string Repository, string Session, string Tool, string Outcome) : UsageEvent(At, Repository, Session)
@@ -38,6 +39,18 @@ internal sealed record CallEvent(DateTimeOffset At, string Repository, string Se
 
     public ImmutableArray<RuleFinding> Findings { get; init; } = [];
 
+    public string? CallId { get; init; }
+
+    public ImmutableArray<SeenFile> Files { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Partial { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Preview { get; init; }
+
+    public string? RefusedPart { get; init; }
+
     public string Arguments { get; init; } = string.Empty;
 
     public string Answer { get; init; } = string.Empty;
@@ -46,6 +59,21 @@ internal sealed record CallEvent(DateTimeOffset At, string Repository, string Se
 internal sealed record BlockEvent(DateTimeOffset At, string Repository, string Session, string Tool, string Replacement) : UsageEvent(At, Repository, Session)
 {
     public string Text { get; init; } = string.Empty;
+}
+
+internal sealed record AgentEvent(DateTimeOffset At, string Repository, string Session) : UsageEvent(At, Repository, Session)
+{
+    public const string Shared = "agents";
+
+    public string Agent { get; init; } = string.Empty;
+
+    public ImmutableArray<string> Calls { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Forked { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Compacted { get; init; }
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

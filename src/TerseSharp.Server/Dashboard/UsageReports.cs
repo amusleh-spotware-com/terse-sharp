@@ -59,8 +59,8 @@ internal static class UsageReports
         Client = whole.Client,
         Version = whole.Version,
         Clipped = whole.Arguments.Length < whole.InputCharacters || whole.Answer.Length < whole.OutputCharacters,
-        BaselineTokens = CallTokens.Baseline(whole),
-        Time = TimeFigures.One(whole, query.SecondsPerTurn),
+        BaselineTokens = CallTokens.Baseline(entry.Call),
+        Time = TimeFigures.One(entry.Call, query.SecondsPerTurn),
     };
 
     public static SessionList Sessions(UsageSnapshot all, UsageQuery query, FrozenSet<string> live) => new(
@@ -122,7 +122,7 @@ internal static class UsageReports
     private static bool Resulted(CallEvent call, string outcome) => outcome switch
     {
         Errors => UsageFigures.Failed(call),
-        Prevented => call.Outcome is nameof(TerseErrorCode.CompileRegression) or nameof(TerseErrorCode.PolicyViolation) || UsageFigures.Refused(call.Outcome),
+        Prevented => UsageFigures.Stopped(call) is not null,
         Policy => !call.Findings.IsEmpty,
         _ => true,
     };

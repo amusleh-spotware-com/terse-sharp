@@ -375,6 +375,7 @@ printed line, the guard, a session or a setting, answer:
 | how a policy finding is printed | `PolicyLines` reads those lines back; `PolicyLinesTests` feeds it the server's own output |
 | a policy rule or group | nothing by hand - `RuleCatalog` derives it - but `security` marks what the page counts as a security finding |
 | a batch parameter, or an answer replayed instead of run again | decide its **time saving**: a batch counts in `RoundTrips` when the built-in tool takes one target per call, else it is listed with a reason in `TimeSyncTests`; a replay counts through `UnchangedRun`, which knows how long the run took |
+| what a file read is credited with | what an agent has read is known only per agent: `AgentRecorder` (post-batch and compaction hooks) names the agent of each call id, and `AgentLedger` settles the credit when the events are read. Never keep it per server process, and never count a read whose agent is unknown. `RawLedger` in the unit tests is a second implementation, and both must agree |
 | a field of `src/TerseSharp.Dashboard/Contracts` | show it on a page; a figure nobody shows is not sent |
 | an endpoint of `DashboardApi` | use it on a page, and refuse a wrong key, a wrong body and an unknown id like the others |
 | a figure, or what one counts | its sentence in `Charts/Definitions.cs`, and `OverviewCrossCheckTests`, which adds the stored lines up a second time |

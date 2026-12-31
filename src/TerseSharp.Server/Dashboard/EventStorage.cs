@@ -5,6 +5,10 @@ namespace TerseSharp.Server.Dashboard;
 internal static class EventStorage
 {
     private const long BytesPerMegabyte = 1024 * 1024;
+    private const int AgentPeriods = 2;
+    private const int AgentShare = 8;
+
+    private static readonly string AgentKey = RepositoryIdentity.Key(AgentEvent.Shared);
 
     private static readonly EnumerationOptions Whole = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
 
@@ -43,10 +47,20 @@ internal static class EventStorage
         return result;
     }
 
+    private static bool NamesAgents(FileInfo file) => string.Equals(file.Directory?.Name, AgentKey, StringComparison.Ordinal);
+
     private static IEnumerable<FileInfo> Excess(FileInfo[] newestFirst, DashboardSettings settings, DateTimeOffset now)
     {
-        var oldest = now.UtcDateTime - TimeSpan.FromDays(settings.Days);
-        var room = settings.Megabytes * BytesPerMegabyte;
+        var files = newestFirst.ToLookup(NamesAgents);
+        var size = settings.Megabytes * BytesPerMegabyte;
+        var share = Math.Min(size / AgentShare, files[true].Sum(static file => file.Length));
+
+        return Excess(files[false], size - share, now.UtcDateTime.AddDays(-settings.Days)).Concat(Excess(files[true], share, now.UtcDateTime.AddDays(-settings.Days * AgentPeriods)));
+    }
+
+    private static IEnumerable<FileInfo> Excess(IEnumerable<FileInfo> newestFirst, long size, DateTime oldest)
+    {
+        var room = size;
 
         foreach (var (index, file) in newestFirst.Index())
         {

@@ -4,7 +4,10 @@ namespace TerseSharp.Server.Dashboard;
 
 internal readonly record struct LineSpan(string Path, long Offset, int Length);
 
-internal sealed record IndexedCall(long Id, CallEvent Call, LineSpan Line);
+internal sealed record IndexedCall(long Id, CallEvent Call, LineSpan Line)
+{
+    public bool Unattributed { get; init; }
+}
 
 internal sealed record UsageSnapshot(long Version, ImmutableArray<IndexedCall> Calls, ImmutableArray<BlockEvent> Blocks)
 {

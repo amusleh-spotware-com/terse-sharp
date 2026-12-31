@@ -4,10 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace TerseSharp.Server.Dashboard;
 
-internal sealed partial class SavingsLedger
+internal static partial class SavingsLedger
 {
-    private const string Clipped = "next: startLine=";
     private const string AnotherVersion = "ref";
+    private const string CodeBehind = ".cs";
+    private const string NeutralCulture = "neutral";
 
     private static readonly FrozenSet<string> Shelled =
         FrozenSet.ToFrozenSet(["build", "run_tests", "rerun_failed", "list_tests"], StringComparer.Ordinal);
@@ -20,37 +21,57 @@ internal sealed partial class SavingsLedger
 
     private static readonly string[] Partial = ["startLine", "endLine", "lines", "ranges", "tail", "section", "select", "columns", "headings"];
 
-    private readonly Lock gate = new();
-    private readonly Dictionary<string, TextSize> left = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];
+    public static bool Measures(string tool) => Shelled.Contains(tool) || ReadsFiles(tool);
 
-    public static bool Measures(string tool) => Shelled.Contains(tool) || ByArgument.Contains(tool) || ByAnswer.Contains(tool);
+    public static bool ReadsFiles(string tool) => ByArgument.Contains(tool) || ByAnswer.Contains(tool);
 
     public static TextSize? Printed(string tool, TextSize? shown) => Shelled.Contains(tool) ? shown : null;
 
-    public static int WholeFiles(string tool, IDictionary<string, JsonElement> arguments, string answer) =>
-        Paths(tool, arguments, answer).Distinct(StringComparer.OrdinalIgnoreCase).Count() - (answer.Contains(Clipped, StringComparison.Ordinal) ? 1 : 0);
-
-    public async Task<TextSize?> BaselineAsync(string tool, IDictionary<string, JsonElement> arguments, string answer, string root, CancellationToken cancellationToken)
+    public static async Task<FileReads> ReadAsync(string tool, IDictionary<string, JsonElement> arguments, string answer, string root, CancellationToken cancellationToken)
     {
-        FileInfo[] files = [.. Paths(tool, arguments, answer).Select(path => Existing(path, root)).OfType<FileInfo>().DistinctBy(static file => file.FullName)];
+        Named[] files = [.. Paths(tool, arguments, answer).Select(path => new Named(path, Existing(path, root))).Where(static named => named.File is not null).DistinctBy(static named => named.File?.FullName, PathBoundary.Comparer)];
 
         if (files is [] || Passed(arguments, AnotherVersion))
-            return null;
+            return FileReads.None;
 
-        var partial = Array.Exists(Partial, name => Passed(arguments, name)) || answer.Contains(Clipped, StringComparison.Ordinal);
-        var sizes = await Task.WhenAll(files.Select(file => AvailableAsync(file, partial, cancellationToken))).ConfigureAwait(false);
+        var partial = Array.Exists(Partial, name => Passed(arguments, name));
+        var parts = AnswerParts.Read(answer, [.. files.Select(static named => named.Path)]);
+        var seen = await Task.WhenAll(files.Zip(parts, (named, part) => SeenAsync(named.File, part, partial, cancellationToken))).ConfigureAwait(false);
 
-        return Array.Exists(sizes, static size => size is null)
-            ? null
-            : Credited(files.Zip(sizes.OfType<TextSize>(), static (file, size) => KeyValuePair.Create(file.FullName, size)), partial ? TextSize.Of(answer) : TextSize.Unlimited);
+        return Array.Exists(seen, static file => file is null) ? FileReads.None : new([.. seen.OfType<SeenFile>()], partial);
     }
 
-    private static IEnumerable<string> Paths(string tool, IDictionary<string, JsonElement> arguments, string answer) => tool switch
+    private static async Task<SeenFile?> SeenAsync(FileInfo? file, AnswerPart part, bool partial, CancellationToken cancellationToken)
     {
+        var isPart = partial || part.Clipped;
+
+        if (file is null || await BuiltInRead.SeenAsync(file, isPart, cancellationToken).ConfigureAwait(false) is not { } seen)
+            return null;
+
+        return isPart ? seen with { ReturnedCharacters = part.Returned.Characters, ReturnedTokens = part.Returned.Tokens, Clipped = part.Clipped } : seen;
+    }
+
+    internal static IEnumerable<string> Paths(string tool, IDictionary<string, JsonElement> arguments, string answer) => tool switch
+    {
+        "xaml_codebehind" or "razor_codebehind" => Texts(arguments, "path").SelectMany(static path => (string[])[path, path + CodeBehind]),
+        "resx_get" => Texts(arguments, "path").SelectMany(path => Translations(path, answer)),
         _ when ByArgument.Contains(tool) => Answered([.. Texts(arguments, "path"), .. Texts(arguments, "paths")], answer),
         _ when ByAnswer.Contains(tool) => Declaring().Matches(answer).Select(static match => match.Groups["path"].Value),
         _ => [],
     };
+
+    private static IEnumerable<string> Translations(string path, string answer)
+    {
+        var cultures = Cultures().Match(answer).Groups["list"].Value;
+        var extension = Path.GetExtension(path);
+        var stem = path[..^extension.Length];
+        var culture = Path.GetExtension(stem);
+        var family = culture is ['.', .. var name] && ResxCulture.IsCulture(name) ? stem[..^culture.Length] : stem;
+
+        return cultures.Length is 0
+            ? [path]
+            : cultures.Split(',').Select(token => token is NeutralCulture ? family + extension : $"{family}.{token}{extension}");
+    }
 
     private static IEnumerable<string> Answered(string[] requested, string answer) =>
         requested is [_, _, ..] ? requested.Where(path => HeadsAnEntry(path, answer)) : requested;
@@ -64,39 +85,6 @@ internal sealed partial class SavingsLedger
         }
 
         return false;
-    }
-
-    private async Task<TextSize?> AvailableAsync(FileInfo file, bool partial, CancellationToken cancellationToken)
-    {
-        if (BuiltInRead.Refuses(file))
-            return partial ? BuiltInRead.Page : null;
-
-        return Left(file.FullName) ?? await BuiltInRead.WholeAsync(file, cancellationToken).ConfigureAwait(false);
-    }
-
-    private TextSize? Left(string path)
-    {
-        lock (gate)
-            return left.TryGetValue(path, out var rest) ? rest : null;
-    }
-
-    private TextSize Credited(IEnumerable<KeyValuePair<string, TextSize>> files, TextSize most)
-    {
-        var credited = default(TextSize);
-
-        lock (gate)
-        {
-            foreach (var (path, size) in files)
-            {
-                var available = left.GetValueOrDefault(path, size);
-                var taken = available.AtMost(most - credited);
-
-                left[path] = available - taken;
-                credited += taken;
-            }
-        }
-
-        return credited;
     }
 
     private static bool Passed(IDictionary<string, JsonElement> arguments, string name) =>
@@ -131,6 +119,11 @@ internal sealed partial class SavingsLedger
         }
     }
 
+    private readonly record struct Named(string Path, FileInfo? File);
+
     [GeneratedRegex(@"^(?:at )?(?<path>(?:[A-Za-z]:)?[^:\r\n]+\.(?:cs|razor|cshtml|xaml|axaml)):\d", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex Declaring();
+
+    [GeneratedRegex(@"^cultures=(?<list>[^\s]+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex Cultures();
 }

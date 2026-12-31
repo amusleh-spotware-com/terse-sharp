@@ -102,7 +102,7 @@ public sealed class HostTests : IAsyncLifetime
 
         Assert.Equal(status, (int)response.StatusCode);
         Assert.Equal(DashboardSettings.Default with { Enabled = true }, await home.SettingsAsync());
-        Assert.Equal(11, EventStorage.Files(home.Path).Length);
+        Assert.Equal(12, EventStorage.Files(home.Path).Length);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class HostTests : IAsyncLifetime
         using var response = await SentAsync(HttpMethod.Post, "/api/clear", static request => request.Content = Body("{\"repository\":\"..\"}"));
 
         Assert.Equal("{\"deleted\":0,\"kept\":0}", await TextAsync(response));
-        Assert.Equal(11, EventStorage.Files(home.Path).Length);
+        Assert.Equal(12, EventStorage.Files(home.Path).Length);
     }
 
     [Fact]

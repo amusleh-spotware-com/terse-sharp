@@ -9,6 +9,9 @@ internal static partial class PolicyLines
     private const string Overridden = "WARNING policy overridden  ";
     private const string Warned = "WARNING policy  ";
     private const string Refused = "ERROR PolicyViolation: ";
+    private const string RefusedPart = "REFUSED ";
+    private const string ByPolicy = ": PolicyViolation - ";
+    private const string Advice = "; remedy: ";
     private const string Protected = "nothing was written: ";
     private const string MoreUnder = " more under ";
     private const string NotNamed = "not named";
@@ -20,6 +23,8 @@ internal static partial class PolicyLines
 
         foreach (var line in answer.AsSpan().EnumerateLines())
         {
+            rejected = line.StartsWith(RefusedPart, StringComparison.Ordinal) ? line.Contains(ByPolicy, StringComparison.Ordinal) : rejected;
+
             if (Judged(line, rejected) is { } finding)
                 findings.Add(finding);
         }
@@ -35,8 +40,12 @@ internal static partial class PolicyLines
         _ => null,
     };
 
-    private static ReadOnlySpan<char> Bare(ReadOnlySpan<char> line) =>
-        line.IndexOf(Protected, StringComparison.Ordinal) is var at and >= 0 ? line[(at + Protected.Length)..] : line;
+    private static ReadOnlySpan<char> Bare(ReadOnlySpan<char> line)
+    {
+        var told = line.IndexOf(Advice, StringComparison.Ordinal) is var end and >= 0 ? line[..end] : line;
+
+        return told.IndexOf(Protected, StringComparison.Ordinal) is var at and >= 0 ? told[(at + Protected.Length)..] : told;
+    }
 
     private static RuleFinding? Named(ReadOnlySpan<char> text, FindingVerdict verdict) => Finding(text, verdict) ?? Unlisted(text, verdict);
 

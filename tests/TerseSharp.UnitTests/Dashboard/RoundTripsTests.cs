@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TerseSharp.Core;
 using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.UnitTests.Dashboard;
@@ -24,17 +25,37 @@ public sealed class RoundTripsTests
         Assert.Equal(expected, RoundTrips.Avoided(tool, Parsed(arguments), "done"));
 
     [Theory]
-    [InlineData("read_text", """{"paths":["a.md","b.md","c.md"]}""", "3 files\na.md\n1: x\nb.md\n1: x\nc.md\n1: x", 2)]
-    [InlineData("read_text", """{"paths":["a.md","b.md","c.md"]}""", "1/3 files\na.md\n1: x\nnext: paths=[\"b.md\",\"c.md\"]", 0)]
-    [InlineData("read_text", """{"paths":["a.md","b.md","c.md"]}""", "2/3 files\na.md\n1: x\nb.md\n1: x\nnext: startLine=2 (total=9)", 0)]
-    [InlineData("read_text", """{"path":"a.md","paths":["b.md","a.md"]}""", "2 files\na.md\n1: x\nb.md\n1: x", 1)]
-    [InlineData("read_text", """{"path":"a.md"}""", "1: x", 0)]
-    [InlineData("read_text", """{"path":"a.md","ranges":["1","9"]}""", "1: x\n9: y", 0)]
-    [InlineData("get_symbol_source", """{"symbolIds":["A.One","A.Two","A.Three"]}""", "3 symbols\nsrc/A.cs:1-2\nx\nsrc/A.cs:4-5\ny\nsrc/A.cs:7-8\nz", 0)]
-    [InlineData("get_symbol_source", """{"symbolIds":["A.One","B.Two","Nope"]}""", "2/3 symbols\nsrc/A.cs:1-2\nx\nsrc/B.cs:4-5\ny\nNOT_RESOLVED Nope", 1)]
+    [InlineData("read_text", """{"paths":["a.md","b.md"]}""", "2 files\na.md\n1: x\nb.md\n1: x", 0)]
     [InlineData("edit_text", """{"edits":[{"path":"a.md"},{"path":"b.md"},{"path":"c.md"}]}""", "a.md  changedLines=1\nb.md  changedLines=1\nREFUSED c.md: InvalidArgument - x", 1)]
+    [InlineData("edit_text", """{"path":"a.md","edits":[{},{},{},{}]}""", "a.md  changedLines=2\nFAILED edit 2  InvalidArgument: oldText matched 0 times\n  remedy: x\nFAILED edit 4  InvalidArgument: oldText matched 0 times", 1)]
+    [InlineData("edit_text", """{"path":"gone.md","edits":[{"path":"a.md"},{"path":"gone.md"},{},{"oldText":"x"}]}""", "a.md  changedLines=1  edits=1/1\nREFUSED gone.md: DocumentNotFound - x", 0)]
+    [InlineData("edit_text", """{"edits":[{"path":"a.md"},{"path":"a.md"},{"path":"a.md"},{"path":"gone.md"},{"path":"gone.md"}]}""", "a.md  changedLines=1  edits=3/3\nREFUSED gone.md: DocumentNotFound - x", 2)]
+    [InlineData("build", """{"projects":["A","B","C"]}""", "2/3 projects\nA\nbuild ok\nB\nERROR ProjectNotFound: no B\nC\nbuild ok", 1)]
     public void Avoided_CountsOnlyWhatTheAnswerHolds(string tool, string arguments, string answer, int expected) =>
         Assert.Equal(expected, RoundTrips.Avoided(tool, Parsed(arguments), answer));
+
+    [Theory]
+    [InlineData("edit_text", "{}", 2)]
+    [InlineData("edit_text", """{"edits":[{},{"oldText":"z"},{}]}""", 2)]
+    [InlineData("edit_text", """{"edits":[{"path":"new.md","newText":"x"}]}""", 3)]
+    [InlineData("write_text", """{"files":[{"path":"b.md","content":"x"},{"path":"d.md","content":"y"}]}""", 3)]
+    [InlineData("replace_symbol", """{"append":true,"symbolIds":["D","E"]}""", 4)]
+    [InlineData("replace_symbol", """{"symbolIds":["D","E","F"]}""", 2)]
+    public void Avoided_ByARetry_IsWhatItsTokenHeldAndWhatTheCallAdded(string tool, string arguments, int expected)
+    {
+        FileService.TextEdit[] edits = [new("a", "b", Path: "a.md"), new("c", "d", Path: "b.md"), new("e", "f", Path: "c.md")];
+        var held = new RejectedEdit("r1", string.Empty, tool, ["a.md", "b.md", "c.md"], [], [], null, [], Edits: tool is "edit_text" ? edits : null);
+
+        Assert.Equal(expected, RoundTrips.Avoided(tool, Parsed(arguments), "done", held));
+    }
+
+    [Theory]
+    [InlineData("a.md  changedLines=1\nREFUSED b.md: InvalidArgument - x; remedy: y", null)]
+    [InlineData("a.md  changedLines=1\nREFUSED c.md: InvalidArgument - x\nREFUSED C:\\b: c.md: PolicyViolation - the edit introduced 1", "PolicyViolation")]
+    [InlineData("REFUSED files[2] S.resx: OutOfWorkspace - x", "OutOfWorkspace")]
+    [InlineData("+REFUSED b.md: PolicyViolation - in a diff", null)]
+    [InlineData("REFUSED b.md: SomethingElse - x", null)]
+    public void Prevented_IsTheRefusalOfAPartThatLandedNothing(string answer, string? code) => Assert.Equal(code, RefusedParts.Prevented(answer));
 
     private static Dictionary<string, JsonElement> Parsed(string arguments) =>
         JsonElement.Parse(arguments).EnumerateObject().ToDictionary(static argument => argument.Name, static argument => argument.Value, StringComparer.Ordinal);

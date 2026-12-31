@@ -40,7 +40,7 @@ public sealed class UnchangedRun
             if (runs.Count >= MaxRemembered && !runs.ContainsKey(key))
                 runs.Clear();
 
-            runs[key] = new Seen(stamp, verdict, timestamp, took);
+            runs[key] = new Seen(stamp, verdict, timestamp, RunMeter.Worked(took));
         }
     }
 

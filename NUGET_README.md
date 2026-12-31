@@ -113,9 +113,10 @@ terse dashboard           # open it in your browser
 
 Pages: **Overview**, **Calls**, **Sessions**, **Repositories**, **Protection** and **Settings**. It listens on `localhost` only, and nothing is
 sent anywhere. It keeps up to 30 days, with the first 2,000 characters of each input and answer, which can hold source code;
-change both in Settings.
+change both in Settings. The ids that say which agent made a call stay twice as long.
 
-A call counts as a saving only when the built-in cost is known. Tokens and time saved are estimates: the token count is 4% off on
+A call counts as a saving only when the built-in cost is known, and a file once for each agent. Which agent made a call is known in
+Claude Code after `terse install --guard`; other file reads are left out, and the page says how many. Tokens and time saved are estimates: the token count is 4% off on
 average against a public tokenizer (`o200k_base`), and Claude's own count can differ by more. Each page explains its numbers.
 
 `terse dashboard disable` stops recording and `terse dashboard clear` deletes what was recorded. `--port` picks the port,

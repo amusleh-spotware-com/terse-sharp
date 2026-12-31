@@ -427,6 +427,8 @@ terse dashboard           # open it in your browser
 </p>
 
 It listens on `localhost` only, and nothing is ever sent anywhere. A call counts as a saving only when the built-in cost is known.
+A file counts once for each agent, and again after it changed or the conversation was compacted. Which agent made a call is known in
+Claude Code after `terse install --guard`; other file reads are left out, and the page says how many.
 Time saved counts two things: runs that were not repeated, and round trips that were not made.
 
 Tokens and time saved are estimates. The token count is 4% off on average, and at most 12% off for 95 of 100 texts, against a public
@@ -452,7 +454,7 @@ tokenizer (`o200k_base`). Claude's own tokenizer is not public, so its count can
 | `terse dashboard clear` | Deletes what was recorded. |
 
 Events live in `~/.terse/dashboard`, by default for 30 days and up to 64 MB, with the first 2,000 characters of each input and
-answer. That text can hold source code and secrets: set it to 0 in Settings to keep none of it. Policy findings always keep
+answer; the ids that say which agent made a call stay twice as long. That text can hold source code and secrets: set it to 0 in Settings to keep none of it. Policy findings always keep
 their file and message.
 
 </details>

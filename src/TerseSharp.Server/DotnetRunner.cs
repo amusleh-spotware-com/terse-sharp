@@ -415,7 +415,7 @@ public static partial class DotnetRunner
         var arguments = scope.Applied(["test", target, "-nodeReuse:false", "--nologo", "--list-tests"]);
         var run = await RunAsync(arguments, workspace.Root, timeout, cancellationToken).ConfigureAwait(false);
 
-        return new BuildRun(RenderTestNames(target, Metered(run), contains, workspace.Root), Locked(run));
+        return new BuildRun(RenderTestNames(target, Metered(run, target), contains, workspace.Root), Locked(run));
     }
 
     private static string QuietBuild(ProcessRun run, int warnings, string split) => string.Create(
@@ -713,7 +713,7 @@ public static partial class DotnetRunner
         if (restore && run.ExitCode is 0)
             Restored[workspace.Root] = RestoreInputStamp(workspace);
 
-        return Metered(run);
+        return Metered(run, target);
     }
 
     private static string Slot(string resultsDirectory, int index, int invocations)
@@ -789,7 +789,7 @@ public static partial class DotnetRunner
         if (Aborted(slot))
             ProcessLineage.Reap(run.Descendants);
 
-        return Metered(run);
+        return Metered(run, targets[index]);
     }
 
     private static async Task<(ProcessRun Run, List<string> Missing)> SequentialAsync(
@@ -1022,12 +1022,12 @@ public static partial class DotnetRunner
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        var merged = await ListedAsync(workspace, modules[0], timeout, cancellationToken).ConfigureAwait(false);
+        var merged = Metered(await ListedAsync(workspace, modules[0], timeout, cancellationToken).ConfigureAwait(false), target);
         var outputs = new List<string>(modules.Length) { merged.Output };
 
         for (var index = 1; index < modules.Length; index++)
         {
-            var run = await ListedAsync(workspace, modules[index], timeout, cancellationToken).ConfigureAwait(false);
+            var run = Metered(await ListedAsync(workspace, modules[index], timeout, cancellationToken).ConfigureAwait(false), target);
 
             outputs.Add(run.Output);
             merged = Merge(merged, run);
@@ -1036,12 +1036,12 @@ public static partial class DotnetRunner
         return new BuildRun(RenderTestNames(target, merged, TestNameList.Parse(outputs, contains), workspace.Root), Locked(merged));
     }
 
-    private static async Task<ProcessRun> ListedAsync(WorkspaceTarget workspace, string module, TimeSpan timeout, CancellationToken cancellationToken) =>
-        Metered(await RunAsync([module, "--list-tests"], workspace.Root, timeout, cancellationToken).ConfigureAwait(false));
+    private static Task<ProcessRun> ListedAsync(WorkspaceTarget workspace, string module, TimeSpan timeout, CancellationToken cancellationToken) =>
+        RunAsync([module, "--list-tests"], workspace.Root, timeout, cancellationToken);
 
-    private static ProcessRun Metered(ProcessRun run)
+    private static ProcessRun Metered(ProcessRun run, string target)
     {
-        ShellMeter.Add(run.Output, run.ExitCode is not 0);
+        ShellMeter.Add(run.Output, run.ExitCode is not 0, target);
 
         return run;
     }

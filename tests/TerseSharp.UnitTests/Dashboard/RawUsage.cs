@@ -34,11 +34,13 @@ internal sealed class RawUsage(IReadOnlyList<string> lines)
 
     public int Repositories => events.Select(static entry => Text(entry, "repository")).Distinct().Count();
 
-    public int Broken => Calls.Count(static call => Is(call, "outcome", "CompileRegression"));
+    public int Unattributed => Calls.Count(static call => call.TryGetProperty("unattributed", out var isUnknown) && isUnknown.GetBoolean());
 
-    public int RejectedEdits => Calls.Count(static call => Is(call, "outcome", "PolicyViolation"));
+    public int Broken => Calls.Count(static call => IsStoppedBy(call, "CompileRegression"));
 
-    public int Unsafe => Calls.Count(static call => UnsafeCalls.Contains(Text(call, "outcome")));
+    public int RejectedEdits => Calls.Count(static call => IsStoppedBy(call, "PolicyViolation"));
+
+    public int Unsafe => Calls.Count(static call => Array.Exists(UnsafeCalls, code => IsStoppedBy(call, code)));
 
     public int Warnings => Findings.Where(static finding => Is(finding, "verdict", "Warned")).Sum(Count);
 
@@ -62,6 +64,12 @@ internal sealed class RawUsage(IReadOnlyList<string> lines)
     }
 
     public static string Text(JsonElement entry, string name) => entry.GetProperty(name).GetString() ?? string.Empty;
+
+    private static string? Refusal(JsonElement call) => Is(call, "outcome", "ok") ? RefusedPart(call) : Text(call, "outcome");
+
+    private static string? RefusedPart(JsonElement call) => call.TryGetProperty("refusedPart", out var part) ? part.GetString() : null;
+
+    private static bool IsStoppedBy(JsonElement call, string code) => string.Equals(Refusal(call), code, StringComparison.Ordinal) && !call.TryGetProperty("preview", out _);
 
     private static bool Is(JsonElement entry, string name, string value) => string.Equals(Text(entry, name), value, StringComparison.Ordinal);
 

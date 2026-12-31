@@ -50,7 +50,7 @@ public sealed class TimeTests(DashboardBrowser browser)
 
         await card.GetByTestId("time-method").Locator("summary").ClickAsync();
         await Expect(card.GetByTestId("time-method").Locator("p")).ToBeVisibleAsync();
-        await Expect(card.GetByTestId("time-method")).ToContainTextAsync("one model turn, taken as 6 s");
+        await Expect(card.GetByTestId("time-method")).ToContainTextAsync("one model turn; a file that the agent had read already needed no call, so reading it again takes one off. A turn is taken as 6 s");
         await Expect(card.GetByTestId("time-method")).ToContainTextAsync("Whether one call is faster than a built-in tool is not known, so it is not counted.");
 
         await card.GetByTestId("bar").First.ClickAsync();

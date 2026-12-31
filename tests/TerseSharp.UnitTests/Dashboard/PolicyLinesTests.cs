@@ -52,6 +52,20 @@ public sealed class PolicyLinesTests
     public void Read_OfAnythingElse_IsEmpty(string answer) => Assert.Empty(PolicyLines.Read(answer));
 
     [Fact]
+    public void Read_OfABatchThatLandedInPart_ReturnsWhatPolicyRefused_AndNothingAfterAnotherRefusal()
+    {
+        var error = Errors.PolicyViolation(new([Injection], [], false, false));
+        var answer = $"a.resx  changedLines=1\nREFUSED files[1] b.resx: PolicyViolation - {error.Message}; remedy: {error.Remedy}\nREFUSED c.resx: InvalidArgument - x\n{Comment.Id}  src/A.cs:3  A.Go  has a comment\nREFUSED d.g.cs: PolicyViolation - nothing was written: TERSE173  d.g.cs:1  <file>  run the generator; remedy: y";
+
+        Assert.Equal(
+            [
+                new RuleFinding(Injection.Id, FindingVerdict.Rejected, 1, "src/B.cs:7", "B.Pay  4 operands exceeds 3"),
+                new RuleFinding("TERSE173", FindingVerdict.Rejected, 1, "d.g.cs:1", "<file>  run the generator"),
+            ],
+            PolicyLines.Read(answer));
+    }
+
+    [Fact]
     public void Read_OfAProtectedFile_NamesTheRuleAfterTheRefusal() => Assert.Equal(
         [new RuleFinding("TERSE173", FindingVerdict.Rejected, 1, "src/A.g.cs:1", "<file>  run the generator")],
         PolicyLines.Read("ERROR PolicyViolation: nothing was written: TERSE173  src/A.g.cs:1  <file>  run the generator\nremedy: x"));

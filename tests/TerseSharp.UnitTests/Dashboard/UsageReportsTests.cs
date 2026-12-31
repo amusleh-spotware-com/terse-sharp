@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TerseSharp.Dashboard.Contracts;
 using TerseSharp.Server.Dashboard;
 
@@ -52,6 +53,54 @@ public sealed class UsageReportsTests
 
         Assert.Equal(new TokenFlow(130 + 101, 190 + 200, 900 + 1_000, 190 + 200), totals.Tokens);
     }
+
+    [Fact]
+    public void Prevented_CountsARefusedPartOfALandedBatch_ButNoPreview()
+    {
+        CallEvent[] calls =
+        [
+            Call(Now) with { Outcome = "CompileRegression" },
+            Call(Now) with { Outcome = "CompileRegression", Preview = true },
+            Call(Now) with { RefusedPart = "PolicyViolation" },
+            Call(Now) with { Outcome = "AmbiguousSymbol", Preview = true },
+            Call(Now) with { Outcome = "AmbiguousSymbol" },
+            Call(Now) with { Outcome = "Timeout" },
+            Call(Now),
+        ];
+        var totals = UsageReports.Overview(Snapshot(calls), Query(1)).Current;
+
+        Assert.Equal((1, 1, 1, 3), (totals.Protection.BrokenEdits, totals.Protection.PolicyRejections, totals.Protection.RefusedGuesses, totals.Protection.Prevented));
+        Assert.Equal(5, totals.Errors);
+        Assert.Equal(3, UsageReports.Calls(Snapshot(calls), Query(1), new(string.Empty, UsageReports.Prevented, string.Empty, 0, 10)).Total);
+    }
+
+    [Fact]
+    public void Target_OfACall_IsTheCheckoutItNames_ElseTheWorkspaceThatAnswered()
+    {
+        var root = Directory.CreateTempSubdirectory("terse-target").FullName;
+
+        try
+        {
+            var (shop, ledger, loose) = (Path.Combine(root, "shop"), Path.Combine(root, "ledger"), Path.Combine(root, "loose"));
+
+            Directory.CreateDirectory(Path.Combine(ledger, ".git"));
+
+            Assert.Equal(shop, Target(new { path = "a.cs" }, shop));
+            Assert.Equal(shop, Target(new { path = Path.Combine(shop, "a.cs") }, shop));
+            Assert.Equal(Path.Combine(ledger, "a.cs"), Target(new { path = Path.Combine(ledger, "a.cs") }, shop));
+            Assert.Equal(Path.Combine(ledger, "b.cs"), Target(new { paths = (string[])["a.cs", Path.Combine(ledger, "b.cs")] }, shop));
+            Assert.Equal(Path.Combine(ledger, "c.md"), Target(new { edits = (object[])[new { path = Path.Combine(ledger, "c.md") }] }, shop));
+            Assert.Equal(ledger, Target(new { root = ledger, path = "a.cs" }, shop));
+            Assert.Equal(shop, Target(new { path = Path.Combine(loose, "a.log") }, shop));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string Target(object arguments, string answering) =>
+        CallTarget.Directory(JsonSerializer.SerializeToElement(arguments).EnumerateObject().ToDictionary(static argument => argument.Name, static argument => argument.Value, StringComparer.Ordinal), answering);
 
     [Fact]
     public async Task Identity_OfALinkedWorktreeOrASubfolder_IsTheMainCheckout()

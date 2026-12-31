@@ -84,10 +84,10 @@ public sealed class SettingsTests(DashboardBrowser browser)
 
         old.LastWriteTimeUtc = site.Home.Now.UtcDateTime.AddDays(-10);
         await site.OpenAsync("settings");
-        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await Expect(site.Find("files")).ToHaveTextAsync("12");
         await site.Find("keep-days").FillAsync("5");
         await site.Find("save").ClickAsync();
-        await Expect(site.Find("files")).ToHaveTextAsync("10");
+        await Expect(site.Find("files")).ToHaveTextAsync("11");
     }
 
     [Fact]
@@ -96,13 +96,13 @@ public sealed class SettingsTests(DashboardBrowser browser)
         await using var site = await (await StartAsync(browser)).OpenAsync("settings");
 
         await Expect(site.Find("card-storage").GetByTestId("folder")).ToHaveTextAsync(DashboardFolder.Root(site.Home.Path));
-        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await Expect(site.Find("files")).ToHaveTextAsync("12");
         await site.Find("clear-all").ClickAsync();
         await site.Find("clear-all-no").ClickAsync();
-        await Expect(site.Find("files")).ToHaveTextAsync("11");
+        await Expect(site.Find("files")).ToHaveTextAsync("12");
         await site.Find("clear-all").ClickAsync();
         await site.Find("clear-all-yes").ClickAsync();
-        await Expect(site.Find("told")).ToHaveTextAsync("Deleted 11 files");
+        await Expect(site.Find("told")).ToHaveTextAsync("Deleted 12 files");
         await Expect(site.Find("files")).ToHaveTextAsync("0");
         Assert.Empty(EventStorage.Files(site.Home.Path));
         Assert.True((await site.Home.SettingsAsync()).Enabled);

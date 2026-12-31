@@ -134,7 +134,7 @@ internal sealed class UsageIndex(string home) : IDisposable
 
     private UsageSnapshot Combined(long version) => new(
         version,
-        [.. files.Values.SelectMany(static file => file.Calls).OrderBy(static entry => entry.Call.At)],
+        AgentLedger.Settled([.. files.Values.SelectMany(static file => file.Calls).OrderBy(static entry => entry.Call.At)], [.. files.Values.SelectMany(static file => file.Agents)], new(lastCleared, TimeSpan.Zero)),
         [.. files.Values.SelectMany(static file => file.Blocks).OrderBy(static block => block.At)])
     {
         Unreadable = files.Values.Sum(static file => file.Unreadable),

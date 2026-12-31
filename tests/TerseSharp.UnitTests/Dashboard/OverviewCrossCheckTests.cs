@@ -19,7 +19,7 @@ public sealed class OverviewCrossCheckTests : IAsyncLifetime
     {
         using var index = new UsageIndex(home);
 
-        raw = new(await new GeneratedUsage(home).WrittenAsync(TestContext.Current.CancellationToken));
+        raw = new(RawLedger.Settled(await new GeneratedUsage(home).WrittenAsync(TestContext.Current.CancellationToken)));
         all = await index.RefreshedAsync(TestContext.Current.CancellationToken);
     }
 
@@ -133,6 +133,17 @@ public sealed class OverviewCrossCheckTests : IAsyncLifetime
         Assert.Equal(total.Current.Protection.PolicyWarnings, rows.Sum(static row => row.Warned));
     }
 
+    [Fact]
+    public void GeneratedCalls_HoldEveryWayAReadIsSettled()
+    {
+        CallEvent[] reads = [.. all.Calls.Select(static entry => entry.Call).Where(static call => !call.Files.IsEmpty)];
+
+        Assert.True(raw.Unattributed > 40);
+        Assert.Contains(reads, static call => call is { BaselineTokens: 0, RoundTrips: -1 });
+        Assert.Contains(reads, static call => call is { BaselineTokens: > 0, RoundTrips: > 0 });
+        Assert.Contains(reads, static call => call is { Partial: false, BaselineTokens: > 0 } && call.Files.Any(static file => file.Clipped) && call.Files.Any(static file => !file.Clipped));
+    }
+
     private static CallFilter Everything { get; } = new(string.Empty, string.Empty, string.Empty, 0, 0);
 
     private static UsageQuery Query(int days) => new(days, null, null, GeneratedUsage.Now, BerlinTime.Zone) { SecondsPerTurn = SecondsPerTurn };
@@ -143,6 +154,7 @@ public sealed class OverviewCrossCheckTests : IAsyncLifetime
     {
         Assert.Equal((stored.Calls.Length, stored.Errors, stored.MeasuredCalls), (totals.Calls, totals.Errors, totals.MeasuredCalls));
         Assert.Equal(new TokenFlow(stored.Input, stored.Output, stored.Baseline, stored.Measured), totals.Tokens);
+        Assert.Equal(stored.Unattributed, totals.UnattributedCalls);
         Assert.Equal((stored.Sessions, stored.Repositories), (totals.Sessions, totals.Repositories));
         Assert.Equal(new Speed(stored.Within(0.5), stored.Within(0.95)), totals.Speed);
         Assert.Equal(new Protection(stored.Broken, stored.RejectedEdits, stored.Warnings, stored.SecurityFindings, stored.Blocks.Length) { RefusedGuesses = stored.Unsafe }, totals.Protection);

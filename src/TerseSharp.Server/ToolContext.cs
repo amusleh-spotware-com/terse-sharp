@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -94,7 +95,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
                 return resolved.Error!.Render();
 
             using var lease = resolved.Value!;
-            var holder = ActiveRuns.Holding(lease.Workspace.SolutionPath);
+            var holder = Holder(lease.Workspace);
 
             lease.Workspace.MarkRead();
 
@@ -141,7 +142,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
                 return resolved.Error!.Render();
 
             using var lease = resolved.Value!;
-            var holder = ActiveRuns.Holding(lease.Workspace.SolutionPath);
+            var holder = Holder(lease.Workspace);
 
             lease.Workspace.MarkRead();
             var answer = semantic
@@ -168,7 +169,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
                 return resolved.Error!.Render();
 
             using var lease = resolved.Value!;
-            var holder = ActiveRuns.Holding(lease.Workspace.SolutionPath);
+            var holder = Holder(lease.Workspace);
 
             lease.Workspace.MarkRead();
 
@@ -192,7 +193,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
                 return resolved.Error!.Render();
 
             using var lease = resolved.Value!;
-            var holder = ActiveRuns.Holding(lease.Workspace.SolutionPath);
+            var holder = Holder(lease.Workspace);
 
             lease.Workspace.MarkRead();
             var answer = await action(lease.Workspace).ConfigureAwait(false);
@@ -200,6 +201,13 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
             return Queued(Noted(housed, lease.Note), marks.Phases(Stopwatch.GetTimestamp()), holder);
         }).ConfigureAwait(false);
+    }
+
+    private static ActiveRun? Holder(LoadedWorkspace answering)
+    {
+        RootMeter.Answered(answering.Root);
+
+        return ActiveRuns.Holding(answering.SolutionPath);
     }
 
     private string? HousedBy(string? workspace, string? pathHint, LoadedWorkspace chosen) =>
@@ -276,6 +284,8 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
         using var lease = synced.Value!;
 
+        RootMeter.Answered(lease.Workspace.Root);
+
         return Result.Ok(Described(lease.Workspace, changed: true, tests) with { Note = lease.Note });
     }
 
@@ -287,6 +297,8 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
             return Result.Fail<WorkspaceTarget>(resolved.Error!);
 
         using var lease = resolved.Value!;
+
+        RootMeter.Answered(lease.Workspace.Root);
 
         return Result.Ok(Described(lease.Workspace, changed, tests) with { Note = lease.Note });
     }
@@ -577,7 +589,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var waited = !ActiveRuns.TryEnter(target.SolutionPath, spawns, detail ?? string.Empty, out _, stop);
 
-        if (waited && await ActiveRuns.EnterAsync(target.SolutionPath, spawns, detail ?? string.Empty, stop, wait, cancellationToken).ConfigureAwait(false) is { } holder)
+        if (waited && await RunMeter.WaitedAsync(ActiveRuns.EnterAsync(target.SolutionPath, spawns, detail ?? string.Empty, stop, wait, cancellationToken)).ConfigureAwait(false) is { } holder)
             return Errors.RunInFlight(spawns, holder, wait).Render();
 
         try
@@ -672,10 +684,17 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
 
     private const double QueuedNoteMilliseconds = 2000;
 
-    internal static string Queued(string answer, QueuedPhases phases, ActiveRun? holder) =>
-            holder is not { } run || phases.QueuedMs < QueuedNoteMilliseconds || answer.StartsWith("ERROR", StringComparison.Ordinal)
-                ? answer
-                : TrailingToken.Appended(answer, QueuedNote(phases, run));
+    internal static string Queued(string answer, QueuedPhases phases, ActiveRun? holder)
+    {
+        if (holder is not { } run)
+            return answer;
+
+        RunMeter.Waited(TimeSpan.FromMilliseconds(phases.QueuedMs));
+
+        return phases.QueuedMs < QueuedNoteMilliseconds || answer.StartsWith("ERROR", StringComparison.Ordinal)
+            ? answer
+            : TrailingToken.Appended(answer, QueuedNote(phases, run));
+    }
 
 
     private const string QueuedLine = "\nNOTE queued ";
@@ -740,7 +759,7 @@ public sealed class ToolContext(WorkspaceRegistry registry, bool readOnly, ToolS
                 return resolved.Error!.Render();
 
             using var lease = resolved.Value!;
-            var holder = ActiveRuns.Holding(lease.Workspace.SolutionPath);
+            var holder = Holder(lease.Workspace);
 
             lease.Workspace.MarkRead();
 

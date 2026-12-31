@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json.Nodes;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -76,18 +77,19 @@ public static class FolderRules
 
     private static Task<Answer?> AnswerAsync(FolderRuleHook hook, string home, CancellationToken cancellationToken) => hook switch
     {
-        { Event: "SessionStart" } => Forgotten(hook, home),
+        { Event: "SessionStart" } => ForgottenAsync(hook, home, cancellationToken),
         { Event: "PreToolUse", Tool: { } tool, DryRun: false } when Writers.Contains(tool) => AnsweredAsync(hook, home, hook.Previews ? Converting(hook) : Denial, cancellationToken),
         { Event: "PostToolUse", Tool: { } tool } when ListingTools.Contains(tool) => Task.FromResult(Pointed(hook, home)),
         { Event: "PostToolUse", Tool: not null } => AnsweredAsync(hook, home, Injection, cancellationToken),
         _ => Task.FromResult<Answer?>(null),
     };
 
-    private static Task<Answer?> Forgotten(FolderRuleHook hook, string home)
+    private static async Task<Answer?> ForgottenAsync(FolderRuleHook hook, string home, CancellationToken cancellationToken)
     {
         new FolderRuleLedger(home, hook.Session).Forget();
+        await AgentRecorder.RecordAsync(home, hook.Payload.ToJsonString(), cancellationToken).ConfigureAwait(false);
 
-        return Task.FromResult<Answer?>(null);
+        return null;
     }
 
     private static async Task<Answer?> AnsweredAsync(FolderRuleHook hook, string home, Reply reply, CancellationToken cancellationToken)

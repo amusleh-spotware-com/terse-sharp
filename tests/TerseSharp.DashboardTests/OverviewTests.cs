@@ -17,7 +17,7 @@ public sealed class OverviewTests(DashboardBrowser browser)
         await site.Find("method").Locator("summary").ClickAsync();
         await Expect(site.Find("method").Locator("p").First).ToBeVisibleAsync();
         await Expect(site.Find("method")).ToContainTextAsync("Tokens are an estimate");
-        await Expect(site.Find("method")).ToContainTextAsync("each file once per session, at most 25,000 tokens");
+        await Expect(site.Find("method")).ToContainTextAsync("at most 25,000 tokens, counted once for each agent and again after the file changed or the conversation was compacted");
     }
 
     [Theory]
@@ -212,7 +212,7 @@ public sealed class OverviewTests(DashboardBrowser browser)
     [Fact]
     public async Task Loss_IsSaidAsALoss_InTheHeadlineAndAmongTheTools()
     {
-        await using var site = await (await StartAsync(browser, static home => home.AppendAsync(home.Call(home.Shop, DashboardHome.FirstSession, "read_text", 4, 400, 1) with { BaselineCharacters = 0 }))).OpenAsync();
+        await using var site = await (await StartAsync(browser, static home => home.AppendAsync(home.Call(home.Shop, DashboardHome.FirstSession, "run_tests", 4, 400, 1) with { BaselineCharacters = 0 }))).OpenAsync();
 
         await Expect(site.Find("saved")).ToHaveTextAsync("-100");
         await Expect(site.Find("hero")).ToContainTextAsync("100 tokens more than the built-in tools would have printed, over 1 measured call of 1");
@@ -235,6 +235,44 @@ public sealed class OverviewTests(DashboardBrowser browser)
         await definitions.Locator("summary").ClickAsync();
         await Expect(definitions.Locator("dt").Filter(new() { HasText = figure }).First).ToBeVisibleAsync();
         await Expect(definitions).ToContainTextAsync(meaning);
+    }
+
+    [Fact]
+    public async Task SeveralAgentsOnOneServer_AreEachCreditedForTheirOwnRead_AndAnUnknownOneIsLeftOut()
+    {
+        await using var site = await (await StartAsync(browser, static async home =>
+        {
+            var read = home.Call(home.Shop, DashboardHome.FirstSession, "read_text", 4, 400, 5) with { Files = DashboardHome.Sources(1, 1_000) };
+
+            await home.AppendAsync(read with { CallId = "first" });
+            await home.AppendAsync(read with { CallId = "second", At = home.Now.AddMinutes(-4) });
+            await home.AppendAsync(read with { CallId = "again", At = home.Now.AddMinutes(-3) });
+            await home.AppendAsync(read with { CallId = "nobody", At = home.Now.AddMinutes(-2) });
+            await home.AppendAsync(home.Agent("first", "again"));
+            await home.AppendAsync(home.Agent("second") with { Agent = "helper" });
+        })).OpenAsync();
+
+        await Expect(site.Find("saved")).ToHaveTextAsync("1,700");
+        await Expect(site.Find("hero")).ToContainTextAsync("over 3 measured calls of 4");
+        await Expect(site.Find("unattributed")).ToContainTextAsync("1 read is left out");
+        await Expect(site.Find("tile-time")).ToContainTextAsync("-1 round trips not made");
+        await Expect(site.Tile("tile-time")).ToHaveTextAsync("-6 s");
+
+        await site.Find("nav-calls").ClickAsync();
+        await Expect(site.Find("call")).ToHaveCountAsync(4);
+        await site.Find("call").Nth(1).ClickAsync();
+        await Expect(site.Find("baseline")).ToHaveTextAsync("0, saved -100");
+    }
+
+    [Fact]
+    public async Task CallsStoredBeforeAgentsWereKnown_AreNotMeasured_InsteadOfShowingALoss()
+    {
+        await using var site = await (await StartAsync(browser, static home => home.AppendAsync(home.Call(home.Shop, DashboardHome.FirstSession, "read_text", 4, 400, 1) with { BaselineCharacters = 0, BaselineTokens = 0, RoundTrips = 5 }))).OpenAsync();
+
+        await Expect(site.Find("saved")).ToHaveTextAsync("0");
+        await Expect(site.Find("hero")).ToContainTextAsync("No call in this period has a built-in cost to compare with.");
+        await Expect(site.Tile("tile-time")).ToHaveTextAsync("0 s");
+        await Expect(site.Find("unattributed")).ToHaveCountAsync(0);
     }
 
     [Fact]

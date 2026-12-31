@@ -52,7 +52,7 @@ public static class Definitions
         new("Length", "From the first to the last call in this period, not since the server started."),
         Failed,
         Prevented with { Meaning = "Edits rolled back or rejected and unsafe calls refused. Blocked built-in tools are counted per repository, not per session." },
-        new("Tool list", "An estimate of what the tool descriptions cost if the client loads them all. It is not taken off the saved figure, because many clients load only the tools they use."),
+        new("Tool list", "An estimate of what the tool descriptions cost one agent if its client loads them all. It is not taken off the saved figure, because many clients load only the tools they use."),
     ];
 
     public static IReadOnlyList<Definition> Repositories { get; } =

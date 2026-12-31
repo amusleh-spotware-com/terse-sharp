@@ -11,6 +11,7 @@ namespace TerseSharp.Server.Dashboard;
 internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, TimeProvider clock)
 {
     private const int CallsBetweenLimits = 100;
+    private const string CallId = "claudecode/toolUseId";
 
     private static readonly string Writer = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
     private static readonly FrozenSet<string> Writers = ToolGroups.Declaring("dryRun");
@@ -18,7 +19,6 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
     private static readonly JsonSerializerOptions AsSent = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly SettingsWatch settings = new(home);
-    private readonly SavingsLedger savings = new();
     private readonly string session = SessionOf(ServerPresence.Current());
 
     private int appended;
@@ -39,14 +39,17 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
         var sent = Sent(request.Params?.Arguments);
         var shell = ShellMeter.Begin();
         var run = RunMeter.Begin();
+        var root = RootMeter.Begin();
         var started = clock.GetTimestamp();
         var result = await next(request, cancellationToken).ConfigureAwait(false);
         var served = new Served(CallOutcome.Tool(request.Params?.Name), request.Params?.Arguments ?? NoArguments, Answered(result), clock.GetElapsedTime(started))
         {
             Client = request.Server.ClientInfo?.Name ?? CallOutcome.UnknownTool,
             Sent = sent,
-            Shown = shell.Shown,
+            Shell = shell,
             RepeatedRun = run.Answered,
+            CallId = BatchNudge.Text(request.Params?.Meta?[CallId]),
+            Answering = root.Answering,
         };
 
         await KeptAsync(served, current, cancellationToken).ConfigureAwait(false);
@@ -94,12 +97,13 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
 
     private async Task<CallEvent> DescribedAsync(Served served, DashboardSettings current, CancellationToken cancellationToken)
     {
-        var root = Root(served.Arguments);
+        var root = served.Answering ?? Root(served.Arguments);
         var outcome = CallOutcome.Parse(served.Answer);
-        var landed = outcome is CallOutcome.Succeeded;
         var preview = IsPreview(served.Arguments);
-        var baseline = landed ? await BaselineAsync(served, root, cancellationToken).ConfigureAwait(false) : null;
-        var repository = await RepositoryIdentity.FindAsync(root, cancellationToken).ConfigureAwait(false);
+        var isLanded = outcome is CallOutcome.Succeeded && !preview;
+        var baseline = outcome is CallOutcome.Succeeded ? Printed(served) : null;
+        var reads = outcome is CallOutcome.Succeeded ? await SavingsLedger.ReadAsync(served.Tool, served.Arguments, served.Answer, root, cancellationToken).ConfigureAwait(false) : FileReads.None;
+        var repository = await RepositoryIdentity.FindAsync(outcome is nameof(TerseErrorCode.OutOfWorkspace) ? root : CallTarget.Directory(served.Arguments, root), cancellationToken).ConfigureAwait(false);
 
         return new(clock.GetUtcNow(), repository, session, served.Tool, outcome)
         {
@@ -114,16 +118,22 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
             BaselineTokens = baseline?.Tokens,
             SurfaceTokens = AdvertisedCost.SurfaceTokens(),
             RepeatedRunMilliseconds = served.RepeatedRun is { } took ? Whole(took) : null,
-            RoundTrips = landed && !preview ? RoundTrips.Avoided(served.Tool, served.Arguments, served.Answer) : 0,
+            RoundTrips = isLanded ? RoundTrips.Avoided(served.Tool, served.Arguments, served.Answer, Held(served.Arguments)) : 0,
+            CallId = served.CallId,
+            Files = reads.Files,
+            Partial = reads.Partial,
+            Preview = preview,
+            RefusedPart = isLanded && Writers.Contains(served.Tool) ? RefusedParts.Prevented(served.Answer) : null,
             Findings = Writers.Contains(served.Tool) && !preview ? PolicyLines.Read(served.Answer) : [],
             Arguments = Clipped(served.Sent, current.CapturedCharacters),
             Answer = Clipped(served.Answer, current.CapturedCharacters),
         };
     }
 
-    private async Task<TextSize?> BaselineAsync(Served served, string root, CancellationToken cancellationToken) =>
-        SavingsLedger.Printed(served.Tool, served.Shown)
-            ?? await savings.BaselineAsync(served.Tool, served.Arguments, served.Answer, root, cancellationToken).ConfigureAwait(false);
+    private static TextSize? Printed(Served served) =>
+        SavingsLedger.Printed(served.Tool, served.Shell.Shown(RoundTrips.TakesSeveralCommands(served.Tool, served.Arguments)));
+
+    private static RejectedEdit? Held(IDictionary<string, JsonElement> arguments) => Text(arguments, "retryWith") is { Length: > 0 } token ? RejectedEdits.Recall(token) : null;
 
     private static long Whole(TimeSpan time) => (long)Math.Round(time.TotalMilliseconds, MidpointRounding.AwayFromZero);
 
@@ -153,8 +163,12 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
 
         public required string Sent { get; init; }
 
-        public required TextSize? Shown { get; init; }
+        public required ShellMeter Shell { get; init; }
 
         public required TimeSpan? RepeatedRun { get; init; }
+
+        public required string? CallId { get; init; }
+
+        public required string? Answering { get; init; }
     }
 }

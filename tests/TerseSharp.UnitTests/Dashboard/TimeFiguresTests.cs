@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TerseSharp.Core;
 using TerseSharp.Dashboard.Charts;
 using TerseSharp.Dashboard.Contracts;
 using TerseSharp.Server;
@@ -75,6 +76,32 @@ public sealed class TimeFiguresTests
             Assert.NotNull(verbatim ? runs.Verbatim("build", "key", "stamp", Stopwatch.Frequency) : runs.Replay("build", "key", "stamp", Stopwatch.Frequency));
             Assert.Equal(TimeSpan.FromSeconds(42), meter.Answered);
         }
+    }
+
+    [Fact]
+    public async Task RememberedRun_IsTheTimeItWorked_WithoutTheTimeItWaitedForAnother()
+    {
+        const string Solution = "/work/shop/waiting.slnx";
+
+        using var stop = new CancellationTokenSource();
+        var runs = new UnchangedRun();
+        var target = new WorkspaceTarget(Solution, "/work/shop", []);
+        var meter = RunMeter.Begin();
+        var started = Stopwatch.GetTimestamp();
+
+        Assert.True(ActiveRuns.TryEnter(Solution, "build", string.Empty, out _, stop));
+
+        var queued = ToolContext.SpawnedAsync(target, "build", null, static (_, _) => Task.FromResult("build ok"), TimeSpan.FromMinutes(1), null, TestContext.Current.CancellationToken);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(400), TestContext.Current.CancellationToken);
+        ActiveRuns.Leave(Solution);
+        Assert.Equal("build ok", await queued);
+
+        var took = Stopwatch.GetElapsedTime(started);
+
+        runs.Remember("key", "stamp", "build ok", 0, took);
+        Assert.NotNull(runs.Replay("build", "key", "stamp", Stopwatch.Frequency));
+        Assert.InRange(meter.Answered ?? took, TimeSpan.Zero, took - TimeSpan.FromMilliseconds(350));
     }
 
     [Theory]

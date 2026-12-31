@@ -1,3 +1,4 @@
+using System.Globalization;
 using TerseSharp.Dashboard.Contracts;
 using TerseSharp.Server.Dashboard;
 
@@ -88,6 +89,62 @@ public sealed class EventStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Limited_GivesTheIdsOfAgentsAnEighthOfTheSize_AndTheRestToTheCalls()
+    {
+        var agents = RepositoryIdentity.Key(AgentEvent.Shared);
+
+        await StoredAsync("older-ids", days: 4, kilobytes: 5_000, agents);
+        await StoredAsync("ids", days: 3, kilobytes: 100, agents);
+        await StoredAsync("newest-ids", days: 1, kilobytes: 20, agents);
+        await StoredAsync("oldest", days: 5, kilobytes: 200);
+        await StoredAsync("older", days: 2, kilobytes: 400);
+        await StoredAsync("newest", days: 1, kilobytes: 400);
+
+        EventStorage.Limited(home, Settings, Now);
+
+        Assert.Equal(["ids.jsonl", "newest-ids.jsonl", "newest.jsonl", "older.jsonl"], EventStorage.Files(home).Select(static file => file.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Limited_KeepsWhoMadeTheDeletedCalls_SoThatTheirNextReadIsNotTakenForAFirst()
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var today = now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        CallEvent[] calls = [Read(now.AddDays(-9), "old"), Read(now, "new")];
+
+        foreach (var call in calls)
+        {
+            Assert.True(await EventLog.AppendAsync(home, call, "server", TestContext.Current.CancellationToken));
+            Assert.True(await EventLog.AppendAsync(home, new AgentEvent(call.At, AgentEvent.Shared, "conversation") { Calls = [call.CallId ?? string.Empty] }, EventLog.BlockWriter, TestContext.Current.CancellationToken));
+        }
+
+        foreach (var file in EventStorage.Files(home).Where(file => !file.Name.StartsWith(today, StringComparison.Ordinal)))
+            file.LastWriteTimeUtc = now.UtcDateTime.AddDays(-9);
+
+        using var index = new UsageIndex(home);
+
+        Assert.Equal([1_000, 0], (await index.RefreshedAsync(TestContext.Current.CancellationToken)).Calls.Select(static entry => entry.Call.BaselineTokens));
+        Assert.Equal(1, EventStorage.Limited(home, DashboardSettings.Default with { Days = 5 }, now).Deleted);
+
+        var left = Assert.Single((await index.RefreshedAsync(TestContext.Current.CancellationToken)).Calls);
+
+        Assert.True(left.Unattributed);
+        Assert.Null(left.Call.BaselineTokens);
+        Assert.Equal(1, EventStorage.Limited(home, DashboardSettings.Default with { Days = 4 }, now).Deleted);
+    }
+
+    private static CallEvent Read(DateTimeOffset at, string id) => new(at, "/work/shop", "server", "read_text", "ok")
+    {
+        Client = "c",
+        Version = "1",
+        Milliseconds = 1,
+        InputCharacters = 4,
+        OutputCharacters = 4,
+        CallId = id,
+        Files = [new("file", 4_000, 1_000)],
+    };
+
+    [Fact]
     public async Task Settings_ThatCannotBeRead_AreOff()
     {
         await SettingsFile.WriteAsync(home, Settings, TestContext.Current.CancellationToken);
@@ -137,9 +194,9 @@ public sealed class EventStorageTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, new DirectoryInfo(DashboardFolder.Root(home)).UnixFileMode);
     }
 
-    private async Task StoredAsync(string name, int days, int kilobytes)
+    private async Task StoredAsync(string name, int days, int kilobytes, string key = "repo")
     {
-        var folder = Directory.CreateDirectory(Path.Combine(DashboardFolder.Events(home), "repo"));
+        var folder = Directory.CreateDirectory(Path.Combine(DashboardFolder.Events(home), key));
         var path = Path.Combine(folder.FullName, name + ".jsonl");
 
         await File.WriteAllBytesAsync(path, new byte[kilobytes * 1024], TestContext.Current.CancellationToken);

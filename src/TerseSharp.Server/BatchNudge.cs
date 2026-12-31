@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TerseSharp.Server.Dashboard;
 
 namespace TerseSharp.Server;
 
@@ -38,6 +39,7 @@ public static class BatchNudge
         var payload = await input.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
         FolderRules.Settle(payload, home);
+        await AgentRecorder.RecordAsync(home, payload, cancellationToken).ConfigureAwait(false);
 
         var root = Root(payload);
         var steer = root is null ? null : await BatchContext.SteerAsync(home, root, cancellationToken).ConfigureAwait(false);

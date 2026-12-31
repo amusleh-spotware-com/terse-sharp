@@ -21,6 +21,8 @@ internal static class RepositoryIdentity
             : await LinkedWorktree.MainCheckoutAsync(checkout, cancellationToken).ConfigureAwait(false) ?? checkout;
     }
 
+    public static bool IsInCheckout(string path) => Checkout(new DirectoryInfo(path)) is not null;
+
     public static string Key(string repository) => Keys.GetOrAdd(repository, static named => string.Concat(Safe(Name(Folded(named))), "-", Hash(named)));
 
     public static string Name(string repository) => Path.GetFileName(Path.TrimEndingDirectorySeparator(repository)) is { Length: > 0 } name

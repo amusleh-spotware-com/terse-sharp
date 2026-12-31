@@ -19,6 +19,9 @@ public static class HeldEdits
         return HeldSlots.Stray(held.Count, passed, slots) is { } stray ? Refused(stray) : Countable(Merged(held, passed, slots));
     }
 
+    public static IEnumerable<FileService.TextEdit> Landing(string root, IReadOnlyList<FileService.TextEdit> held, IReadOnlyList<FileService.TextEdit> passed) =>
+        held.Concat(passed.Zip(HeldSlots.Matched(root, held, passed)).Where(static pair => pair.Second < 0).Select(static pair => pair.First));
+
     private static Result<FileService.TextEdit[]> Countable(FileService.TextEdit[] edits) =>
         Array.FindIndex(edits, edit => edit.Occurrence is Recount) is var stale and >= 0
             ? Refused(string.Create(CultureInfo.InvariantCulture, $"held edit {stale + 1} picked its match with an occurrence= counted before the other edits landed"))

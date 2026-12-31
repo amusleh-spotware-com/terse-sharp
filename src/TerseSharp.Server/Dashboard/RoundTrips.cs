@@ -8,7 +8,6 @@ internal static class RoundTrips
     private const int MostProjects = 10;
     private const int MostSymbols = 20;
     private const int MostFiles = 25;
-    private const string Refused = "REFUSED ";
 
     private static readonly TargetBatch Projects = new("projects", MostProjects) { Single = "project" };
 
@@ -36,23 +35,16 @@ internal static class RoundTrips
     public static IEnumerable<(string Tool, string Parameter)> Named =>
         ByFile.Select(static tool => (tool.Key, tool.Value)).Concat(ByTarget.Select(static tool => (tool.Key, tool.Value.Parameter)));
 
-    public static int Avoided(string tool, IDictionary<string, JsonElement> arguments, string answer) => Math.Max(0, Answered(tool, arguments, answer) - 1);
-
-    private static int Answered(string tool, IDictionary<string, JsonElement> arguments, string answer)
+    public static int Avoided(string tool, IDictionary<string, JsonElement> arguments, string answer, RejectedEdit? held = null)
     {
-        if (ByFile.ContainsKey(tool))
-            return SavingsLedger.WholeFiles(tool, arguments, answer);
+        if (!ByTarget.TryGetValue(tool, out var batch))
+            return 0;
 
-        return ByTarget.TryGetValue(tool, out var batch) ? batch.Targets(arguments) - Refusals(answer) : 0;
+        var targets = held is null ? batch.Targets(arguments) : batch.Retried(arguments, held);
+
+        return Math.Max(0, targets.Length - RefusedParts.Count(answer, targets) - 1);
     }
 
-    private static int Refusals(ReadOnlySpan<char> answer)
-    {
-        var refusals = 0;
-
-        foreach (var line in answer.EnumerateLines())
-            refusals += line.StartsWith(Refused, StringComparison.Ordinal) ? 1 : 0;
-
-        return refusals;
-    }
+    public static bool TakesSeveralCommands(string tool, IDictionary<string, JsonElement> arguments) =>
+        ByTarget.TryGetValue(tool, out var batch) && batch == Projects && batch.Targets(arguments).Length > 1;
 }

@@ -411,6 +411,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         Func<Task<LockedRun>> run,
         CancellationToken cancellationToken)
     {
+        var mark = ShellMeter.Mark;
         var first = await run().ConfigureAwait(false);
 
         if (!first.Locked)
@@ -422,7 +423,7 @@ public sealed class BuildTools(ToolContext context, LastTestRun lastRun, Unchang
         if (!context.Registry.Unload(target.SolutionPath, reclaim: false))
             return first.Response;
 
-        ShellMeter.Forget();
+        ShellMeter.Return(mark);
 
         try
         {

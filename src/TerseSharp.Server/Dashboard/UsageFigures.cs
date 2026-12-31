@@ -18,6 +18,7 @@ internal static class UsageFigures
         Sessions = calls.Select(static entry => entry.Call.Session).Distinct(StringComparer.Ordinal).Count(),
         Repositories = calls.Select(static entry => entry.Call.Repository).Concat(blocks.Select(static block => block.Repository)).Select(RepositoryIdentity.Key).Distinct(StringComparer.Ordinal).Count(),
         MeasuredCalls = calls.Count(static entry => CallTokens.Baseline(entry.Call) is not null),
+        UnattributedCalls = calls.Count(static entry => entry.Unattributed),
     };
 
     public static bool Failed(CallEvent call) => call.Outcome is not CallOutcome.Succeeded;
@@ -46,15 +47,21 @@ internal static class UsageFigures
         RuleFinding[] findings = [.. calls.SelectMany(static entry => entry.Call.Findings)];
 
         return new(
-            calls.Count(static entry => entry.Call.Outcome is nameof(TerseErrorCode.CompileRegression)),
-            calls.Count(static entry => entry.Call.Outcome is nameof(TerseErrorCode.PolicyViolation)),
+            calls.Count(static entry => Stopped(entry.Call) is nameof(TerseErrorCode.CompileRegression)),
+            calls.Count(static entry => Stopped(entry.Call) is nameof(TerseErrorCode.PolicyViolation)),
             findings.Where(static finding => finding.Verdict is FindingVerdict.Warned).Sum(static finding => finding.Count),
             findings.Where(static finding => finding.Verdict is not FindingVerdict.Overridden && RuleCatalog.Identified(finding.Id).Security).Sum(static finding => finding.Count),
             blocks.Count)
         {
-            RefusedGuesses = calls.Count(static entry => Refused(entry.Call.Outcome)),
+            RefusedGuesses = calls.Count(static entry => Stopped(entry.Call) is { } code && Refused(code)),
         };
     }
+
+    public static string? Stopped(CallEvent call) =>
+        !call.Preview && (Failed(call) ? call.Outcome : call.RefusedPart) is { } code && Prevents(code) ? code : null;
+
+    public static bool Prevents(string code) =>
+        code is nameof(TerseErrorCode.CompileRegression) or nameof(TerseErrorCode.PolicyViolation) || Refused(code);
 
     public static Speed Speed(IEnumerable<IndexedCall> calls)
     {

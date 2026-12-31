@@ -31,7 +31,7 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Read_IsMeasuredAgainstTheWholeFileOncePerSession()
+    public async Task Call_IsRecordedAsItWasSentAndAnswered_WithTheFileItReadBesideIt()
     {
         await PrepareAsync();
         await home.EnableAsync();
@@ -45,8 +45,14 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
 
         var calls = await RecordedAsync();
 
-        Assert.Equal([Source.Length, 0, null, 0], calls.Select(static call => call.BaselineCharacters));
-        Assert.Equal([TextSize.Of(Source).Tokens + 7 + 1, 0, null, 0], calls.Select(static call => call.BaselineTokens));
+        var file = Assert.Single(calls[0].Files);
+
+        Assert.Equal(new TextSize(Source.Length, TextSize.Of(Source).Tokens + 7 + 1), file.Size);
+        Assert.Equal([1, 1, 0, 1], calls.Select(static call => call.Files.Length));
+        Assert.All([calls[1], calls[3]], call => Assert.Equal((file.Key, file.Size), (call.Files[0].Key, call.Files[0].Size)));
+        Assert.Equal((0L, 0L, calls[3].OutputTokens ?? 0), (file.ReturnedTokens, calls[1].Files[0].ReturnedTokens, calls[3].Files[0].ReturnedTokens));
+        Assert.Equal([false, false, false, true], calls.Select(static call => call.Partial));
+        Assert.All(calls, static call => Assert.Null(call.BaselineTokens));
         Assert.Equal(answer.Length, calls[0].OutputCharacters);
         Assert.All(calls, static call => Assert.Equal((TextSize.Of(call.Arguments).Tokens, TextSize.Of(call.Answer).Tokens), (call.InputTokens, call.OutputTokens)));
         Assert.Equal(calls[0].Arguments.Length, calls[0].InputCharacters);
@@ -75,72 +81,6 @@ public sealed class RecordingTests(DashboardBrowser browser) : IAsyncDisposable
         Assert.Contains("UNCHANGED", calls[^1].Answer, StringComparison.Ordinal);
         Assert.Null(calls[^2].RepeatedRunMilliseconds);
         Assert.InRange(calls[^1].RepeatedRunMilliseconds ?? -1, 1, calls[^2].Milliseconds);
-    }
-
-    [Fact]
-    public async Task Batch_IsRecordedAsTheRoundTripsItAvoided_ButNotAsAPreviewOrAFailure()
-    {
-        await PrepareAsync();
-        await home.EnableAsync();
-        await using var client = await ServedAsync();
-        object[] edits = [new { path = "notes.md", newText = "a\nb\n" }, new { path = "more.md", newText = "c\n" }];
-
-        await CallAsync(client, Outline, new() { ["paths"] = new[] { "Cart.cs", "Shop.csproj", "Cart.cs" } });
-        await CallAsync(client, "read_text", new() { ["paths"] = new[] { "Cart.cs", "Shop.csproj" }, ["verbose"] = true });
-        await CallAsync(client, "search_text", new() { ["query"] = "Total", ["queries"] = new[] { "Cart", "Shop" } });
-        await CallAsync(client, "edit_text", new() { ["edits"] = edits, ["dryRun"] = true });
-        await CallAsync(client, "edit_text", new() { ["edits"] = edits });
-        await CallAsync(client, "get_symbol_source", new() { ["symbolIds"] = new[] { "Nope.One", "Nope.Two" }, ["ref"] = "main" });
-
-        var calls = await RecordedAsync();
-
-        Assert.Equal(["ok", "ok", "ok", "ok", "ok", "InvalidArgument"], calls.Select(static call => call.Outcome));
-        Assert.Equal([0, 1, 0, 0, 1, 0], calls.Select(static call => call.RoundTrips));
-        Assert.InRange(calls[0].BaselineCharacters ?? 0, Source.Length, Source.Length + 200);
-        Assert.All(calls, static call => Assert.Null(call.RepeatedRunMilliseconds));
-    }
-
-    [Fact]
-    public async Task ClippedBatch_FollowedToItsEnd_AvoidsTheFilesLessTheCallsItTook()
-    {
-        await PrepareAsync();
-        await home.EnableAsync();
-        List<string> rest = ["one.md", "two.md", "three.md", "four.md"];
-        var files = rest.Count;
-
-        foreach (var name in rest)
-            await File.WriteAllTextAsync(Path.Combine(home.Shop, name), string.Concat(Enumerable.Repeat("a line of forty characters is here, yes\n", 450)), TestContext.Current.CancellationToken);
-
-        await using var client = await ServedAsync();
-
-        while (rest.Count > 0)
-        {
-            var lines = (await CallAsync(client, "read_text", new() { ["paths"] = rest.ToArray(), ["verbose"] = true })).Split('\n');
-            var only = rest.Count is 1;
-
-            Assert.NotEqual(0, rest.RemoveAll(name => only || lines.Contains(name, StringComparer.Ordinal)));
-        }
-
-        var calls = await RecordedAsync();
-
-        Assert.InRange(calls.Count, 2, files);
-        Assert.InRange(calls.Sum(static call => call.RoundTrips), 0, files - calls.Count);
-    }
-
-    [Fact]
-    public async Task ClippedRead_ClaimsNoSaving_AndItsContinuationNoLoss()
-    {
-        const int Characters = 90_000;
-
-        await PrepareAsync();
-        await File.WriteAllTextAsync(Path.Join(home.Shop, "big.json"), string.Concat(Enumerable.Repeat("\"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\",\n", Characters / 11)), TestContext.Current.CancellationToken);
-        await home.EnableAsync();
-        await using var client = await ServedAsync();
-
-        await CallAsync(client, "read_text", new() { ["path"] = "big.json" });
-        await CallAsync(client, "read_text", new() { ["path"] = "big.json", ["startLine"] = 7_000 });
-
-        Assert.All(await RecordedAsync(), static call => Assert.Equal(call.OutputCharacters, call.BaselineCharacters));
     }
 
     [Fact]

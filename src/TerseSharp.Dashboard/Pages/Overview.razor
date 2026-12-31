@@ -68,9 +68,13 @@
                     <li><i class="block" style="background:var(--series-1)"></i>Used by TerseSharp @Show.Number(tokens.Measured)</li>
                     <li><i class="block" style="background:var(--series-3)"></i>Saved @Show.Number(tokens.Saved)</li>
                 </ul>
+                @if (now.UnattributedCalls > 0)
+                {
+                    <p class="note" data-testid="unattributed">@Show.Count(now.UnattributedCalls, "read is", "reads are") left out, because it is not known which agent made the call or what it had read before. Claude Code tells terse after <code>terse install --guard</code>.</p>
+                }
                 <details data-testid="method">
                     <summary>How this is counted</summary>
-                    <p>A call is measured only when the built-in cost is known. For an outline, a member or a file it is one Read of the whole file with its line numbers, each file once per session, at most 25,000 tokens; a read of some lines counts as no saving. An agent that would have read only a part of the file saved less. For a build or a test run it is what the Bash tool shows of the text dotnet printed: all of it up to 30,000 characters, 2,000 of a longer one, and 10,000 of a failed run. Searches, edits and everything else are left out, not guessed.</p>
+                    <p>A call is measured only when the built-in cost is known. For an outline, a member or a file it is one Read of the whole file with its line numbers, at most 25,000 tokens, counted once for each agent and again after the file changed or the conversation was compacted; reading it once more counts as a cost, and a read of some lines as no saving. An agent that would have read only a part of the file saved less. For a build or a test run it is what the Bash tool shows of the text dotnet printed: all of it up to 30,000 characters, 2,000 of a longer one, and 10,000 of a failed run. Searches, edits and everything else are left out, not guessed.</p>
                     <p>Tokens are an estimate from the words, digits, signs and lines of a text. On 1,599 texts of code, answers, diffs and build output it was 4% off on average, and at most 12% off for 95 of 100, against o200k_base, a public tokenizer. The tokenizer of Claude is not public, so its own count can differ by more. Calls recorded before this version count one token for four characters.</p>
                 </details>
             </section>

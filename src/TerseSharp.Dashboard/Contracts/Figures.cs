@@ -27,6 +27,8 @@ public sealed record Totals(int Calls, int Errors, TokenFlow Tokens, Protection 
     public int Repositories { get; init; }
 
     public int MeasuredCalls { get; init; }
+
+    public int UnattributedCalls { get; init; }
 }
 
 public sealed record NamedCount(string Name, int Count);

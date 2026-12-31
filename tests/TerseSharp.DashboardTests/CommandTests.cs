@@ -42,7 +42,7 @@ public sealed class CommandTests : IAsyncDisposable
 
         var cleared = await DashboardProcess.RunAsync(home.Path, "dashboard", "clear");
 
-        Assert.StartsWith("deleted 11 file(s)", cleared.Output, StringComparison.Ordinal);
+        Assert.StartsWith("deleted 12 file(s)", cleared.Output, StringComparison.Ordinal);
         Assert.Empty(EventStorage.Files(home.Path));
         Assert.True((await home.SettingsAsync()).Enabled);
     }

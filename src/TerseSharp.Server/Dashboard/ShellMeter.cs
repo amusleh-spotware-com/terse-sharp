@@ -1,4 +1,15 @@
+using System.Collections.Immutable;
+
 namespace TerseSharp.Server.Dashboard;
+
+internal sealed record ShellCommand(TextSize Printed, bool Failed)
+{
+    public static ShellCommand None { get; } = new(default, Failed: false);
+
+    public TextSize Shown => BuiltInShell.Shown(Printed, Failed);
+
+    public ShellCommand Plus(ShellCommand other) => new(Printed + other.Printed, Failed || other.Failed);
+}
 
 internal sealed class ShellMeter
 {
@@ -6,40 +17,52 @@ internal sealed class ShellMeter
 
     private readonly Lock gate = new();
 
-    private TextSize printed;
-    private bool failed;
+    private ImmutableDictionary<string, ShellCommand> commands = [];
 
-    public TextSize? Shown
-    {
-        get
-        {
-            lock (gate)
-                return printed.Characters is 0 ? null : BuiltInShell.Shown(printed, failed);
-        }
-    }
+    public static ImmutableDictionary<string, ShellCommand>? Mark => Current.Value?.Read();
 
     public static ShellMeter Begin() => Current.Value = new();
 
-    public static void Add(string output, bool broken)
+    public static void Add(string output, bool broken, string target)
     {
         if (Current.Value is { } meter)
-            meter.Counted(BuiltInShell.Printed(output), broken);
+            meter.Counted(new(BuiltInShell.Printed(output), broken), target);
     }
 
-    public static void Forget() => Current.Value?.Emptied();
-
-    private void Emptied()
+    public static void Return(ImmutableDictionary<string, ShellCommand>? mark)
     {
-        lock (gate)
-            (printed, failed) = (default, false);
+        if (Current.Value is { } meter && mark is not null)
+            meter.Reset(mark);
     }
 
-    private void Counted(TextSize size, bool broken)
+    public TextSize? Shown(bool separately)
     {
-        lock (gate)
+        ShellCommand[] printed = [.. Read().Values];
+        var whole = printed.Aggregate(ShellCommand.None, static (sum, one) => sum.Plus(one));
+
+        return (whole.Printed.Characters, separately) switch
         {
-            printed += size;
-            failed |= broken;
-        }
+            (0, _) => null,
+            (_, true) => printed.Aggregate(default(TextSize), static (sum, one) => sum + one.Shown),
+            _ => whole.Shown,
+        };
+    }
+
+    private ImmutableDictionary<string, ShellCommand> Read()
+    {
+        lock (gate)
+            return commands;
+    }
+
+    private void Reset(ImmutableDictionary<string, ShellCommand> mark)
+    {
+        lock (gate)
+            commands = mark;
+    }
+
+    private void Counted(ShellCommand run, string target)
+    {
+        lock (gate)
+            commands = commands.SetItem(target, commands.GetValueOrDefault(target, ShellCommand.None).Plus(run));
     }
 }
