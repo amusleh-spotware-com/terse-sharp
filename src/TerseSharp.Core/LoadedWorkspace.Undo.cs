@@ -14,7 +14,7 @@ public sealed partial class LoadedWorkspace
             return NothingToUndo();
         }
 
-        var restored = await CreatedFile.RestoredAsync(Root, entry.Created, cancellationToken).ConfigureAwait(false);
+        var restored = await CreatedFile.RestoredAsync(Root, entry.Created, PutBack, cancellationToken).ConfigureAwait(false);
         var undone = await PairedMarkup.LandedAsync(
             this,
             [.. entry.Markup.Select(static revision => revision.Reversed)],
@@ -24,6 +24,14 @@ public sealed partial class LoadedWorkspace
         return undone is { IsOk: true, Value: { } answer }
             ? answer + restored + await RetiredAsync(entry, cancellationToken).ConfigureAwait(false)
             : undone.Error?.Message ?? NothingToUndo();
+    }
+
+    private void PutBack(string path)
+    {
+        lock (historyGate)
+            writes.Wrote([path]);
+
+        Sync.Settled(path);
     }
 
     private async Task<string> RetiredAsync(HistoryEntry entry, CancellationToken cancellationToken)

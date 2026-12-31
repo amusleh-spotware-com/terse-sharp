@@ -660,12 +660,12 @@ public sealed class GitToolsE2ETests(TerseServerFixture server)
     {
         var tags = await server.CallAsync("history", new() { ["tags"] = true, ["maxResults"] = 5 });
         var newest = tags.Split('\n').First(line => line.StartsWith('v')).Split(' ');
-        var commits = await server.CallAsync("history", new() { ["root"] = TerseServerFixture.RepositoryRoot, ["maxResults"] = 50 });
+        var tagged = await server.CallAsync("history", new() { ["root"] = TerseServerFixture.RepositoryRoot, ["baseRef"] = newest[0], ["maxResults"] = 1 });
 
         Assert.Contains(" tags", tags, StringComparison.Ordinal);
         Assert.Matches(@"^v\d+\.\d+\.\d+$", newest[0]);
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", newest[2]);
-        Assert.Contains(newest[1], commits, StringComparison.Ordinal);
+        Assert.Contains("\n" + newest[1] + " ", tagged, StringComparison.Ordinal);
     }
 
     [Fact]

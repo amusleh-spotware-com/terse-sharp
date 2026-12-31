@@ -165,6 +165,49 @@ public sealed class LoadedWorkspaceUndoTests
         Assert.Equal(Parked, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("Zed.cs")]
+    [InlineData("OrderService.cs")]
+    public async Task Undo_ThatStopsAfterAReplacedFileWasPutBack_CanBeRepeated(string blocked)
+    {
+        const string Parked = "namespace Fixture.Trading;\n\npublic sealed class Parked;\n";
+
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to replace a read-only file");
+
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var before = await TextOfAsync(loaded);
+        string[] parked = [Path.Combine(loaded.Files.ProjectDirectory, "Note.cs"), Path.Combine(loaded.Files.ProjectDirectory, "Zed.cs")];
+
+        foreach (var path in parked)
+            await File.WriteAllTextAsync(path, Parked, TestContext.Current.CancellationToken);
+
+        await ReplaceAsync(loaded, parked);
+
+        var held = Path.Combine(loaded.Files.ProjectDirectory, blocked);
+
+        File.SetAttributes(held, FileAttributes.ReadOnly);
+        await Record.ExceptionAsync(() => loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken));
+        File.SetAttributes(held, FileAttributes.Normal);
+
+        Assert.Equal(Parked, await File.ReadAllTextAsync(parked[0], TestContext.Current.CancellationToken));
+        Assert.StartsWith("reverted the last change\nrestored  ", await loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(Parked, await File.ReadAllTextAsync(parked[1], TestContext.Current.CancellationToken));
+        Assert.Equal(before, await File.ReadAllTextAsync(Path.Combine(loaded.Files.ProjectDirectory, "OrderService.cs"), TestContext.Current.CancellationToken));
+    }
+
+    private static async Task ReplaceAsync(TemporaryWorkspace loaded, string[] paths)
+    {
+        var document = loaded.Document("OrderService.cs");
+        var text = await document.GetTextAsync(TestContext.Current.CancellationToken);
+        var updated = loaded.Workspace.Solution.WithDocumentText(document.Id, SourceText.From(text + "// Edited\n", text.Encoding));
+        DocumentId[] added = [.. paths.Select(_ => DocumentId.CreateNewId(document.Project.Id))];
+
+        foreach (var (index, path) in paths.Index())
+            updated = updated.AddDocument(added[index], Path.GetFileName(path), SourceText.From("namespace Fixture.Trading;\n"), filePath: path);
+
+        Assert.True(await loaded.Workspace.TryApplyAsync(updated, [document.Id, .. added], TestContext.Current.CancellationToken));
+    }
+
     private static async Task CreateAsync(TemporaryWorkspace loaded, string path)
     {
         var id = DocumentId.CreateNewId(loaded.Workspace.Solution.Projects.Single().Id);

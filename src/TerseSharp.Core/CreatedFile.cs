@@ -31,12 +31,20 @@ internal readonly record struct CreatedFile(string FullPath, string Written, boo
     {
         foreach (var file in created)
         {
-            if (File.Exists(file.FullPath) && !string.Equals(await EncodedFile.TextAsync(file.FullPath, cancellationToken).ConfigureAwait(false), file.Written, StringComparison.Ordinal))
+            if (await file.IsMovedAsync(cancellationToken).ConfigureAwait(false))
                 return file.FullPath;
         }
 
         return null;
     }
+
+    private async Task<bool> IsMovedAsync(CancellationToken cancellationToken) =>
+        File.Exists(FullPath)
+        && !string.Equals(await EncodedFile.TextAsync(FullPath, cancellationToken).ConfigureAwait(false), Written, StringComparison.Ordinal)
+        && !await IsBackAsync(cancellationToken).ConfigureAwait(false);
+
+    private async Task<bool> IsBackAsync(CancellationToken cancellationToken) =>
+        Replaced is { } replaced && File.Exists(FullPath) && (await File.ReadAllBytesAsync(FullPath, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(replaced);
 
     public static Solution Without(Solution solution, IReadOnlyList<CreatedFile> created) =>
         solution.RemoveDocuments([.. created.Where(static file => file.IsGone).SelectMany(file => solution.GetDocumentIdsWithFilePath(file.FullPath))]);
@@ -51,7 +59,7 @@ internal readonly record struct CreatedFile(string FullPath, string Written, boo
         return told.ToString();
     }
 
-    public static async Task<string> RestoredAsync(string root, IReadOnlyList<CreatedFile> created, CancellationToken cancellationToken)
+    public static async Task<string> RestoredAsync(string root, IReadOnlyList<CreatedFile> created, Action<string> written, CancellationToken cancellationToken)
     {
         var told = new StringBuilder();
 
@@ -60,7 +68,10 @@ internal readonly record struct CreatedFile(string FullPath, string Written, boo
             if (file.Replaced is not { } replaced)
                 continue;
 
-            await AtomicWrite.BytesAsync(file.FullPath, replaced, cancellationToken).ConfigureAwait(false);
+            if (!await file.IsBackAsync(cancellationToken).ConfigureAwait(false))
+                await AtomicWrite.BytesAsync(file.FullPath, replaced, cancellationToken).ConfigureAwait(false);
+
+            written(file.FullPath);
             told.Append("\nrestored  ").Append(PositionFormat.Relative(root, file.FullPath)).Append(" - the edit had replaced it");
         }
 
