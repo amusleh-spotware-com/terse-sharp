@@ -207,7 +207,12 @@ internal sealed class NetRun(int seed, CancellationToken cancellationToken, bool
 
         var expected = NetTruth.Delta(await NetTruth.OfAsync(before.Projects, cancellationToken), await NetTruth.OfAsync(after.Projects, cancellationToken));
 
+        var known = Mismatches.Count;
+
         Compare(name + " [" + Scope(plan) + "]", expected, NetTruth.Delta(judged.Baseline, judged.Current));
+
+        if (Mismatches.Count > known)
+            Mismatches.Add(await NetTexts.ShownAsync(change));
 
         if (isLanding)
             await CarriedAsync(name, change);

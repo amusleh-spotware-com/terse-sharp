@@ -578,6 +578,19 @@ internal static class NetSource
         ### App/UseOpen.cs
         namespace App;
         public static class UseOpen { public static int F(Lib.Open open) => open.Door; }
+        ### Lib/Extent.cs
+        namespace Lib;
+        public readonly record struct Extent(int From, int To) { public int Length => To - From; public int Zero() => 0; }
+        public struct Kept(string name, int count) { public int Twice() => count * 2; public int One() => 1; }
+        ### App/UseExtent.cs
+        namespace App;
+        public static class UseExtent { public static int F() => new Lib.Extent(1, 2).Length; public static void P<TPlain>() where TPlain : unmanaged { } public static void Q() => P<Lib.Kept>(); }
+        ### App/Flare.A.cs
+        namespace App;
+        public partial class Flare { public int Size { get; } = Lit(); private static int Lit() => 1; public int Go() => 1; }
+        ### App/Flare.B.cs
+        namespace App;
+        public partial class Flare { public Flare() { } }
         ### Lib/Struct.cs
         namespace Lib;
         public struct Dot { public int X; }

@@ -25,7 +25,7 @@ internal static class SurfaceMembers
 
     private static void Middle(MemberDeclarationSyntax[] before, MemberDeclarationSyntax[] after, SurfaceScope scope, SurfaceDelta delta)
     {
-        if (scope.InStruct && (Array.Exists(before, Stores) || Array.Exists(after, Stores)))
+        if (scope.InStruct && (Array.Exists(before, Stores) || Array.Exists(after, Stores) || CapturedParameters.Differ(scope.Container, before, after)))
             delta.Widen();
 
         HashSet<MemberDeclarationSyntax> met = [];
@@ -93,7 +93,7 @@ internal static class SurfaceMembers
     {
         delta.Members.Add(body);
 
-        if (scope.InStruct && (Stores(body.Before) || Stores(body.After) || scope.Container is TypeDeclarationSyntax { ParameterList: not null }))
+        if (scope.InStruct && (Stores(body.Before) || Stores(body.After) || CapturedParameters.Differ(scope.Container, [body.Before], [body.After])))
             delta.Widen();
     }
 

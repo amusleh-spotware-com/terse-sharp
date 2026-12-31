@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests.Impact.Net;
 
@@ -59,4 +60,19 @@ internal static class NetTexts
 
     private static bool Once(string text, string part) =>
         text.IndexOf(part, StringComparison.Ordinal) is >= 0 and var first && text.IndexOf(part, first + 1, StringComparison.Ordinal) < 0;
+
+    public static async Task<string> ShownAsync(SolutionChange change)
+    {
+        List<string> shown = [with(change.Changed.Count)];
+
+        foreach (var id in change.Changed)
+        {
+            var before = change.Before.GetDocument(id) is { } held ? await ReadAsync(held) : string.Empty;
+            var after = change.After.GetDocument(id) is { } edited ? await ReadAsync(edited) : string.Empty;
+
+            shown.Add(id.ProjectId + "\n--- before\n" + before + "+++ after\n" + after);
+        }
+
+        return string.Join('\n', shown);
+    }
 }

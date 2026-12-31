@@ -4,6 +4,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using TerseSharp.Core.Impact;
 
+using System.Collections.Immutable;
+
 namespace TerseSharp.Core;
 
 internal static class EmitGate
@@ -18,10 +20,10 @@ internal static class EmitGate
         var suspending = await SuspendingMembersAsync(before, after, changed, cancellationToken).ConfigureAwait(false);
         List<Diagnostic> errors = [];
 
-        foreach (var projectId in suspending.Select(static member => member.Document.ProjectId).Distinct())
+        foreach (var members in suspending.GroupBy(static member => member.Document.ProjectId))
         {
-            if (after.GetProject(projectId) is { } project && await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
-                errors.AddRange(await FreshAsync(before.GetProject(projectId), compilation, diagnostic => Introduced(after, suspending, diagnostic) && !reported(diagnostic), cancellationToken).ConfigureAwait(false));
+            if (after.GetProject(members.Key) is { } project && await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is { } compilation)
+                errors.AddRange(await FreshAsync(before.GetProject(members.Key), new(compilation, [.. members]), diagnostic => Introduced(after, suspending, diagnostic) && !reported(diagnostic), cancellationToken).ConfigureAwait(false));
         }
 
         return [.. errors];
@@ -78,7 +80,7 @@ internal static class EmitGate
 
         return root is null || model is null
             ? []
-            : spans.SelectMany(span => Touched(root, span)).Where(Suspends).Distinct().Where(member => ByRefHazard.Carries(member, model)).Select(member => new SuspendingMember(edited.Id, member.Span));
+            : spans.SelectMany(span => Touched(root, span)).Where(Suspends).Distinct().Where(member => ByRefHazard.Carries(member, model)).Select(member => new SuspendingMember(edited.Id, member.Span, TypeOf(member, model)));
     }
 
     private static IEnumerable<SyntaxNode> Touched(SyntaxNode root, TextSpan span) =>
@@ -92,13 +94,28 @@ internal static class EmitGate
     private static bool Suspends(SyntaxNode member) =>
         member.DescendantTokens().Any(static token => token.IsKind(SyntaxKind.AwaitKeyword) || token.IsKind(SyntaxKind.YieldKeyword));
 
-    private readonly record struct SuspendingMember(DocumentId Document, TextSpan Span);
+    private static INamedTypeSymbol? TypeOf(SyntaxNode member, SemanticModel model) =>
+        member.FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } type ? model.GetDeclaredSymbol(type) : null;
 
-    private static async Task<IEnumerable<Diagnostic>> FreshAsync(Project? old, Compilation compilation, Func<Diagnostic, bool> inScope, CancellationToken cancellationToken)
+    private readonly record struct SuspendingMember(DocumentId Document, TextSpan Span, INamedTypeSymbol? Type);
+
+    private readonly record struct SuspendingCode(Compilation Compilation, SuspendingMember[] Members)
     {
-        Diagnostic[] emitted = [.. compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics.Where(inScope)];
+        public ImmutableArray<Diagnostic> Lowered(CancellationToken cancellationToken)
+        {
+            INamedTypeSymbol[] types = [.. Members.Select(static member => member.Type).OfType<INamedTypeSymbol>()];
+
+            return types.Length == Members.Length && RoslynLowering.Diagnose(Compilation, new(types), cancellationToken) is { } found
+                ? found
+                : Compilation.Emit(Stream.Null, cancellationToken: cancellationToken).Diagnostics;
+        }
+    }
+
+    private static async Task<IEnumerable<Diagnostic>> FreshAsync(Project? old, SuspendingCode code, Func<Diagnostic, bool> inScope, CancellationToken cancellationToken)
+    {
+        Diagnostic[] emitted = [.. code.Lowered(cancellationToken).Where(inScope)];
         SyntaxTree[] trees = [.. emitted.Select(static diagnostic => diagnostic.Location.SourceTree).OfType<SyntaxTree>().Distinct()];
-        var compiled = TreeDiagnostics.Of(compilation, trees, cancellationToken).Select(Placed).ToHashSet(StringComparer.Ordinal);
+        var compiled = TreeDiagnostics.Of(code.Compilation, trees, cancellationToken).Select(Placed).ToHashSet(StringComparer.Ordinal);
         Diagnostic[] candidates = [.. emitted.Where(diagnostic => !compiled.Contains(Placed(diagnostic)))];
 
         return candidates.Length is 0 || old is null ? candidates : Unmatched(candidates, await EmittedAsync(old, cancellationToken).ConfigureAwait(false));

@@ -109,6 +109,8 @@ def running(path):
 def measure(options):
     lock, home = alone(), tempfile.mkdtemp(prefix="terse-bench-")
     try:
+        if options.config:
+            shutil.copy(options.config, os.path.join(home, ".terse.json"))
         measured(options, home)
     finally:
         os.remove(lock)
@@ -212,6 +214,7 @@ if __name__ == "__main__":
     parser.add_argument("--scenario")
     parser.add_argument("--out")
     parser.add_argument("--only")
+    parser.add_argument("--config", help="a .terse.json used as the home file, to measure edits under its policy")
     parser.add_argument("--compare", nargs=2)
     parser.add_argument("--limit", action="store_true")
     chosen = parser.parse_args()

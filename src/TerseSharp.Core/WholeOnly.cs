@@ -12,9 +12,9 @@ internal static class WholeOnly
     public static bool MayReport(SemanticModel model, CancellationToken cancellationToken) =>
         IsJudgedAsOne(model.Compilation) || NeedsOthers(model, cancellationToken);
 
-    public static bool NeedsOthers(SemanticModel model, CancellationToken cancellationToken) =>
+    public static bool NeedsOthers(SemanticModel model, CancellationToken cancellationToken, bool splits = true) =>
         !model.SyntaxTree.Options.Errors.IsEmpty
-        || model.SyntaxTree.GetRoot(cancellationToken).DescendantNodes(IsOuter).Any(node => IsJudgedWithOthers(node, model, cancellationToken));
+        || model.SyntaxTree.GetRoot(cancellationToken).DescendantNodes(IsOuter).Any(node => (splits || node is not TypeDeclarationSyntax) && IsJudgedWithOthers(node, model, cancellationToken));
 
     public static bool MayMove(Compilation compilation, SyntaxTree[] trees, CancellationToken cancellationToken) =>
         compilation.Options.MainTypeName is not null || Array.Exists(trees, tree => NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken));

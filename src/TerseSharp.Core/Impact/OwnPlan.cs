@@ -28,16 +28,25 @@ internal static class OwnPlan
         var reported = await SuppressedDiagnostics.CompilerAsync(project.Before, before, cancellationToken).ConfigureAwait(false);
         var edited = new JudgedTrees(await EditedProject.TreesAsync(project.Before, changed, cancellationToken).ConfigureAwait(false), await EditedProject.TreesAsync(project.After, changed, cancellationToken).ConfigureAwait(false));
 
-        if (ConfinedChange.Judged(new(before, after, reported), delta, edited, cancellationToken) is not { } judged || await ReachedAsync(project, changed, delta, cancellationToken).ConfigureAwait(false) is not { } reached)
+        var pair = new BaselinePair(before, after, reported);
+
+        if (ConfinedChange.Judged(pair, delta, edited, cancellationToken) is not { } judged || await ReachedAsync(project, changed, delta, cancellationToken).ConfigureAwait(false) is not { } reached)
             return null;
 
         SyntaxTree[] others = [.. reached.Except(judged.Before).Except(judged.After)];
         var trees = new JudgedTrees([.. judged.Before, .. others], [.. judged.After, .. others]);
 
-        return MovesOthers(delta) && (WholeOnly.MayMove(before, trees.Before, cancellationToken) || WholeOnly.MayMove(after, trees.After, cancellationToken)) ? null : trees;
+        return MovesOthers(delta, pair, trees, cancellationToken) ? null : trees;
     }
 
-    private static bool MovesOthers(SurfaceDelta delta) => delta.Declared || delta.Members.Exists(IsRunElsewhere);
+    private static bool MovesOthers(SurfaceDelta delta, BaselinePair pair, JudgedTrees trees, CancellationToken cancellationToken)
+    {
+        var isRunElsewhere = delta.Members.Exists(IsRunElsewhere);
+
+        return (delta.Declared || isRunElsewhere)
+            && (WholeOnly.MayMove(pair.Before, trees.Before, cancellationToken) || WholeOnly.MayMove(pair.After, trees.After, cancellationToken))
+            && (isRunElsewhere || !ConstructedApart.AreUntouched(delta, pair, trees, cancellationToken));
+    }
 
     private static bool IsRunElsewhere(ChangedMember member) => ReadsItsField(member.Before) || ReadsItsField(member.After) || IsInitializedAnew(member);
 

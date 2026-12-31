@@ -30,6 +30,8 @@ public sealed class EditNetTests(ITestOutputHelper output)
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
+    [InlineData(337)]
+    [InlineData(437)]
     public async Task ChainsOfEdits_AreJudgedAsAFullCompileJudgesThem(int seed)
     {
         using var run = new NetRun(seed, TestContext.Current.CancellationToken);
