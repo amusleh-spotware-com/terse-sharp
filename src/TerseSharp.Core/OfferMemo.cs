@@ -10,7 +10,18 @@ public static class OfferMemo
 
     public static void Remember(bool once) => remembers = once;
 
-    public static bool First(string tool, string offer) => !remembers || Shown.TryAdd((tool, offer), 0);
+    private static readonly System.Runtime.CompilerServices.StrongBox<int> Changes = new();
+
+    internal static int Revision => Volatile.Read(ref Changes.Value);
+
+    public static bool First(string tool, string offer) => !remembers || (Shown.TryAdd((tool, offer), 0) && IsNoted());
+
+    private static bool IsNoted()
+    {
+        Interlocked.Increment(ref Changes.Value);
+
+        return true;
+    }
 
     public static bool IsShown(string tool, string offer) => Shown.ContainsKey((tool, offer));
 
@@ -37,6 +48,7 @@ public static class OfferMemo
     public static void Forget()
     {
         Shown.Clear();
+        Interlocked.Increment(ref Changes.Value);
 
         lock (Telling)
             Latest.Clear();

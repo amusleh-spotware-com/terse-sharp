@@ -376,7 +376,7 @@ public static class Doctor
                     return Check("retired", WorkspaceCensus.Detail(retained), retained is 0, WorkspaceCensus.Remedy);
                 }),
                 Guarded("shadow", ShadowLine),
-                await GuardedAsync("phases", async () => PhaseLine(await PhaseProbe.MeasureAsync(workspace, cancellationToken).ConfigureAwait(false))).ConfigureAwait(false),
+                await GuardedAsync("phases", async () => PhaseLine(await PhaseMemo.OfAsync(workspace, TimeProvider.System, cancellationToken).ConfigureAwait(false))).ConfigureAwait(false),
             ];
 
     private static string Guarded(string name, Func<string> check)
@@ -411,8 +411,7 @@ public static class Doctor
 
     private static string MemoryLine(WorkspaceRegistry registry)
     {
-        using var self = Process.GetCurrentProcess();
-        var mine = Resident(self);
+        var mine = Environment.WorkingSet;
         var servers = 1;
         var total = mine;
 
@@ -420,7 +419,7 @@ public static class Doctor
         {
             using (process)
             {
-                if (process.Id == self.Id)
+                if (process.Id == Environment.ProcessId)
                     continue;
 
                 servers++;

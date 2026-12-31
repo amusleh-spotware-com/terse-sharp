@@ -14,9 +14,8 @@ public sealed class RazorIndex
 
     public int FileCount => entries.Count;
 
-    public static RazorIndex Build(string root, RazorIndex? previous)
+    internal static RazorIndex Build(string[] files, RazorIndex? previous)
     {
-        var files = RazorFiles.Enumerate(root).ToArray();
         var parsed = new Entry?[files.Length];
 
         Parallel.For(0, files.Length, index => parsed[index] = Read(files[index], previous));

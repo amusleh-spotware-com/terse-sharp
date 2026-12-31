@@ -201,6 +201,15 @@ public static class AdvertisedCost
         _ => description.Length,
     };
 
+    public static async Task<string?> EstimatedAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
+    {
+        var declared = await WorkingTreeSurface.ReadAsync(workspace, cancellationToken).ConfigureAwait(false);
+
+        return declared.Tools.Count is 0
+            ? null
+            : ToolSchemaEstimate.Render(declared.Tools, Installed(), ToolExamples.DecorationLength, declared.Budget);
+    }
+
     public static async Task<string?> EstimatedAsync(Microsoft.CodeAnalysis.Solution solution, CancellationToken cancellationToken)
     {
         var declared = await ToolSchemaSource.DeclaredAsync(solution, cancellationToken).ConfigureAwait(false);

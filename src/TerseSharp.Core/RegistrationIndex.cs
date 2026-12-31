@@ -19,36 +19,44 @@ public sealed record RegistrationIndex(
 
     public int Count => Registrations.Count + Endpoints.Count;
 
+    private static readonly string[] CollectedWords = [.. LifetimeMethods, .. EndpointMethods];
+
     public static async Task<RegistrationIndex> OfAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
     {
+        var solution = workspace.Solution;
         var found = new Collected([], []);
         var helpers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var calls = new List<HelperCall>();
 
-        foreach (var document in Documents(workspace))
+        foreach (var source in await SourcesAsync(workspace, solution, CollectedWords, cancellationToken).ConfigureAwait(false))
         {
-            var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-
-            if (root is null)
-                continue;
-
-            var relative = PositionFormat.Relative(workspace.Root, document.FilePath!);
-
-            Collect(root, relative, found);
-            Declare(root, helpers);
-            Calls(root, relative, calls);
+            Collect(source.Root, source.Relative, found);
+            Declare(source.Root, helpers);
         }
+
+        foreach (var source in await SourcesAsync(workspace, solution, [.. helpers.Keys], cancellationToken).ConfigureAwait(false))
+            Calls(source.Root, source.Relative, calls, helpers);
 
         Expand(found, helpers, calls);
 
         return new RegistrationIndex(found.Registrations, found.Endpoints);
     }
 
-    private static IEnumerable<Document> Documents(LoadedWorkspace workspace) => workspace
-        .Solution
-        .Projects
-        .SelectMany(project => project.Documents)
-        .Where(document => document.FilePath is not null && !GeneratedCode.IsGenerated(workspace.Root, document.FilePath));
+    private static async Task<ParsedSource[]> SourcesAsync(LoadedWorkspace workspace, Solution solution, string[] words, CancellationToken cancellationToken)
+    {
+        var holders = await WordHolders.OfAsync(workspace, solution, words, cancellationToken).ConfigureAwait(false);
+        Document[] documents = [.. holders.Where(document => document.FilePath is { } path && !GeneratedCode.IsGenerated(workspace.Root, path))];
+        var parsed = new ParsedSource?[documents.Length];
+
+        await Parallel.ForAsync(0, documents.Length, ParallelWork.Options(cancellationToken), async (index, token) => parsed[index] = await ParsedAsync(workspace.Root, documents[index], token).ConfigureAwait(false)).ConfigureAwait(false);
+
+        return [.. parsed.OfType<ParsedSource>()];
+    }
+
+    private static async ValueTask<ParsedSource?> ParsedAsync(string root, Document document, CancellationToken cancellationToken) =>
+        await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } syntax ? new(syntax, PositionFormat.Relative(root, document.FilePath)) : null;
+
+    private readonly record struct ParsedSource(SyntaxNode Root, string Relative);
 
     private static void Collect(SyntaxNode root, string relative, Collected found)
     {
@@ -122,13 +130,12 @@ public sealed record RegistrationIndex(
         }
     }
 
-    private static void Calls(SyntaxNode root, string relative, List<HelperCall> calls)
+    private static void Calls(SyntaxNode root, string relative, List<HelperCall> calls, Dictionary<string, List<string>> helpers)
     {
         foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (Called(invocation) is not { } method
-                || !method.StartsWith("Add", StringComparison.Ordinal)
-                || LifetimeMethods.Contains(method, StringComparer.Ordinal)
+                || !helpers.ContainsKey(method)
                 || Enclosing(invocation) == method)
             {
                 continue;

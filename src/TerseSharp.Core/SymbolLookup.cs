@@ -169,6 +169,9 @@ public static partial class SymbolLookup
         return new(Result.Fail<ISymbol>(Errors.SymbolNotFound(requested, nearest)), false);
     }
 
+    private static async ValueTask<bool> MayDeclareAsync(Document document, string name, CancellationToken cancellationToken) =>
+        await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root || DeclaredNameIndex.Declares(root, name);
+
     private static async Task<Result<ISymbol>?> InFileAsync(
         LoadedWorkspace workspace,
         string text,
@@ -181,9 +184,10 @@ public static partial class SymbolLookup
         if (DocumentLookup.Find(workspace, path) is not { } document)
             return Result.Fail<ISymbol>(await MissingDocument.ReadAsync(workspace, path, cancellationToken).ConfigureAwait(false));
 
-        var declared = await SymbolFinder
-            .FindSourceDeclarationsAsync(document.Project, SymbolReference.Searched(query), ignoreCase: false, cancellationToken)
-            .ConfigureAwait(false);
+        var searched = SymbolReference.Searched(query);
+        var declared = await MayDeclareAsync(document, searched, cancellationToken).ConfigureAwait(false)
+            ? await SymbolFinder.FindSourceDeclarationsAsync(document.Project, searched, ignoreCase: false, cancellationToken).ConfigureAwait(false)
+            : [];
 
         ISymbol[] matches = [.. SymbolReference.Expanded(declared, query)
         .Where(symbol => DeclaredIn(symbol, document.FilePath) && SymbolReference.Matches(symbol, query))
@@ -331,7 +335,7 @@ public static partial class SymbolLookup
         return OnlyTypes(text, types, matches.Length - types.Length) ?? Chosen(text, types, found);
     }
 
-    public static async Task<SymbolResolution> ResolveNotedAsync(
+    public static Task<SymbolResolution> ResolveNotedAsync(
         LoadedWorkspace workspace,
         string symbolId,
         string? path,
@@ -339,7 +343,16 @@ public static partial class SymbolLookup
         bool typesOnly = false,
         bool referenced = false)
     {
-        var requested = SymbolReference.Unescaped(symbolId);
+        var request = new NameRequest(SymbolReference.Unescaped(symbolId), path, typesOnly, referenced);
+
+        return referenced
+            ? ReferencedTypeMemo.OfAsync(workspace, request, () => RequestedAsync(workspace, request, cancellationToken))
+            : RequestedAsync(workspace, request, cancellationToken);
+    }
+
+    private static async Task<SymbolResolution> RequestedAsync(LoadedWorkspace workspace, NameRequest request, CancellationToken cancellationToken)
+    {
+        var (requested, path, typesOnly, referenced) = request;
 
         if (SymbolReference.IsDocumentationId(requested))
             return await ByIdAsync(workspace, requested, cancellationToken).ConfigureAwait(false);

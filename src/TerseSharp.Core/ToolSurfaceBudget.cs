@@ -19,36 +19,55 @@ public static class ToolSurfaceBudget
     public const int GetSymbolSourceHeadroom = 500;
 
     private const string Suffix = "Headroom";
+    private const string Space = "TerseSharp.Core";
+    private const string FullName = Space + "." + nameof(ToolSurfaceBudget);
 
-    public static async Task<DeclaredBudget?> DeclaredAsync(Solution solution, CancellationToken cancellationToken)
+    private static readonly string[] Words = [nameof(ToolSurfaceBudget)];
+
+    public static async Task<DeclaredBudget?> DeclaredAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
     {
-        foreach (var project in solution.Projects)
+        foreach (var document in await WordHolders.OfAsync(workspace, workspace.Solution, Words, cancellationToken).ConfigureAwait(false))
         {
-            var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
-
-            if (compilation?.GetTypeByMetadataName(typeof(ToolSurfaceBudget).FullName!) is { } type)
-                return Read(type);
+            if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is { } root
+                && WrittenConstants.TypeIn(root, Space, nameof(ToolSurfaceBudget)) is { } type)
+            {
+                return WrittenConstants.IntegersOf(type) is { } written ? Read(written) : await CompiledAsync(document.Project, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return null;
     }
 
-    private static DeclaredBudget? Read(INamedTypeSymbol type)
+    public static async Task<DeclaredBudget?> DeclaredAsync(Solution solution, CancellationToken cancellationToken)
+    {
+        foreach (var project in solution.Projects)
+        {
+            if (await CompiledAsync(project, cancellationToken).ConfigureAwait(false) is { } budget)
+                return budget;
+        }
+
+        return null;
+    }
+
+    private static async Task<DeclaredBudget?> CompiledAsync(Project project, CancellationToken cancellationToken) =>
+        (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))?.GetTypeByMetadataName(FullName) is { } type
+            ? Read([.. type.GetMembers().Select(Integer).OfType<NamedInteger>()])
+            : null;
+
+    private static NamedInteger? Integer(ISymbol member) =>
+        member is IFieldSymbol { IsConst: true, ConstantValue: int value } ? new(member.Name, value) : null;
+
+    private static DeclaredBudget? Read(NamedInteger[] constants)
     {
         int? advertised = null;
-        List<SurfaceHeadroom> headrooms = [];
+        List<SurfaceHeadroom> headrooms = [with(constants.Length)];
 
-        foreach (var member in type.GetMembers())
+        foreach (var (name, value) in constants)
         {
-            switch (member)
-            {
-                case IFieldSymbol { IsConst: true, ConstantValue: int tokens, Name: nameof(Advertised) }:
-                    advertised = tokens;
-                    break;
-                case IFieldSymbol { IsConst: true, ConstantValue: int tokens, Name: var name } when IsHeadroom(name):
-                    headrooms.Add(new SurfaceHeadroom(ToolName(name.AsSpan(0, name.Length - Suffix.Length)), tokens));
-                    break;
-            }
+            if (name is nameof(Advertised))
+                advertised = value;
+            else if (IsHeadroom(name))
+                headrooms.Add(new SurfaceHeadroom(ToolName(name.AsSpan(0, name.Length - Suffix.Length)), value));
         }
 
         return advertised is { } budget ? new DeclaredBudget(budget, headrooms) : null;

@@ -10,17 +10,17 @@ public static class PathBoundary
 
     public static bool Contains(string root, string candidate)
     {
-        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
+        var boundary = Path.TrimEndingDirectorySeparator(PlainPath.Full(root).AsSpan());
+        var full = Path.TrimEndingDirectorySeparator(PlainPath.Full(candidate).AsSpan());
 
-        return full.Equals(normalizedRoot, Comparison)
-            || full.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, Comparison);
+        return full.StartsWith(boundary, Comparison)
+            && (full.Length == boundary.Length || full[boundary.Length] == Path.DirectorySeparatorChar);
     }
 
     public static bool SameFile(string? left, string? right) =>
         left is { Length: > 0 } first
         && right is { Length: > 0 } second
-        && Path.GetFullPath(first).Equals(Path.GetFullPath(second), Comparison);
+        && PlainPath.Full(first).Equals(PlainPath.Full(second), Comparison);
 
     public static string RealPath(string path)
     {

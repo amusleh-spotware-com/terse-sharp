@@ -5,11 +5,15 @@ namespace TerseSharp.Core;
 
 public static class ProjectEvaluation
 {
-    private static Result<string> Evaluated(string root, string projectPath, string? name)
+    private static Result<string> Evaluated(LoadedWorkspace workspace, string projectPath, string? name)
     {
+        var root = workspace.Root;
+
         try
         {
-            return Result.Ok(Rendered(root, projectPath, name));
+            var evaluated = workspace.Indexes.Evaluations.Of(projectPath, path => Read(root, path));
+
+            return Result.Ok(Rendered(PositionFormat.Relative(root, projectPath), evaluated.Declared, name));
         }
         catch (Exception exception) when (exception is InvalidProjectFileException or IOException or UnauthorizedAccessException)
         {
@@ -19,15 +23,28 @@ public static class ProjectEvaluation
         }
     }
 
-    public static Task<Result<string>> Properties(string root, string projectPath, string? name, CancellationToken cancellationToken)
+    public static Task<Result<string>> Properties(LoadedWorkspace workspace, string projectPath, string? name, CancellationToken cancellationToken)
     {
         if (!File.Exists(projectPath))
             return Task.FromResult(Result.Fail<string>(Errors.DocumentNotFound(projectPath)));
 
-        return Task.Run(() => Evaluated(root, projectPath, name), cancellationToken);
+        return Task.Run(() => Evaluated(workspace, projectPath, name), cancellationToken);
     }
 
-    private static string Rendered(string root, string projectPath, string? name)
+    private static string Rendered(string relative, DeclaredProperty[] declared, string? name)
+    {
+        var response = new ResponseBuilder("project_properties", relative);
+        var kept = name is { Length: > 0 } ? Array.FindAll(declared, property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) : declared;
+
+        response.Summary(kept.Length, kept.Length, "properties", "name=");
+
+        foreach (var property in kept)
+            response.Line(property.Line);
+
+        return response.ToString();
+    }
+
+    internal static EvaluatedProperties Read(string root, string projectPath)
     {
         lock (ProjectGlobs.EvaluationGate)
         {
@@ -36,15 +53,11 @@ public static class ProjectEvaluation
 
             try
             {
-                var response = new ResponseBuilder("project_properties", PositionFormat.Relative(root, projectPath));
-                var kept = Declared(root, project, name);
+                DeclaredProperty[] declared = [.. project.Properties.Select(property => Declared(root, property)).OfType<DeclaredProperty>()];
 
-                response.Summary(kept.Count, kept.Count, "properties", "name=");
+                Array.Sort(declared, static (left, right) => string.CompareOrdinal(left.Line, right.Line));
 
-                foreach (var line in kept)
-                    response.Line(line);
-
-                return response.ToString();
+                return new(declared, EvaluationInputs.Of(project));
             }
             finally
             {
@@ -53,25 +66,10 @@ public static class ProjectEvaluation
         }
     }
 
-    private static List<string> Declared(string root, Project project, string? name)
-    {
-        var declared = new List<string>();
-
-        foreach (var property in project.Properties)
-        {
-            if (Wanted(root, property, name))
-                declared.Add(property.Name + " = " + property.EvaluatedValue + "  " + PositionFormat.Relative(root, property.Xml!.ContainingProject.FullPath));
-        }
-
-        declared.Sort(StringComparer.Ordinal);
-
-        return declared;
-    }
-
-    private static bool Wanted(string root, ProjectProperty property, string? name) =>
-        property.Xml?.ContainingProject?.FullPath is { Length: > 0 } file
-        && PathBoundary.Contains(root, file)
-        && (name is not { Length: > 0 } || property.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    private static DeclaredProperty? Declared(string root, ProjectProperty property) =>
+        property.Xml?.ContainingProject?.FullPath is { Length: > 0 } file && PathBoundary.Contains(root, file)
+            ? new(property.Name, property.Name + " = " + property.EvaluatedValue + "  " + PositionFormat.Relative(root, file))
+            : null;
 
     public static string[]? Values(string projectPath, string[] names, IDictionary<string, string>? globalProperties = null)
     {

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -6,43 +7,32 @@ namespace TerseSharp.Core;
 
 public static class MappedAnalyzers
 {
+    private static readonly ConditionalWeakTable<Assembly, string> Locations = [];
+
     public static string[] Of(Solution solution, string root)
     {
-        var referenced = Referenced(solution, root);
+        string[] inside = [.. AppDomain.CurrentDomain.GetAssemblies().Select(Located).Where(location => location.Length > 0 && PathBoundary.Contains(root, location))];
 
-        return referenced.Count is 0 ? [] : Loaded(referenced);
+        return inside is [] ? [] : Referenced(solution, inside);
     }
 
-    private static HashSet<string> Referenced(Solution solution, string root)
+    private static string[] Referenced(Solution solution, string[] inside)
     {
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = solution.Projects
+            .SelectMany(static project => project.AnalyzerReferences)
+            .OfType<AnalyzerFileReference>()
+            .Select(static reference => reference.FullPath)
+            .Where(static path => path is { Length: > 0 })
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var full = paths.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] mapped = [.. inside.Where(full.Contains)];
 
-        foreach (var project in solution.Projects)
-        {
-            foreach (var reference in project.AnalyzerReferences.OfType<AnalyzerFileReference>())
-            {
-                if (reference.FullPath is { Length: > 0 } path && Path.GetFullPath(path) is var full && PathBoundary.Contains(root, full))
-                    paths.Add(full);
-            }
-        }
+        Array.Sort(mapped, StringComparer.Ordinal);
 
-        return paths;
+        return mapped;
     }
 
-    private static string[] Loaded(HashSet<string> referenced)
-    {
-        var mapped = new List<string>();
-
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (Location(assembly) is { Length: > 0 } location && referenced.Contains(location))
-                mapped.Add(location);
-        }
-
-        mapped.Sort(StringComparer.Ordinal);
-
-        return [.. mapped];
-    }
+    private static string Located(Assembly assembly) => Locations.GetValue(assembly, static loaded => Location(loaded) ?? string.Empty);
 
     private static string? Location(Assembly assembly)
     {

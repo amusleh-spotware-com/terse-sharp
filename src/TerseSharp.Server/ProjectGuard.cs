@@ -47,7 +47,7 @@ internal static class ProjectGuard
     {
         try
         {
-            return File.Exists(path) && (await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)).Contains(Command, StringComparison.Ordinal);
+            return File.Exists(path) && (await PointerFiles.ReadAsync(path, cancellationToken).ConfigureAwait(false)).Contains(Command, StringComparison.Ordinal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

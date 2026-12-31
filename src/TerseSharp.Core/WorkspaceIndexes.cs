@@ -21,6 +21,10 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal InactiveIndex Inactive { get; } = new();
 
+    internal RestoreMemo Restored { get; } = new(root, sync);
+
+    internal EvaluationMemo Evaluations { get; } = new(sync);
+
     public XamlResourceGraph Xaml() =>
         xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous));
 
@@ -65,7 +69,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
         count is { } known ? known.ToString(CultureInfo.InvariantCulture) : "-";
 
     public RazorIndex Razor() =>
-        razor.Get(Key(ChangeKind.Razor), previous => RazorIndex.Build(root, previous));
+        razor.Get(Key(ChangeKind.Razor), previous => RazorIndex.Build(RazorListing.Of(Paths()), previous));
 
     private readonly IndexSlot<PathIndex> paths = new();
 

@@ -64,7 +64,7 @@ public sealed class ProjectTools(ToolContext context)
         [Description("Optional property name to filter by.")] string? name = null,
         [Description("Workspace or worktree name.")] string? workspace = null,
         CancellationToken cancellationToken = default) =>
-        ReadingAsync(workspace, project, loaded => ProjectEvaluation.Properties(loaded.Root, Resolve(loaded, project), name, cancellationToken));
+        ReadingAsync(workspace, project, loaded => ProjectEvaluation.Properties(loaded, Resolve(loaded, project), name, cancellationToken));
 
     [McpServerTool(Name = "project_set_property")]
     [Description("Set or add an MSBuild property in a project file, preserving the rest of the XML.")]
