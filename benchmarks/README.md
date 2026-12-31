@@ -20,6 +20,8 @@ python benchmarks/bench.py --terse <folder> --solution App.sln --scenario benchm
 python benchmarks/bench.py --compare base.json new.json
 ```
 
+`--config <.terse.json>` measures under that file's policy, which is part of what an edit costs: add your own for the edit tools.
+
 The steps of `budgets.json` name files of `fixtures/FixtureSolution`. For another solution, write a file of the same shape and
 keep it private when the solution is.
 

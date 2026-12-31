@@ -9,7 +9,7 @@ public static partial class TextSearchService
 
     private readonly record struct SearchSource(ReadOnlyMemory<WorkspacePath> Paths, bool Proves, ContentWatch? Watch = null);
 
-    private readonly record struct SearchPart(List<WorkspacePath> Files, FileHits[] Hits);
+    private readonly record struct SearchPart(WorkspacePath[] Files, FileHits[] Hits);
 
     private readonly record struct PendingScan(WorkspacePath File, FileHits[] Hits, int Index);
 
@@ -53,22 +53,13 @@ public static partial class TextSearchService
         }
     }
 
-    private static List<WorkspacePath> Unproven(ReadOnlySpan<WorkspacePath> paths, SearchNeed need, SearchSource source)
+    private static WorkspacePath[] Unproven(ReadOnlySpan<WorkspacePath> paths, SearchNeed need, SearchSource source) => source.Proves
+        ? PathSweep.Kept(paths, (in path) => path.Slot?.ProvesAbsence(path.FullPath, need, source.Watch) is not true)
+        : paths.ToArray();
+
+    private static SearchPart Queued(WorkspacePath[] files, ChannelWriter<PendingScan> pending)
     {
-        List<WorkspacePath> unproven = [];
-
-        foreach (ref readonly var path in paths)
-        {
-            if (!source.Proves || path.Slot?.ProvesAbsence(path.FullPath, need, source.Watch) is not true)
-                unproven.Add(path);
-        }
-
-        return unproven;
-    }
-
-    private static SearchPart Queued(List<WorkspacePath> files, ChannelWriter<PendingScan> pending)
-    {
-        var hits = files is [] ? [] : new FileHits[files.Count];
+        var hits = files is [] ? [] : new FileHits[files.Length];
 
         for (var index = 0; index < hits.Length; index++)
             pending.TryWrite(new(files[index], hits, index));

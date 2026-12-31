@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace TerseSharp.Core;
 
 internal static class PathSweep
@@ -33,31 +35,60 @@ internal static class PathSweep
 
     public static WorkspacePath[] Over(PathIndex index, Keep keeps, CancellationToken cancellationToken = default)
     {
-        var parts = Parts(Count(index.Count, Chunk), part => Kept(Part(index.Listed, part, Chunk).Span, keeps), cancellationToken);
-        var kept = new WorkspacePath[parts.Sum(static part => part.Count)];
+        var scratch = ArrayPool<WorkspacePath>.Shared.Rent(index.Count);
+
+        try
+        {
+            var counts = Parts(Count(index.Count, Chunk), part => Fill(Part(index.Listed, part, Chunk).Span, keeps, scratch.AsSpan(part * Chunk)), cancellationToken);
+
+            return Joined(scratch, counts);
+        }
+        finally
+        {
+            ArrayPool<WorkspacePath>.Shared.Return(scratch, clearArray: true);
+        }
+    }
+
+    public static WorkspacePath[] Kept(ReadOnlySpan<WorkspacePath> paths, Keep keeps)
+    {
+        var scratch = ArrayPool<WorkspacePath>.Shared.Rent(paths.Length);
+
+        try
+        {
+            return Fill(paths, keeps, scratch) is > 0 and var count ? scratch.AsSpan(0, count).ToArray() : [];
+        }
+        finally
+        {
+            ArrayPool<WorkspacePath>.Shared.Return(scratch, clearArray: true);
+        }
+    }
+
+    public static int Count(int paths, int size) => (paths + size - 1) / size;
+
+    private static WorkspacePath[] Joined(WorkspacePath[] scratch, int[] counts)
+    {
+        var kept = new WorkspacePath[counts.Sum()];
         var filled = 0;
 
-        foreach (var part in parts)
+        for (var part = 0; part < counts.Length; part++)
         {
-            part.CopyTo(kept, filled);
-            filled += part.Count;
+            scratch.AsSpan(part * Chunk, counts[part]).CopyTo(kept.AsSpan(filled));
+            filled += counts[part];
         }
 
         return kept;
     }
 
-    public static int Count(int paths, int size) => (paths + size - 1) / size;
-
-    private static List<WorkspacePath> Kept(ReadOnlySpan<WorkspacePath> paths, Keep keeps)
+    private static int Fill(ReadOnlySpan<WorkspacePath> paths, Keep keeps, Span<WorkspacePath> kept)
     {
-        List<WorkspacePath> kept = [];
+        var count = 0;
 
         foreach (ref readonly var path in paths)
         {
             if (keeps(path))
-                kept.Add(path);
+                kept[count++] = path;
         }
 
-        return kept;
+        return count;
     }
 }

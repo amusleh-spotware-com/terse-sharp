@@ -9,7 +9,9 @@ namespace TerseSharp.Benchmarks;
 public class ToolBenchmarks
 {
     private const string Path = "src/Part9/Order42Service.cs";
+    private const string PathBefore = "src/Part8/Order42Service.cs";
     private const string Type = "Part9.Order42Service";
+    private const string UsedMethod = Type + ".Total";
 
     private ServiceProvider provider = null!;
     private FileTools files = null!;
@@ -71,10 +73,19 @@ public class ToolBenchmarks
     public Task<string> GetSymbolSourceByName() => AnsweredAsync(navigation.GetSymbolSource(symbolId: Type + ".Accept"));
 
     [Benchmark]
-    public Task<string> FindUsages() => AnsweredAsync(navigation.FindUsages(symbolId: Type + ".Total"));
+    public Task<string> FindUsages() => AnsweredAsync(navigation.FindUsages(symbolId: UsedMethod));
 
     [Benchmark]
-    public Task<string> EditTextInABody() => AnsweredAsync(files.EditText(path: Path, oldText: "return submitted;", newText: "return submitted + 0;", dryRun: true, allowPolicy: true));
+    public Task<string> EditTextInABody() => AnsweredAsync(files.EditText(edits: [Edited(Path)], dryRun: true, allowPolicy: true));
+
+    [Benchmark]
+    public Task<string> EditTextInTwoProjects() => AnsweredAsync(files.EditText(edits: [Edited(Path), Edited(PathBefore)], dryRun: true, allowPolicy: true));
+
+    [Benchmark]
+    public Task<string> RenameUsedMethod() => AnsweredAsync(edits.RenameSymbol(symbolId: UsedMethod, newName: "Summed", dryRun: true, allowPolicy: true));
+
+    [Benchmark]
+    public Task<string> GetSymbol() => AnsweredAsync(navigation.GetSymbol(symbolId: UsedMethod));
 
     [Benchmark]
     public Task<string> AddPrivateMember() => AnsweredAsync(edits.AddMember(typeSymbolId: Type, declaration: "private static int Counted() => 1;", dryRun: true, allowPolicy: true));
@@ -87,6 +98,8 @@ public class ToolBenchmarks
 
     [Benchmark]
     public Task<string> AnalyzeOneFile() => AnsweredAsync(analysis.Analyze(path: Path, sinceLast: true));
+
+    private static FileService.TextEdit Edited(string path) => new(OldText: "return submitted;", NewText: "return submitted + 0;", Path: path);
 
     private static async Task<string> AnsweredAsync(Task<string> call)
     {

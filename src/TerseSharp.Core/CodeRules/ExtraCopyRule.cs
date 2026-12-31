@@ -7,6 +7,7 @@ internal static class ExtraCopyRule
     public static ImmutableArray<CodeRule> Rules { get; } =
     [
         LoopConcatenation.Rule,
+        LoopRewriteShape.Rule,
         AppendShapes.Rule,
         .. EncodedTextShapes.Rules,
         StreamCopyShapes.Rule,

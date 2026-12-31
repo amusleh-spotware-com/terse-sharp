@@ -24,5 +24,5 @@ internal static class SourceRoot
         .Where(name => !source.Span.Contains(name.Span))
         .Any(name => SymbolEqualityComparer.Default.Equals(context.SymbolOf(name), root));
 
-    private static bool IsConcurrent(ITypeSymbol? type) => type?.ContainingNamespace?.ToDisplayString() is "System.Collections.Concurrent";
+    public static bool IsConcurrent(ITypeSymbol? type) => type?.ContainingNamespace?.ToDisplayString() is "System.Collections.Concurrent";
 }

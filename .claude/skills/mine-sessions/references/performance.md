@@ -25,6 +25,8 @@ No row without a reproduction. Release build, `TERSE_HOME` in the scratch folder
 python benchmarks/bench.py --terse <publish folder> --solution <a large .sln on this machine> --scenario <steps>.json --out base.json
 ```
 
+An edit tool is measured with `--config ~/.terse.json` too: a policy with many analyzers can cost more than the edit.
+
 The solution stays private: a row says `161 projects, 36 000 documents`, never its name. For one method,
 `benchmarks/TerseSharp.Benchmarks` measures it with BenchmarkDotNet, against an older build and on several SDKs
 (`benchmarks/README.md`).

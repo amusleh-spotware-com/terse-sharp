@@ -12,5 +12,6 @@ internal static class LinqWasteRule
         GroupShape.Rule,
         PairShape.Rule,
         FinishedTaskLoop.Rule,
+        LoopSearchShape.Rule,
     ];
 }

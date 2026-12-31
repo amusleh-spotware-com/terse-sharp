@@ -1,6 +1,6 @@
 ---
 name: mine-sessions
-description: Measure every Claude Code session for wasted tokens, time and calls and for code-quality slips, research better methods in parallel, then log each measured finding as an open row in IMPROVEMENTS.md, commit and push.
+description: Measure every Claude Code session for wasted tokens, time and calls and for code-quality slips, research better methods and new .NET, Roslyn and OS APIs in parallel, ship the ones a measurement proves faster or lighter, then log each measured finding as an open row in IMPROVEMENTS.md, commit and push.
 argument-hint: "[weeks to scan, default 1]"
 ---
 
@@ -12,6 +12,8 @@ nothing.
 The deliverable is rows in `IMPROVEMENTS.md` that make the next session cheaper, faster and better. Four
 goals decide everything: **fewer tokens, less waiting, less memory, better code.** A row serves one of them with a
 number. The allocation budgets are the second deliverable: every run makes them match what sessions really use.
+The third is **faster tools now**: every run researches new APIs (M4c), tries at least three on the tools that cost the
+most, and ships what the measurement proves.
 
 **Read a reference when its phase starts, not before.** They hold the tables, thresholds and settled facts.
 
@@ -21,6 +23,7 @@ number. The allocation budgets are the second deliverable: every run makes them 
 | M3 trim | `references/trim.md` |
 | M4 speed | `references/speed.md` |
 | M4b performance | `references/performance.md` |
+| M4c new APIs | `references/apis.md` |
 | M5 evidence and quality | `references/evidence.md` |
 | M6 fusion and invention | `references/fusion.md` |
 | M7 research | `references/research.md` |
@@ -55,15 +58,19 @@ number. The allocation budgets are the second deliverable: every run makes them 
     `remedy:` is the defect.
 13. **Usage decides what gets faster.** Tools are ranked by total time and total allocation over real sessions, never
     by what looks slow in the source. A performance row has a reproduction, a profile and a target of 5x.
+14. **A new API is tried, not admired.** It exists in the referenced metadata, it is measured on a real solution before
+    and after, both builds give the same answers, and what it cannot prove keeps the old way. Then it ships in this run
+    or is written down as refuted with its version.
 
 **Files this run may change:** `IMPROVEMENTS.md`, `IMPROVEMENTS-ARCHIVE.md`, the two research tables in
-`references/research.md`, and `benchmarks/budgets.json` (a new step or a lower budget, never a higher one). One exception, from that file's M7.4: a `[metric]` finding computable from one file's
-syntax is implemented in the same run, and then the whole definition of done in `CLAUDE.md` applies to it.
+`references/research.md`, the table of `references/apis.md`, and `benchmarks/budgets.json` (a new step or a lower budget, never a higher one). Two exceptions
+change the product in the same run, and the whole definition of done in `CLAUDE.md` applies to both: a `[metric]` finding
+computable from one file's syntax (M7.4 of that file), and an API that M4c proved.
 Scratch scripts live in the scratch directory, never in the repository.
 
 **Not allowed:** `AskUserQuestion`, `ExitPlanMode`, `git add -A`, a `Co-Authored-By:` trailer, polling or
 sleeping for background work. **No review** of any kind, by standing user instruction: do not spawn one and do
-not report it as skipped. The `[metric]` exception is the only change that gets one.
+not report it as skipped. The two exceptions above are the only changes that get one.
 
 **Subagents read the public web only (M7).** A brief never holds a path, a slug, a number or a quote from a
 transcript. Everything that touches a transcript runs in this session.
@@ -89,13 +96,13 @@ and `[modern]` where a write-time lever exists. Then `[cost]`.
 
 1. Invoke the `terse-sharp` skill; `load_workspace TerseSharp.slnx` if it is not loaded.
 2. `Bash: git pull --ff-only` on `main`. `changed_files` records dirt that is not yours.
-3. Create one task per phase, M1 to M11.
+3. Create one task per phase, M1 to M11, M4b and M4c included.
 4. Compare `BATCH` in `scripts/scan.py` with the live schemas. A tool that gained a list parameter and is
    missing from the map is a row, and this run scans with a scratch copy of the whole `scripts/` folder.
 5. **One message** then carries all of these at once:
    - the scan, with the Bash tool's `run_in_background`:
      `D=.claude/skills/mine-sessions/scripts; python -B $D/test_scan.py; python -B $D/perf.py <weeks>; python -B $D/scan.py <weeks>`
-   - the research subagents of M7.3;
+   - the research subagents of M7.3, and the API scout of M4c beside them;
    - `read_text IMPROVEMENTS.md`, and `search_regex query="[Rr]eopen (with|when|if|once)[^|]{0,200}"
      paths=["IMPROVEMENTS-ARCHIVE.md"] matchesOnly=true` for M8. Each hit carries its line number, and
      `read_text ranges=["<line>"]` answers the whole row.
@@ -136,6 +143,12 @@ needed, and what would have finished it sooner without changing a tool.
 Work `performance.md` over the output of `perf.py`: the five tools that cost the most time and the five that allocate
 the most, each with a reproduction and its dear frames; the policy that would have stopped each cause; and the budgets,
 brought in line with what sessions call. Every run ends with a changed budget file or the reason it already fits.
+
+## M4c - New APIs: find, prove, ship
+
+Work `apis.md`: from the dear frames of M4b and from what .NET, C#, Roslyn, git and the operating systems added since the
+versions in its table. Try at least three candidates on the tools that cost the most, ship what is proven, and append every
+result to the table. This phase is never skipped and never only a list of links.
 
 ## M5 - Evidence, interventions and quality
 
@@ -202,7 +215,7 @@ Short, and in this order. A table only where it compares.
 1. **Speed**: calls and minutes per task, gap p50, parallelism score, each against `TREND`; the dominant deficit.
 2. **Tokens**: the four streams with their price, cache hit rate, re-primed volume.
 3. **Performance**: the dearest tools in time and memory, `SLOWER` and `BETTER` against the version before, budgets added
-   or lowered, and the policy rows.
+   or lowered, and the policy rows. **New APIs**: what was read, each candidate tried with its before and after, what shipped.
    **Quality and correctness**: each non-zero signal, and what two opened sessions showed.
 4. **New rows**, highest value first, one line each; then strengthened and reopened rows.
 5. **Inventions**: the survivors as cards, the killed ones with the reason.

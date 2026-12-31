@@ -11,7 +11,7 @@ internal static class LoopConcatenation
 
     private static ImmutableArray<RuleHit> Judge(SyntaxNode node, RuleContext context)
     {
-        if (node is not AssignmentExpressionSyntax { Left: IdentifierNameSyntax text, Parent: ExpressionStatementSyntax statement } add || LoopOf(add) is not { } loop || LeavesAfter(statement))
+        if (node is not AssignmentExpressionSyntax { Left: IdentifierNameSyntax text, Parent: ExpressionStatementSyntax statement } add || EnclosingLoop.Around(add) is not { } loop || EnclosingLoop.EndsAfter(statement))
             return [];
 
         if (context.Model is null)
@@ -27,25 +27,11 @@ internal static class LoopConcatenation
         "copies all of " + RuleGuards.Shown(text) + " on every round of the loop",
         "declare a StringBuilder before the loop, call builder." + TextParts.Appended(TextParts.PartsOf(added, context)) + " here, and builder.ToString() after the loop");
 
-    private static SyntaxNode? LoopOf(SyntaxNode node) => node.Ancestors()
-        .TakeWhile(static outer => outer is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax)
-        .FirstOrDefault(static outer => outer is CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax);
-
-    private static bool LeavesAfter(StatementSyntax statement) =>
-        statement.Parent is BlockSyntax { Statements: [.., BreakStatementSyntax or ReturnStatementSyntax or ThrowStatementSyntax] };
-
     private static bool IsText(IdentifierNameSyntax text, RuleContext context) =>
         context.TypeOf(text) is { SpecialType: SpecialType.System_String } && context.SymbolOf(text) is ILocalSymbol or IParameterSymbol or IFieldSymbol;
 
     private static bool OnlyGrows(IdentifierNameSyntax text, SyntaxNode loop, RuleContext context) =>
-        context.SymbolOf(text) is { } symbol && !IsDeclaredIn(symbol, loop) && UsesOf(symbol, loop, context).All(IsGrowth);
-
-    private static bool IsDeclaredIn(ISymbol symbol, SyntaxNode loop) =>
-        symbol.DeclaringSyntaxReferences.Any(declared => declared.SyntaxTree == loop.SyntaxTree && loop.Span.Contains(declared.Span));
-
-    private static IEnumerable<IdentifierNameSyntax> UsesOf(ISymbol symbol, SyntaxNode loop, RuleContext context) => loop.DescendantNodes()
-        .OfType<IdentifierNameSyntax>()
-        .Where(use => SymbolEqualityComparer.Default.Equals(context.SymbolOf(use), symbol));
+        context.SymbolOf(text) is { } symbol && !EnclosingLoop.Declares(loop, symbol) && EnclosingLoop.UsesOf(loop, symbol, context).All(IsGrowth);
 
     private static bool IsGrowth(IdentifierNameSyntax use) => use.Parent switch
     {

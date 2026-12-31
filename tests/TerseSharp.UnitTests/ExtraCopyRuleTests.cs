@@ -55,6 +55,21 @@ public sealed class ExtraCopyRuleTests
     }
 
     [Theory]
+    [InlineData("string Run(string text) { for (var at = text.IndexOf('-'); at >= 0; at = text.IndexOf('-')) text = text.Remove(at, 1); return text; }")]
+    [InlineData("string Run(string text) { while (text.Length % 3 != 0) { text = text.Insert(0, \"0\"); } return text; }")]
+    public void Findings_ForTextCutOrWidenedInALoop_OfferOnePass(string member)
+    {
+        var finding = Assert.Single(Probe.Findings(Class(member)));
+
+        Assert.Empty(Probe.Errors(Class(member)));
+        Assert.Equal((Grows, "walk text once, and append each part that stays to a StringBuilder declared before the loop"), (finding.Measured, finding.Fix));
+    }
+
+    [Theory]
+    [InlineData("string Run(string text) { text = text.Remove(1); return text; }")]
+    [InlineData("string Run(string text) { foreach (var at in new[] { 1, 2 }) { if (at < text.Length) { text = text.Remove(at); break; } } return text; }")]
+    [InlineData("void Run(string[] rows) { foreach (var row in rows) { var text = row; text = text.Remove(1); Console.Write(text); } }")]
+    [InlineData("void Run(string[] rows, string text) { foreach (var row in rows) { text = row.Remove(1); Console.Write(text); } }")]
     [InlineData("string Run(string[] rows) { var text = \"\"; if (rows.Length > 0) text += rows[0]; return text; }")]
     [InlineData("void Run(string[] rows) { foreach (var row in rows) { var text = row; text += \";\"; Console.Write(text); } }")]
     [InlineData("string Run(string[] rows) { var text = \"\"; foreach (var row in rows) { if (row.Length > 3) { text += row; break; } } return text; }")]
