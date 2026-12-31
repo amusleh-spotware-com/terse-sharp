@@ -10,12 +10,20 @@ internal static class WholeOnly
     private const string Compliance = "CLSCompliantAttribute";
 
     public static bool MayReport(SemanticModel model, CancellationToken cancellationToken) =>
+        IsJudgedAsOne(model.Compilation) || NeedsOthers(model, cancellationToken);
+
+    public static bool NeedsOthers(SemanticModel model, CancellationToken cancellationToken) =>
         !model.SyntaxTree.Options.Errors.IsEmpty
-        || IsJudgedAsOne(model.Compilation)
         || model.SyntaxTree.GetRoot(cancellationToken).DescendantNodes(IsOuter).Any(node => IsJudgedWithOthers(node, model, cancellationToken));
 
-    private static bool IsJudgedAsOne(Compilation compilation) =>
-        compilation.Options.MainTypeName is not null || compilation.Assembly.GetAttributes().Any(static attribute => attribute.AttributeClass?.Name is Compliance);
+    public static bool MayMove(Compilation compilation, SyntaxTree[] trees, CancellationToken cancellationToken) =>
+        compilation.Options.MainTypeName is not null || Array.Exists(trees, tree => NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken));
+
+    public static bool IsCompliant(Compilation compilation) => compilation.Assembly
+        .GetAttributes()
+        .Any(static attribute => attribute.AttributeClass?.Name is Compliance && attribute.ConstructorArguments is not [{ Value: false }]);
+
+    private static bool IsJudgedAsOne(Compilation compilation) => compilation.Options.MainTypeName is not null || IsCompliant(compilation);
 
     private static bool IsOuter(SyntaxNode node) => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax;
 
@@ -24,7 +32,7 @@ internal static class WholeOnly
         GlobalStatementSyntax => true,
         MethodDeclarationSyntax { Identifier.ValueText: EntryPoint } => true,
         MethodDeclarationSyntax { AttributeLists.Count: > 0 } method => method.AttributeLists.SelectMany(static list => list.Attributes).Any(IsInterception),
-        TypeDeclarationSyntax type => type.Modifiers.Any(SyntaxKind.PartialKeyword) && IsConstructedElsewhere(type, model, cancellationToken),
+        TypeDeclarationSyntax type => type.Modifiers.Any(SyntaxKind.PartialKeyword) && IsSplit(type, model, cancellationToken),
         _ => false,
     };
 
@@ -38,13 +46,18 @@ internal static class WholeOnly
         _ => false,
     };
 
-    private static bool IsConstructedElsewhere(TypeDeclarationSyntax type, SemanticModel model, CancellationToken cancellationToken)
+    private static bool IsSplit(TypeDeclarationSyntax type, SemanticModel model, CancellationToken cancellationToken) =>
+        Continued(type, model, cancellationToken) is { } declared && (IsCompliant(model.Compilation) || IsConstructedElsewhere(declared, type, cancellationToken));
+
+    private static INamedTypeSymbol? Continued(TypeDeclarationSyntax type, SemanticModel model, CancellationToken cancellationToken) =>
+        model.GetDeclaredSymbol(type, cancellationToken) is { } declared && declared.DeclaringSyntaxReferences.Any(reference => reference.SyntaxTree != type.SyntaxTree) ? declared : null;
+
+    private static bool IsConstructedElsewhere(INamedTypeSymbol declared, TypeDeclarationSyntax type, CancellationToken cancellationToken)
     {
         var initializes = type.Members.Any(IsInitialized);
 
-        return model.GetDeclaredSymbol(type, cancellationToken) is { } declared
-            && declared.Constructors
-                .SelectMany(static constructor => constructor.DeclaringSyntaxReferences)
-                .Any(reference => reference.SyntaxTree != model.SyntaxTree && (initializes || reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax));
+        return declared.Constructors
+            .SelectMany(static constructor => constructor.DeclaringSyntaxReferences)
+            .Any(reference => reference.SyntaxTree != type.SyntaxTree && (initializes || reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax));
     }
 }

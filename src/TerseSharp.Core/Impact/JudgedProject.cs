@@ -23,7 +23,7 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
         if (await project.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation)
             return [];
 
-        whole = impact.Trees is { After: var judged } && Array.Exists(judged, tree => WholeOnly.MayReport(compilation.GetSemanticModel(tree), cancellationToken));
+        whole = !edited && impact.Trees is { After: var judged } && Array.Exists(judged, tree => WholeOnly.NeedsOthers(compilation.GetSemanticModel(tree), cancellationToken));
 
         if (!whole && impact.Trees is { } trees)
         {
@@ -32,7 +32,7 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
             whole = SuppressedDiagnostics.Suppresses(project, found);
 
             if (!whole)
-                return Carried(compilation, found.AddRange(TreeDiagnostics.Within(Held, trees.Before).RemoveAll(static diagnostic => !FieldUses.Warnings.Contains(diagnostic.Id))));
+                return Carried(compilation, found.AddRange(await UnseenAsync(trees.Before, cancellationToken).ConfigureAwait(false)));
         }
 
         return await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
@@ -48,12 +48,18 @@ internal sealed class JudgedProject(ProjectImpact impact, bool edited)
         if (whole || impact.Trees is not { } trees)
             return await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false);
 
-        if (!edited && !SuppressedDiagnostics.Diagnosed(compilation))
-            return SuppressedDiagnostics.Unsuppressed(project, TreeDiagnostics.Of(compilation, trees.Before, cancellationToken));
+        return edited
+            ? TreeDiagnostics.Within(await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false), trees.Before)
+            : SuppressedDiagnostics.Unsuppressed(project, TreeDiagnostics.Of(compilation, trees.Before, cancellationToken));
+    }
 
-        var held = TreeDiagnostics.Within(await SuppressedDiagnostics.CompilerAsync(project, compilation, cancellationToken).ConfigureAwait(false), trees.Before);
+    private async Task<ImmutableArray<Diagnostic>> UnseenAsync(SyntaxTree[] trees, CancellationToken cancellationToken)
+    {
+        var held = TreeDiagnostics.Within(Held, trees);
 
-        return edited ? held : held.RemoveAll(static diagnostic => FieldUses.Warnings.Contains(diagnostic.Id));
+        return held.IsEmpty || await impact.Project.Before.CompiledAsync(cancellationToken).ConfigureAwait(false) is not { } compilation
+            ? held
+            : TreeDiagnostics.Except(held, TreeDiagnostics.Of(compilation, trees, cancellationToken));
     }
 
     public ImmutableArray<Diagnostic> Outside() =>

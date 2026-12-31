@@ -15,6 +15,18 @@ internal static class TreeDiagnostics
     public static ImmutableArray<Diagnostic> Without(ImmutableArray<Diagnostic> reported, SyntaxTree[] trees) =>
         reported.RemoveAll(diagnostic => IsIn(diagnostic, trees));
 
+    public static ImmutableArray<Diagnostic> Except(ImmutableArray<Diagnostic> reported, ImmutableArray<Diagnostic> found)
+    {
+        var left = found.CountBy(Named).ToDictionary();
+
+        return [.. reported.Where(diagnostic => !PolicyGate.Take(left, Named(diagnostic)))];
+    }
+
+    private static NamedFinding Named(Diagnostic diagnostic) =>
+        new(diagnostic.Id, diagnostic.Location.SourceTree?.FilePath, diagnostic.GetMessage(CultureInfo.InvariantCulture));
+
+    private readonly record struct NamedFinding(string Id, string? Path, string Message);
+
     public static ImmutableArray<Diagnostic> Of(Compilation compilation, SyntaxTree[] trees, CancellationToken cancellationToken)
     {
         var judged = Judged.GetOrAdd(compilation, static _ => []);

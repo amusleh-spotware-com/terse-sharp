@@ -61,7 +61,7 @@ internal sealed class GrownSolution(int projects, int filesPerProject) : IAsyncD
 
         return calls.OrderBy(static call => call.At).Chunk(Rounds).Zip(steps).ToDictionary(
             static pair => pair.Second.Name,
-            static pair => new Cost(pair.First.Min(static call => call.Exact), pair.First.Min(static call => call.AllocatedKb)),
+            static pair => new Cost(pair.First.Min(static call => call.Exact), pair.First.Select(static call => call.AllocatedKb).Order().ElementAt(Rounds / 2)),
             StringComparer.Ordinal);
     }
 
@@ -83,6 +83,10 @@ internal sealed class GrownSolution(int projects, int filesPerProject) : IAsyncD
         var reference = project > 0 ? "<ItemGroup><ProjectReference Include=\"../Part0/Part0.csproj\" /></ItemGroup>" : string.Empty;
 
         await File.WriteAllTextAsync(Path.Combine(folder, $"Part{project}.csproj"), Settings + reference + "</Project>", cancellationToken);
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "Assembly.cs"), "[assembly: System.CLSCompliant(true)]\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Split.cs"), $"namespace Part{project};\n\npublic partial class Split{project}\n{{\n    public int Kept {{ get; }} = 3;\n\n    public int Total(int count)\n    {{\n        return count;\n    }}\n}}\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Split.Made.cs"), $"namespace Part{project};\n\npublic partial class Split{project}\n{{\n    public Split{project}() {{ }}\n}}\n", cancellationToken);
 
         for (var file = 0; file < filesPerProject; file++)
             await File.WriteAllTextAsync(Path.Combine(folder, $"Item{file}.cs"), Source(project, file), cancellationToken);

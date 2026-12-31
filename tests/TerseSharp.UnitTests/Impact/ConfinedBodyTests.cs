@@ -111,6 +111,39 @@ public sealed class ConfinedBodyTests
         Assert.Equal(verdict.Expected, verdict.Introduced);
     }
 
+    [Theory]
+    [InlineData("a body", "public partial class T { public string Name { get; } = null; public int Get() { return 1; } }", "Made.cs T.cs")]
+    [InlineData("an initializer", "public partial class T { public string Name { get; } = string.Empty; public int Get() { return 0; } }", "")]
+    [InlineData("a member", "public partial class T { public string Name { get; } = null; public int Get() { return 0; } private int Added() => 1; }", "")]
+    public async Task AnEditInAPartThatAnotherFileConstructs_CompilesTheProjectOnlyWhereItMayMoveWhatThatPartCannotTell(string reason, string after, string trees)
+    {
+        using var probe = new ImpactProbe()
+            .Core("T.cs", "public partial class T { public string Name { get; } = null; public int Get() { return 0; } }")
+            .Core("Made.cs", "[assembly: System.CLSCompliant(true)] public partial class T { public T() { } }")
+            .Core("Far.cs", "public class Far { }").Core("A.cs", "public class A { }").Core("B.cs", "public class B { }").Core("D.cs", "public class D { }");
+
+        var verdict = await probe.EditedAsync("T.cs", after);
+
+        Assert.Equal((reason, trees), (reason, string.Join(' ', verdict.Trees)));
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+    }
+
+    [Theory]
+    [InlineData("public class T { public int Get() { return 1; } }")]
+    [InlineData("public class T { public int Get() { return 0; } private int Added() => 1; }")]
+    public async Task AnEditInACompliantAssembly_CompilesItsOwnDocumentAlone(string after)
+    {
+        using var probe = new ImpactProbe()
+            .Core("T.cs", "public class T { public int Get() { return 0; } }")
+            .Core("Marks.cs", "[assembly: System.CLSCompliant(true)]")
+            .Core("Far.cs", "public class Far { }").Core("A.cs", "public class A { }").Core("B.cs", "public class B { }").Core("D.cs", "public class D { }");
+
+        var verdict = await probe.EditedAsync("T.cs", after);
+
+        Assert.Equal(["T.cs"], Trees(verdict));
+        Assert.Equal(verdict.Expected, verdict.Introduced);
+    }
+
     private static string[] Trees(ImpactVerdict verdict) => verdict.Trees;
 
     [Theory]

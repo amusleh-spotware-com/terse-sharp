@@ -61,6 +61,12 @@ public sealed class WholeCompilationTests
         Assert.Contains(id, await ComparedAsync(project));
     }
 
+    [Theory]
+    [InlineData("[assembly: System.CLSCompliant(false)] [System.CLSCompliant(true)] public partial class Order { public void Go() { } }", "public partial class Order { public void go() { } } public class order { }")]
+    [InlineData("[System.CLSCompliant(true)] public partial class Order { public void Go() { } }", "public partial class Order { public void go() { } } public class order { }")]
+    public async Task Reported_WhereTheAssemblyIsNotCompliant_HoldsNoNameThatDiffersOnlyInCase(string first, string second) =>
+        Assert.DoesNotContain("CS3005", await ComparedAsync(Project(new(OutputKind.DynamicallyLinkedLibrary, warningLevel: 9999), Parsed, [first, second])));
+
     [Fact]
     public async Task Reported_ForAFileParsedWithABrokenSymbol_AnswersTheErrorOfTheOptions()
     {
