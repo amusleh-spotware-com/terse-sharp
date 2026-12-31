@@ -57,7 +57,7 @@ public sealed class OrphanedBuildHostsTests
 
         OrphanedBuildHosts.End(AppContext.BaseDirectory, TestContext.Current.CancellationToken);
 
-        Assert.True(IsListening(pipe), "a host whose parent is alive was ended");
+        Assert.True(await BecomesAsync(pipe, listening: true), "a host whose parent is alive was ended");
 
         parent.Kill();
         await parent.WaitForExitAsync(TestContext.Current.CancellationToken);

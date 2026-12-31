@@ -128,6 +128,8 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         Assert.Contains("ERROR DocumentNotFound", text, StringComparison.Ordinal);
     }
 
+    private async Task<int> PathIndexHitsAsync() => PathIndexHits(await server.CallAsync("workspace_status", new() { ["verbose"] = true }));
+
     [Fact]
     public async Task FindFiles_AskedTwice_AnswersTheSecondCallFromThePathIndex()
     {
@@ -135,11 +137,14 @@ public sealed class FileToolsE2ETests(TerseServerFixture server)
         {
             await server.CallAsync("find_files", new() { ["glob"] = "*.csproj" });
 
-            var before = PathIndexHits(await server.CallAsync("workspace_status", new() { ["verbose"] = true }));
+            await PathIndexHitsAsync();
+
+            var before = await PathIndexHitsAsync();
+            var idle = await PathIndexHitsAsync();
 
             await server.CallAsync("find_files", new() { ["glob"] = "*.json" });
 
-            if (PathIndexHits(await server.CallAsync("workspace_status", new() { ["verbose"] = true })) == before + 1)
+            if (await PathIndexHitsAsync() - idle == idle - before + 1)
                 return;
 
             await Task.Delay(100, TestContext.Current.CancellationToken);

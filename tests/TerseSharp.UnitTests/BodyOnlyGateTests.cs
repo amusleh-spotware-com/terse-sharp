@@ -26,7 +26,11 @@ public sealed class BodyOnlyGateTests
     [InlineData("class C { void M() { } }", "class C { void M() {\n#nullable enable\n} }", false)]
     [InlineData("#nullable disable\nclass C { string M() => \"\"; }", "class C { string M() => \"\"; }", false)]
     [InlineData("struct S { int P { get { return 1; } } }", "struct S { int P { get { return field; } } }", false)]
-    [InlineData("record struct S(object o) { int M() => 1; }", "record struct S(object o) { int M() => o.GetHashCode(); }", false)]
+    [InlineData("record struct S(object o) { int M() => 1; }", "record struct S(object o) { int M() => o.GetHashCode(); }", true)]
+    [InlineData("struct S(object o) { int M() => 1; }", "struct S(object o) { int M() => o.GetHashCode(); }", false)]
+    [InlineData("struct S(object o) { int M() => nameof(o).Length; }", "struct S(object o) { int M() => o.GetHashCode(); }", false)]
+    [InlineData("partial struct S { int M() => 1; }", "partial struct S { int M() => 2; }", false)]
+    [InlineData("struct S { int M() => 1; }", "struct S { int M() => 2; }", true)]
     public void BodyOnly_ComparingTwoVersionsOfADocument_NarrowsOnlyWhenNoDeclarationCouldChange(string before, string after, bool expected) =>
         Assert.Equal(expected, EditGate.BodyOnly(Root(before), Root(after)));
 
