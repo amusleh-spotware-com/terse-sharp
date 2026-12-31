@@ -322,7 +322,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         }
     }
 
-    private async Task<string> RevertedAsync(HistoryEntry entry, CancellationToken cancellationToken)
+    private async Task<Result<string>> RevertedAsync(HistoryEntry entry, CancellationToken cancellationToken)
     {
         Sync.Disturb();
 
@@ -342,14 +342,14 @@ public sealed partial class LoadedWorkspace : IDisposable
 
         var added = ByProject(readded);
         var snapshots = new List<ProjectSnapshot>();
-        string answer;
+        string? refused;
 
         try
         {
             await SnapshotsAsync(snapshots, target, added, cancellationToken).ConfigureAwait(false);
             using var write = await ReservedAsync(OwnOf(origin, target, snapshots, added.Count), cancellationToken).ConfigureAwait(false);
 
-            answer = write is null
+            refused = write is null
                 ? "another program holds a file of the last change open, so nothing was reverted - close it there and call undo_last_change again"
                 : Adopted(new(origin, restored, target, write), entry);
         }
@@ -358,7 +358,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             await RestoredAsync(snapshots).ConfigureAwait(false);
         }
 
-        return answer + TakeUnrestored();
+        return refused is null ? Result.Ok("reverted the last change" + TakeUnrestored()) : Result.Fail<string>(Errors.EditConflict(refused + TakeUnrestored()));
     }
 
     private string? Refused(Landing landing, HistoryEntry entry)
@@ -369,7 +369,7 @@ public sealed partial class LoadedWorkspace : IDisposable
         return Applied(landing.Rebased, landing.Write) ? null : "the workspace refused the revert";
     }
 
-    private string Adopted(Landing landing, HistoryEntry entry)
+    private string? Adopted(Landing landing, HistoryEntry entry)
     {
         lock (historyGate)
         {
@@ -385,7 +385,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             if (history.Count > 0 && ReferenceEquals(history[^1], entry))
                 history.RemoveAt(history.Count - 1);
 
-            return "reverted the last change";
+            return null;
         }
     }
 

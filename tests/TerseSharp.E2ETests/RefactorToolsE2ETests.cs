@@ -313,6 +313,25 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
         Assert.StartsWith("build ok", built, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task MoveTypeToFile_ForTheOnlyTypeOfAFileTheProjectLists_IsRefusedAndKeepsTheFile()
+    {
+        const string Alone = "namespace Fixture.Trading;\n\npublic sealed class Alone;\n";
+
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken, async root =>
+        {
+            await LinkedAsync(root);
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "Shared", "Link.cs"), Alone);
+        });
+
+        var refused = await solution.CallAsync("move_type_to_file", new() { ["typeSymbolId"] = "T:Fixture.Trading.Alone" });
+
+        Assert.StartsWith("ERROR InvalidArgument: ", refused, StringComparison.Ordinal);
+        Assert.Contains("Fixture.Trading.csproj lists Link.cs by name", refused, StringComparison.Ordinal);
+        Assert.Equal(Alone, await File.ReadAllTextAsync(Path.Combine(solution.ProjectDirectory, "..", "Shared", "Link.cs"), TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(Path.Combine(solution.ProjectDirectory, "Alone.cs")));
+    }
+
     private static async Task LinkedAsync(string root)
     {
         var project = Path.Combine(root, "src", "Fixture.Trading", "Fixture.Trading.csproj");

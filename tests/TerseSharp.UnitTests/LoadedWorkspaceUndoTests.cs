@@ -229,6 +229,25 @@ public sealed class LoadedWorkspaceUndoTests
     }
 
     [Fact]
+    public async Task Undo_ThatIsRefusedWhileTheHistoryIsDropped_KeepsTheFileTheEditCreated()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var created = Path.Combine(loaded.Files.ProjectDirectory, "Note.cs");
+        var service = loaded.Document("OrderService.cs").FilePath!;
+
+        await ReplaceAsync(loaded, [created]);
+        await File.AppendAllTextAsync(service, "// mine\n", TestContext.Current.CancellationToken);
+
+        var undoing = loaded.Workspace.UndoAsync(TestContext.Current.CancellationToken);
+
+        loaded.Workspace.ForgetHistory("a test");
+
+        Assert.DoesNotContain("deleted", await undoing, StringComparison.Ordinal);
+        Assert.True(File.Exists(created));
+        Assert.EndsWith("// mine\n", await File.ReadAllTextAsync(service, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Undo_WhenTheEditedFileWasSavedOutsideUnreported_RevertsNothingAndKeepsTheSave()
     {
         using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);

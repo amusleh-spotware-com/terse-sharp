@@ -53,7 +53,9 @@ public static class RefactorService
             return Result.Fail<string>(Errors.DocumentNotFound(document.FilePath ?? document.Name));
 
         if (!OtherTypes(root, node).Any())
-            return await RenamedAsync(workspace, document, symbol.Name, options, cancellationToken).ConfigureAwait(false);
+            return await FileTarget.ListedAsync(workspace, document, cancellationToken).ConfigureAwait(false) is { } listed
+                ? Result.Fail<string>(listed)
+                : await RenamedAsync(workspace, document, symbol.Name, options, cancellationToken).ConfigureAwait(false);
 
         var moved = workspace.Solution.WithDocumentSyntaxRoot(document.Id, root.RemoveNode(node, SyntaxRemoveOptions.KeepNoTrivia)!);
         var created = AddSibling(moved, document, symbol.Name, Kept(root, node));

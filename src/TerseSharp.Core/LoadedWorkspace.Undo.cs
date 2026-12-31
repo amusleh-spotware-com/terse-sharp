@@ -18,7 +18,7 @@ public sealed partial class LoadedWorkspace
         var undone = await PairedMarkup.LandedAsync(
             this,
             [.. entry.Markup.Select(static revision => revision.Reversed)],
-            async () => Judged(entry, await RevertedAsync(entry, cancellationToken).ConfigureAwait(false)),
+            () => RevertedAsync(entry, cancellationToken),
             cancellationToken).ConfigureAwait(false);
 
         return undone is { IsOk: true, Value: { } answer }
@@ -55,11 +55,5 @@ public sealed partial class LoadedWorkspace
     {
         lock (historyGate)
             return history is [.., var latest] ? latest : null;
-    }
-
-    private Result<string> Judged(HistoryEntry entry, string answer)
-    {
-        lock (historyGate)
-            return history.Exists(held => ReferenceEquals(held, entry)) ? Result.Fail<string>(Errors.EditConflict(answer)) : Result.Ok(answer);
     }
 }
