@@ -8,6 +8,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+### Added
+
+- **NuGet lists TerseSharp as an MCP server, and a release publishes it to the MCP Registry.** The package had only the tool type, so the MCP filter of nuget.org did not show it. It now also has the `McpServer` type and carries `.mcp/server.json`, which nuget.org turns into a ready VS Code configuration. A new `registry` job of the release workflow publishes `io.github.amusleh-spotware-com/terse-sharp` once nuget.org serves the version; a prerelease is left out. Installing and running the tool is unchanged. Covered by `Package_CarriesTheMcpServerTypeAndItsManifest_SoNuGetListsIt`, `Manifest_NamesTheServerThePackageReadmeClaims_SoTheRegistryAcceptsIt` and `ReleaseWorkflow_StampsTheManifestBeforePacking_AndPublishesItAfterNuGet`.
+- **A Claude Code plugin.** After `dotnet tool install -g TerseSharp`, `/plugin marketplace add amusleh-spotware-com/terse-sharp` and `/plugin install terse-sharp@tersesharp` connect the server. The skill and the guard still come from `terse install --skill --guard`, which registers the server itself, so with it the plugin is not needed. Covered by `Marketplace_PointsAtThePluginThatStartsTheServer`.
+
 ## [0.95.0] - 2026-12-31
 
 ### Fixed

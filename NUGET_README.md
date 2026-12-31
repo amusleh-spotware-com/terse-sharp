@@ -1,5 +1,7 @@
 # TerseSharp
 
+<!-- mcp-name: io.github.amusleh-spotware-com/terse-sharp -->
+
 **Roslyn for your coding agent — 86 tools over MCP.**
 Fewer tokens. Fewer turns of the loop. Only code you would merge.
 

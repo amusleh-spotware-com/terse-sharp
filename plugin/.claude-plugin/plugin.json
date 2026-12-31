@@ -1,0 +1,19 @@
+{
+  "name": "terse-sharp",
+  "description": "Roslyn for C# and .NET solutions: find usages, rename, edit, build and test by symbol. Edits that add a compile error are rolled back.",
+  "version": "1.0.0",
+  "author": {
+    "name": "amusleh",
+    "url": "https://github.com/amusleh-spotware-com"
+  },
+  "homepage": "https://github.com/amusleh-spotware-com/terse-sharp",
+  "repository": "https://github.com/amusleh-spotware-com/terse-sharp",
+  "license": "MIT",
+  "keywords": ["csharp", "dotnet", "roslyn", "refactoring", "xaml", "blazor"],
+  "mcpServers": {
+    "terse-sharp": {
+      "command": "terse",
+      "args": ["serve"]
+    }
+  }
+}
