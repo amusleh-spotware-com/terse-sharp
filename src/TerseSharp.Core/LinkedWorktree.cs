@@ -28,7 +28,7 @@ public static class LinkedWorktree
     {
         try
         {
-            return File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false) : null;
+            return File.Exists(path) ? await PointerFiles.ReadAsync(path, cancellationToken).ConfigureAwait(false) : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

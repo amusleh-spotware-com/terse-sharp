@@ -27,6 +27,10 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     private readonly TreeLedger tree = new(root);
 
+    internal RestoreMemo Restored { get; } = new(root, sync);
+
+    internal EvaluationMemo Evaluations { get; } = new(sync);
+
     public TreeTurn? TreeTurn() => tree.Turn();
 
     public XamlResourceGraph Xaml() =>

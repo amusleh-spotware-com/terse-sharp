@@ -10,7 +10,9 @@ internal static class LingeringServers
 
     private static readonly TimeSpan Threshold = TimeSpan.FromHours(24);
 
-    public static string? Warning() => Describe(Others(), DateTime.UtcNow);
+    private static readonly ServerCensus Census = new(TimeProvider.System, Others, Threshold);
+
+    public static string? Warning() => Describe(Census.Lingering(), DateTime.UtcNow);
 
     internal static string? Describe(IReadOnlyList<ServerProcess> others, DateTime now)
     {

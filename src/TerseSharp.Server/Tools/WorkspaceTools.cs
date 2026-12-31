@@ -214,7 +214,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
             response.Note(gap);
 
         AppendSync(response, workspace.Sync, verbose);
-        AppendRestore(response, UnrestoredProjects.Find(workspace.Solution));
+        AppendRestore(response, UnrestoredProjects.Find(workspace));
         AppendRestored(response, [.. workspace.Load.Unrestored.Where(UnrestoredProjects.AssetsPresent)]);
 
         if (WorkspaceDivergence.Describe(divergence, verbose) is { } diverged)
@@ -247,7 +247,7 @@ Aliases.Clash(new ParameterSpelling("path", path), new ParameterSpelling("worksp
         if (tools && AdvertisedCost.PerTool() is { } priced)
             response.Note(priced);
 
-        if (tools && await AdvertisedCost.EstimatedAsync(workspace.Solution, cancellationToken).ConfigureAwait(false) is { } estimated)
+        if (tools && await AdvertisedCost.EstimatedAsync(workspace, cancellationToken).ConfigureAwait(false) is { } estimated)
             response.Note(estimated);
 
         if (verbose)

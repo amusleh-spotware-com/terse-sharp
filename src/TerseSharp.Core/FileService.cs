@@ -163,17 +163,9 @@ public static partial class FileService
     {
         var located = DocumentOutline.Resolve(DocumentOutline.Headings(before), heading, occurrence, place is Append or Prepend);
 
-        if (!located.IsOk)
-            return Result.Fail<string>(located.Error!);
-
-        var ending = LineEndings.Dominant(before);
-        var lines = before.ReplaceLineEndings(ending).Split(ending);
-        var target = located.Value;
-        var (keep, resume) = Placed(lines, target.Section, target.Created is null ? place : Append);
-
-        return Result.Ok(string.Join(ending, lines.Take(keep)
-            .Concat(Inserted(LineEndings.Adopt(newText, ending).Split(ending), target.Created, place))
-            .Concat(lines.Skip(resume))));
+        return located.IsOk
+            ? Result.Ok(SectionSplice.Written(before, located.Value, newText, place))
+            : Result.Fail<string>(located.Error!);
     }
 
     private static async Task<Result<string>> ApplyAsync(
@@ -1058,22 +1050,6 @@ public static partial class FileService
 
     public static string Sized(long bytes) => string.Create(CultureInfo.InvariantCulture, $"bytes={bytes}");
 
-    private static (int Keep, int Resume) Placed(string[] lines, DocumentSection section, string? place)
-    {
-        if (place is Prepend)
-            return (section.StartLine, section.StartLine);
-
-        if (place is not Append)
-            return (section.StartLine - 1, section.EndLine);
-
-        var last = section.EndLine;
-
-        while (last > section.StartLine && string.IsNullOrWhiteSpace(lines[last - 1]))
-            last--;
-
-        return (last, last);
-    }
-
     private static TerseError? Misplaced(EditRequest request)
     {
         if (request.ReplaceAll && request.Occurrence > 0)
@@ -1573,14 +1549,12 @@ public static partial class FileService
         if (!request.Verbose || selection.NextLine is not 0 || !Whole(request) || !SourceFile.IsCSharp(Located(path)))
             return;
 
-        var outline = OutlineService.FromText(new string(Located(path)), text, signatures: true, ids: "short", usings: false);
-
-        if (!outline.IsOk)
+        if (OutlinePrice.Of(new string(Located(path)), text) is not { } price)
             return;
 
         response.Note(string.Create(
             CultureInfo.InvariantCulture,
-            $"this read cost {(text.Length + 3) / 4} tokens; get_file_outline path={Located(path)} costs {(outline.Value!.Length + 3) / 4}"));
+            $"this read cost {(text.Length + 3) / 4} tokens; get_file_outline path={Located(path)} costs {price}"));
     }
 
     private static bool Whole(ReadRequest request) => !request.Headings
@@ -2759,10 +2733,6 @@ public static partial class FileService
         return string.Join('\n', lines);
     }
 
-    private static string[] Inserted(string[] added, string? created, string? place) =>
-        created is not null ? ["", created, "", .. added]
-        : place is Append && added is [var first, ..] && DocumentOutline.IsHeading(first) ? ["", .. added]
-        : added;
 
     private static SnippetMatch Picked(string before, string oldText, int occurrence)
     {

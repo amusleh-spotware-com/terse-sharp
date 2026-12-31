@@ -492,7 +492,6 @@ public static partial class ToolGuard
     private static string Under(string root, string path) =>
         Path.IsPathRooted(path) ? path : Path.Combine(root, path);
 
-    private static readonly string[] SolutionMarkers = ["*.sln", "*.slnx", "*.slnf", "*.csproj", "*.fsproj", "*.vbproj"];
 
     private static readonly string[] WatchGlobals =
         ["--project", "-p", "--launch-profile", "-lp", "--framework", "-f", "--configuration", "-c", "--property", "--verbosity", "-v"];
@@ -544,9 +543,7 @@ public static partial class ToolGuard
     {
         try
         {
-            return directory.Exists
-                ? SolutionMarkers.SelectMany(directory.EnumerateFiles).Select(file => file.FullName).FirstOrDefault()
-                : null;
+            return MarkedFolders.Find(directory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

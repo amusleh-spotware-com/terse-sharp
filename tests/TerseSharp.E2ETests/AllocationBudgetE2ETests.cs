@@ -6,7 +6,7 @@ namespace TerseSharp.E2ETests;
 [Collection(nameof(TerseServerCollection))]
 public sealed class AllocationBudgetE2ETests : IAsyncLifetime
 {
-    private const int MinBudgets = 15;
+    private const int MinBudgets = 19;
     private const int Rounds = 8;
     private const int Attempts = 6;
     private const int Loose = 3;

@@ -7,9 +7,11 @@ public static class PolicyCache
 {
     private static readonly ConcurrentDictionary<string, Entry> Entries = new(StringComparer.OrdinalIgnoreCase);
 
-    public static async Task<PolicyOptions> ForAsync(string root, CancellationToken cancellationToken)
+    public static async Task<PolicyOptions> ForAsync(string root, CancellationToken cancellationToken) =>
+        await ForAsync(root, await TerseConfigFile.PolicyChainAsync(root, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
+    internal static async Task<PolicyOptions> ForAsync(string root, IReadOnlyList<string> chain, CancellationToken cancellationToken)
     {
-        var chain = await TerseConfigFile.PolicyChainAsync(root, cancellationToken).ConfigureAwait(false);
         var key = Key(chain);
 
         if (Entries.TryGetValue(root, out var cached) && cached.Matches(key))

@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -42,38 +43,28 @@ public sealed class ResponseBuilder(string tool, string argument)
 
     private string Verbatim()
     {
-        var text = new StringBuilder(512);
-
-        text.Append(tool);
-
-        if (!string.IsNullOrEmpty(argument))
-            text.Append(' ').Append(argument);
-
-        text.Append('\n');
+        List<string> parts = [with(entries.Count + 1), string.IsNullOrEmpty(argument) ? tool : tool + " " + argument];
 
         foreach (var entry in entries)
-            text.Append(Rendered(entry, verbatim: true)).Append('\n');
+            parts.Add(Rendered(entry, verbatim: true));
 
-        return text.ToString().TrimEnd('\n');
+        return Joined(parts);
     }
 
     private string Compressed()
     {
-        var text = new StringBuilder(512);
+        List<string> parts = [with(entries.Count)];
 
         foreach (var entry in entries)
         {
-            if (entry.Offer is { } offer && !OfferMemo.First(tool, offer))
-                continue;
-
-            text.Append(Rendered(entry, verbatim: false)).Append('\n');
+            if (entry.Offer is not { } offer || OfferMemo.First(tool, offer))
+                parts.Add(Rendered(entry, verbatim: false));
         }
 
-        while (text is [.., '\n'])
-            text.Length--;
-
-        return text.ToString();
+        return Joined(parts);
     }
+
+    private static string Joined(List<string> parts) => string.Join('\n', CollectionsMarshal.AsSpan(parts)).TrimEnd('\n');
 
     private string Full(Counted count)
     {

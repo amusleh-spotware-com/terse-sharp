@@ -1,3 +1,4 @@
+using System.Globalization;
 using TerseSharp.Core;
 
 namespace TerseSharp.UnitTests;
@@ -59,6 +60,20 @@ public sealed class OfferMemoTests
         });
 
         Assert.Equal(1, offered);
+    });
+
+    [Fact]
+    public void OutlinePrice_WhenTheOfferIsSpentBetweenTwoReads_IsWhatTheOutlineCostsThen() => Remembered(() =>
+    {
+        var source = "class Wide { " + string.Concat(Enumerable.Range(0, 38).Select(static index => "void M" + index.ToString(CultureInfo.InvariantCulture) + "() { } ")) + "}";
+
+        int?[] offered = [OutlinePrice.Of("Wide.cs", source), OutlinePrice.Of("Wide.cs", source), OutlinePrice.Of("Wide.cs", source)];
+        var now = OutlineService.FromText("Wide.cs", source, signatures: true, ids: "short", usings: false).Value!.Length;
+
+        Assert.True(offered[0] > offered[1]);
+        Assert.Equal((now + 3) / 4, offered[1]);
+        Assert.Equal(offered[1], offered[2]);
+        Assert.NotEqual(offered[1], OutlinePrice.Of("Wide.cs", source + "class More { }"));
     });
 
     private static string Offered(string tool) =>

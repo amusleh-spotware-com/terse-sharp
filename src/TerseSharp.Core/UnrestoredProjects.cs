@@ -6,12 +6,21 @@ public static class UnrestoredProjects
 {
     public static string[] Find(Solution solution) => Find(solution, IsUnrestored);
 
-    public static string[] Find(Solution solution, Func<Project, bool> isUnrestored)
+    public static string[] Find(LoadedWorkspace workspace) => workspace.Indexes.Restored.Unrestored(workspace.Solution);
+
+    internal static string[] Find(IEnumerable<Project> projects) => Find(projects, IsUnrestored);
+
+    internal static bool IsRestoredInPlace(Project project) =>
+        project.FilePath is { Length: > 0 } path && RestoredInPlace(path, project.CompilationOutputInfo.AssemblyPath);
+
+    public static string[] Find(Solution solution, Func<Project, bool> isUnrestored) => Find(solution.Projects, isUnrestored);
+
+    private static string[] Find(IEnumerable<Project> projects, Func<Project, bool> isUnrestored)
     {
         var seen = new HashSet<string>(StringComparer.FromComparison(PathBoundary.Comparison));
         var missing = new List<string>();
 
-        foreach (var project in solution.Projects)
+        foreach (var project in projects)
         {
             if (project.FilePath is { Length: > 0 } path && seen.Add(path) && isUnrestored(project))
                 missing.Add(path);

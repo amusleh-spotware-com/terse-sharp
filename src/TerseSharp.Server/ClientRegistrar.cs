@@ -320,8 +320,8 @@ public static class ClientRegistrar
     private static ShippedSkill[] Skills() =>
     [
         new(SkillPath(ServerName), SkillAsset.Read()),
-        new(SkillPath("terse-report"), SkillAsset.ReadReport()),
-        new(SkillPath("terse-policy"), SkillAsset.ReadPolicy()),
+        new(SkillPath(ReportSkill), SkillAsset.ReadReport()),
+        new(SkillPath(PolicySkill), SkillAsset.ReadPolicy()),
     ];
 
     internal static string[] SessionFolders() =>
@@ -389,7 +389,17 @@ public static class ClientRegistrar
         return true;
     }
 
-    public static async Task<AssetState> AssetsAsync(CancellationToken cancellationToken)
+    private const string ReportSkill = "terse-report";
+    private const string PolicySkill = "terse-policy";
+
+    private static readonly FileMemo<AssetState> Assets = new();
+
+    public static Task<AssetState> AssetsAsync(CancellationToken cancellationToken) => Assets.ReadAsync(
+        [SettingsPath(), SkillPath(ServerName), SkillPath(ReportSkill), SkillPath(PolicySkill)],
+        FolderRules.Enabled() ? nameof(FolderRules) : string.Empty,
+        () => ReadAssetsAsync(cancellationToken));
+
+    private static async Task<AssetState> ReadAssetsAsync(CancellationToken cancellationToken)
     {
         var settings = SettingsPath();
         var root = File.Exists(settings) ? await ParseAsync(settings, cancellationToken).ConfigureAwait(false) : null;
