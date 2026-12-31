@@ -6,6 +6,8 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 {
     private readonly IndexSlot<XamlResourceGraph> xaml = new();
     private readonly IndexSlot<ResxIndex> resx = new();
+    private readonly ResxStore resources = new();
+    private readonly IndexSlot<ProjectFolders> projectFolders = new();
     private readonly IndexSlot<RegistrationIndex> registrations = new();
     private readonly IndexSlot<RazorIndex> razor = new();
 
@@ -17,14 +19,20 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal LinkMemo Links { get; } = new();
 
+    internal RazorRegistrationFacts Registered { get; } = new();
+
     internal OmittedIndex Omitted { get; } = new();
 
     internal InactiveIndex Inactive { get; } = new();
 
     public XamlResourceGraph Xaml() =>
-        xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous));
+        xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous, WalkOrder.Of(Paths(), XamlDocument.IsXaml)));
 
-    public ResxIndex Resx() => resx.Get(Key(ChangeKind.Resx), _ => ResxIndex.Of(root, Documents));
+    public ResxIndex Resx() =>
+        resx.Get(Key(ChangeKind.Resx), _ => ResxIndex.Of(root, Documents, resources, WalkOrder.Of(Paths(), ResxIndex.IsResource)));
+
+    internal ProjectFolders ProjectFolders() =>
+        projectFolders.Get(new IndexKey(sync.Generation(ChangeKind.Files), Watching), _ => new ProjectFolders(root, Paths()));
 
     public Task<RegistrationIndex> RegistrationsAsync(
         LoadedWorkspace workspace,
@@ -49,6 +57,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
         razor.Dispose();
         paths.Dispose();
         markup.Dispose();
+        projectFolders.Dispose();
         Words.Dispose();
     }
     private IndexKey Key(ChangeKind kind) => new(sync.Generation(kind), Trusted);
@@ -65,7 +74,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
         count is { } known ? known.ToString(CultureInfo.InvariantCulture) : "-";
 
     public RazorIndex Razor() =>
-        razor.Get(Key(ChangeKind.Razor), previous => RazorIndex.Build(root, previous));
+        razor.Get(Key(ChangeKind.Razor), previous => RazorIndex.Build(WalkOrder.Of(Paths(), RazorFiles.IsAuthored), previous));
 
     private readonly IndexSlot<PathIndex> paths = new();
 

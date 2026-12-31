@@ -6,6 +6,7 @@ internal sealed class ContentSketch(FileProof proof, int version, ulong[] words)
     private const int WordShift = 6;
 
     private object? holder;
+    private int composed = -1;
 
     public FileProof Proof { get; } = proof;
 
@@ -14,6 +15,12 @@ internal sealed class ContentSketch(FileProof proof, int version, ulong[] words)
     public void Held(object by) => Volatile.Write(ref holder, by);
 
     public int Version { get; } = version;
+
+    public bool IsBlank => words is [];
+
+    public int? Composed => Volatile.Read(ref composed) is var counted and >= 0 ? counted : null;
+
+    public void Counted(int lookups) => Volatile.Write(ref composed, lookups);
 
     public int Bytes => words.Length * sizeof(ulong);
 

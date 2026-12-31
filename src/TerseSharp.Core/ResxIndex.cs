@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace TerseSharp.Core;
 
 public sealed class ResxIndex
@@ -7,21 +5,25 @@ public sealed class ResxIndex
     private static readonly string[] Extensions = [".resx", ".resw"];
 
     private readonly ParsedDocumentCache documents;
-    private readonly Dictionary<string, IReadOnlyList<string>> names = [with(StringComparer.OrdinalIgnoreCase)];
-    private readonly Lock namesGate = new();
+    private readonly ResxStore store;
 
-    private ResxIndex(string root, ParsedDocumentCache documents)
+    private ResxIndex(string root, ParsedDocumentCache documents, ResxStore store, IEnumerable<string> files)
     {
         Root = root;
         this.documents = documents;
-        Families = Group(root, WorkspaceFiles.Enumerate(root, IsResource));
+        this.store = store;
+        Families = Group(root, files);
     }
 
     public string Root { get; }
 
     public IReadOnlyList<ResxFamily> Families { get; }
 
-    public static ResxIndex Of(string root, ParsedDocumentCache documents) => new(root, documents);
+    public static ResxIndex Of(string root, ParsedDocumentCache documents) =>
+        Of(root, documents, new(), WorkspaceFiles.Enumerate(root, IsResource));
+
+    internal static ResxIndex Of(string root, ParsedDocumentCache documents, ResxStore store, IEnumerable<string> files) =>
+        new(root, documents, store, files);
 
     public static bool IsResource(string path) => IsResource(path.AsSpan());
 
@@ -35,18 +37,30 @@ public sealed class ResxIndex
     public Result<ResxDocument> Read(string path) =>
         documents.Load(path, ParsedDocumentCache.ResourceFactor, Parse);
 
-    public IReadOnlyList<ResxEntry> Entries(ResxFile file) =>
-        Read(file.Path) is { IsOk: true, Value: { } document } ? document.Entries : [];
+    public IReadOnlyList<ResxEntry> Entries(ResxFile file) => store.Entries.Of(file.Path).All;
 
-    public IReadOnlyList<ResxEntry> Translatable(ResxFile file) =>
-        [.. Entries(file).Where(entry => entry.IsTranslatable)];
+    internal ResxEntries[] Entries(IEnumerable<ResxFile> files) => store.Entries.Of([.. files.Select(static file => file.Path)]);
+
+    internal ResxDocument? Held(string path)
+    {
+        var proof = FileProof.Settled(path);
+
+        if (!proof.IsProven || store.Entries.Of(path) is not { IsRead: true } entries)
+            return null;
+
+        var held = ResxDocument.Held(path, EncodedFile.Text(path), entries);
+
+        return FileProof.Of(path) == proof ? held : null;
+    }
+
+    internal int Names(ResxEntries[] read) => store.Names(read);
+
+    internal ResxFacts[] Facts(ResxFamily[] families) => store.Facts(families);
 
     public void Forget(string path)
     {
         documents.Forget(path);
-
-        lock (namesGate)
-            names.Remove(path);
+        store.Entries.Forget(path);
     }
 
     private static Result<ResxDocument> Parse(string path)
@@ -67,22 +81,26 @@ public sealed class ResxIndex
         return ResxDocument.Parse(path, text);
     }
 
-    private IReadOnlyList<ResxFamily> Group(string root, IEnumerable<string> files) =>
-    [
-        .. files
-            .Select(file => Describe(root, file))
-            .GroupBy(descriptor => descriptor.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(Family)
-            .OrderBy(family => family.Relative, StringComparer.Ordinal),
-    ];
-
-    private ResxFamily Family(IGrouping<string, Descriptor> group)
+    private ResxFamily[] Group(string root, IEnumerable<string> files)
     {
-        var ordered = group.OrderBy(descriptor => descriptor.File.Culture ?? string.Empty, StringComparer.Ordinal).ToArray();
-        var neutral = ordered.FirstOrDefault(descriptor => descriptor.File.Culture is null, ordered[0]);
-        var cultures = ordered.Where(descriptor => descriptor != neutral).Select(descriptor => descriptor.File).ToArray();
+        Descriptor[][] groups =
+        [
+            .. files
+                .Select(file => Describe(root, file))
+                .GroupBy(static descriptor => descriptor.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(static group => group.OrderBy(static descriptor => descriptor.File.Culture ?? string.Empty, StringComparer.Ordinal).ToArray()),
+        ];
+        var neutral = Array.ConvertAll(groups, static group => Array.Find(group, static descriptor => descriptor.File.Culture is null) ?? group[0]);
+        var read = Entries(neutral.Select(static descriptor => descriptor.File));
 
-        return new ResxFamily(neutral.Name, neutral.File.Relative, neutral.File, cultures, Designer(neutral), KindOf(neutral));
+        return [.. groups.Select((group, at) => Family(group, neutral[at], read[at])).OrderBy(static family => family.Relative, StringComparer.Ordinal)];
+    }
+
+    private static ResxFamily Family(Descriptor[] group, Descriptor neutral, ResxEntries read)
+    {
+        ResxFile[] cultures = [.. group.Where(descriptor => descriptor != neutral).Select(static descriptor => descriptor.File)];
+
+        return new ResxFamily(neutral.Name, neutral.File.Relative, neutral.File, cultures, Designer(neutral), KindOf(neutral, read));
     }
 
     private static string? Designer(Descriptor neutral)
@@ -92,10 +110,10 @@ public sealed class ResxIndex
         return File.Exists(path) ? PositionFormat.Relative(neutral.Root, path) : null;
     }
 
-    private ResxKind KindOf(Descriptor neutral) => Path.GetExtension(neutral.File.Path) switch
+    private static ResxKind KindOf(Descriptor neutral, ResxEntries read) => Path.GetExtension(neutral.File.Path) switch
     {
         var extension when string.Equals(extension, ".resw", StringComparison.OrdinalIgnoreCase) => ResxKind.Resw,
-        _ => Read(neutral.File.Path) is { IsOk: true, Value.HasDesignerState: true } ? ResxKind.WinForms : ResxKind.Localization,
+        _ => read.HasDesignerState ? ResxKind.WinForms : ResxKind.Localization,
     };
 
     private static Descriptor Describe(string root, string path)
@@ -116,20 +134,4 @@ public sealed class ResxIndex
     }
 
     private sealed record Descriptor(string Root, string Directory, string Name, ResxFile File, string Key);
-
-    public IReadOnlyList<string> TranslatableNames(ResxFile file)
-    {
-        lock (namesGate)
-        {
-            if (names.TryGetValue(file.Path, out var cached))
-                return cached;
-        }
-
-        IReadOnlyList<string> computed = [.. Translatable(file).Select(entry => entry.Name)];
-
-        lock (namesGate)
-            names[file.Path] = computed;
-
-        return computed;
-    }
 }

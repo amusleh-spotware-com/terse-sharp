@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
@@ -12,11 +10,6 @@ public static class ResxUsageService
 {
     private static readonly string[] Extensions = [".cs", ".xaml", ".axaml", ".paml", ".cshtml", ".razor"];
 
-    private static readonly Regex Composed = new(
-        @"(GetString\s*\(\s*[^""\s)]|GetString\s*\([^)]*\+|ocalizer\s*\[\s*[^""\]]|ocalizer\s*\[[^\]]*\+)",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(2));
-
     public static async Task<Result<string>> UsagesAsync(
         LoadedWorkspace workspace,
         string key,
@@ -28,76 +21,47 @@ public static class ResxUsageService
             return Result.Fail<string>(Errors.Blank("key"));
         }
 
-        var all = await AllAsync(workspace, key, cancellationToken).ConfigureAwait(false);
+        var (usages, composed) = await FoundAsync(workspace, key, cancellationToken).ConfigureAwait(false);
 
-        return Result.Ok(Render(key, all, ComposedLookups(workspace.Root), maxResults));
+        return Result.Ok(Render(key, usages, composed, maxResults));
     }
 
-    public static IReadOnlyList<ResxUsage> Textual(string root, string key, IReadOnlySet<string> resourceClasses)
-    {
-        var quoted = string.Create(CultureInfo.InvariantCulture, $"\"{key}\"");
-        var member = MemberPattern(key, resourceClasses);
+    public static async Task<IReadOnlyList<ResxUsage>> AllAsync(LoadedWorkspace workspace, string key, CancellationToken cancellationToken) =>
+        (await FoundAsync(workspace, key, cancellationToken).ConfigureAwait(false)).Usages;
 
-        return [.. WorkspaceFiles.Enumerate(root, IsScannable).SelectMany(file => Scan(root, file, quoted, member))];
-    }
+    public static bool IsScannable(string path) => IsScannable(path.AsSpan());
 
-    public static int ComposedLookups(string root) => WorkspaceFiles
-        .Enumerate(root, IsScannable)
-        .Sum(file => Lines(file).Count(line => Composed.IsMatch(line)));
-
-    public static bool IsScannable(string path) =>
-        Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+    public static bool IsScannable(ReadOnlySpan<char> path) =>
+        WorkspaceFiles.Matches(Path.GetExtension(path), Extensions)
         && !path.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase);
 
-    private static IEnumerable<ResxUsage> Scan(string root, string file, string quoted, Regex? member)
+    public static HashSet<string> ResourceClassNames(IEnumerable<string> families)
     {
-        var relative = PositionFormat.Relative(root, file);
-        var line = 0;
+        var names = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var text in Lines(file))
+        foreach (var family in families)
         {
-            line++;
-
-            if (text.Contains(quoted, StringComparison.Ordinal) || member?.IsMatch(text) is true)
-                yield return new ResxUsage(relative, line, Form(text, quoted), Confidence.Heuristic);
+            names.Add(family);
+            names.Add(ResxIdentifier.From(family));
         }
+
+        return names;
     }
 
-    private static Regex? MemberPattern(string key, IReadOnlySet<string> resourceClasses) => resourceClasses.Count is 0
-        ? null
-        : new(
-            @"\b(?:" + string.Join('|', resourceClasses.Select(Regex.Escape)) + @")\s*\.\s*" + Regex.Escape(key) + @"\b",
-            RegexOptions.None,
-            TimeSpan.FromSeconds(2));
-
-    private static HashSet<string> ResourceClasses(LoadedWorkspace workspace) =>
-        ResourceClassNames(workspace.Indexes.Resx().Families.Select(family => family.Name));
-
-    private static string Form(string line, string quoted) => line switch
+    private static async Task<(IReadOnlyList<ResxUsage> Usages, int Composed)> FoundAsync(LoadedWorkspace workspace, string key, CancellationToken cancellationToken)
     {
-        _ when line.Contains("x:Uid=", StringComparison.Ordinal) => "x:Uid",
-        _ when line.Contains("GetString", StringComparison.Ordinal) => "GetString",
-        _ when line.Contains("ocalizer[", StringComparison.Ordinal) => "localizer[]",
-        _ when line.Contains(quoted, StringComparison.Ordinal) => "literal",
-        _ => "member",
-    };
+        var resourceClasses = ResourceClassNames(workspace.Indexes.Resx().Families.Select(static family => family.Name));
+        var sweeping = LookupSweep.OfAsync(workspace.Indexes, workspace.Root, new ResxLookup(key, resourceClasses), cancellationToken);
+        var exact = await ExactAsync(workspace, key, resourceClasses, cancellationToken).ConfigureAwait(false);
+        var (textual, composed) = await sweeping.ConfigureAwait(false);
+        var proven = exact.Select(static usage => (usage.Relative, usage.Line)).ToHashSet(LineComparer);
 
-    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Lazily enumerated lines feeding a synchronous LINQ scan; the async overload would materialize every file of the workspace at once.")]
-    private static IEnumerable<string> Lines(string file)
-    {
-        try
-        {
-            return File.ReadLines(file);
-        }
-        catch (IOException)
-        {
-            return [];
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return [];
-        }
+        return (Ordered(exact.Concat(textual.Where(usage => !proven.Contains((usage.Relative, usage.Line))))), composed);
     }
+
+    private static readonly IEqualityComparer<(string Relative, int Line)> LineComparer = EqualityComparer<(string Relative, int Line)>.Create(
+        static (left, right) => left.Line == right.Line && string.Equals(left.Relative, right.Relative, StringComparison.OrdinalIgnoreCase),
+        static site => HashCode.Combine(site.Line, string.GetHashCode(site.Relative, StringComparison.OrdinalIgnoreCase)));
 
     private static async Task<IReadOnlyList<ResxUsage>> ExactAsync(
         LoadedWorkspace workspace,
@@ -121,7 +85,7 @@ public static class ResxUsageService
     {
         var found = new List<ISymbol>();
 
-        foreach (var project in await ResxAccessors.ProjectsAsync(workspace, key, cancellationToken).ConfigureAwait(false))
+        foreach (var project in await ResxAccessors.ProjectsAsync(workspace, key, resourceClasses, cancellationToken).ConfigureAwait(false))
         {
             var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
 
@@ -135,7 +99,7 @@ public static class ResxUsageService
         compilation is null
             ? []
             : compilation
-                .GetSymbolsWithName(name => string.Equals(name, key, StringComparison.Ordinal), SymbolFilter.Member, cancellationToken)
+                .GetSymbolsWithName(key, SymbolFilter.Member, cancellationToken)
                 .Where(symbol => symbol is IPropertySymbol or IFieldSymbol);
 
     private static async Task<IEnumerable<ResxUsage>> ReferencesAsync(
@@ -143,8 +107,8 @@ public static class ResxUsageService
         ISymbol symbol,
         CancellationToken cancellationToken)
     {
-        var references = await SymbolFinder
-            .FindReferencesAsync(symbol, workspace.Solution, cancellationToken)
+        var references = await NamedReferences
+            .FindAsync(workspace.Indexes, workspace.Solution, symbol, cancellationToken)
             .ConfigureAwait(false);
 
         return references
@@ -165,9 +129,6 @@ public static class ResxUsageService
                 $"{TestScope.Of(root, location.Document)} {symbol.ContainingType?.Name}.{symbol.Name}{Container(location)}"),
             Confidence.Exact);
     }
-
-    private static bool Same(ResxUsage left, ResxUsage right) =>
-        left.Line == right.Line && string.Equals(left.Relative, right.Relative, StringComparison.OrdinalIgnoreCase);
 
     private static IReadOnlyList<ResxUsage> Ordered(IEnumerable<ResxUsage> usages) =>
     [
@@ -197,48 +158,7 @@ public static class ResxUsageService
     private static string Describe(ResxUsage usage) => string.Create(
         CultureInfo.InvariantCulture,
         $"{usage.Relative}:{usage.Line}  {ConfidenceTag.Of(usage.Confidence)} {usage.Form}");
-    public static HashSet<string> Tokens(string root)
-    {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var file in WorkspaceFiles.Enumerate(root, IsScannable))
-        {
-            foreach (var line in Lines(file))
-            {
-                Collect(tokens, line);
-            }
-        }
-
-        return tokens;
-    }
-    private static void Collect(HashSet<string> tokens, string line)
-    {
-        foreach (var match in Identifier.Matches(line).Cast<Match>())
-        {
-            tokens.Add(match.Value);
-
-            foreach (var part in match.Value.Split('.', StringSplitOptions.RemoveEmptyEntries))
-            {
-                tokens.Add(part);
-            }
-        }
-    }
-    private static readonly Regex Identifier = new(
-        @"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(2));
-
-    public static async Task<IReadOnlyList<ResxUsage>> AllAsync(
-        LoadedWorkspace workspace,
-        string key,
-        CancellationToken cancellationToken)
-    {
-        var resourceClasses = ResourceClasses(workspace);
-        var exact = await ExactAsync(workspace, key, resourceClasses, cancellationToken).ConfigureAwait(false);
-        var textual = Textual(workspace.Root, key, resourceClasses).Where(usage => !exact.Any(hit => Same(hit, usage)));
-
-        return Ordered(exact.Concat(textual));
-    }
     private static string Container(ReferenceLocation location)
     {
         var node = location.Location.SourceTree?.GetRoot().FindNode(location.Location.SourceSpan);
@@ -248,19 +168,7 @@ public static class ResxUsageService
             ? string.Empty
             : string.Create(CultureInfo.InvariantCulture, $"  in {Owner(method)}.{method.Identifier.ValueText}");
     }
+
     private static string Owner(SyntaxNode member) =>
         member.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText ?? "?";
-
-    public static HashSet<string> ResourceClassNames(IEnumerable<string> families)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var family in families)
-        {
-            names.Add(family);
-            names.Add(ResxIdentifier.From(family));
-        }
-
-        return names;
-    }
 }

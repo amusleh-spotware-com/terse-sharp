@@ -1,5 +1,4 @@
 using System.Xml;
-using System.Xml.Linq;
 
 namespace TerseSharp.Core;
 
@@ -44,11 +43,9 @@ public sealed class ResxDocument
 
     public string NewLine => Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 
-    public bool HasDesignerState => Entries.Any(entry => entry.IsDesignerState);
-
     public bool IsSorted => Translatable
-        .Select(entry => entry.Name)
-        .SequenceEqual(Translatable.Select(entry => entry.Name).Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        .Zip(Translatable.Skip(1), static (entry, next) => string.CompareOrdinal(entry.Name, next.Name) <= 0)
+        .All(static isOrdered => isOrdered);
 
     public IEnumerable<ResxEntry> Translatable => Entries.Where(entry => entry.IsTranslatable);
 
@@ -60,21 +57,35 @@ public sealed class ResxDocument
 
     public static Result<ResxDocument> Parse(string path, string text)
     {
-        XDocument document;
-
         try
         {
-            document = XDocument.Parse(text, LoadOptions.SetLineInfo);
+            return Result.Ok(new ResxDocument(path, text, ResxReader.Read(text.AsMemory(), new TextPool())));
         }
         catch (XmlException exception)
         {
-            return Result.Fail<ResxDocument>(Errors.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"'{path}' is not well-formed XML: {exception.Message}"),
-                "repair the file before addressing its keys"));
+            return Result.Fail<ResxDocument>(Malformed(path, exception));
         }
-
-        return Result.Ok(new ResxDocument(path, text, Read(text, document)));
     }
+
+    internal static ResxDocument Held(string path, string text, ResxEntries entries) => new(path, text, entries.All);
+
+    public static TerseError? FaultOf(string path, string text)
+    {
+        try
+        {
+            ResxReader.Check(text.AsMemory());
+
+            return null;
+        }
+        catch (XmlException exception)
+        {
+            return Malformed(path, exception);
+        }
+    }
+
+    private static TerseError Malformed(string path, XmlException exception) => Errors.Invalid(
+        string.Create(CultureInfo.InvariantCulture, $"'{path}' is not well-formed XML: {exception.Message}"),
+        "repair the file before addressing its keys");
 
     public int InsertionPoint(string name)
     {
@@ -102,80 +113,6 @@ public sealed class ResxDocument
 
     internal static int LineStartOf(string text, int offset) =>
         text.LastIndexOf('\n', Math.Max(Math.Min(offset, text.Length - 1), 0)) + 1;
-
-    private static IReadOnlyList<ResxEntry> Read(string text, XDocument document)
-    {
-        if (document.Root is null)
-            return [];
-
-        var starts = LineStarts(text);
-
-        return [.. document.Root
-            .Elements()
-            .Where(element => string.Equals(element.Name.LocalName, "data", StringComparison.Ordinal))
-            .Select(element => Entry(text, starts, element))
-            .OfType<ResxEntry>()];
-    }
-
-    private static ResxEntry? Entry(string text, int[] starts, XElement element)
-    {
-        if (element.Attribute("name")?.Value is not { Length: > 0 } name)
-            return null;
-
-        var start = Offset(starts, element);
-        var length = Length(text, start, element.IsEmpty);
-
-        return length is 0 ? null : new ResxEntry(
-            name,
-            Value(element),
-            Child(element, "comment")?.Value,
-            KindOf(element),
-            element.Attribute(XNamespace.Xml + "space") is not null,
-            ((IXmlLineInfo)element).LineNumber,
-            start,
-            length);
-    }
-
-    private static int Offset(int[] starts, XElement element)
-    {
-        var info = (IXmlLineInfo)element;
-        var line = Math.Clamp(info.LineNumber - 1, 0, starts.Length - 1);
-
-        return Math.Max(starts[line] + info.LinePosition - 2, 0);
-    }
-
-    private static int Length(string text, int start, bool empty)
-    {
-        var marker = empty ? "/>" : "</data>";
-        var found = text.IndexOf(marker, start, StringComparison.Ordinal);
-
-        return found < 0 ? 0 : found + marker.Length - start;
-    }
-
-    private static string Value(XElement element) => Child(element, "value")?.Value ?? element.Value;
-
-    private static XElement? Child(XElement element, string name) => element
-        .Elements()
-        .FirstOrDefault(child => string.Equals(child.Name.LocalName, name, StringComparison.Ordinal));
-
-    private static ResxEntryKind KindOf(XElement element) => element.Attribute("mimetype") switch
-    {
-        not null => ResxEntryKind.Binary,
-        _ => element.Attribute("type") is null ? ResxEntryKind.Text : ResxEntryKind.Typed,
-    };
-
-    private static int[] LineStarts(string text)
-    {
-        var starts = new List<int>((text.Length / 40) + 1) { 0 };
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            if (text[index] is '\n')
-                starts.Add(index + 1);
-        }
-
-        return [.. starts];
-    }
 }
 
 public static class ResxEntryText

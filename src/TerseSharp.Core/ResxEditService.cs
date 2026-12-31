@@ -121,7 +121,7 @@ public static class ResxEditService
         }
 
         var references = updateReferences
-            ? Rewrite(workspace.Root, target.Family.Name, key, newKey)
+            ? await RewriteAsync(workspace, target.Family.Name, key, newKey).ConfigureAwait(false)
             : NoReferences;
         var designer = updateReferences ? RenamedDesigner(workspace.Root, target.Family, key, newKey) : [];
 
@@ -174,15 +174,15 @@ public static class ResxEditService
             loaded.Text.Remove(entry.Start, entry.Length).Insert(entry.Start, replaced));
     }
 
-    private static IReadOnlyList<Pending> Rewrite(string root, string family, string key, string newKey)
+    private static async Task<IReadOnlyList<Pending>> RewriteAsync(LoadedWorkspace workspace, string family, string key, string newKey)
     {
         var renaming = new Renaming(key, newKey, family, Member(family, key, newKey));
+        var files = await KeyHolders.FilesAsync(workspace.Indexes, key, CancellationToken.None).ConfigureAwait(false);
 
         return
         [
-            .. WorkspaceFiles
-                .Enumerate(root, ResxUsageService.IsScannable)
-                .Select(file => Rewrite(root, file, renaming))
+            .. files
+                .Select(file => Rewrite(workspace.Root, file, renaming))
                 .OfType<Pending>(),
         ];
     }
@@ -218,16 +218,9 @@ public static class ResxEditService
             return null;
 
         var start = entry.LineStart(loaded.Text);
-        var end = EndOfLine(loaded.Text, entry.End);
+        var end = ResxTemplate.EndOfLine(loaded.Text, entry.End);
 
         return new Pending(file.Path, file.Relative, loaded.Text, loaded.Text.Remove(start, end - start));
-    }
-
-    private static int EndOfLine(string text, int offset)
-    {
-        var end = text.IndexOf('\n', Math.Min(offset, text.Length - 1));
-
-        return end < 0 ? text.Length : end + 1;
     }
 
     private static IEnumerable<ResxFile> Targets(ResxTarget target, string? culture) => culture switch
@@ -275,7 +268,7 @@ public static class ResxEditService
         bool verbose)
     {
         var notes = new List<string>();
-        var applied = Fold(path, seed.Text, pairs, comment, notes);
+        var applied = Fold(path, seed, pairs, comment, notes);
 
         if (!applied.IsOk)
         {
@@ -308,17 +301,18 @@ public static class ResxEditService
 
     private static Result<Applied> Fold(
         string path,
-        string seed,
+        Seeded seed,
         IReadOnlyList<ResxPair> pairs,
         string? comment,
         List<string> notes)
     {
-        var text = seed;
+        var text = seed.Text;
         var added = false;
 
-        foreach (var pair in pairs)
+        for (var at = 0; at < pairs.Count; at++)
         {
-            var applied = Single(path, text, pair, comment, notes);
+            var parsed = at is 0 && seed.Parsed is { } held ? Result.Ok(held) : ResxDocument.Parse(path, text);
+            var applied = Single(parsed, pairs[at], comment, notes);
 
             if (!applied.IsOk)
             {
@@ -332,10 +326,8 @@ public static class ResxEditService
         return Result.Ok(new Applied(text, added));
     }
 
-    private static Result<Applied> Single(string path, string text, ResxPair pair, string? comment, List<string> notes)
+    private static Result<Applied> Single(Result<ResxDocument> parsed, ResxPair pair, string? comment, List<string> notes)
     {
-        var parsed = ResxDocument.Parse(path, text);
-
         if (!parsed.IsOk)
         {
             return Result.Fail<Applied>(parsed.Error!);
@@ -428,15 +420,7 @@ public static class ResxEditService
     {
         var document = index.Read(family.Neutral.Path);
 
-        if (document is not { IsOk: true, Value: { } loaded })
-            return null;
-
-        var text = loaded.Text;
-
-        foreach (var entry in loaded.Entries.OrderByDescending(entry => entry.Start))
-            text = text.Remove(entry.LineStart(text), EndOfLine(text, entry.End) - entry.LineStart(text));
-
-        return text;
+        return document is { IsOk: true, Value: { } loaded } ? ResxTemplate.Of(loaded) : null;
     }
 
     private static Result<IReadOnlyList<ResxPair>> Pairs(string? key, string? value, string? entries)
@@ -538,7 +522,7 @@ public static class ResxEditService
     }
 
     private static TerseError? Validated(Pending write) => ResxIndex.IsResource(write.Path)
-        ? ResxDocument.Parse(write.Relative, write.After).Error
+        ? ResxDocument.FaultOf(write.Relative, write.After)
         : null;
 
     private static async Task<TerseError?> WriteAll(ResxIndex index, IReadOnlyList<Pending> writes)
@@ -640,6 +624,18 @@ public static class ResxEditService
             $"'{key}' is still referenced in {usages.Count} place(s): {string.Join(", ", usages.Take(5).Select(usage => usage.Relative + ":" + usage.Line.ToString(CultureInfo.InvariantCulture)))}"),
         "remove the references first, or pass force=true");
 
+    private static ResxDocument? Held(ResxIndex index, string path)
+    {
+        try
+        {
+            return index.Held(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static string? Read(string path)
     {
         try
@@ -662,11 +658,12 @@ public static class ResxEditService
     {
         if (File.Exists(path))
         {
-            var existing = Read(path);
+            var held = Held(index, path);
+            var existing = held?.Text ?? Read(path);
 
             return existing is null
                 ? Result.Fail<Seeded>(Unreadable(path))
-                : Result.Ok(new Seeded(existing, existing));
+                : Result.Ok(new Seeded(existing, existing) { Parsed = held });
         }
 
         var template = Template(index, family);
@@ -677,7 +674,11 @@ public static class ResxEditService
     }
     private static TerseError Unreadable(string path) => Errors.Invalid(
         string.Create(CultureInfo.InvariantCulture, $"'{path}' exists but could not be read, so it was not overwritten"),
-        "close whatever holds the file open, or fix its permissions, and retry"); private sealed record Seeded(string? Existing, string Text); private sealed record Applied(string Text, bool Added);
+        "close whatever holds the file open, or fix its permissions, and retry"); private sealed record Seeded(string? Existing, string Text)
+    {
+        public ResxDocument? Parsed { get; init; }
+    }
+ private sealed record Applied(string Text, bool Added);
     private static Regex? Member(string family, string key, string newKey) =>
             IsIdentifier(key) && IsIdentifier(newKey)
                 ? new Regex(

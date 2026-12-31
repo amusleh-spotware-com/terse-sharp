@@ -21,6 +21,7 @@ M:System.IO.File.ReadAllLines(System.String);await File.ReadAllLinesAsync - the 
 M:System.IO.File.ReadAllLines(System.String,System.Text.Encoding);await File.ReadAllLinesAsync - the file system is async on the request path
 M:System.IO.File.ReadLines(System.String);await File.ReadAllLinesAsync, or stream the file - the file system is async on the request path
 M:System.IO.File.ReadAllBytes(System.String);await File.ReadAllBytesAsync - the file system is async on the request path
+M:System.IO.RandomAccess.Read(Microsoft.Win32.SafeHandles.SafeFileHandle,System.Span{System.Byte},System.Int64);await RandomAccess.ReadAsync - the file system is async on the request path
 M:System.IO.File.WriteAllText(System.String,System.String);AtomicWrite.TextAsync - every write goes through it
 M:System.IO.File.WriteAllText(System.String,System.String,System.Text.Encoding);AtomicWrite.TextAsync - every write goes through it
 M:System.IO.File.WriteAllBytes(System.String,System.Byte[]);AtomicWrite.BytesAsync - every write goes through it

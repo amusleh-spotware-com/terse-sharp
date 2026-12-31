@@ -56,12 +56,7 @@ public sealed record XamlDocument(string Path, XDocument Document, string Dialec
         }
     }
 
-    public IEnumerable<XamlElementInfo> Elements()
-    {
-        var counters = new Dictionary<XElement, int>();
-
-        return Document.Root is null ? [] : Walk(Document.Root, string.Empty, counters);
-    }
+    public IEnumerable<XamlElementInfo> Elements() => Document.Root is { } root ? XamlElementWalk.Under(root) : [];
 
     public string? ClrNamespaceOf(string prefix)
     {
@@ -87,30 +82,6 @@ public sealed record XamlDocument(string Path, XDocument Document, string Dialec
         var value when value.StartsWith(WinUiPrefixForm, StringComparison.Ordinal) => value[WinUiPrefixForm.Length..],
         _ => null,
     };
-
-    private static IEnumerable<XamlElementInfo> Walk(XElement element, string parentPath, Dictionary<XElement, int> counters)
-    {
-        var path = parentPath.Length is 0 ? element.Name.LocalName : parentPath + "/" + Segment(element, counters);
-
-        yield return new XamlElementInfo(element, path, Line(element));
-
-        foreach (var child in element.Elements())
-        {
-            foreach (var descendant in Walk(child, path, counters))
-                yield return descendant;
-        }
-    }
-
-    private static string Segment(XElement element, Dictionary<XElement, int> counters)
-    {
-        var siblings = element.Parent?.Elements(element.Name).ToArray() ?? [];
-        var index = Array.IndexOf(siblings, element);
-        var name = element.Name.LocalName;
-
-        counters[element] = index;
-
-        return siblings.Length > 1 ? string.Create(CultureInfo.InvariantCulture, $"{name}[{index}]") : name;
-    }
 
     public static int Line(XObject node) =>
         node is IXmlLineInfo info && info.HasLineInfo() ? info.LineNumber : 0;

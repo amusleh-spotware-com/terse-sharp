@@ -432,6 +432,9 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         {
             foreach (var kind in kinds.Where(Countable))
                 generations = generations.Bump(kind);
+
+            if (Array.Exists(paths, path => KindOf(path) is ChangeKind.Xaml or ChangeKind.Resx or ChangeKind.Razor && Contents.Misplaces(path)))
+                generations = generations.Bump(ChangeKind.Files);
         }
 
         if (kinds.Count > 0)

@@ -37,28 +37,14 @@ public static class RazorRegistrations
 
     public static async Task<RazorRegistrationIndex> IndexAsync(LoadedWorkspace workspace, CancellationToken cancellationToken)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        var unreadable = 0;
+        var found = await workspace.Indexes.Registered.OfAsync(workspace, cancellationToken).ConfigureAwait(false);
 
-        foreach (var document in Documents(workspace))
-        {
-            var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-
-            if (root is not null)
-                unreadable += Collect(names, root);
-        }
-
-        return new RazorRegistrationIndex(names, unreadable);
+        return new RazorRegistrationIndex(found.Names.ToHashSet(StringComparer.Ordinal), found.Unreadable);
     }
 
-    private static IEnumerable<Document> Documents(LoadedWorkspace workspace) => workspace
-        .Solution
-        .Projects
-        .SelectMany(project => project.Documents)
-        .Where(document => document.FilePath is { Length: > 0 } && !GeneratedCode.IsGenerated(workspace.Root, document.FilePath));
-
-    private static int Collect(HashSet<string> names, SyntaxNode root)
+    internal static RegisteredNames In(SyntaxNode root)
     {
+        HashSet<string> names = [with(StringComparer.Ordinal)];
         var unreadable = 0;
 
         foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(Registers))
@@ -75,7 +61,7 @@ public static class RazorRegistrations
                 unreadable++;
         }
 
-        return unreadable;
+        return new([.. names], unreadable);
     }
 
     private static bool Registers(InvocationExpressionSyntax invocation) =>

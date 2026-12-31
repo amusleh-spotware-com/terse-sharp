@@ -10,21 +10,26 @@ public static class UnifiedDiff
 
     public static string Between(string path, string before, string after) => Report(path, before, after).Text;
 
-    public static DiffReport Report(string path, string before, string after)
+    public static DiffReport Report(string path, string before, string after) => Report(path, DiffLines.Of(before, after));
+
+    internal static DiffReport Report(string path, DiffLines lines)
     {
-        var beforeLines = Split(before);
-        var afterLines = Split(after);
-        var blocks = Blocks(beforeLines, afterLines);
+        var blocks = Blocks(lines.Before, lines.After);
         var text = new StringBuilder(256);
 
         text.Append(CultureInfo.InvariantCulture, $"--- {path}\n+++ {path}\n");
 
-        AppendHunks(text, beforeLines, afterLines, blocks);
+        AppendHunks(text, lines, blocks);
 
         return new DiffReport(text.ToString(), Counted(blocks));
     }
 
-    public static int ChangedLines(string before, string after) => Counted(Blocks(Split(before), Split(after)));
+    public static int ChangedLines(string before, string after)
+    {
+        var lines = DiffLines.Of(before, after);
+
+        return Counted(Blocks(lines.Before, lines.After));
+    }
 
     private static int Counted(List<Block> blocks)
     {
@@ -36,19 +41,19 @@ public static class UnifiedDiff
         return changed;
     }
 
-    private static void AppendHunks(StringBuilder text, string[] before, string[] after, List<Block> blocks)
+    private static void AppendHunks(StringBuilder text, DiffLines lines, List<Block> blocks)
     {
         foreach (var block in blocks)
         {
             text.Append(
                 CultureInfo.InvariantCulture,
-                $"@@ -{block.BeforeStart + 1},{block.BeforeCount} +{block.AfterStart + 1},{block.AfterCount} @@\n");
+                $"@@ -{lines.Skipped + block.BeforeStart + 1},{block.BeforeCount} +{lines.Skipped + block.AfterStart + 1},{block.AfterCount} @@\n");
 
             for (var index = 0; index < block.BeforeCount; index++)
-                text.Append('-').Append(before[block.BeforeStart + index]).Append('\n');
+                text.Append('-').Append(lines.Before[block.BeforeStart + index]).Append('\n');
 
             for (var index = 0; index < block.AfterCount; index++)
-                text.Append('+').Append(after[block.AfterStart + index]).Append('\n');
+                text.Append('+').Append(lines.After[block.AfterStart + index]).Append('\n');
         }
     }
 
@@ -188,8 +193,6 @@ public static class UnifiedDiff
         return index;
     }
 
-    private static string[] Split(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-
     private enum Step
     {
         Keep,
@@ -297,13 +300,13 @@ public static class UnifiedDiff
         if (context <= 0)
             return string.Empty;
 
-        var afterLines = Split(after);
+        var afterLines = DiffLines.Lines(after);
         var text = new StringBuilder(256);
         var written = 0;
         var covered = 0;
         var clipped = false;
 
-        foreach (var block in Blocks(Split(before), afterLines))
+        foreach (var block in Blocks(DiffLines.Lines(before), afterLines))
         {
             if (written >= maxLines)
             {
