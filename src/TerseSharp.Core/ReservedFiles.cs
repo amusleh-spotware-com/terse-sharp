@@ -8,6 +8,7 @@ internal sealed class ReservedFiles : IDisposable
     private const int Attempts = 4;
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(20);
     private readonly Dictionary<string, FileStream> open;
+    private readonly Dictionary<string, FileStamp> written = [with(PathBoundary.Comparer)];
 
     private ReservedFiles(Dictionary<string, FileStream> open) => this.open = open;
 
@@ -48,9 +49,14 @@ internal sealed class ReservedFiles : IDisposable
 
         using var writer = new StreamWriter(stream, encoding);
 
+        written[path] = FileStamp.Missing;
         stream.SetLength(0);
         text.Write(writer);
+        writer.Flush();
+        written[path] = new(File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks, stream.Length);
     }
+
+    public FileStamp? StampOf(string path) => written.TryGetValue(path, out var stamp) ? stamp : null;
 
     public void Dispose()
     {

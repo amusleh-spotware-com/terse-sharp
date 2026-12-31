@@ -15,6 +15,12 @@ internal sealed record ChangedSource(DocumentId Id, string Path, SourceText Text
     public static ChangedSource? Between(Document? before, Document? after) =>
         after is { FilePath: { Length: > 0 } path } && Held(after) is { } text ? new(after.Id, path, text, Held(before)) : null;
 
+    public void PutBackIn(ReservedFiles files)
+    {
+        if (Before is not null && files.StampOf(Path) is not null)
+            files.Write(Path, Before, Encoding);
+    }
+
     public bool IsOvertakenIn(Solution current) =>
         Before is null || Held(current.GetDocument(Id)) is not { } now || !now.ContentEquals(Before);
 

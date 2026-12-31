@@ -89,7 +89,7 @@ public static class RefactorService
     {
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var id = DocumentId.CreateNewId(document.Project.Id);
-        var full = Path.Combine(Path.GetDirectoryName(document.FilePath ?? string.Empty) ?? string.Empty, name + ".cs");
+        var full = FileTarget.Beside(document, name);
         var solution = workspace.Solution
             .RemoveDocument(document.Id)
             .AddDocument(id, name + ".cs", text, DocumentPlacement.Folders(document.Project, full), full);
@@ -331,8 +331,7 @@ public static class RefactorService
         SyntaxNode unit)
     {
         var id = DocumentId.CreateNewId(sibling.Project.Id);
-        var directory = Path.GetDirectoryName(sibling.FilePath ?? string.Empty) ?? string.Empty;
-        var full = Path.Combine(directory, name + ".cs");
+        var full = FileTarget.Beside(sibling, name);
 
         var updated = solution.AddDocument(
             id,

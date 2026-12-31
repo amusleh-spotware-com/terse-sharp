@@ -380,7 +380,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             writes.Wrote(entry.Paths);
 
             foreach (var path in entry.Paths)
-                Sync.Settled(path);
+                Sync.Settled(path, landing.Write.Files.StampOf(path));
 
             if (history.Count > 0 && ReferenceEquals(history[^1], entry))
                 history.RemoveAt(history.Count - 1);
@@ -740,7 +740,7 @@ public sealed partial class LoadedWorkspace : IDisposable
             return false;
 
         foreach (var path in entry.Paths)
-            Sync.Settled(path);
+            Sync.Settled(path, landing.Write.Files.StampOf(path));
 
         Sync.Bumped(ChangeKind.Code);
 

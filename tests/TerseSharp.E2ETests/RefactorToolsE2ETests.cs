@@ -296,6 +296,34 @@ public sealed class RefactorToolsE2ETests(TerseServerFixture server)
     }
 
     [Theory]
+    [InlineData("move_type_to_file", "Second.cs")]
+    [InlineData("extract_interface", "ISecond.cs")]
+    public async Task MoveOrExtract_OutOfALinkedFile_LandsWhereTheProjectCompilesItAndNamesThatPath(string tool, string created)
+    {
+        await using var solution = await TerseTempSolution.StartAsync(watch: false, TestContext.Current.CancellationToken, LinkedAsync);
+
+        var text = await solution.CallAsync(tool, tool is "extract_interface"
+            ? new() { ["typeSymbolId"] = "T:Fixture.Trading.Second", ["interfaceName"] = "ISecond" }
+            : new() { ["typeSymbolId"] = "T:Fixture.Trading.Second" });
+        var built = await solution.CallAsync("build", new() { ["project"] = "Fixture.Trading" });
+
+        Assert.Contains(Path.Combine("src", "Fixture.Trading", created), text, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(solution.ProjectDirectory, created)), text);
+        Assert.False(File.Exists(Path.Combine(solution.ProjectDirectory, "..", "Shared", created)), text);
+        Assert.StartsWith("build ok", built, StringComparison.Ordinal);
+    }
+
+    private static async Task LinkedAsync(string root)
+    {
+        var project = Path.Combine(root, "src", "Fixture.Trading", "Fixture.Trading.csproj");
+        var text = await File.ReadAllTextAsync(project);
+
+        Directory.CreateDirectory(Path.Combine(root, "src", "Shared"));
+        await File.WriteAllTextAsync(Path.Combine(root, "src", "Shared", "Link.cs"), "namespace Fixture.Trading;\n\npublic sealed class First\n{\n    public int Of(Second second) => second.Count();\n}\n\npublic sealed class Second\n{\n    public int Count() => 1;\n}\n");
+        await File.WriteAllTextAsync(project, text.Replace("</Project>", "<ItemGroup><Compile Include=\"../Shared/Link.cs\" Link=\"Link.cs\" /></ItemGroup></Project>", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Ledger.cs")]
     [InlineData("LiftProbe.cs")]
     public async Task MoveTypeToNamespace_OfANestedType_WhenAFileHasItsName_StaysInItsOwnFile(string host)

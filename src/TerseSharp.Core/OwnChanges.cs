@@ -49,6 +49,7 @@ internal sealed record OwnChanges(Solution Origin, AddedSource[] Added, ChangedS
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
             Array.ForEach(fresh, File.Delete);
+            Array.ForEach(Changed, source => source.PutBackIn(files));
 
             throw;
         }

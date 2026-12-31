@@ -109,11 +109,13 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         pending[Path.GetFullPath(path)] = 0;
     }
 
-    public void Settled(string path)
+    public void Settled(string path) => Settled(path, null);
+
+    internal void Settled(string path, FileStamp? written)
     {
         var full = Path.GetFullPath(path);
 
-        stamps[full] = FileStamp.Of(full);
+        stamps[full] = written ?? FileStamp.Of(full);
         Contents.Changed(full);
     }
 
