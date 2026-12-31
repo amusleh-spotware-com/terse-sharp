@@ -221,6 +221,10 @@ summary { cursor: pointer; color: var(--accent-ink); font-weight: 500; }
 
 .tile.wide { grid-column: span 2; }
 
+.memory { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 3fr); gap: 14px; margin-bottom: 16px; }
+
+.memory .card { grid-column: auto; }
+
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 15px 17px; min-width: 0; }
 
 .tile strong { font-size: 27px; font-weight: 640; line-height: 1.25; letter-spacing: -.02em; }
@@ -538,6 +542,7 @@ form label { display: grid; gap: 5px; font-size: 13.5px; font-weight: 500; }
     .axis span:nth-child(even) { display: none; }
     .hero { padding: 20px; }
     .tiles, .tiles.quarters { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .memory { grid-template-columns: minmax(0, 1fr); }
     .tile { padding: 12px 13px; }
     .tile strong { font-size: 23px; }
     .plot { height: 210px; margin-left: 40px; }

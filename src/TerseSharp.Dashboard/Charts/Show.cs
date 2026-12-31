@@ -47,10 +47,13 @@ public static class Show
 
     public static string Bytes(double bytes) => bytes switch
     {
+        >= (Kilobyte - HalfOfATenth) * Kilobyte * Kilobyte => Tenths(bytes / (Kilobyte * Kilobyte * Kilobyte), " GB"),
         >= (Kilobyte - 0.5) * Kilobyte => Tenths(bytes / (Kilobyte * Kilobyte), " MB"),
         >= Kilobyte => (bytes / Kilobyte).ToString("0", CultureInfo.InvariantCulture) + " KB",
         _ => bytes.ToString("0", CultureInfo.InvariantCulture) + " B",
     };
+
+    public static string Memory(MemoryShare share) => share.Estimated ? "about " + Bytes(share.Bytes) : Bytes(share.Bytes);
 
     public static string Time(DateTimeOffset at) => at.ToString("MMM d, HH:mm:ss", CultureInfo.InvariantCulture);
 

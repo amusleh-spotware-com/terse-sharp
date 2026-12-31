@@ -30,6 +30,7 @@
         @if (now.Calls is 0 && now.Protection.BlockedTools is 0)
         {
             <EmptyState Name="no-calls" Title="No calls in this period" Text="Use terse from your agent with recording on, or pick a longer period. Calls appear here as they happen." />
+            <MemoryNow Memory="report.Memory" />
         }
         else
         {
@@ -88,6 +89,7 @@
                 <StatTile Name="sessions" Label="Sessions" Value="@Show.Number(now.Sessions)" Exact="now.Sessions" Delta="now.Sessions - before?.Sessions" Note="@Show.Count(now.Repositories, "repository", "repositories")" />
                 <StatTile Name="speed" Label="Median call" Value="@Show.Duration(now.Speed.Median)" Note="@($"95% within {Show.Duration(now.Speed.Within95Percent)}")" />
             </div>
+            <MemoryNow Memory="report.Memory" />
             <HowCounted Entries="Definitions.Overview" />
 
             <div class="grid">

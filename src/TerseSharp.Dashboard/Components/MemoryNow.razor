@@ -1,0 +1,20 @@
+<section class="memory">
+    <StatTile Name="memory" Label="Memory in use now" Value="@Show.Bytes(Memory.Bytes)" Exact="Memory.Bytes" Note="@Show.Count(Memory.Servers, "running server", "running servers")" />
+    <div class="card" data-testid="card-memory">
+        <header><div><h2>Memory by repository</h2><p>What the running servers hold now, whatever the period</p></div></header>
+        @if (Memory.Rows.IsEmpty)
+        {
+            <p class="none" data-testid="no-servers">No terse server is running.</p>
+        }
+        else
+        {
+            <BarList Rows="Bars" />
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required MemoryReport Memory { get; set; }
+
+    private BarList.Bar[] Bars => [.. Memory.Rows.Select(static row => new BarList.Bar(row.Name, row.Share.Bytes, Show.Memory(row.Share), row.Key is null ? "repositories" : $"repositories/{row.Key}"))];
+}

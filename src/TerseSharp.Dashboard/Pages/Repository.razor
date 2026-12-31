@@ -26,6 +26,7 @@
             <StatTile Name="calls" Label="Calls" Value="@Show.Number(totals.Calls)" Exact="totals.Calls" Note="@Show.Count(totals.Sessions, "session", "sessions")" />
             <StatTile Name="rejections" Label="Edits rejected by policy" Value="@Show.Number(totals.Protection.PolicyRejections)" Note="nothing landed" />
             <StatTile Name="warnings" Label="Policy warnings" Value="@Show.Number(totals.Protection.PolicyWarnings)" Note="landed with a warning" />
+            <StatTile Name="memory" Label="Memory in use now" Value="@(detail.Memory is { } share ? Show.Memory(share) : "None")" Exact="detail.Memory?.Bytes" Note="@(detail.Memory is { } held ? "held by " + Show.Count(held.Servers, "server", "servers") : "no running server has it loaded")" />
         </div>
         <HowCounted Entries="Definitions.OneRepository" />
 

@@ -12,6 +12,7 @@
         {
             <HowCounted Entries="Definitions.Repositories" />
         }
+        <MemoryNow Memory="list.Memory" />
         <div class="cards">
             @foreach (var row in list.Rows)
             {
@@ -28,6 +29,7 @@
                         <div><dt>Prevented</dt><dd>@Show.Number(row.Totals.Protection.Prevented)</dd></div>
                         <div><dt>Warnings</dt><dd>@Show.Number(row.Totals.Protection.PolicyWarnings)</dd></div>
                     </dl>
+                    <p class="path" data-testid="memory-now">@(list.Memory.ShareOf(row.Key) is { } share ? "Memory in use now: " + Show.Memory(share) : "No running server has it loaded")</p>
                     <small>Last used @Show.Time(row.Last)</small>
                 </a>
             }

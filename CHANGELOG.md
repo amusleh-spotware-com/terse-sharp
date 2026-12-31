@@ -8,6 +8,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+### Added
+
+- **The dashboard shows the memory TerseSharp uses now, in total and for each repository.** The overview and the repositories page show the physical memory of all running servers, how many there are, and one row for each repository; a repository's own page shows its part. The dashboard reads it from the operating system when a page loads, for servers that record nothing too, and stores nothing. A server with one repository loaded counts for it whole. A server with several is split by the number of files each has loaded: that is an estimate, it says `about`, and the parts add up to the total. A worktree counts as its main checkout. A server with nothing loaded, or of an older version, is `No repository`. Child processes such as MSBuild are not included. For this a server writes the roots and file counts of its loaded solutions into its small file in `~/.terse/live` when one is loaded, evicted or unloaded, and never during another call. Covered by `Report_SplitsAServerByItsLoadedFiles_AndSaysWhichSharesAreEstimates`, `Report_ForAnySplit_AddsUpToTheTotalToTheByte`, `Report_ForSeveralSolutionsOfOneRepository_EstimatesNothing`, `LoadedSet_IsRecordedWithEveryLoadEvictionAndUnload_AndOnlyBetweenTheFirstRequestAndTheExit`, `LoadedSetChanged_IsToldOfEveryChange_AndNotOfALoadThatFoundItsSolution`, `Memory_IsReadForLiveServersOnly_AlsoForOneOfAnOlderVersion`, `Overview_ShowsTheMemoryOfEveryServer_SplitBetweenTheRepositoriesItHolds`, `Repositories_SayWhichOnesAServerHolds_AndAWorktreeCountsAsItsMainCheckout`, `ServerOfAnOlderVersion_IsInTheTotal_AsNoRepository_AlsoBeforeTheFirstRecordedCall`, `WithoutARunningServer_NothingIsInUse_ThoughARecordWasLeftBehind` and `RealServerThatRecordsNothing_IsShownForItsRepository_UntilItUnloads`.
+
 ## [0.95.0] - 2026-12-31
 
 ### Fixed
