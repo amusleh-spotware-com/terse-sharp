@@ -25,24 +25,39 @@ internal static unsafe partial class WindowsFileStat
 
     public static bool TryRead(string fullPath, out FileProof proof)
     {
-        proof = FileProof.Unproven;
+        Span<byte> stat = stackalloc byte[StatBytes];
+        var isRead = IsQueried(fullPath, stat);
 
+        proof = isRead ? Decoded(stat) : FileProof.Unproven;
+
+        return isRead;
+    }
+
+    public static bool TryIdentifyFolder(string fullPath, out long identity)
+    {
+        Span<byte> stat = stackalloc byte[StatBytes];
+        var isRead = IsQueried(fullPath, stat);
+
+        identity = BinaryPrimitives.ReadInt64LittleEndian(stat);
+
+        return isRead && (AttributesOf(stat) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) is FileAttributes.Directory;
+    }
+
+    private static bool IsQueried(string fullPath, Span<byte> stat)
+    {
         if (fullPath.Length > MaxPath || fullPath.StartsWith(NetworkPrefix, StringComparison.Ordinal) || fullPath.Contains('/', StringComparison.Ordinal))
             return false;
 
         Span<char> name = stackalloc char[ObjectPrefix.Length + fullPath.Length];
-        Span<byte> stat = stackalloc byte[StatBytes];
 
         ObjectPrefix.CopyTo(name);
         fullPath.CopyTo(name[ObjectPrefix.Length..]);
 
-        if (!Queried(name, stat))
-            return false;
-
-        proof = Decoded(stat);
-
-        return true;
+        return Queried(name, stat);
     }
+
+    private static FileAttributes AttributesOf(ReadOnlySpan<byte> stat) =>
+        (FileAttributes)BinaryPrimitives.ReadInt32LittleEndian(stat[AttributesOffset..]);
 
     private static bool Queried(ReadOnlySpan<char> path, Span<byte> stat)
     {
@@ -61,9 +76,7 @@ internal static unsafe partial class WindowsFileStat
 
     private static FileProof Decoded(ReadOnlySpan<byte> stat)
     {
-        var attributes = (FileAttributes)BinaryPrimitives.ReadInt32LittleEndian(stat[AttributesOffset..]);
-
-        return (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) is 0
+        return (AttributesOf(stat) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) is 0
             ? new(
                 FileTimeEpoch + BinaryPrimitives.ReadInt64LittleEndian(stat[WrittenOffset..]),
                 FileTimeEpoch + BinaryPrimitives.ReadInt64LittleEndian(stat[ChangedOffset..]),

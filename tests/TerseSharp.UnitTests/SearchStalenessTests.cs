@@ -67,6 +67,40 @@ public sealed class SearchStalenessTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_OfSourceTheJournalHolds_ReadsEveryChangeOfIt()
+    {
+        const string Source = "Known.cs";
+
+        if (!JournalSupport.IsAvailable || VolumeJournal.Of(directory.FullName) is null)
+            Assert.Skip("this volume keeps no change journal");
+
+        await File.WriteAllTextAsync(Full(Source), Before, TestContext.Current.CancellationToken);
+        tree.Indexes.Noticed(Full(Source));
+
+        foreach (var (text, expected) in new List<(string, string)> { (After, Found), (Before, Absent), (After, Found) })
+        {
+            await tree.SketchedAsync(Source);
+            await tree.SearchAsync("no such text");
+            await tree.SearchAsync("no such text");
+
+            Assert.True(tree.Sketch(Source)?.IsHeldBy(tree.Indexes.Watch()));
+
+            var written = File.GetLastWriteTimeUtc(Full(Source));
+
+            await File.WriteAllTextAsync(Full(Source), text, TestContext.Current.CancellationToken);
+            File.SetLastWriteTimeUtc(Full(Source), written);
+
+            await FoundAsync(expected);
+        }
+
+        await tree.SketchedAsync(Source);
+        await tree.SearchAsync("no such text");
+        File.Delete(Full(Source));
+
+        await FoundAsync(Absent);
+    }
+
+    [Fact]
     public async Task Search_AfterAFileAppearedOrWasRenamed_FollowsIt()
     {
         await tree.SketchedAsync(Known, Other);

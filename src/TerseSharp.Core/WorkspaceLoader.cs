@@ -34,7 +34,7 @@ internal static class WorkspaceLoader
         var loaded = new LoadedWorkspace(workspace, result, GitContext.Detect(full), seed);
         string[] inputs = [.. WorkspaceSync.InputsOf(solution, loaded.Root)];
         loaded.Sync.Feed(inputs);
-        loaded.Sync.Baseline([.. Loaded(solution), .. inputs, .. StampSweep.Documents(solution, loaded.Root)], started);
+        loaded.Sync.Baseline([.. Loaded(solution), .. inputs, .. StampSweep.Documents(solution, loaded.Root, StampSweep.Limit(loaded.Root))], started);
         await warmed.ConfigureAwait(false);
 
         return loaded;

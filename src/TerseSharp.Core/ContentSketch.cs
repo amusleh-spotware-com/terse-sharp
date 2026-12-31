@@ -5,7 +5,13 @@ internal sealed class ContentSketch(FileProof proof, int version, ulong[] words)
     private const int WordBits = 64;
     private const int WordShift = 6;
 
+    private object? holder;
+
     public FileProof Proof { get; } = proof;
+
+    public bool IsHeldBy(object? watch) => watch is not null && ReferenceEquals(Volatile.Read(ref holder), watch);
+
+    public void Held(object by) => Volatile.Write(ref holder, by);
 
     public int Version { get; } = version;
 

@@ -74,6 +74,8 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal bool ProvesContent => Watching;
 
+    internal ContentWatch? Watch() => sync.Contents.Watch();
+
     private PathIndex Walked(PathIndex? previous) => sync.State is WatchState.Active
         ? sync.Contents.Follow(PathIndex.Rebuild(root, previous))
         : PathIndex.Build(root);

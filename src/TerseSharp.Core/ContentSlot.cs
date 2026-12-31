@@ -17,16 +17,28 @@ internal sealed class ContentSlot
         Volatile.Write(ref sketch, null);
     }
 
-    public bool ProvesAbsence(string fullPath, SearchNeed need)
+    public bool ProvesAbsence(string fullPath, SearchNeed need, ContentWatch? watch = null)
     {
         if (Current is not { } held || need.MayMatch(held))
             return false;
 
-        if (FileProof.Of(fullPath) == held.Proof)
-            return true;
+        return held.IsHeldBy(watch) || IsUnchanged(fullPath, held, watch);
+    }
 
-        Forget();
+    private bool IsUnchanged(string fullPath, ContentSketch held, ContentWatch? watch)
+    {
+        var since = JournalSupport.IsAvailable && watch is not null ? watch.Turn : 0;
 
-        return false;
+        if (FileProof.Of(fullPath) != held.Proof)
+        {
+            Forget();
+
+            return false;
+        }
+
+        if (JournalSupport.IsAvailable && watch?.TryHold(fullPath, held.Proof, this, since) is true)
+            held.Held(watch);
+
+        return true;
     }
 }

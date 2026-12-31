@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using TerseSharp.Core;
@@ -18,7 +17,7 @@ public sealed class StampSweepTests
 
         Added(workspace, [.. Enumerable.Range(0, files).Select(index => Path.Combine(Root, "src", "File" + index.ToString(CultureInfo.InvariantCulture) + ".cs"))]);
 
-        Assert.Equal(expected, StampSweep.Documents(workspace.CurrentSolution, Root).Count);
+        Assert.Equal(expected, StampSweep.Documents(workspace.CurrentSolution, Root, StampSweep.DocumentLimit).Count);
     }
 
     [Fact]
@@ -30,7 +29,7 @@ public sealed class StampSweepTests
         Added(workspace, [source, Path.Combine(Root, "src", "obj", "Debug", "Order.AssemblyInfo.cs")]);
         Added(workspace, [source]);
 
-        Assert.Equal([source], StampSweep.Documents(workspace.CurrentSolution, Root));
+        Assert.Equal([source], StampSweep.Documents(workspace.CurrentSolution, Root, StampSweep.DocumentLimit));
     }
 
     [Fact]
@@ -68,18 +67,22 @@ public sealed class StampSweepTests
     public async Task Changed_WhileAnotherCallRecordsAndForgetsFiles_NeverReadsAHalfCopiedSet()
     {
         var root = Path.Combine(Path.GetTempPath(), "terse-sweep-race");
-        ConcurrentDictionary<string, FileStamp> recorded = new(Enumerable.Range(0, 200).Select(index => KeyValuePair.Create(Path.Combine(root, $"Kept{index}.cs"), FileStamp.Missing)));
+        var recorded = new StampLedger(root);
+
+        for (var index = 0; index < 200; index++)
+            recorded[Path.Combine(root, $"Kept{index}.cs")] = FileStamp.Missing;
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var writing = Task.Run(() => Churn(recorded, root, stopping.Token), TestContext.Current.CancellationToken);
 
         for (var pass = 0; pass < 5_000; pass++)
-            Assert.Empty(StampSweep.Changed(recorded, root));
+            Assert.Empty(recorded.Moved());
 
         await stopping.CancelAsync();
         Assert.True(await writing > 0);
     }
 
-    private static int Churn(ConcurrentDictionary<string, FileStamp> recorded, string root, CancellationToken stopping)
+    private static int Churn(StampLedger recorded, string root, CancellationToken stopping)
     {
         var rounds = 0;
 
@@ -87,8 +90,10 @@ public sealed class StampSweepTests
         {
             var path = Path.Combine(root, $"New{rounds % 50}.cs");
 
-            if (!recorded.TryRemove(path, out _))
+            if (rounds % 2 is 0)
                 recorded[path] = FileStamp.Missing;
+            else
+                recorded.Remove(path);
         }
 
         return rounds;

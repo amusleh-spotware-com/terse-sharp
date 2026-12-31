@@ -20,17 +20,23 @@ public static class WorkspaceFiles
 
     public static bool IsExcluded(string file, string root)
     {
-        var segments = Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var relative = RootedPath.Relative(root, file);
 
-        return IsSessionState(segments) || Array.Exists(segments, IsExcludedDirectory);
+        return IsSessionState(relative) || HoldsSegment(relative, ExcludedDirectories);
     }
 
-    private static bool IsSessionState(string[] segments)
+    private static bool IsSessionState(ReadOnlySpan<char> relativePath)
     {
-        for (var index = 0; index < segments.Length - 1; index++)
+        var remaining = relativePath;
+
+        for (var separator = remaining.IndexOfAny('/', '\\'); separator >= 0; separator = remaining.IndexOfAny('/', '\\'))
         {
-            if (string.Equals(segments[index], ClaudeDirectory, StringComparison.OrdinalIgnoreCase))
-                return index + 1 >= segments.Length - 1 || !AuthoredUnderClaude.Contains(segments[index + 1], StringComparer.OrdinalIgnoreCase);
+            var segment = remaining[..separator];
+
+            remaining = remaining[(separator + 1)..];
+
+            if (segment.Equals(ClaudeDirectory, StringComparison.OrdinalIgnoreCase))
+                return remaining.IndexOfAny('/', '\\') is var next && (next < 0 || !Matches(remaining[..next], AuthoredUnderClaude));
         }
 
         return false;
@@ -135,7 +141,7 @@ public static class WorkspaceFiles
     private static readonly string[] GitInternals = [".git"];
 
     public static bool IsGitPath(string file, string root) =>
-        HoldsSegment(Path.GetRelativePath(root, file), GitInternals);
+        HoldsSegment(RootedPath.Relative(root, file), GitInternals);
 
     private static bool HoldsSegment(ReadOnlySpan<char> relativePath, string[] names)
     {

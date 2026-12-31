@@ -1,8 +1,20 @@
 namespace TerseSharp.Core;
 
-internal sealed class ContentLedger
+internal sealed class ContentLedger(string root)
 {
+    private readonly Lock gate = new();
+
     private PathIndex? followed;
+    private ContentWatch? watch;
+
+    public ContentWatch? Watch()
+    {
+        if (!JournalSupport.IsAvailable)
+            return null;
+
+        lock (gate)
+            return watch = watch?.IsCurrent() is true ? watch : ContentWatch.Start(root);
+    }
 
     public PathIndex Follow(PathIndex index)
     {

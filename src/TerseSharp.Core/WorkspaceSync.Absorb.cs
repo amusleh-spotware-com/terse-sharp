@@ -106,7 +106,7 @@ public sealed partial class WorkspaceSync
 
     private void Requeue(string path)
     {
-        stamps.TryRemove(path, out _);
+        stamps.Remove(path);
         pending[path] = 0;
     }
 }

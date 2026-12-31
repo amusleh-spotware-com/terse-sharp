@@ -40,7 +40,7 @@ public static partial class TextSearchService
     {
         if (indexes is { ProvesContent: true })
         {
-            var proven = await EachAsync(source with { Proves = true }, plan, cancellationToken).ConfigureAwait(false);
+            var proven = await EachAsync(source with { Proves = true, Watch = indexes.Watch() }, plan, cancellationToken).ConfigureAwait(false);
 
             if (indexes.ProvesContent)
                 return proven;

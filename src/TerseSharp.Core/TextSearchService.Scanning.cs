@@ -7,7 +7,7 @@ public static partial class TextSearchService
 {
     private const int PartSize = 32;
 
-    private readonly record struct SearchSource(ReadOnlyMemory<WorkspacePath> Paths, bool Proves);
+    private readonly record struct SearchSource(ReadOnlyMemory<WorkspacePath> Paths, bool Proves, ContentWatch? Watch = null);
 
     private readonly record struct SearchPart(List<WorkspacePath> Files, FileHits[] Hits);
 
@@ -44,7 +44,7 @@ public static partial class TextSearchService
         {
             return PathSweep.Parts(
                 PathSweep.Count(source.Paths.Length, PartSize),
-                part => Queued(Unproven(PathSweep.Part(source.Paths, part, PartSize).Span, need, source.Proves), pending),
+                part => Queued(Unproven(PathSweep.Part(source.Paths, part, PartSize).Span, need, source), pending),
                 cancellationToken);
         }
         finally
@@ -53,13 +53,13 @@ public static partial class TextSearchService
         }
     }
 
-    private static List<WorkspacePath> Unproven(ReadOnlySpan<WorkspacePath> paths, SearchNeed need, bool proves)
+    private static List<WorkspacePath> Unproven(ReadOnlySpan<WorkspacePath> paths, SearchNeed need, SearchSource source)
     {
         List<WorkspacePath> unproven = [];
 
         foreach (ref readonly var path in paths)
         {
-            if (!proves || path.Slot?.ProvesAbsence(path.FullPath, need) is not true)
+            if (!source.Proves || path.Slot?.ProvesAbsence(path.FullPath, need, source.Watch) is not true)
                 unproven.Add(path);
         }
 

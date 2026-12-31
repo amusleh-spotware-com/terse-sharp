@@ -23,7 +23,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
     private static readonly string[] RazorExtensions = [".razor", ".cshtml"];
 
     private readonly ConcurrentDictionary<string, byte> pending = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, FileStamp> stamps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly StampLedger stamps = new(root);
     private readonly ConcurrentDictionary<string, byte> rewriting = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Lock generationGate = new();
@@ -77,7 +77,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
             : null;
     }
 
-    internal ContentLedger Contents { get; } = new();
+    internal ContentLedger Contents { get; } = new(root);
 
     public void Notice(string path)
     {
@@ -123,9 +123,9 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
     {
         Volatile.Write(ref loadStartedTicks, loadStartedUtc.Ticks);
 
-        foreach (var path in projectFiles.Select(Path.GetFullPath))
+        foreach (var (path, stamp) in projectFiles.AsParallel().Select(static file => Path.GetFullPath(file)).Select(static path => (path, FileStamp.Of(path))))
         {
-            if (FileStamp.Of(path) is var stamp && stamp != FileStamp.Missing && stamp.Ticks < loadStartedUtc.Ticks)
+            if (stamp != FileStamp.Missing && stamp.Ticks < loadStartedUtc.Ticks)
                 stamps.TryAdd(path, stamp);
         }
     }
@@ -279,7 +279,7 @@ public sealed partial class WorkspaceSync(string root, WorkspaceGenerations seed
         if (State is not WatchState.Active || Reloading)
             return;
 
-        foreach (var path in StampSweep.Changed(stamps, root))
+        foreach (var path in stamps.Moved())
             Notice(path);
     }
 
