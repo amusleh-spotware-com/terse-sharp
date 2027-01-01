@@ -1,7 +1,7 @@
 using TerseSharp.Core;
 using TerseSharp.Server;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Git;
 
 public sealed class GitMemoTests : IAsyncLifetime
 {

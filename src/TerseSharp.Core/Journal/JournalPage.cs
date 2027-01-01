@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal ref struct JournalPage(ReadOnlySpan<byte> records)
 {

@@ -1,6 +1,6 @@
 using System.Runtime.Versioning;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal static class JournalSupport
 {

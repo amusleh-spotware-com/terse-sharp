@@ -1,4 +1,4 @@
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal sealed record GitQuestion(string Root, IReadOnlyList<string> Arguments)
 {

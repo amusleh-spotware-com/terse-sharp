@@ -1,7 +1,7 @@
 using System.Globalization;
 using TerseSharp.Core;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Journal;
 
 [CollectionDefinition(nameof(AllocationAlone), DisableParallelization = true)]
 public sealed class AllocationAlone;

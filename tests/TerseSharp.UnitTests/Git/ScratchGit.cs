@@ -1,6 +1,6 @@
 using TerseSharp.Server;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Git;
 
 public sealed class ScratchGit : IDisposable
 {

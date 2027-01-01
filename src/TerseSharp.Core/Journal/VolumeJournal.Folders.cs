@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal readonly record struct FolderPlace(string? Path, bool IsDenied);
 

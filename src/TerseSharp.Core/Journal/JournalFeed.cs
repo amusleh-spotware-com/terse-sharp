@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.Versioning;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 [SupportedOSPlatform("windows10.0.16299")]
 internal sealed class JournalFeed

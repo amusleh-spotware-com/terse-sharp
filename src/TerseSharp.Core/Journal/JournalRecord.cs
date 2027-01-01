@@ -1,4 +1,4 @@
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal readonly record struct JournalRecord(long File, uint Reason, bool IsFolder)
 {

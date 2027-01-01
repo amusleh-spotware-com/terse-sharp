@@ -1,7 +1,7 @@
 using System.Text;
 using TerseSharp.Server.Tools;
 
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal static class GitTagReader
 {

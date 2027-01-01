@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Git;
 
 public static class GitReference
 {

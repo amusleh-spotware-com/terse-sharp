@@ -9,6 +9,11 @@ public static class CodeFixService
 {
     private const int MaxPasses = 25;
 
+    private const string NoProvider = "no code fix provider is registered for it";
+
+    public static bool FailsTheFormatStep(string line) =>
+        line.StartsWith("UNFIXED ", StringComparison.Ordinal) && !line.EndsWith(NoProvider, StringComparison.Ordinal);
+
     public static async Task<FixOutcome> ApplyAsync(
             Solution solution,
             IReadOnlyList<DocumentId> documents,
@@ -115,7 +120,7 @@ public static class CodeFixService
         var provider = project is null ? null : FixerCatalog.For(project).For(identifier);
 
         if (document is null || provider is null)
-            return Skip(solution, unfixed, identifier, pending.Length, "no code fix provider is registered for it");
+            return Skip(solution, unfixed, identifier, pending.Length, NoProvider);
 
         return provider.GetFixAllProvider() is { } fixAll
             ? await OfferAsync(solution, provider, fixAll, document, pending, unfixed, cancellationToken).ConfigureAwait(false)

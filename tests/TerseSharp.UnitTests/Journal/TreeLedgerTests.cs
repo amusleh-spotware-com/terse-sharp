@@ -1,6 +1,6 @@
 using TerseSharp.Core;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Journal;
 
 public sealed class TreeLedgerTests : IDisposable
 {

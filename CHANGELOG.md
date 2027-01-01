@@ -8,6 +8,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 
 ## [Unreleased]
 
+## [0.96.0] - 2027-01-01
+
 ### Added
 
 - **The dashboard shows the memory TerseSharp uses now, in total and for each repository.** The overview and the repositories page show the physical memory of all running servers, how many there are, and one row for each repository; a repository's own page shows its part. The dashboard reads it from the operating system when a page loads, for servers that record nothing too, and stores nothing. A server with one repository loaded counts for it whole. A server with several is split by the number of files each has loaded: that is an estimate, it says `about`, and the parts add up to the total. A worktree counts as its main checkout. A server with nothing loaded, or of an older version, is `No repository`. Child processes such as MSBuild are not included. For this a server writes the roots and file counts of its loaded solutions into its small file in `~/.terse/live` when one is loaded, evicted or unloaded, and never during another call. Covered by `Report_SplitsAServerByItsLoadedFiles_AndSaysWhichSharesAreEstimates`, `Report_ForAnySplit_AddsUpToTheTotalToTheByte`, `Report_ForSeveralSolutionsOfOneRepository_EstimatesNothing`, `LoadedSet_IsRecordedWithEveryLoadEvictionAndUnload_AndOnlyBetweenTheFirstRequestAndTheExit`, `LoadedSetChanged_IsToldOfEveryChange_AndNotOfALoadThatFoundItsSolution`, `Memory_IsReadForLiveServersOnly_AlsoForOneOfAnOlderVersion`, `Overview_ShowsTheMemoryOfEveryServer_SplitBetweenTheRepositoriesItHolds`, `Repositories_SayWhichOnesAServerHolds_AndAWorktreeCountsAsItsMainCheckout`, `ServerOfAnOlderVersion_IsInTheTotal_AsNoRepository_AlsoBeforeTheFirstRecordedCall`, `WithoutARunningServer_NothingIsInUse_ThoughARecordWasLeftBehind` and `RealServerThatRecordsNothing_IsShownForItsRepository_UntilItUnloads`.
@@ -37,6 +39,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions are deri
 - **A move of rows or of a section that is refused for its workspace is held like every other edit (I1204).** `edit_text toPath=` without a clear `workspace=` printed no token, so all rows had to be sent again. The answer now ends with a token, and the retry is that token plus `workspace=`. Covered by `AMoveWithoutAClearWorkspace_IsHeldAndLandsFromTheTokenInTheNamedOne`.
 - **A replayed token no longer earns the advice to send `edits=[...]` in one call (I1206).** A replay cannot follow it. Covered by `Steer_AfterAReplay_NeverOffersTheBatchAReplayCannotSend`.
 - **`write_text files=` with a read-only file writes nothing.** The files that compile landed first, and the answer was the error alone. A file that another program locks at that moment is now named beside those that were written, also by `edit_text edits=`. Covered by `RetryWith_WhenOneFileIsReadOnly_WritesNoneOfThem`.
+- **`cleanup verify=true` says `VERIFY_FAILED` for a finding that no fixer changes but that fails the format step of CI.** It answered `0 files would change` above lines such as `UNFIXED IDE0130 x21`, while `dotnet format --verify-no-changes` ends with an error for each of them. Covered by `Cleanup_VerifyWithARuleWhoseFixerOffersNothing_FailsAsTheFormatCommandDoes`.
 
 ## [0.95.0] - 2026-12-31
 
@@ -8519,7 +8522,8 @@ XAML tooling, ReSharper command-line-tools integration, project/solution/package
 content-addressed index, the trigram text index, debug and profiling modules, and the token/latency
 benchmark harnesses are specified but not implemented.
 
-[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.95.0...HEAD
+[Unreleased]: https://github.com/amusleh-spotware-com/terse-sharp/compare/v0.96.0...HEAD
+[0.96.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.96.0
 [0.95.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.95.0
 [0.94.0]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.94.0
 [0.93.1]: https://github.com/amusleh-spotware-com/terse-sharp/releases/tag/v0.93.1

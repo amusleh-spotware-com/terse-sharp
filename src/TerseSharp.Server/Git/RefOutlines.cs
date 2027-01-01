@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal static class RefOutlines
 {

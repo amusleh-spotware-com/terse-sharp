@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
 using TerseSharp.Core;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Git;
 
 public sealed partial class DiffSymbolNamesTests
 {

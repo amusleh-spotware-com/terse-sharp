@@ -1,6 +1,6 @@
 using TerseSharp.Server.Tools;
 
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal sealed record GitProof(GitQuestion Question, GitPlace Place, GitMarks Marks, TreeTurn Turn, DateTimeOffset Started)
 {

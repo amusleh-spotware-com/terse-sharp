@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal static class GitIdFolders
 {

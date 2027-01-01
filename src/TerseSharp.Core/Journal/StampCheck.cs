@@ -1,4 +1,4 @@
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal readonly record struct StampCheck(string Path, FileStamp Known, FileProof Proof, bool HasMoved)
 {

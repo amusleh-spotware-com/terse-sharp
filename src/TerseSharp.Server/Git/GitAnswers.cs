@@ -1,4 +1,4 @@
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal readonly record struct ProvenAnswer(object Answer, int Weight, TreeTurn Turn, GitMarks Marks);
 

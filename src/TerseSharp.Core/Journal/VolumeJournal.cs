@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal readonly record struct JournalPosition(ulong Journal, long Next);
 

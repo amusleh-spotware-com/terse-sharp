@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Text;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Git;
 
 public static class StatusPaths
 {

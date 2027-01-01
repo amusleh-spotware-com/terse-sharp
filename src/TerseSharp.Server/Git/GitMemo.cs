@@ -1,4 +1,4 @@
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal readonly record struct GitDerived<T>(Result<T> Answer, GitRead Read);
 

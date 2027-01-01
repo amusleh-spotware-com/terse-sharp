@@ -1,4 +1,4 @@
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 public sealed class TreeTurn;
 

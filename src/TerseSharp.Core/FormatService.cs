@@ -459,6 +459,8 @@ public static class FormatService
 
         if (changed.Length > 0)
             response.Note(string.Create(CultureInfo.InvariantCulture, $"VERIFY_FAILED {changed.Length} file(s) would change"));
+        else if (unfixed.Any(CodeFixService.FailsTheFormatStep))
+            response.Note("VERIFY_FAILED no file would change, but dotnet format --verify-no-changes fails on each UNFIXED line below: its rule has a fixer, which offers nothing here");
 
         if (note is not null)
             response.Note(note);

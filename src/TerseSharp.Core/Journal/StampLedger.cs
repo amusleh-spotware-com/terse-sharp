@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Journal;
 
 internal sealed class StampLedger(string root)
 {

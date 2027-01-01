@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using TerseSharp.Core;
 
-namespace TerseSharp.UnitTests;
+namespace TerseSharp.UnitTests.Journal;
 
 public sealed class StampLedgerTests : IDisposable
 {

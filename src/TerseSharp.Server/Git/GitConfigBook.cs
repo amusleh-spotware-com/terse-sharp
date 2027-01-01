@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace TerseSharp.Server;
+namespace TerseSharp.Server.Git;
 
 internal static class GitConfigBook
 {

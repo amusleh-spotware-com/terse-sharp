@@ -1,4 +1,4 @@
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Git;
 
 public readonly record struct FileMark
 {

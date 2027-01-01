@@ -1,4 +1,4 @@
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Git;
 
 public readonly record struct GitSetting(string Origin, string Key, string Value)
 {

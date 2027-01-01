@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace TerseSharp.Core;
+namespace TerseSharp.Core.Git;
 
 internal static class FolderTimes
 {
