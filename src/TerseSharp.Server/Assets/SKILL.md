@@ -39,7 +39,7 @@ this table once.
 | **Navigate** | `Read` to see one method | `get_symbol_source(symbolId, path)` - with its file, a member reads from syntax and realizes no compilation; an absolute path outside every workspace works too |
 | **Navigate** | `Read` to see **several** methods | `get_symbol_source(symbolIds: [...])` |
 | **Navigate** | one `get_type_outline` call per type | `get_type_outline(symbolIds: [...])` |
-| **Navigate** | `Read` to learn a class's API | `get_type_outline(symbolId)` · `inherited: true` adds base classes; a type in several files answers `parts=N`, each under its `part <path>` line |
+| **Navigate** | `Read` to learn a class's API | `get_type_outline(symbolId)` · `inherited: true` adds base classes; a type in several files answers `parts=N`, each under its `part <path>` line; `get_symbol_source` only names a generated part |
 | **Navigate** | — | `get_symbol(symbolId)` |
 | **Navigate** | one `get_symbol` call per symbol | `get_symbol(symbolIds: [...])` |
 | **Navigate** | a name an outline printed that answers `SaturatedName` or `AmbiguousSymbol` | `get_symbol_source(symbolId, path: "src/Trading/OrderService.cs")` — `get_symbol`, `get_type_outline`, `replace_symbol` and `replace_symbol_body` take `path=` too |
@@ -394,8 +394,7 @@ run to "confirm" one that already passed · reading a test result before the bui
 take it; the whole-solution sweep you just started is the composite's one call.
 **Analyse — the detail:** It runs `analyze` at `info`,
 `format`, `cleanup fix=all` and `analyze` again, in the order this project mandates, over the files
-changed since the workspace loaded, and answers **one verdict line**. That is the whole end-of-task
-sweep in one call instead of four, and it is the first thing to reach for. Reach for the individual
+changed since the workspace loaded, and answers **one verdict line**. Reach for the individual
 tools only when you need one of them on its own, or when `gate` reports `FAILED` and you are
 fixing what it named.
 
@@ -414,7 +413,7 @@ modified`; the end-of-task gate over a task's touched files is **one** call, not
 fixed. `format`, `cleanup` and `gate` never rewrite generated code, even named by path (`add_member` inserts there verbatim), and `clean` is not covered by `undo_last_change`.
 `gate` answers **one verdict line** - `clean` or `FAILED` - and, when it is not clean, each step's
 own line plus the diagnostics that are still unfixed; never a diff. Policy findings that share a fix print it once, with
-each place indented below; `verbose=true` prints each in full. **`analyzed=N` on that line counts
+each place indented below, here and in `analyze`; `gate verbose=true` prints each in full. **`analyzed=N` on that line counts
 the documents the gate had in scope, not the diagnostics it found**, so `analyzed=0` cannot happen and a
 clean verdict is never a gate that ran over nothing; a scope matching no document answers an `ERROR`
 naming it instead of a verdict, and a `.resx`/`.xaml` path or glob is run through its validator: `clean  validated=N (resx_validate 23, xaml_validate 1)`, or `FAILED` plus findings. It condenses to that single line

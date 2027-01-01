@@ -10,6 +10,8 @@ public sealed class DeclaredPartsTests
     private const string Rendered = "#pragma checksum \"RAZOR\" \"{8829d00f-11b8-4213-878b-770e8597ac16}\" \"00\"\nnamespace Ui;\n\npublic partial class Card\n{\n    private void BuildRenderTree() { }\n}\n";
     private const string CodeBehind = "namespace Ui;\n\npublic partial class Card\n{\n    public void Dispose() { }\n}\n";
 
+    private const string Made = "namespace Ui;\n\npublic partial class Card\n{\n    public int Count() => 1;\n}\n";
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_Solution")]
     private static extern void SetSolution(LoadedWorkspace workspace, Solution solution);
 
@@ -82,6 +84,45 @@ public sealed class DeclaredPartsTests
         Assert.StartsWith("Card.razor:3-3\n", title.Value, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Made.g.cs")]
+    [InlineData("obj/Made.cs")]
+    public async Task OfSymbolAsync_ForAGeneratedPartBesideAWrittenOne_NamesItWithItsLength(string made)
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var card = await CardAsync(loaded.Workspace, made + ",Card.razor.cs");
+
+        var type = await SourceOfAsync(loaded.Workspace, card);
+        var count = await SourceOfAsync(loaded.Workspace, card.GetMembers("Count")[0]);
+
+        Assert.StartsWith("Card.razor.cs:3-6\n", type, StringComparison.Ordinal);
+        Assert.Contains("public void Dispose()", type, StringComparison.Ordinal);
+        Assert.EndsWith(made + ":3-6  generated, 4 line(s) not shown", type, StringComparison.Ordinal);
+        Assert.DoesNotContain("Count()", type, StringComparison.Ordinal);
+        Assert.StartsWith(made + ":5-5\n", count, StringComparison.Ordinal);
+        Assert.Contains("public int Count() => 1;", count, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OfSymbolAsync_ForATypeOnlyGeneratorsDeclare_PrintsEveryPart()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var card = await CardAsync(loaded.Workspace, "Made.g.cs,Other.g.cs");
+
+        var type = await SourceOfAsync(loaded.Workspace, card);
+
+        Assert.Contains("public int Count() => 1;", type, StringComparison.Ordinal);
+        Assert.Contains("public void Dispose()", type, StringComparison.Ordinal);
+        Assert.DoesNotContain("not shown", type, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> SourceOfAsync(LoadedWorkspace workspace, ISymbol symbol)
+    {
+        var source = await SourceService.OfSymbolAsync(workspace.Root, symbol, new SourceFormat(Verbose: false, Comments: true), TestContext.Current.CancellationToken);
+
+        return Assert.IsType<string>(source.Value).Replace('\\', '/').TrimEnd();
+    }
+
     private static async Task<INamedTypeSymbol> CardAsync(LoadedWorkspace workspace, string order)
     {
         var project = workspace.Solution.Projects.Single();
@@ -105,6 +146,7 @@ public sealed class DeclaredPartsTests
         {
             "Card_razor.decl.g.cs" => Declared,
             "Card_razor.g.cs" => Rendered,
+            "Made.g.cs" or "obj/Made.cs" => Made,
             _ => CodeBehind,
         };
 

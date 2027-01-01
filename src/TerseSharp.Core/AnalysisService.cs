@@ -262,10 +262,10 @@ public static class AnalysisService
         if (sinceLast)
             response.Note(SinceLastNote(delta, occurrences.Length, collected.Partial.IsPartial));
 
-        foreach (var line in shown.Capped(maxResults))
+        foreach (var line in AdviceFold.Lines(shown.Capped(maxResults)))
             response.Line(line);
 
-        foreach (var line in sinceLast ? delta.Fixed.Capped(maxResults) : [])
+        foreach (var line in sinceLast ? AdviceFold.Lines(delta.Fixed.Capped(maxResults)) : [])
             response.Line("FIXED " + line);
 
         return response.ToString();

@@ -37,13 +37,18 @@ public static class SourceService
             SourceFormat format,
             CancellationToken cancellationToken)
     {
-        foreach (var reference in DeclaredParts.InOrder(symbol))
+        var parts = DeclaredParts.Split(root, symbol);
+
+        foreach (var reference in parts.Shown)
         {
             var rendered = await RenderedAsync(symbol, reference, format, cancellationToken).ConfigureAwait(false);
 
             response.Note(DeclaredParts.Label(root, rendered.Place));
             response.Line(format.Verbose ? rendered.Source.Trim() : TextCompressor.Source(rendered.Source));
         }
+
+        foreach (var reference in parts.Named)
+            response.Note(DeclaredParts.Unshown(root, reference));
     }
 
     private readonly record struct RenderedSource(Location Place, string Source);

@@ -19,6 +19,22 @@ public static class DeclaredParts
             : parts;
     }
 
+    public static SourceParts Split(string root, ISymbol symbol)
+    {
+        var parts = InOrder(symbol);
+        var written = parts.RemoveAll(part => IsEmitted(root, part));
+
+        return written.IsEmpty ? new(parts, []) : new(written, parts.RemoveAll(part => !IsEmitted(root, part)));
+    }
+
+    public static string Unshown(string root, SyntaxReference part)
+    {
+        var place = Location.Create(part.SyntaxTree, part.Span);
+        var span = place.GetLineSpan();
+
+        return string.Create(CultureInfo.InvariantCulture, $"{Label(root, place)}  generated, {span.EndLinePosition.Line - span.StartLinePosition.Line + 1} line(s) not shown");
+    }
+
     public static Location? Place(ISymbol symbol)
     {
         var locations = RazorGeneratedMap.Known(symbol).Locations;
@@ -43,4 +59,9 @@ public static class DeclaredParts
         && location.SourceTree?.GetMappedLineSpan(new TextSpan(location.SourceSpan.End, 0)).HasMappedPath is true;
 
     private static bool IsRazor(SyntaxTree tree) => RazorFiles.IsGenerated(tree.FilePath);
+
+    private static bool IsEmitted(string root, SyntaxReference part) =>
+        !IsRazor(part.SyntaxTree) && GeneratedCode.IsGenerated(root, part.SyntaxTree.FilePath);
 }
+
+public readonly record struct SourceParts(ImmutableArray<SyntaxReference> Shown, ImmutableArray<SyntaxReference> Named);
