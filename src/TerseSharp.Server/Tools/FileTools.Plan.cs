@@ -4,10 +4,18 @@ public sealed partial class FileTools
 {
     private const string StillHeld = "nothing landed and every edit is still held - send the tokens below again, with usings= or allowErrors=true when the remedy names one, or through edit_text with edits=[{path, oldText, newText}] that correct the text they make";
 
+    private const string StillHeldWhole = "nothing landed and every edit is still held - to replace that file on purpose send the tokens below to write_text with overwrite=true, which edit_text does not take";
+
+    private const string Unheld = "nothing landed; the tokens below are still held, edits= is not - send it again, corrected, beside them";
+
     private readonly record struct HeldList(string Tokens, string Tool, string? Workspace, FileService.TextEdit[] Edits, IReadOnlyList<string>? Usings);
 
+    private readonly record struct PlanCall(string Tokens, HeldLayer Sent, HeldLayer Layer, WriteOptions Options);
+
     private static bool IsPlan(HeldRetry retry) =>
-        HeldTokens.AreSeveral(retry.Token) || (EditTools.Held(retry.Token, "write_text") is { } whole && HeldTexts.Strays(whole, retry.Edits));
+        HeldTokens.AreSeveral(retry.Token)
+        || EditTools.Held(retry.Token, "edit_text") is { Layer: not null, Edits.Count: 0 }
+        || (EditTools.Held(retry.Token, "write_text") is { } whole && HeldTexts.Strays(whole, retry.Edits));
 
     private Task<string> Planned(HeldRetry retry, CancellationToken cancellationToken)
     {
@@ -39,7 +47,7 @@ public sealed partial class FileTools
 
         return Guarded(
             list.Workspace,
-            held[0].Targets[0],
+            held.SelectMany(static token => token.Targets).FirstOrDefault(static target => target.Length > 0) ?? string.Empty,
             async loaded => held.Select(token => EditTools.Elsewhere(token.Root, loaded.Root)).FirstOrDefault(static refusal => refusal is not null)
                 ?? await TogetherAsync(loaded, held, list, options, cancellationToken).ConfigureAwait(false),
             true,
@@ -48,52 +56,72 @@ public sealed partial class FileTools
 
     private async Task<string> TogetherAsync(LoadedWorkspace loaded, RejectedEdit[] held, HeldList list, WriteOptions options, CancellationToken cancellationToken)
     {
-        var files = new PlannedFiles(loaded.Root, (edit, token) => FileService.PlannedTextAsync(loaded, edit.Path ?? string.Empty, edit.Force || options.Force, token));
-        var composed = await HeldPlan.ComposedAsync(files, held, list.Edits, cancellationToken).ConfigureAwait(false);
+        var sent = new HeldLayer(list.Usings, options.Force, options.Overwrite);
+        var call = new PlanCall(list.Tokens, sent, HeldLayer.Over(held, sent), options);
+        var files = new PlannedFiles(loaded.Root, (edit, token) => FileService.PlannedTextAsync(loaded, edit.Path ?? string.Empty, edit.Force || call.Layer.Force, token));
 
-        if (composed is not { IsOk: true, Value: { } plan })
-            return composed.Error?.Render() ?? string.Empty;
+        if (await HeldPlan.MisfitAsync(files, held, cancellationToken).ConfigureAwait(false) is { } misfit)
+            return Ended(misfit.Render(), Tokens(loaded.Root, call, list.Edits));
 
+        var composed = await HeldPlan.ComposedAsync(files, list.Edits, cancellationToken).ConfigureAwait(false);
+
+        return composed is { IsOk: true, Value: { } plan }
+            ? await PlanAnswerAsync(loaded, plan, call, cancellationToken).ConfigureAwait(false)
+            : Ended(composed.Error?.Render() + "\n" + Unheld, Sent(list.Tokens));
+    }
+
+    private async Task<string> PlanAnswerAsync(LoadedWorkspace loaded, HeldPlan plan, PlanCall call, CancellationToken cancellationToken)
+    {
         if (plan.Files is [])
-            return "0 files changed - every held edit already landed\n" + string.Join('\n', plan.Notes);
+            return plan.Notes is [] ? Editless(call.Tokens).Render() : "0 files changed - every held edit already landed\n" + string.Join('\n', plan.Notes);
 
         if (ForeignEntry(loaded, plan.Files) is { } foreign)
-            return foreign.Render();
+            return Ended(foreign.Render(), Tokens(loaded.Root, call, plan.Added));
 
-        var landed = await PlanLandedAsync(loaded, plan, list.Usings ?? plan.Usings, options, cancellationToken).ConfigureAwait(false);
-        var answer = Relisted(landed, options.DryRun, () => Tokens(loaded.Root, list.Tokens, plan.Added));
+        var landed = await PlanLandedAsync(loaded, plan, call, cancellationToken).ConfigureAwait(false);
+        var answer = Relisted(landed, call.Options.DryRun, () => Tokens(loaded.Root, call, plan.Added));
 
         return plan.Notes is [] ? answer : TrailingToken.Appended(answer, string.Join('\n', plan.Notes));
     }
 
-    private static async Task<Result<string>> PlanLandedAsync(LoadedWorkspace loaded, HeldPlan plan, IReadOnlyList<string> usings, WriteOptions options, CancellationToken cancellationToken)
+    private static async Task<Result<string>> PlanLandedAsync(LoadedWorkspace loaded, HeldPlan plan, PlanCall call, CancellationToken cancellationToken)
     {
-        var files = await FileService.ImportedPlanAsync(loaded, plan.Files, usings, cancellationToken).ConfigureAwait(false);
+        var (layer, options) = (call.Layer, call.Options);
+        var planned = layer.Usings is { } usings ? Array.ConvertAll(plan.Files, file => file with { Plan = file.Plan is { } origin ? origin with { Usings = usings } : null }) : plan.Files;
+        var files = await FileService.ImportedPlanAsync(loaded, planned, cancellationToken).ConfigureAwait(false);
 
         return await LandedWrites.GuardedAsync(
             loaded.Root,
             files,
             options.DryRun,
             () => FileService.WriteTextManyAsync(
-                loaded, files, options.DryRun, options.Force, options.AllowErrors, options.Verbose, options.AllowPolicy, options.Overwrite || plan.Overwrite, cancellationToken),
+                loaded, files, options.DryRun, layer.Force, options.AllowErrors, options.Verbose, options.AllowPolicy, layer.Overwrite, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static string Relisted(Result<string> result, bool dryRun, Func<string> tokens) => result switch
+    internal static string Relisted(Result<string> result, bool dryRun, Func<string> tokens) => result switch
     {
-        { IsOk: true, Value: { } preview } when dryRun && Lands(preview) => preview + "\nretryWith=" + tokens() + " applies this preview",
+        { Error: { Code: TerseErrorCode.Transient } dropped } => dropped.Render(),
+        { Error: { } unrelated } when ReplacedContent.IsRefusal(unrelated) => Ended(unrelated.Render() + "\n" + StillHeldWhole, tokens()),
+        { IsOk: true, Value: { } preview } when dryRun && Lands(preview) => Ended(preview, tokens() + " applies this preview"),
         { IsOk: true, Value: { } landed } when !dryRun || !RollbackLine.Any(landed) => landed,
-        _ => (result.Error?.Render() ?? result.Value) + "\n" + StillHeld + "\nretryWith=" + tokens(),
+        _ => Ended((result.Error?.Render() ?? result.Value) + "\n" + StillHeld, tokens()),
     };
 
-    private static string Tokens(string root, string sent, FileService.TextEdit[] added)
-    {
-        var held = string.Join(',', HeldTokens.Split(sent));
+    private static string Ended(string answer, string tokens) => answer + "\nretryWith=" + tokens;
 
-        return added is []
-            ? held
-            : held + "," + RejectedEdits.Remember(root, "edit_text", Array.ConvertAll(added, static edit => edit.Path ?? string.Empty), Array.ConvertAll(added, static edit => edit.NewText ?? string.Empty), edits: added);
-    }
+    private static string Sent(string tokens) => string.Join(',', HeldTokens.Split(tokens));
+
+    private static string Tokens(string root, PlanCall call, FileService.TextEdit[] added) => added is [] && call.Sent.IsPlain
+        ? Sent(call.Tokens)
+        : Sent(call.Tokens) + "," + RejectedEdits.Remember(
+            root,
+            "edit_text",
+            Array.ConvertAll(added, static edit => edit.Path ?? string.Empty),
+            Array.ConvertAll(added, static edit => edit.NewText ?? string.Empty),
+            usings: call.Sent.Usings,
+            edits: added,
+            layer: call.Sent);
 
     private static string Unjoined(string token, string tool) => EditTools.Held(token, "edit_text") is null
         ? EditTools.Unknown(token, tool)
@@ -111,6 +139,10 @@ public sealed partial class FileTools
             "put it in edits=[{path, oldText, newText}], which apply to the text the tokens make"),
         _ => null,
     };
+
+    private static TerseError Editless(string tokens) => Errors.Invalid(
+        "retryWith=" + tokens + " holds only the usings=, force= or overwrite= sent beside other tokens, and no edit",
+        "send the whole list the answer printed, which ends with that token");
 
     private static TerseError Unsplit() => Errors.Invalid(
         "several tokens land as they were issued, so path=, content=, files= and ifUnchangedSince= cannot say which one they change",

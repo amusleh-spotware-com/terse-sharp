@@ -15,7 +15,8 @@ public sealed record RejectedEdit(
     IReadOnlyList<FileService.TextEdit>? Edits = null,
     IReadOnlyList<bool>? Forced = null,
     bool Overwrite = false,
-    HeldMove? Move = null);
+    HeldMove? Move = null,
+    HeldLayer? Layer = null);
 
 public readonly record struct TokenOrigin(string? Tool, int Newest, bool Issued, int Newer = 0);
 
@@ -49,7 +50,8 @@ public static class RejectedEdits
         IReadOnlyList<FileService.TextEdit>? edits = null,
         IReadOnlyList<bool>? forced = null,
         bool overwrite = false,
-        HeldMove? move = null)
+        HeldMove? move = null,
+        HeldLayer? layer = null)
     {
         lock (Gate)
         {
@@ -57,7 +59,7 @@ public static class RejectedEdits
             var token = "r" + issued.ToString(CultureInfo.InvariantCulture);
 
             Issuers[issued % Remembered] = tool;
-            Held.Enqueue(new RejectedEdit(token, root, tool, targets, payloads, add ?? [], addTo, usings ?? [], rename, placement, path, edits, forced, overwrite, move));
+            Held.Enqueue(new RejectedEdit(token, root, tool, targets, payloads, add ?? [], addTo, usings ?? [], rename, placement, path, edits, forced, overwrite, move, layer));
 
             while (Held.Count > Capacity || (Held.Count > 1 && Held.Sum(Weight) > MaxCharacters))
                 Held.Dequeue();

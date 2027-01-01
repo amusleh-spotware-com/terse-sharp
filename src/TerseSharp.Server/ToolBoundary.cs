@@ -47,7 +47,7 @@ public static class ToolBoundary
             OperationCanceledException => Errors.Cancelled().Render(),
             _ when Errors.MissingSdk(exception) is { } missing => missing.Render(),
             _ when Errors.IsBuildHostFailure(exception) => Errors.Transient(first).Render(),
-            _ when IsExpected(first) => Describe(first),
+            _ when IsExpected(first) => ExpectedFailure.Described(first).Render(),
             _ => Errors.Internal(first).Render(),
         };
     }
@@ -56,16 +56,6 @@ public static class ToolBoundary
         exception is AggregateException aggregate && aggregate.Flatten().InnerExceptions is [var inner, ..]
             ? inner
             : exception;
-
-    private static string Describe(Exception exception) => exception switch
-    {
-        WriteDeniedException denied => Errors.WriteDenied(denied.FilePath, denied.ReadOnly).Render(),
-        UnencodableTextException unencodable => unencodable.Refusal.Render(),
-        IOException locked when Errors.IsSharingViolation(locked) => Errors.Locked(locked).Render(),
-        _ => Errors.Invalid(
-            string.Create(CultureInfo.InvariantCulture, $"{exception.GetType().Name}: {exception.Message}"),
-            "check the arguments; use search_symbols or find_files to get a valid id or path").Render(),
-    };
 
     private static string Announced(string response) =>
         UpdateBanner.Take() is { } notice ? TrailingToken.Appended(response, notice) : response;

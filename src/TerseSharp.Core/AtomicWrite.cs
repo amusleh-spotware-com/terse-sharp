@@ -155,7 +155,7 @@ public static class AtomicWrite
             throw new WriteDeniedException(path, readOnly: true, innerException: null);
     }
 
-    private static bool IsReadOnly(string path) =>
+    internal static bool IsReadOnly(string path) =>
         File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
 
     public static Task TextAsync(string path, string content, CancellationToken cancellationToken = default) =>

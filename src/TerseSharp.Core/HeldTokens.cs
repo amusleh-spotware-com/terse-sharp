@@ -11,7 +11,7 @@ public static class HeldTokens
 
     public static string First(string tokens) => Split(tokens) is [var first, ..] ? first : tokens;
 
-    public static bool Joins(RejectedEdit? held) => held is { Tool: "write_text" } or { Tool: "edit_text", Edits.Count: > 0 };
+    public static bool Joins(RejectedEdit? held) => held is { Tool: "write_text" } or { Tool: "edit_text", Edits.Count: > 0 } or { Layer: not null };
 
     public static RejectedEdit? Merged(string tokens)
     {

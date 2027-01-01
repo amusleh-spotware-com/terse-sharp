@@ -50,6 +50,15 @@ public sealed class SchemaCensusE2ETests(TerseServerFixture server)
         Assert.Contains(surface, tool => Has(tool, "dryRun"));
     }
 
+    [Fact]
+    public async Task WriteText_AdvertisesOnlyThePartsOfAFileThatACallerMaySend()
+    {
+        var tool = (await Surface()).Single(static tool => tool.Name is "write_text");
+        var file = tool.JsonSchema.GetProperty("properties").GetProperty("files").GetProperty("items").GetProperty("properties");
+
+        Assert.Equal(["content", "force", "path"], file.EnumerateObject().Select(static property => property.Name).Order(StringComparer.Ordinal));
+    }
+
     private async Task<IList<McpClientTool>> Surface() =>
         await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 

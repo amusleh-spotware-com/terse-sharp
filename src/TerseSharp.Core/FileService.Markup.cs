@@ -15,10 +15,20 @@ public static partial class FileService
     private static MarkupRevision[] Paired(Solution solution, List<PendingWrite> writes) =>
         [.. writes.Where(write => IsPaired(solution, write)).Select(static write => new MarkupRevision(write.Full, write.Before, write.After))];
 
-    private static async Task<TerseError?> UnpairedAsync(LoadedWorkspace workspace, PendingWrite write, CancellationToken cancellationToken) =>
-        write.Gated && IsPaired(workspace.Solution, write)
-            ? null
-            : await StoredIfUnchangedAsync(workspace, write.Full, write.Before, write.After, cancellationToken).ConfigureAwait(false);
+    private static async Task<TerseError?> UnpairedAsync(LoadedWorkspace workspace, PendingWrite write, CancellationToken cancellationToken)
+    {
+        if (write.Gated && IsPaired(workspace.Solution, write))
+            return null;
+
+        try
+        {
+            return await StoredIfUnchangedAsync(workspace, write.Full, write.Before, write.After, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failed) when (ExpectedFailure.IsOfAWrite(failed))
+        {
+            return ExpectedFailure.Described(failed);
+        }
+    }
 
     private static async Task<Solution> WithMarkupAsync(Solution solution, List<PendingWrite> writes, CancellationToken cancellationToken)
     {

@@ -2,8 +2,6 @@ namespace TerseSharp.Core;
 
 public sealed class PlannedFiles(string root, Func<FileService.TextEdit, CancellationToken, Task<Result<string>>> read)
 {
-    private const string Again = "every token is still held: correct the one named - alone, with dryRun=true, which prints a new token - or correct edits=, or leave it out, and send the list again";
-
     private readonly Dictionary<string, PlannedFile> files = [with(PathBoundary.Comparer)];
 
     private readonly List<string> notes = [];
@@ -19,7 +17,7 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
 
         foreach (var group in edits.GroupBy(edit => Full(edit.Path), PathBoundary.Comparer))
         {
-            if (await EditedAsync(held.Token, group.Key, [.. group], cancellationToken).ConfigureAwait(false) is { } refusal)
+            if (await EditedAsync(new PlannedGroup(held, group.Key, [.. group]), cancellationToken).ConfigureAwait(false) is { } refusal)
                 return refusal;
         }
 
@@ -31,52 +29,67 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
         for (var index = 0; index < held.Targets.Count; index++)
         {
             var path = held.Targets[index];
-            var file = new FileService.FileWrite(path, held.Payloads[index], held.Forced is { } forced && index < forced.Count && forced[index]);
+            var write = new FileService.FileWrite(path, held.Payloads[index], held.Forced?.ElementAtOrDefault(index) ?? false) { Plan = new PlannedOrigin(null, held.Usings, held.Overwrite) };
 
-            if (!files.TryAdd(Full(path), new PlannedFile(file, held.Token)))
-            {
-                return Errors.Invalid(
-                    $"{held.Token} replaces {path} whole, and {files[Full(path)].Token} already changes that file",
-                    $"send {held.Token} first, because later tokens apply to the text the earlier ones make, or leave one of the two out");
-            }
+            if (!files.TryAdd(Full(path), new PlannedFile(write, held.Token)))
+                return Misfits.Replaced(held.Token, path, files[Full(path)].Token);
         }
 
         return null;
     }
 
-    private async Task<TerseError?> EditedAsync(string token, string full, FileService.TextEdit[] edits, CancellationToken cancellationToken)
+    private async Task<TerseError?> EditedAsync(PlannedGroup group, CancellationToken cancellationToken)
     {
-        var earlier = files.GetValueOrDefault(full);
-        var forced = Array.Exists(edits, static edit => edit.Force);
-        var before = earlier is null ? await read(edits[0] with { Force = forced }, cancellationToken).ConfigureAwait(false) : Result.Ok(earlier.Write.Content);
+        var earlier = files.GetValueOrDefault(group.Full);
+        var before = earlier is null ? await read(group.Asked, cancellationToken).ConfigureAwait(false) : Result.Ok(earlier.Write.Content);
 
         if (before.Error is { } error)
-            return IsCreation(error, edits) ? Kept(full, new PlannedFile(new FileService.FileWrite(edits[0].Path ?? full, edits[0].NewText ?? string.Empty, forced), token)) : error;
+            return group.Creation(error) is { } creation ? Kept(group, creation) : error;
 
         var text = before.Value ?? string.Empty;
-        var pending = Pending(token, text, edits);
-        var write = earlier?.Write ?? new FileService.FileWrite(edits[0].Path ?? full, text, Base: text);
+        var pending = Pending(group.Held.Token, text, group.Edits);
 
-        return Array.Exists(pending, edit => edit.Occurrence is int.MaxValue || (edit.Occurrence > 0 && earlier is not null))
-            ? Uncounted(token, write.Path)
-            : Applied(token, full, write with { Force = write.Force || forced }, pending);
+        return await MisfitAsync(group, earlier, pending, cancellationToken).ConfigureAwait(false) ?? Applied(group, earlier?.Write ?? group.Opened(text), pending);
     }
 
-    private TerseError? Applied(string token, string full, FileService.FileWrite write, FileService.TextEdit[] pending)
+    private async Task<TerseError?> MisfitAsync(PlannedGroup group, PlannedFile? earlier, FileService.TextEdit[] pending, CancellationToken cancellationToken)
+    {
+        var counted = earlier is null ? int.MaxValue : 1;
+
+        if (Array.Exists(pending, edit => edit.Occurrence >= counted))
+            return Misfits.Uncounted(group.Held.Token, group.Path);
+
+        return earlier is not null && group.Held.Layer is null && await SwallowsAsync(group, earlier.Write, pending, cancellationToken).ConfigureAwait(false)
+            ? Misfits.Swallowed(group.Held.Token, group.Path, earlier.Token)
+            : null;
+    }
+
+    private async Task<bool> SwallowsAsync(PlannedGroup group, FileService.FileWrite earlier, FileService.TextEdit[] pending, CancellationToken cancellationToken)
+    {
+        var original = earlier.Plan?.Base ?? (await read(group.Asked, cancellationToken).ConfigureAwait(false)).Value;
+
+        return SwallowedEdits.Any(original, earlier.Content, pending);
+    }
+
+    private TerseError? Applied(PlannedGroup group, FileService.FileWrite write, FileService.TextEdit[] pending)
     {
         if (pending is [])
             return null;
 
-        var (after, failed) = FileService.Applied(write.Path, write.Content, pending);
+        var (after, failed, noted) = FileService.Applied(write.Path, write.Content, pending);
 
-        return failed.Count is 0
-            ? Kept(full, new PlannedFile(write with { Content = after }, token))
-            : Errors.Invalid($"nothing was written, because {token} does not apply to '{write.Path}': {string.Join("; ", failed)}", Again);
+        if (failed.Count > 0)
+            return Misfits.Unapplied(group.Held.Token, write.Path, failed);
+
+        if (group.Held.Token is HeldPlan.Passed)
+            notes.AddRange(noted);
+
+        return Kept(group, write with { Content = after, Force = write.Force || group.IsForced });
     }
 
-    private TerseError? Kept(string full, PlannedFile file)
+    private TerseError? Kept(PlannedGroup group, FileService.FileWrite write)
     {
-        files[full] = file;
+        files[group.Full] = new PlannedFile(write with { Plan = write.Plan?.Needing(group.Held.Usings) }, group.Held.Token);
 
         return null;
     }
@@ -93,13 +106,6 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
     }
 
     private static bool IsLanded(string text, FileService.TextEdit edit) => ReplayedEdits.Expands(edit) && ReplayedEdits.Landed(text, edit);
-
-    private static bool IsCreation(TerseError error, FileService.TextEdit[] edits) =>
-        error.Code is TerseErrorCode.DocumentNotFound && edits is [var only] && FileService.Creates(only);
-
-    private static TerseError Uncounted(string token, string path) => Errors.Invalid(
-        $"{token} picks its match in {path} with an occurrence= counted before the other edits changed that file",
-        "send that edit with an oldText that matches once, or land its token alone");
 
     private string Full(string? path) => Path.GetFullPath(path ?? string.Empty, root);
 }

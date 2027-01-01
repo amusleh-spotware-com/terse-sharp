@@ -20,9 +20,11 @@ public static partial class FileService
         return Array.ConvertAll(files, file => Imported(file, Needed(usings, pruned, file.Path)));
     }
 
-    public static async Task<FileWrite[]> ImportedPlanAsync(LoadedWorkspace workspace, FileWrite[] files, IReadOnlyList<string> usings, CancellationToken cancellationToken)
+    public static async Task<FileWrite[]> ImportedPlanAsync(LoadedWorkspace workspace, FileWrite[] files, CancellationToken cancellationToken)
     {
-        if (usings.Count is 0)
+        string[] usings = [.. files.SelectMany(static file => file.Plan?.Usings ?? []).Distinct(StringComparer.Ordinal)];
+
+        if (usings is [])
             return files;
 
         var request = default(EditRequest) with { Usings = usings };
@@ -38,7 +40,7 @@ public static partial class FileService
     }
 
     private static Task<FileWrite[]> WithImportsAsync(LoadedWorkspace workspace, FileWrite[] files, EditRequest request, CancellationToken cancellationToken) =>
-        Task.WhenAll(files.Select(async file => file with { Content = await ImportedAsync(workspace, file.Path, file.Content, request, cancellationToken).ConfigureAwait(false) }));
+        Task.WhenAll(files.Select(async file => file with { Content = await ImportedAsync(workspace, file.Path, file.Content, request with { Usings = file.Plan?.Usings }, cancellationToken).ConfigureAwait(false) }));
 
     private static FileWrite Imported(FileWrite file, IReadOnlyList<string> usings) =>
         SourceFile.IsCSharp(file.Path) ? file with { Content = WriteRetry.WithUsings(file.Content, usings) } : file;

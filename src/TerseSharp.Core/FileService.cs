@@ -890,7 +890,11 @@ public static partial class FileService
         return await UsingPruning.UnneededAsync(WithCreated(workspace.Solution, pending), texts, usings, cancellationToken).ConfigureAwait(false);
     }
 
-    public readonly record struct FileWrite(string Path, string Content, bool Force = false, string? Base = null);
+    public readonly record struct FileWrite(string Path, string Content, bool Force = false)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public PlannedOrigin? Plan { get; init; }
+    }
 
     private readonly record struct PendingWrite(
             string Path,
@@ -920,9 +924,11 @@ public static partial class FileService
         if (SourceFile.Reject(workspace, file.Path, full, force || file.Force) is { } refusal)
             return Result.Fail<PendingWrite>(refusal.Error!);
 
-        var (before, after, ending) = await AdoptedAsync(workspace, full, file.Content, cancellationToken).ConfigureAwait(false);
+        var (before, after, ending) = file.Plan is { Base.Length: > 0 }
+            ? await EditedAsync(full, file.Content, cancellationToken).ConfigureAwait(false)
+            : await AdoptedAsync(workspace, full, file.Content, cancellationToken).ConfigureAwait(false);
 
-        return file.Base is { } planned && !string.Equals(planned, before, StringComparison.Ordinal)
+        return file.Plan is { Base: { } planned } && !string.Equals(planned, before, StringComparison.Ordinal)
             ? Result.Fail<PendingWrite>(Errors.Overtaken([PositionFormat.Relative(workspace.Root, full)]))
             : Result.Ok(Pending(workspace, file.Path, full, before, after) with { Ending = ending });
     }
@@ -973,7 +979,7 @@ public static partial class FileService
             if (!prepared.IsOk)
                 return Result.Fail<string>(prepared.Error!);
 
-            if (!overwrite && ReplacedContent.Measure(prepared.Value.Before, prepared.Value.After) is { Unrelated: true } overlap)
+            if (!overwrite && file.Plan is null or { Base: null, Overwrite: false } && ReplacedContent.Measure(prepared.Value.Before, prepared.Value.After) is { Unrelated: true } overlap)
                 return Result.Fail<string>(ReplacedContent.Refusal(file.Path, overlap));
 
             pending.Add(prepared.Value);
@@ -983,6 +989,9 @@ public static partial class FileService
 
         if (!policy.IsOk)
             return Result.Fail<string>(policy.Error!);
+
+        if (!dryRun && ReadOnlyTarget(pending) is { } denied)
+            return Result.Fail<string>(denied);
 
         var gated = await GateManyAsync(workspace, pending, new EditOptions("write_text", dryRun, allowErrors, verbose, AllowPolicy: allowPolicy), cancellationToken).ConfigureAwait(false);
 

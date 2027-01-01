@@ -2,20 +2,28 @@ namespace TerseSharp.Core;
 
 public sealed record PlannedFile(FileService.FileWrite Write, string Token);
 
-public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, string[] Usings, bool Overwrite, FileService.TextEdit[] Added)
+public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, FileService.TextEdit[] Added)
 {
     public const string Passed = "edits=";
 
     private const int MostFiles = 25;
 
-    public static async Task<Result<HeldPlan>> ComposedAsync(PlannedFiles files, IReadOnlyList<RejectedEdit> held, IReadOnlyList<FileService.TextEdit> passed, CancellationToken cancellationToken)
+    public static async Task<TerseError?> MisfitAsync(PlannedFiles files, IReadOnlyList<RejectedEdit> held, CancellationToken cancellationToken)
     {
         foreach (var token in held)
         {
-            if (await files.AddAsync(token, cancellationToken).ConfigureAwait(false) is { } refusal)
-                return Result.Fail<HeldPlan>(refusal);
+            var placed = Placed(files, token);
+            var misfit = placed.Value is { } addressed ? await files.AddAsync(addressed, cancellationToken).ConfigureAwait(false) : placed.Error;
+
+            if (misfit is not null)
+                return misfit;
         }
 
+        return null;
+    }
+
+    public static async Task<Result<HeldPlan>> ComposedAsync(PlannedFiles files, IReadOnlyList<FileService.TextEdit> passed, CancellationToken cancellationToken)
+    {
         var addressed = Addressed(files.Writes(), passed);
 
         if (addressed.Error is { } unaddressed)
@@ -23,10 +31,9 @@ public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, str
 
         var added = addressed.Value ?? [];
 
-        if (await files.AddAsync(Layer(added), cancellationToken).ConfigureAwait(false) is { } stray)
-            return Result.Fail<HeldPlan>(stray);
-
-        return Bounded(new HeldPlan(files.Writes(), files.Notes(), Imports(held), held.All(static token => token.Edits is not null || token.Overwrite), added));
+        return await files.AddAsync(Layer(added), cancellationToken).ConfigureAwait(false) is { } misfit
+            ? Result.Fail<HeldPlan>(misfit)
+            : Bounded(new HeldPlan(files.Writes(), files.Notes(), added));
     }
 
     private static Result<HeldPlan> Bounded(HeldPlan plan) => plan.Files.Length <= MostFiles
@@ -35,9 +42,17 @@ public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, str
             string.Create(CultureInfo.InvariantCulture, $"the tokens change {plan.Files.Length} files, at most {MostFiles} are written in one call"),
             "send fewer tokens per call, the ones that need each other together"));
 
-    private static string[] Imports(IReadOnlyList<RejectedEdit> held) => [.. held.SelectMany(static token => token.Usings).Distinct(StringComparer.Ordinal)];
+    private static RejectedEdit Layer(FileService.TextEdit[] added) => new(Passed, string.Empty, "edit_text", [], [], [], null, [], Edits: added, Layer: new HeldLayer());
 
-    private static RejectedEdit Layer(FileService.TextEdit[] added) => new(Passed, string.Empty, "edit_text", [], [], [], null, [], Edits: added);
+    private static Result<RejectedEdit> Placed(PlannedFiles files, RejectedEdit token)
+    {
+        if (token is not { Layer: not null, Edits: { } edits })
+            return Result.Ok(token);
+
+        var addressed = Addressed(files.Writes(), edits);
+
+        return addressed.Error is { } unaddressed ? Result.Fail<RejectedEdit>(unaddressed) : Result.Ok(token with { Edits = addressed.Value });
+    }
 
     private static Result<FileService.TextEdit[]> Addressed(FileService.FileWrite[] planned, IReadOnlyList<FileService.TextEdit> passed)
     {

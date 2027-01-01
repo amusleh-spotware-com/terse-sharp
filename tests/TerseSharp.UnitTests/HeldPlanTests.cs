@@ -1,5 +1,6 @@
 using TerseSharp.Core;
 using TerseSharp.Server;
+using TerseSharp.Server.Tools;
 
 namespace TerseSharp.UnitTests;
 
@@ -7,19 +8,19 @@ public sealed class HeldPlanTests
 {
     private const string A = "src/A.cs";
     private const string B = "src/B.cs";
+    private const string Notes = "src/notes.md";
 
     private static readonly string Root = OperatingSystem.IsWindows() ? @"C:\held" : "/held";
 
-    private static readonly Dictionary<string, string> Disk = new(StringComparer.Ordinal) { [A] = "class A;\n", [B] = "class B;\n" };
+    private static readonly Dictionary<string, string> Disk = new(StringComparer.Ordinal) { [A] = "class A;\n", [B] = "class B;\n", [Notes] = "## One\nfirst\n## Two\nsecond\n" };
 
     [Fact]
     public async Task ComposedAsync_ForSeveralTokensOfOneFile_AppliesEachToTheTextTheEarlierOneLeaves()
     {
         var plan = await ComposedAsync([Edited("r1", new FileService.TextEdit("class A;", "class A1;", Path: A)), Edited("r2", new FileService.TextEdit("class A1;", "class A2;", Path: "src/./A.cs"))]);
 
-        FileService.FileWrite[] expected = [new(A, "class A2;\n", Base: Disk[A])];
+        FileService.FileWrite[] expected = [new(A, "class A2;\n") { Plan = PlannedOrigin.Edited(Disk[A]) }];
         Assert.Equal(expected, plan.Value?.Files);
-        Assert.Equal(true, plan.Value?.Overwrite);
     }
 
     [Fact]
@@ -30,9 +31,13 @@ public sealed class HeldPlanTests
             new FileService.TextEdit("class New;", "sealed class New;", Path: "src/New.cs"),
             new FileService.TextEdit("class B;", "sealed class B;", Path: B));
 
-        FileService.FileWrite[] expected = [new("src/New.cs", "sealed class New;\n"), new("src/Created.cs", "class Created;\n"), new(B, "sealed class B;\n", Base: Disk[B])];
+        FileService.FileWrite[] expected =
+        [
+            new("src/New.cs", "sealed class New;\n") { Plan = new PlannedOrigin(null, []) },
+            new("src/Created.cs", "class Created;\n") { Plan = PlannedOrigin.Edited(string.Empty) },
+            new(B, "sealed class B;\n") { Plan = PlannedOrigin.Edited(Disk[B]) },
+        ];
         Assert.Equal(expected, plan.Value?.Files);
-        Assert.Equal(false, plan.Value?.Overwrite);
     }
 
     [Fact]
@@ -65,7 +70,7 @@ public sealed class HeldPlanTests
     {
         var plan = await ComposedAsync([Edited("r1", new FileService.TextEdit("class", "class A;", Path: A)), Edited("r2", new FileService.TextEdit("class B;", "class B2;", Path: B))]);
 
-        FileService.FileWrite[] expected = [new(B, "class B2;\n", Base: Disk[B])];
+        FileService.FileWrite[] expected = [new(B, "class B2;\n") { Plan = PlannedOrigin.Edited(Disk[B]) }];
         Assert.Equal(expected, plan.Value?.Files);
         Assert.StartsWith("NOTE an edit of r1 was skipped: src/A.cs already holds its newText", Assert.Single(plan.Value?.Notes ?? []), StringComparison.Ordinal);
     }
@@ -88,8 +93,76 @@ public sealed class HeldPlanTests
     public void Appended_BesideAListOfTokens_KeepsTheListOnTheLastLine(string answer, string expected) =>
         Assert.Equal(expected, TrailingToken.Appended(answer, "note"));
 
-    private static Task<Result<HeldPlan>> ComposedAsync(RejectedEdit[] held, params FileService.TextEdit[] passed) =>
-        HeldPlan.ComposedAsync(new PlannedFiles(Root, static (edit, _) => Task.FromResult(Read(edit.Path ?? string.Empty))), held, passed, TestContext.Current.CancellationToken);
+    [Theory]
+    [InlineData("## One", null, "r2 replaces lines of src/notes.md that r1 changes, so that change would be lost without a word")]
+    [InlineData(null, "## One\n...\n## Two", "r2 replaces lines of src/notes.md that r1 changes, so that change would be lost without a word")]
+    [InlineData("## Two", null, null)]
+    public async Task ComposedAsync_ForATokenThatReplacesLinesAnEarlierOneChanged_IsRefusedInsteadOfLosingThem(string? section, string? anchor, string? refusal)
+    {
+        var changed = Edited("r1", new FileService.TextEdit("first", "FIRST", Path: Notes));
+        var replacing = new FileService.TextEdit(anchor, "## Done\n", Section: section, Path: Notes);
+
+        var plan = await ComposedAsync([changed, Edited("r2", replacing)]);
+        var layered = await ComposedAsync([changed, Edited("r2", replacing) with { Layer = new HeldLayer() }]);
+        var passed = await ComposedAsync([changed], replacing);
+
+        Assert.Equal(refusal, plan.Error?.Message);
+        Assert.True(layered.IsOk);
+        Assert.Equal(passed.Value?.Files, layered.Value?.Files);
+    }
+
+    [Fact]
+    public async Task ComposedAsync_ForTokensWithImports_GivesEachFileOnlyThoseOfItsOwnTokens()
+    {
+        var plan = await ComposedAsync(
+            [
+                Edited("r1", new FileService.TextEdit("class A;", "class A1;", Path: A)) with { Usings = ["System.IO"] },
+                Edited("r2", new FileService.TextEdit("class B;", "class B1;", Path: B)),
+                Edited("r3", new FileService.TextEdit("class A1;", "class A2;", Path: A)) with { Usings = ["System.Text", "System.IO"] },
+            ]);
+
+        Assert.Equal(["System.IO", "System.Text"], plan.Value?.Files[0].Plan?.Usings);
+        Assert.Empty(plan.Value?.Files[1].Plan?.Usings ?? ["none was planned"]);
+    }
+
+    [Fact]
+    public async Task ComposedAsync_ForAPassedEditWithADotsLine_SaysWhichLinesItReplaced()
+    {
+        var plan = await ComposedAsync([Edited("r1", new FileService.TextEdit("first", "FIRST", Path: Notes))], new FileService.TextEdit("## One\n...\n## Two", "## Both", Path: Notes));
+
+        Assert.EndsWith("3 lines replaced, 1-3", Assert.Single(plan.Value?.Notes ?? []), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Over_ForSeveralLayers_KeepsTheNewestImportsAndEveryFlag()
+    {
+        var held = Edited("r1", new FileService.TextEdit("a", "b", Path: A));
+        var layer = HeldLayer.Over([held, held with { Layer = new HeldLayer(["System.IO"], Force: true) }, held with { Layer = new HeldLayer(["System.Text"]) }], new HeldLayer(Overwrite: true));
+
+        Assert.Equal(["System.Text"], layer.Usings);
+        Assert.True(layer is { Force: true, Overwrite: true });
+        Assert.True(HeldLayer.Over([held], new HeldLayer()).IsPlain);
+    }
+
+    [Fact]
+    public void Relisted_ForAWriteThatReachedDiskBeforeTheBuildHostDied_NeverSaysNothingLanded()
+    {
+        var landed = Errors.TransientLanded(new InvalidOperationException("gone"), [A], []);
+
+        var answer = FileTools.Relisted(Result.Fail<string>(landed), dryRun: false, static () => "r1,r2");
+
+        Assert.Equal(landed.Render(), answer);
+        Assert.EndsWith("\nretryWith=r1,r2", FileTools.Relisted(Result.Fail<string>(Errors.Overtaken([A])), dryRun: false, static () => "r1,r2"), StringComparison.Ordinal);
+    }
+
+    private static async Task<Result<HeldPlan>> ComposedAsync(RejectedEdit[] held, params FileService.TextEdit[] passed)
+    {
+        var files = new PlannedFiles(Root, static (edit, _) => Task.FromResult(Read(edit.Path ?? string.Empty)));
+
+        return await HeldPlan.MisfitAsync(files, held, TestContext.Current.CancellationToken) is { } misfit
+            ? Result.Fail<HeldPlan>(misfit)
+            : await HeldPlan.ComposedAsync(files, passed, TestContext.Current.CancellationToken);
+    }
 
     private static Result<string> Read(string path) =>
         Disk.TryGetValue(path, out var text) ? Result.Ok(text) : Result.Fail<string>(Errors.DocumentNotFound(path));
