@@ -17,11 +17,20 @@ internal static class EnclosingLoop
         .Where(use => string.Equals(use.Identifier.ValueText, symbol.Name, StringComparison.Ordinal) && SymbolEqualityComparer.Default.Equals(context.SymbolOf(use), symbol));
 
     public static bool EndsWith(SyntaxNode node) =>
-        node.FirstAncestorOrSelf<StatementSyntax>() is { } statement && (statement is ReturnStatementSyntax or ThrowStatementSyntax || EndsAfter(statement));
+        node.FirstAncestorOrSelf<StatementSyntax>() is { } statement && (statement is ReturnStatementSyntax or ThrowStatementSyntax || (EndsAfter(statement) && !statement.DescendantNodes().Any(static inner => inner is ContinueStatementSyntax)));
 
     public static bool Writes(SyntaxNode loop, string member) => loop.DescendantNodes()
-        .OfType<AssignmentExpressionSyntax>()
-        .Any(write => write.Left is MemberAccessExpressionSyntax written && string.Equals(written.Name.Identifier.ValueText, member, StringComparison.Ordinal));
+        .Select(WrittenBy)
+        .OfType<ExpressionSyntax>()
+        .Any(written => written is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax && string.Equals(CallSyntax.NameOf(written), member, StringComparison.Ordinal));
+
+    private static ExpressionSyntax? WrittenBy(SyntaxNode node) => node switch
+    {
+        AssignmentExpressionSyntax write => write.Left,
+        PostfixUnaryExpressionSyntax step => step.Operand,
+        PrefixUnaryExpressionSyntax step => step.Operand,
+        _ => null,
+    };
 
     public static bool EndsAfter(StatementSyntax statement) =>
         statement.Parent is BlockSyntax { Statements: [.., BreakStatementSyntax or ReturnStatementSyntax or ThrowStatementSyntax] };

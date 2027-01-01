@@ -33,7 +33,7 @@ public sealed class WorkspaceIndexes(string root, WorkspaceSync sync) : IDisposa
 
     internal EvaluationMemo Evaluations { get; } = new(root, sync);
 
-    public TreeTurn? TreeTurn() => Paths().HoldsLinks ? null : tree.Turn();
+    public TreeTurn? TreeTurn() => Watching && tree.Turn() is { } turn && !Paths().HoldsLinks ? turn : null;
 
     public XamlResourceGraph Xaml() =>
         xaml.Get(Key(ChangeKind.Xaml), previous => XamlResourceGraph.Build(root, Documents, previous, WalkOrder.Of(Paths(), XamlDocument.IsXaml)));

@@ -34,8 +34,10 @@ internal sealed class ContentWatch(JournalFeed feed)
         if (long.IsOddInteger(since) || proof.Identity is 0 || written.ContainsKey(proof.Identity) || WorkspaceSync.Classify(path) is null || !folders.Covers(path))
             return false;
 
-        if (ReferenceEquals(slots.GetOrAdd(proof.Identity, slot), slot) && Turn == since)
-            return true;
+        var isHeld = ReferenceEquals(slots.GetOrAdd(proof.Identity, slot), slot);
+
+        if (Turn == since)
+            return isHeld;
 
         folders.Forget(path);
 

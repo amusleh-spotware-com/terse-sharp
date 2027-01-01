@@ -68,6 +68,12 @@ public sealed class LinqWasteRuleTests
     }
 
     [Theory]
+    [InlineData("int Run(int[] keys, List<Pair> known) { foreach (var key in keys) { if (known.Any(x => x.Key == key)) continue; return key; } return 0; }")]
+    [InlineData("int Run(int[] keys, List<Pair> known) { foreach (var key in keys) { if (known.Any(x => x.Key == key)) return key; } return 0; }")]
+    public void Findings_ForASearchThatDecidesWhetherTheLoopGoesOn_AreReported(string member) =>
+        Assert.Single(Probe.Findings(Class(member + " record Pair(int Key, int Value, string Name);")));
+
+    [Theory]
     [InlineData("void Run(int[] keys, List<Pair> known, int wanted) { foreach (var key in keys) Console.Write(known.Any(x => x.Key == wanted)); }")]
     [InlineData("void Run(int[] keys, List<Pair> known) { foreach (var key in keys) if (!known.Any(x => x.Key == key)) known.Add(new(key, key, \"\")); }")]
     [InlineData("void Keep(List<Pair> all) { } void Run(int[] keys, List<Pair> known) { foreach (var key in keys) { Console.Write(known.Any(x => x.Key == key)); Keep(known); } }")]
@@ -82,6 +88,8 @@ public sealed class LinqWasteRuleTests
     [InlineData("void Run(int key, List<Pair> known) => Console.Write(known.Any(x => x.Key == key));")]
     [InlineData("int Run(int[] keys, List<Pair> known) { foreach (var key in keys) if (key > 3) return known.First(x => x.Key == key).Value; return 0; }")]
     [InlineData("int Run(int[] keys, List<Pair> known) { var found = 0; foreach (var key in keys) if (key > 3) { found = known.First(x => x.Key == key).Value; break; } return found; }")]
+    [InlineData("void Run(string[] keys, List<Open> known) { foreach (var key in keys) { var hit = known.FirstOrDefault(x => x.Name == key); hit?.Name = \"\"; } } class Open { public string Name = \"\"; }")]
+    [InlineData("void Run(int[] keys, List<Open> known) { foreach (var key in keys) known.First(x => x.Count == key).Count++; } class Open { public int Count; }")]
     [InlineData("void Run(int?[] keys, List<Pair> known) { foreach (var key in keys) Console.Write(known.Any(x => x.Key == key)); }")]
     [InlineData("void Run(string[] keys, List<Open> known) { foreach (var key in keys) if (known.Find(x => x.Name == key) is { } hit) hit.Name = \"\"; } class Open { public string Name = \"\"; }")]
     [InlineData("void Run(int key, List<Pair> known) { foreach (var item in known.First(x => x.Key == key).Name) Console.Write(item); }")]

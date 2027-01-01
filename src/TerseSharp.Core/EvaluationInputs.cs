@@ -12,10 +12,10 @@ internal sealed record EvaluationInputs(string[] Paths, FileProof[] Proofs)
 
     private bool IsTold { get; init; }
 
-    public static EvaluationInputs Of(Project project)
+    public static EvaluationInputs Of(string root, Project project)
     {
         string[] read = [.. project.Imports.Select(static import => import.ImportedProject.FullPath).Prepend(project.FullPath).Distinct(PathBoundary.Comparer)];
-        var skipped = SkippedImports.Of(project);
+        var skipped = SkippedImports.Of(root, project);
         string[] paths = [.. read, .. Ancestors(project.DirectoryPath).SelectMany(static folder => Inherited.Select(name => Path.Join(folder, name))), .. skipped ?? []];
 
         return new(paths, Array.ConvertAll(paths, FileProof.Of)) { Read = read.Length, IsTold = skipped is not null };

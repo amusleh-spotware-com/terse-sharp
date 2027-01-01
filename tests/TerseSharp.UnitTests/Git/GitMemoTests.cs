@@ -119,22 +119,58 @@ public sealed class GitMemoTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ReadAsync_ForANarrowedQuestion_NarrowsItAfterTheProofStarted()
+    public async Task ReadAsync_WhenTheRepositoryMovesWhileTheQuestionIsNarrowed_KeepsNothing()
     {
-        var isNarrowed = false;
-        var question = Log(git.Root) with
+        await KeptAsync(Log(git.Root));
+
+        var narrowed = 0;
+        var question = new GitQuestion(git.Root, ["log", "--format=%s", "HEAD", "--"])
         {
+            Reference = "HEAD",
+            IdLines = string.Empty,
             Narrowed = () =>
             {
-                isNarrowed = true;
+                narrowed++;
+                File.WriteAllText(Path.Combine(git.Root, ".git", "packed-refs"), "# pack-refs with: peeled fully-peeled sorted \n");
+                File.SetLastWriteTimeUtc(Path.Combine(git.Root, ".git", "packed-refs"), new DateTime(2020, 1, narrowed, 0, 0, 0, DateTimeKind.Utc));
 
                 return ["log", "--format=%s", "--max-count=1", "HEAD"];
             },
         };
 
-        Assert.False(isNarrowed);
-        Assert.Equal("two\n", await AskedAsync(question));
-        Assert.True(isNarrowed);
+        for (var round = 1; round < 5; round++)
+        {
+            Assert.Equal("two\n", await AskedAsync(question));
+            Assert.Equal(round, narrowed);
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_ForATheTreeOfASolution_KeepsTheDiffUntilAFileOfItChanges()
+    {
+        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        var root = loaded.Workspace.Root;
+
+        loaded.Workspace.Sync.Watching();
+        File.Delete(Path.Combine(root, ".git"));
+
+        foreach (var command in new[] { "init --quiet", "config user.name t", "config user.email t@example.invalid", "config core.autocrlf false", "add --all", "commit --quiet -m one" })
+            await ScratchGit.RunInAsync(root, command.Split(' '));
+
+        var question = new GitQuestion(root, ["diff", "HEAD", "--", "."]) { Reference = "HEAD", Paths = ["."], ReadsTree = true, Tree = loaded.Workspace };
+
+        if (question.Turn() is null)
+            Assert.Skip("no change journal on this machine");
+
+        Assert.Equal(string.Empty, await KeptAsync(question));
+
+        foreach (var text in new[] { "// first\n", "// second\n", "// third\n" })
+        {
+            await File.WriteAllTextAsync(loaded.Files.OrderServicePath, text, TestContext.Current.CancellationToken);
+
+            Assert.Contains("+" + text, await AskedAsync(question), StringComparison.Ordinal);
+            Assert.Contains("+" + text, await AskedAsync(question), StringComparison.Ordinal);
+        }
     }
 
     [Theory]

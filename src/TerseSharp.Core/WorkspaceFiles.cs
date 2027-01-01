@@ -99,7 +99,7 @@ public static class WorkspaceFiles
         && !Matches(name, AuthoredUnderClaude);
 
     public static bool IsLinked(ref FileSystemEntry entry) =>
-        (entry.Attributes & FileAttributes.ReparsePoint) != 0 && !Matches(entry.FileName, ExcludedDirectories);
+        (entry.Attributes & FileAttributes.ReparsePoint) != 0 && !entry.FileName.Equals(".git", StringComparison.OrdinalIgnoreCase);
 
     public static bool Traversable(ref FileSystemEntry entry) =>
         (entry.Attributes & FileAttributes.ReparsePoint) == 0

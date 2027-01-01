@@ -57,7 +57,7 @@ public static class ProjectEvaluation
 
                 Array.Sort(declared, static (left, right) => string.CompareOrdinal(left.Line, right.Line));
 
-                return new(declared, EvaluationInputs.Of(project));
+                return new(declared, EvaluationInputs.Of(root, project));
             }
             finally
             {

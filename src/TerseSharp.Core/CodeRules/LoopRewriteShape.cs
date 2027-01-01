@@ -34,9 +34,13 @@ internal static class LoopRewriteShape
     private static bool IsKeptText(IdentifierNameSyntax text, SyntaxNode loop, RuleContext context) =>
         context.TypeOf(text) is { SpecialType: SpecialType.System_String } && context.SymbolOf(text) is { } symbol && !EnclosingLoop.Declares(loop, symbol) && !EnclosingLoop.UsesOf(loop, symbol, context).Any(IsReplaced);
 
+    private static bool Reads(ExpressionSyntax value, string name) => value.DescendantNodesAndSelf()
+        .OfType<IdentifierNameSyntax>()
+        .Any(read => string.Equals(read.Identifier.ValueText, name, StringComparison.Ordinal));
+
     private static bool IsReplaced(IdentifierNameSyntax use) => use.Parent switch
     {
-        AssignmentExpressionSyntax write => write.Left == use && RewrittenBy(write) is null,
+        AssignmentExpressionSyntax write => write.Left == use && write.IsKind(SyntaxKind.SimpleAssignmentExpression) && !Reads(write.Right, use.Identifier.ValueText),
         ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None),
         _ => false,
     };

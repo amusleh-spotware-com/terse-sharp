@@ -57,6 +57,7 @@ public sealed class ExtraCopyRuleTests
     [Theory]
     [InlineData("string Run(string text) { for (var at = text.IndexOf('-'); at >= 0; at = text.IndexOf('-')) text = text.Remove(at, 1); return text; }")]
     [InlineData("string Run(string text) { while (text.Length % 3 != 0) { text = text.Insert(0, \"0\"); } return text; }")]
+    [InlineData("string Run(string text, int rounds) { while (rounds-- > 0) { var first = text[0]; text = text.Remove(0, 1); text += first; } return text; }")]
     public void Findings_ForTextCutOrWidenedInALoop_OfferOnePass(string member)
     {
         var finding = Assert.Single(Probe.Findings(Class(member)));

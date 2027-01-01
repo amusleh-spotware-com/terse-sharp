@@ -80,6 +80,8 @@ public sealed class EvaluationMemoTests : IDisposable
     [InlineData("<Import Project=\"local.props\" Condition=\"Exists('local.props')\" />", 1)]
     [InlineData("<Import Project=\"$(MSBuildThisFileDirectory)local.props\" Condition=\"Exists('$(MSBuildThisFileDirectory)local.props')\" />", 1)]
     [InlineData("<Import Project=\"local.*.props\" />", 2)]
+    [InlineData("<Import Project=\"$([System.IO.Path]::GetFullPath('$(Absent)'))\" Condition=\"'$(Absent)' != ''\" />", 2)]
+    [InlineData("<PropertyGroup><Flavour Condition=\"Exists('local.props')\">Late</Flavour></PropertyGroup>", 2)]
     public void Of_AfterASkippedImportOutsideTheRootAppears_EvaluatesAgain(string import, int before)
     {
         var inside = Directory.CreateDirectory(Path.Combine(root.FullName, "src")).FullName;
@@ -94,14 +96,21 @@ public sealed class EvaluationMemoTests : IDisposable
         var inner = Watched(inside);
 
         Settled(PropsPath);
-        inner.Of(project, Evaluated);
-        inner.Of(project, Evaluated);
+        inner.Of(project, EvaluatedInside);
+        inner.Of(project, EvaluatedInside);
         Assert.Equal(before, evaluations);
 
         File.WriteAllText(Path.Combine(root.FullName, "local.props"), Declaring("Late"));
         File.WriteAllText(Path.Combine(root.FullName, "local.a.props"), Declaring("Late"));
-        inner.Of(project, Evaluated);
+        inner.Of(project, EvaluatedInside);
         Assert.Equal(before + 1, evaluations);
+    }
+
+    private EvaluatedProperties EvaluatedInside(string path)
+    {
+        evaluations++;
+
+        return ProjectEvaluation.Read(Path.Combine(root.FullName, "src"), path);
     }
 
     [Fact]
