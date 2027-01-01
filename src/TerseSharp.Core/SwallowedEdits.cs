@@ -3,7 +3,7 @@ namespace TerseSharp.Core;
 internal static class SwallowedEdits
 {
     public static bool Any(string? original, string text, FileService.TextEdit[] edits) =>
-        original is { Length: > 0 } && Array.Exists(edits, edit => !Replaced(original, edit).SequenceEqual(Replaced(text, edit)));
+        original is { Length: > 0 } && Array.Exists(edits, edit => !LandedWrites.Same(Replaced(original, edit), Replaced(text, edit)));
 
     private static ReadOnlySpan<char> Replaced(string text, FileService.TextEdit edit) =>
         Span(text, edit) is { Start: >= 0 } span ? text.AsSpan(span.Start, span.Length) : default;

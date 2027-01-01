@@ -21,7 +21,18 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
                 return refusal;
         }
 
+        Settle(held.Layer);
+
         return null;
+    }
+
+    private void Settle(HeldLayer? layer)
+    {
+        if (layer is null or { IsPlain: true })
+            return;
+
+        foreach (var full in files.Keys.ToArray())
+            files[full] = files[full] with { Write = layer.Settled(files[full].Write) };
     }
 
     private TerseError? Whole(RejectedEdit held)
@@ -60,7 +71,7 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
             return Misfits.Uncounted(group.Held.Token, group.Path);
 
         return earlier is not null && group.Held.Layer is null && await SwallowsAsync(group, earlier.Write, pending, cancellationToken).ConfigureAwait(false)
-            ? Misfits.Swallowed(group.Held.Token, group.Path, earlier.Token)
+            ? Misfits.Swallowed(group.Held.Token, group.Path, earlier)
             : null;
     }
 

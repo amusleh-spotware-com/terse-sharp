@@ -10,7 +10,7 @@ public sealed partial class FileTools
 
     private readonly record struct HeldList(string Tokens, string Tool, string? Workspace, FileService.TextEdit[] Edits, IReadOnlyList<string>? Usings);
 
-    private readonly record struct PlanCall(string Tokens, HeldLayer Sent, HeldLayer Layer, WriteOptions Options);
+    private readonly record struct PlanCall(string Tokens, HeldLayer Sent, WriteOptions Options);
 
     private static bool IsPlan(HeldRetry retry) =>
         HeldTokens.AreSeveral(retry.Token)
@@ -56,14 +56,14 @@ public sealed partial class FileTools
 
     private async Task<string> TogetherAsync(LoadedWorkspace loaded, RejectedEdit[] held, HeldList list, WriteOptions options, CancellationToken cancellationToken)
     {
-        var sent = new HeldLayer(list.Usings, options.Force, options.Overwrite);
-        var call = new PlanCall(list.Tokens, sent, HeldLayer.Over(held, sent), options);
-        var files = new PlannedFiles(loaded.Root, (edit, token) => FileService.PlannedTextAsync(loaded, edit.Path ?? string.Empty, edit.Force || call.Layer.Force, token));
+        var call = new PlanCall(list.Tokens, new HeldLayer(list.Usings, options.Force, options.Overwrite), options);
+        var isForced = options.Force || Array.Exists(held, static token => token.Layer is { Force: true });
+        var files = new PlannedFiles(loaded.Root, (edit, token) => FileService.PlannedTextAsync(loaded, edit.Path ?? string.Empty, edit.Force || isForced, token));
 
         if (await HeldPlan.MisfitAsync(files, held, cancellationToken).ConfigureAwait(false) is { } misfit)
             return Ended(misfit.Render(), Tokens(loaded.Root, call, list.Edits));
 
-        var composed = await HeldPlan.ComposedAsync(files, list.Edits, cancellationToken).ConfigureAwait(false);
+        var composed = await HeldPlan.ComposedAsync(files, list.Edits, call.Sent, cancellationToken).ConfigureAwait(false);
 
         return composed is { IsOk: true, Value: { } plan }
             ? await PlanAnswerAsync(loaded, plan, call, cancellationToken).ConfigureAwait(false)
@@ -78,24 +78,22 @@ public sealed partial class FileTools
         if (ForeignEntry(loaded, plan.Files) is { } foreign)
             return Ended(foreign.Render(), Tokens(loaded.Root, call, plan.Added));
 
-        var landed = await PlanLandedAsync(loaded, plan, call, cancellationToken).ConfigureAwait(false);
+        var landed = await PlanLandedAsync(loaded, plan, call.Options, cancellationToken).ConfigureAwait(false);
         var answer = Relisted(landed, call.Options.DryRun, () => Tokens(loaded.Root, call, plan.Added));
 
         return plan.Notes is [] ? answer : TrailingToken.Appended(answer, string.Join('\n', plan.Notes));
     }
 
-    private static async Task<Result<string>> PlanLandedAsync(LoadedWorkspace loaded, HeldPlan plan, PlanCall call, CancellationToken cancellationToken)
+    private static async Task<Result<string>> PlanLandedAsync(LoadedWorkspace loaded, HeldPlan plan, WriteOptions options, CancellationToken cancellationToken)
     {
-        var (layer, options) = (call.Layer, call.Options);
-        var planned = layer.Usings is { } usings ? Array.ConvertAll(plan.Files, file => file with { Plan = file.Plan is { } origin ? origin with { Usings = usings } : null }) : plan.Files;
-        var files = await FileService.ImportedPlanAsync(loaded, planned, cancellationToken).ConfigureAwait(false);
+        var files = await FileService.ImportedPlanAsync(loaded, plan.Files, cancellationToken).ConfigureAwait(false);
 
         return await LandedWrites.GuardedAsync(
             loaded.Root,
             files,
             options.DryRun,
             () => FileService.WriteTextManyAsync(
-                loaded, files, options.DryRun, layer.Force, options.AllowErrors, options.Verbose, options.AllowPolicy, layer.Overwrite, cancellationToken),
+                loaded, files, options.DryRun, force: false, options.AllowErrors, options.Verbose, options.AllowPolicy, overwrite: false, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 

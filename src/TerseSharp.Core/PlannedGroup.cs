@@ -4,7 +4,7 @@ internal sealed record PlannedGroup(RejectedEdit Held, string Full, FileService.
 {
     public string Path => Edits[0].Path ?? Full;
 
-    public bool IsForced => Array.Exists(Edits, static edit => edit.Force);
+    public bool IsForced => Held.Layer is { Force: true } || Array.Exists(Edits, static edit => edit.Force);
 
     public FileService.TextEdit Asked => Edits[0] with { Force = IsForced };
 

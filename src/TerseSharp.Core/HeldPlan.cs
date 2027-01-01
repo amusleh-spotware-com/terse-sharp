@@ -22,7 +22,7 @@ public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, Fil
         return null;
     }
 
-    public static async Task<Result<HeldPlan>> ComposedAsync(PlannedFiles files, IReadOnlyList<FileService.TextEdit> passed, CancellationToken cancellationToken)
+    public static async Task<Result<HeldPlan>> ComposedAsync(PlannedFiles files, IReadOnlyList<FileService.TextEdit> passed, HeldLayer sent, CancellationToken cancellationToken)
     {
         var addressed = Addressed(files.Writes(), passed);
 
@@ -31,7 +31,7 @@ public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, Fil
 
         var added = addressed.Value ?? [];
 
-        return await files.AddAsync(Layer(added), cancellationToken).ConfigureAwait(false) is { } misfit
+        return await files.AddAsync(Layer(added, sent), cancellationToken).ConfigureAwait(false) is { } misfit
             ? Result.Fail<HeldPlan>(misfit)
             : Bounded(new HeldPlan(files.Writes(), files.Notes(), added));
     }
@@ -42,7 +42,7 @@ public sealed record HeldPlan(FileService.FileWrite[] Files, string[] Notes, Fil
             string.Create(CultureInfo.InvariantCulture, $"the tokens change {plan.Files.Length} files, at most {MostFiles} are written in one call"),
             "send fewer tokens per call, the ones that need each other together"));
 
-    private static RejectedEdit Layer(FileService.TextEdit[] added) => new(Passed, string.Empty, "edit_text", [], [], [], null, [], Edits: added, Layer: new HeldLayer());
+    private static RejectedEdit Layer(FileService.TextEdit[] added, HeldLayer sent) => new(Passed, string.Empty, "edit_text", [], [], [], null, [], Edits: added, Layer: sent);
 
     private static Result<RejectedEdit> Placed(PlannedFiles files, RejectedEdit token)
     {

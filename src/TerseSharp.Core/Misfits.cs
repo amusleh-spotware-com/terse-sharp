@@ -10,9 +10,11 @@ internal static class Misfits
         $"{token} picks its match in {path} with an occurrence= counted before the other edits changed that file",
         "send that edit with an oldText that matches once, or land its token alone");
 
-    public static TerseError Swallowed(string token, string path, string earlier) => Errors.Invalid(
-        $"{token} replaces lines of {path} that {earlier} changes, so that change would be lost without a word",
-        $"send {token} before {earlier}, because later tokens apply to the text the earlier ones make, or put the text that holds both changes in edits= beside the tokens");
+    public static TerseError Swallowed(string token, string path, PlannedFile earlier) => Errors.Invalid(
+        $"{token} replaces lines of {path} that {earlier.Token} changes, so that change would be lost without a word",
+        earlier.Write.Plan is { Base: null }
+            ? $"leave {token} out and put the lines as they should read in edits= beside the tokens, which apply to the text {earlier.Token} holds"
+            : $"send {token} before {earlier.Token}, because later tokens apply to the text the earlier ones make, or leave it out and put the text that holds both changes in edits= beside the tokens");
 
     public static TerseError Unapplied(string token, string path, IReadOnlyList<string> failed) => Errors.Invalid(
         $"nothing was written, because {token} does not apply to '{path}': {string.Join("; ", failed)}",

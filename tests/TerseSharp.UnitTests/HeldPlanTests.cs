@@ -9,10 +9,11 @@ public sealed class HeldPlanTests
     private const string A = "src/A.cs";
     private const string B = "src/B.cs";
     private const string Notes = "src/notes.md";
+    private const string Windows = "src/windows.md";
 
     private static readonly string Root = OperatingSystem.IsWindows() ? @"C:\held" : "/held";
 
-    private static readonly Dictionary<string, string> Disk = new(StringComparer.Ordinal) { [A] = "class A;\n", [B] = "class B;\n", [Notes] = "## One\nfirst\n## Two\nsecond\n" };
+    private static readonly Dictionary<string, string> Disk = new(StringComparer.Ordinal) { [A] = "class A;\n", [B] = "class B;\n", [Notes] = "## One\nfirst\n## Two\nsecond\n", [Windows] = "## One\r\nfirst\r\n## Two\r\nsecond\r\n" };
 
     [Fact]
     public async Task ComposedAsync_ForSeveralTokensOfOneFile_AppliesEachToTheTextTheEarlierOneLeaves()
@@ -134,14 +135,27 @@ public sealed class HeldPlanTests
     }
 
     [Fact]
-    public void Over_ForSeveralLayers_KeepsTheNewestImportsAndEveryFlag()
+    public async Task ComposedAsync_ForFlagsHeldInTheMiddleOfAList_GivesThemOnlyToTheFilesBeforeThem()
     {
-        var held = Edited("r1", new FileService.TextEdit("a", "b", Path: A));
-        var layer = HeldLayer.Over([held, held with { Layer = new HeldLayer(["System.IO"], Force: true) }, held with { Layer = new HeldLayer(["System.Text"]) }], new HeldLayer(Overwrite: true));
+        var flags = Edited("r3") with { Layer = new HeldLayer(["System.Text"], Force: true, Overwrite: true) };
+        var plan = await ComposedAsync([Written("r1", "src/Early.cs", "class Early;\n") with { Usings = ["System.IO"] }, flags, Written("r4", "src/Late.cs", "class Late;\n")]);
+        var dropped = await ComposedAsync([Written("r1", "src/Early.cs", "class Early;\n") with { Usings = ["System.IO"] }, flags with { Layer = new HeldLayer([]) }]);
 
-        Assert.Equal(["System.Text"], layer.Usings);
-        Assert.True(layer is { Force: true, Overwrite: true });
-        Assert.True(HeldLayer.Over([held], new HeldLayer()).IsPlain);
+        Assert.True(plan.Value?.Files is [{ Force: true, Plan.Overwrite: true }, { Force: false, Plan.Overwrite: false }]);
+        Assert.Equal(["System.IO", "System.Text"], plan.Value?.Files[0].Plan?.Usings);
+        Assert.Empty(plan.Value?.Files[1].Plan?.Usings ?? ["none was planned"]);
+        Assert.Empty(dropped.Value?.Files[0].Plan?.Usings ?? ["none was planned"]);
+    }
+
+    [Theory]
+    [InlineData("## One", null)]
+    [InlineData("## Two", "r2 replaces lines of src/windows.md that r1 changes, so that change would be lost without a word")]
+    public async Task ComposedAsync_ForAHeldFileWithOtherLineEndingsThanTheDisk_ComparesTheLinesAlone(string section, string? refusal)
+    {
+        var plan = await ComposedAsync([Written("r1", Windows, "## One\nfirst\n## Two\nCHANGED\n"), Edited("r2", new FileService.TextEdit(NewText: section + "\ndone\n", Section: section, Path: Windows))]);
+
+        Assert.Equal(refusal, plan.Error?.Message);
+        Assert.DoesNotContain("before r1", plan.Error?.Remedy ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -161,7 +175,7 @@ public sealed class HeldPlanTests
 
         return await HeldPlan.MisfitAsync(files, held, TestContext.Current.CancellationToken) is { } misfit
             ? Result.Fail<HeldPlan>(misfit)
-            : await HeldPlan.ComposedAsync(files, passed, TestContext.Current.CancellationToken);
+            : await HeldPlan.ComposedAsync(files, passed, new HeldLayer(), TestContext.Current.CancellationToken);
     }
 
     private static Result<string> Read(string path) =>
