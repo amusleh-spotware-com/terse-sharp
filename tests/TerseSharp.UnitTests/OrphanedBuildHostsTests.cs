@@ -18,11 +18,35 @@ public sealed class OrphanedBuildHostsTests
     [InlineData("dotnet", "", false)]
     [InlineData("ildasm", " --out host.il --from " + Pipe, false)]
     public void IsOwn_OnlyForAHostOfThisFolderThatWasGivenAPipe(string command, string rest, bool expected) =>
-        Assert.Equal(expected, OrphanedBuildHosts.IsOwn(command + " --roll-forward LatestMajor " + Assembly + rest, AppContext.BaseDirectory));
+        Assert.Equal(expected, BuildHostCommand.IsOwn(command + " --roll-forward LatestMajor " + Assembly + rest, AppContext.BaseDirectory));
 
     [Fact]
     public void IsOwn_ForTheHostOfAnotherProduct_IsFalse() =>
-        Assert.False(OrphanedBuildHosts.IsOwn("dotnet " + Assembly + " " + Pipe + " en-US", Path.Join(AppContext.BaseDirectory, "other")));
+        Assert.False(BuildHostCommand.IsOwn("dotnet " + Assembly + " " + Pipe + " en-US", Path.Join(AppContext.BaseDirectory, "other")));
+
+    [Theory]
+    [InlineData("tersesharp/0.94.0/tersesharp.win-x64/0.94.0/tools/net11.0/win-x64", true)]
+    [InlineData("tersesharp/0.96.0-alpha.0.3/tersesharp.win-x64/0.96.0-alpha.0.3/tools/net11.0/win-x64", true)]
+    [InlineData("TerseSharp/0.86.0/tersesharp/0.86.0/tools/net11.0/any", true)]
+    [InlineData("othertool/1.0.0/othertool/1.0.0/tools/net11.0/any", false)]
+    [InlineData("tersesharp.other/1.0.0/tersesharp.other/1.0.0/tools/net11.0/any", false)]
+    [InlineData("tersesharp/../othertool/1.0.0/tools/net11.0/any", false)]
+    public void IsOwn_ForAServerOfTheToolStore_CoversEveryInstalledVersionOfTheToolAndNoOtherTool(string folder, bool expected)
+    {
+        var core = "dotnet --roll-forward LatestMajor \"" + Stored(folder, "BuildHost-netcore", ".dll") + "\" ";
+        var framework = "\"" + Stored(folder, "BuildHost-net472", ".exe") + "\" ";
+        var running = Path.Join(Store, "tersesharp", "0.95.0", "tersesharp.win-x64", "0.95.0", "tools", "net11.0", "win-x64");
+
+        Assert.Equal(expected, BuildHostCommand.IsOwn(core + Pipe + " \"\"", running));
+        Assert.Equal(expected, BuildHostCommand.IsOwn(framework + Pipe + " \"\"", running + Path.DirectorySeparatorChar));
+        Assert.False(BuildHostCommand.IsOwn(core, running));
+        Assert.False(BuildHostCommand.IsOwn(core + Pipe + " \"\"", AppContext.BaseDirectory));
+    }
+
+    private static string Store => Path.Join(AppContext.BaseDirectory, ".store");
+
+    private static string Stored(string folder, string kind, string extension) =>
+        Path.Join(Store, folder.Replace('/', Path.DirectorySeparatorChar), kind, "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost" + extension);
 
     [Fact]
     public void IsLeftBehind_OnlyWhereTheParentIdNowBelongsToALaterProcess()

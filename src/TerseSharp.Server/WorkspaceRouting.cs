@@ -37,7 +37,7 @@ internal static class WorkspaceRouting
         if (arguments is not { IsReadOnly: false } || Path.IsPathRooted(Text(arguments, "path")))
             return null;
 
-        if (Text(arguments, "retryWith") is not { } token || RejectedEdits.Recall(token) is not { Root: { Length: > 0 } root })
+        if (Text(arguments, "retryWith") is not { } token || RejectedEdits.Recall(HeldTokens.First(token)) is not { Root: { Length: > 0 } root })
             return null;
 
         if (registry.Owner(Text(arguments, Hint), root) is not { } owner)

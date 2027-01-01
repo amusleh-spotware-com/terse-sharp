@@ -130,6 +130,44 @@ public sealed class HeldTextE2ETests : IAsyncLifetime
         Assert.Equal(Other, await ReadAsync(OtherPath));
     }
 
+    [Fact]
+    public async Task EditText_WithATokenOfARejectedWriteTextAndAnEditOfAnotherFile_LandsBothAsOneChange()
+    {
+        var rejected = await CallAsync("write_text", new() { ["path"] = SamplePath, ["content"] = Sample(Banned) });
+        var addressed = new Dictionary<string, object?>(Correction()) { ["path"] = SamplePath };
+        var landed = await CallAsync("edit_text", new() { ["retryWith"] = Token(rejected), ["edits"] = new[] { addressed, Beside("HeldSample.Held(path)") } });
+
+        Assert.False(landed.Contains("ERROR", StringComparison.Ordinal), landed);
+        Assert.Equal(Sample("path.Length > 1"), await ReadAsync(SamplePath));
+        Assert.Equal(Seed.Replace("path.Length > 30", "HeldSample.Held(path)", StringComparison.Ordinal), await ReadAsync(SeedPath));
+    }
+
+    [Fact]
+    public async Task EditText_WithATokenAndAnEditOfAnotherFileThatDoesNotCompile_WritesNothingAndHoldsBoth()
+    {
+        var rejected = await CallAsync("write_text", new() { ["path"] = SamplePath, ["content"] = Sample(Banned) });
+        var addressed = new Dictionary<string, object?>(Correction()) { ["path"] = SamplePath };
+        var refused = await CallAsync("edit_text", new() { ["retryWith"] = Token(rejected), ["edits"] = new[] { addressed, Beside("HeldSample.Missing(path)") } });
+        var tokens = refused[(refused.LastIndexOf('=') + 1)..];
+
+        Assert.StartsWith("ERROR CompileRegression", refused, StringComparison.Ordinal);
+        Assert.Matches(@"\nretryWith=r\d+,r\d+$", refused);
+        Assert.False(File.Exists(Path.Combine(root, SamplePath)));
+        Assert.Equal(Seed, await ReadAsync(SeedPath));
+
+        var landed = await CallAsync("edit_text", new()
+        {
+            ["retryWith"] = tokens,
+            ["edits"] = new[] { new Dictionary<string, object?> { ["path"] = SeedPath, ["oldText"] = "HeldSample.Missing(path)", ["newText"] = "HeldSample.Held(path)" } },
+        });
+
+        Assert.False(landed.Contains("ERROR", StringComparison.Ordinal), landed);
+        Assert.Equal(Sample("path.Length > 1"), await ReadAsync(SamplePath));
+        Assert.Contains("Edited(string path) => HeldSample.Held(path);", await ReadAsync(SeedPath), StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, object?> Beside(string condition) => new() { ["path"] = SeedPath, ["oldText"] = "path.Length > 30", ["newText"] = condition };
+
     private static string Sample(string condition) =>
         $"namespace Selection.Core;\n\npublic static class HeldSample\n{{\n    public static bool Held(string path) => {condition};\n}}\n";
 

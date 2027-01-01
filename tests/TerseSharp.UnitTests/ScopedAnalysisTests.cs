@@ -155,7 +155,7 @@ public sealed class ScopedAnalysisTests
         var document = loaded.Document("OrderSide.cs");
         const string Text = "public class Sample { private int Called() => 1; private int Dead() => 2; private static int Grouped(int x) => x; private int Named() => 3; public object Run() => (Called(), new[] { 1 }.Select(Grouped), nameof(Named)); }";
 
-        Assert.True(await loaded.Workspace.AdoptAsync(loaded.Workspace.Solution.WithDocumentText(document.Id, SourceText.From("using System.Linq;\n" + Text)), Token));
+        Assert.True(await loaded.Workspace.TryApplyAsync(loaded.Workspace.Solution.WithDocumentText(document.Id, SourceText.From("using System.Linq;\n" + Text)), [document.Id], Token));
 
         var found = await DeadCodeService.FindAsync(loaded.Workspace, [Trading(loaded.Workspace.Solution)], DiagnosticScope.Of(loaded.Workspace.Root, [document.FilePath!]), Token);
 

@@ -24,6 +24,9 @@ public static class HeldTexts
         return Result.Ok(held with { Payloads = payloads });
     }
 
+    public static bool Strays(RejectedEdit held, IReadOnlyList<FileService.TextEdit> edits) =>
+        edits.Any(edit => edit.Path is { Length: > 0 } path && Aim(held, path) < 0);
+
     private static FileService.TextEdit[] Aimed(IReadOnlyList<FileService.TextEdit> edits, int[] aims, int at) =>
         [.. edits.Where((_, index) => aims[index] == at)];
 

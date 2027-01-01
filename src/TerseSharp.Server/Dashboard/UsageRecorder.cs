@@ -133,7 +133,7 @@ internal sealed class UsageRecorder(string home, WorkspaceRegistry registry, Tim
     private static TextSize? Printed(Served served) =>
         SavingsLedger.Printed(served.Tool, served.Shell.Shown(RoundTrips.TakesSeveralCommands(served.Tool, served.Arguments)));
 
-    private static RejectedEdit? Held(IDictionary<string, JsonElement> arguments) => Text(arguments, "retryWith") is { Length: > 0 } token ? RejectedEdits.Recall(token) : null;
+    private static RejectedEdit? Held(IDictionary<string, JsonElement> arguments) => Text(arguments, "retryWith") is { Length: > 0 } tokens ? HeldTokens.Merged(tokens) : null;
 
     private static long Whole(TimeSpan time) => (long)Math.Round(time.TotalMilliseconds, MidpointRounding.AwayFromZero);
 

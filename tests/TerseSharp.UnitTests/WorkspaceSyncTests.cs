@@ -239,20 +239,14 @@ public sealed class WorkspaceSyncTests
     [Fact]
     public async Task SyncAsync_ForADeletedFileAnInterruptedAddLeftInTheWorkspace_AsksForAFullReload()
     {
-        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
-        var path = Path.Combine(loaded.Files.ProjectDirectory, "Interrupted.cs");
+        using var loaded = await BuildHostRetryTests.ListingAsync();
+        var project = await File.ReadAllBytesAsync(loaded.Files.ProjectPath, TestContext.Current.CancellationToken);
+        var landed = await InterruptedAsync(loaded);
 
-        loaded.Sync.Notice(path);
-        Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
+        Assert.Equal(project, await File.ReadAllBytesAsync(loaded.Files.ProjectPath, TestContext.Current.CancellationToken));
 
-        var project = loaded.Workspace.Solution.Projects.First(candidate => candidate.FilePath == loaded.Files.ProjectPath);
-        var added = project.AddDocument("Interrupted.cs", "namespace Fixture; public sealed class Interrupted;", filePath: path).Project.Solution;
-
-        Assert.True(await loaded.Workspace.AdoptAsync(added, TestContext.Current.CancellationToken));
-        Assert.True(File.Exists(path));
-
-        File.Delete(path);
-        loaded.Sync.Notice(path);
+        File.Delete(landed);
+        loaded.Sync.Notice(landed);
 
         Assert.True(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
     }
@@ -260,7 +254,16 @@ public sealed class WorkspaceSyncTests
     [Fact]
     public async Task SyncAsync_AfterAnApplyThatThrewHalfway_NoticesTheDeletedFileWithoutAnyFileEvent()
     {
-        using var loaded = await TemporaryWorkspace.OpenAsync(TestContext.Current.CancellationToken);
+        using var loaded = await BuildHostRetryTests.ListingAsync();
+        var landed = await InterruptedAsync(loaded);
+
+        File.Delete(landed);
+
+        Assert.True(await loaded.SyncAsync(landed, TestContext.Current.CancellationToken));
+    }
+
+    private static async Task<string> InterruptedAsync(TemporaryWorkspace loaded)
+    {
         var landed = Path.Combine(loaded.Files.ProjectDirectory, "Landed.cs");
         var blocked = Path.Combine(loaded.Files.ProjectDirectory, "Blocked.cs");
 
@@ -268,18 +271,19 @@ public sealed class WorkspaceSyncTests
         Assert.False(await loaded.SyncAsync(null, TestContext.Current.CancellationToken));
         Directory.CreateDirectory(blocked);
 
-        var project = loaded.Workspace.Solution.Projects.First(candidate => candidate.FilePath == loaded.Files.ProjectPath);
-        var added = project
-            .AddDocument("Landed.cs", "namespace Fixture; public sealed class Landed;", filePath: landed).Project
-            .AddDocument("Blocked.cs", "namespace Fixture; public sealed class Blocked;", filePath: blocked).Project.Solution;
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => loaded.Workspace.AdoptAsync(added, TestContext.Current.CancellationToken));
+        Assert.False(await BothAddedAsync(loaded, landed, blocked));
         Assert.NotEmpty(loaded.Workspace.Solution.GetDocumentIdsWithFilePath(landed));
         Assert.True(File.Exists(landed));
 
-        File.Delete(landed);
+        return landed;
+    }
 
-        Assert.True(await loaded.SyncAsync(landed, TestContext.Current.CancellationToken));
+    private static async Task<bool> BothAddedAsync(TemporaryWorkspace loaded, string landed, string blocked)
+    {
+        var first = loaded.Workspace.Solution.Projects.Single().AddDocument("Landed.cs", "namespace Fixture; public sealed class Landed;", filePath: landed);
+        var second = first.Project.AddDocument("Blocked.cs", "namespace Fixture; public sealed class Blocked;", filePath: blocked);
+
+        return await loaded.Workspace.TryApplyAsync(second.Project.Solution, [first.Id, second.Id], TestContext.Current.CancellationToken);
     }
 
     [Fact]

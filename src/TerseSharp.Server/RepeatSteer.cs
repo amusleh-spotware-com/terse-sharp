@@ -75,7 +75,7 @@ public static class RepeatSteer
 
     public static bool Unbatchable(CallToolRequestParams parameters, string tool) =>
         parameters.Arguments is { } arguments
-        && (Carries(arguments, PerEntryOnly.GetValueOrDefault(tool, [])) || MovesWhole(arguments, tool));
+        && (Carries(arguments, Replay) || Carries(arguments, PerEntryOnly.GetValueOrDefault(tool, [])) || MovesWhole(arguments, tool));
 
     private static bool Carries(IDictionary<string, JsonElement> arguments, string[] names)
     {
@@ -311,6 +311,7 @@ public static class RepeatSteer
         ["edit_text"] = ["section", "rows"],
     }.ToFrozenDictionary(StringComparer.Ordinal);
     private static readonly string[] ToPath = ["toPath"];
+    private static readonly string[] Replay = ["retryWith"];
     private static readonly string[] MoveWide = ["toPath", "path", "dryRun", "workspace", "allowErrors", "verbose"];
     private const string RowShape = "each entry is {row, newText} with newText optional, every row moving from the ONE path= into the ONE toPath=, at most 25 per call";
 

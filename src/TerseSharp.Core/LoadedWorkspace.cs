@@ -408,36 +408,6 @@ public sealed partial class LoadedWorkspace : IDisposable
                 revision.Folders,
                 revision.FilePath);
 
-    private async Task<Solution> AbsorbedAsync(Solution solution, CancellationToken cancellationToken)
-    {
-        var target = workspace.CurrentSolution;
-
-        foreach (var change in solution.GetChanges(Solution).GetProjectChanges())
-            target = await ProjectedAsync(solution, target, change, cancellationToken).ConfigureAwait(false);
-
-        return target;
-    }
-
-    private static async Task<Solution> ProjectedAsync(
-        Solution source,
-        Solution target,
-        ProjectChanges change,
-        CancellationToken cancellationToken)
-    {
-        var projected = target.RemoveDocuments([.. change.GetRemovedDocuments()]);
-
-        foreach (var id in change.GetAddedDocuments())
-            projected = await AddedAsync(source, projected, id, cancellationToken).ConfigureAwait(false);
-
-        foreach (var id in change.GetChangedDocuments())
-            projected = await ChangedAsync(source, projected, id, cancellationToken).ConfigureAwait(false);
-
-        foreach (var id in change.GetChangedAdditionalDocuments())
-            projected = await AdditionalAsync(source, projected, id, cancellationToken).ConfigureAwait(false);
-
-        return projected;
-    }
-
     private static async Task<Solution> AddedAsync(
         Solution source,
         Solution target,
@@ -462,18 +432,6 @@ public sealed partial class LoadedWorkspace : IDisposable
             return target;
 
         return target.WithDocumentText(id, await document.GetTextAsync(cancellationToken).ConfigureAwait(false));
-    }
-
-    private static async Task<Solution> AdditionalAsync(
-        Solution source,
-        Solution target,
-        DocumentId id,
-        CancellationToken cancellationToken)
-    {
-        if (source.GetAdditionalDocument(id) is not { } document || target.GetAdditionalDocument(id) is null)
-            return target;
-
-        return target.WithAdditionalDocumentText(id, await document.GetTextAsync(cancellationToken).ConfigureAwait(false));
     }
 
     private void Shutdown()
@@ -810,26 +768,6 @@ public sealed partial class LoadedWorkspace : IDisposable
         }
 
         return realized;
-    }
-
-    public async Task<bool> AdoptAsync(Solution solution, CancellationToken cancellationToken)
-    {
-        Sync.Disturb();
-
-        var rebased = await AbsorbedAsync(solution, cancellationToken).ConfigureAwait(false);
-
-        lock (historyGate)
-        {
-            var previous = Solution;
-
-            if (!Applied(rebased))
-                return false;
-
-            Solution = solution;
-            writes.Wrote(ChangedPaths(previous, solution));
-
-            return true;
-        }
     }
 
     internal CompilationDiscard LastDiscard { get; private set; }

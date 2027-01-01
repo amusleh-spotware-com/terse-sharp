@@ -16,11 +16,18 @@ internal static class TrailingToken
 
     private static bool IsToken(ReadOnlySpan<char> rest)
     {
-        if (rest is not ['r', >= '0' and <= '9', ..])
-            return false;
+        var end = rest.IndexOf(' ');
+        var tokens = end < 0 ? rest : rest[..end];
 
-        var end = rest[1..].IndexOfAnyExceptInRange('0', '9');
+        foreach (var token in tokens.Split(','))
+        {
+            if (!IsOne(tokens[token]))
+                return false;
+        }
 
-        return end < 0 || rest[(end + 1)..].SequenceEqual(Preview);
+        return end < 0 || rest[end..].SequenceEqual(Preview);
     }
+
+    private static bool IsOne(ReadOnlySpan<char> token) =>
+        token is ['r', _, ..] && !token[1..].ContainsAnyExceptInRange('0', '9');
 }

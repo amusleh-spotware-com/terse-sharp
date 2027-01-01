@@ -149,7 +149,7 @@ bool verbose) =>
         [Description("Workspace or worktree name.")] string? workspace = null,
         [Description("Apply a write the .terse.json code policy would reject; the response names every rule it bypassed. Default false.")] bool allowPolicy = false,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token a rejected write or a dryRun printed on its LAST line, e.g. r3. It holds every file's content, so the retry re-sends nothing. A path or content you pass outranks a one-file token's held one.")] string? retryWith = null,
+        [Description("Token a rejected write or a dryRun printed on its LAST line; r3,r5 lands several as ONE change. It holds every file's content. A path or content you pass outranks a one-file token's held one.")] string? retryWith = null,
         [Description("Namespaces added to each replayed .cs file, in a batch where used. Only with retryWith=.")] string[]? usings = null,
         [Description("Replace a file even when this write keeps under a quarter of its content lines; force=true does not lift that refusal.")] bool overwrite = false,
         [Description("Write content= to the git INDEX only, as git add would stage it, working tree untouched; with ref= reset that path's index entry to the ref. Default false.")] bool stage = false,
@@ -251,7 +251,7 @@ bool verbose) =>
         [Description("With toPath=: up to 25 rows, each {row, newText?}.")] FileService.TextRow[]? rows = null,
         [Description("Return the N lines around each change in POST-edit state, numbered. 1-10; 0 adds nothing.")] int context = 0,
         [Description(StaleHelp)] string? ifUnchangedSince = null,
-        [Description("Token an answer printed; replays its edits. edits= corrects them by path=, else in held order; {} keeps one.")] string? retryWith = null,
+        [Description("Token an answer printed; r3,r5 lands several as ONE change. edits= corrects by path=, else in held order; {} keeps one.")] string? retryWith = null,
         [Description("Namespaces added to each edited .cs file, as for a CS0246 rollback.")] string[]? usings = null,
         [Description("Override a policy reject.")] bool allowPolicy = false,
         CancellationToken cancellationToken = default)
@@ -294,11 +294,8 @@ bool verbose) =>
                 rows,
                 cancellationToken),
             TouchesCSharp(target, edits),
-            cancellationToken), UnforcedEdit(force || dryRun, target, edits), "edit_text", verbose), Unresolved(path ?? target, sent, edits, ifUnchangedSince));
+            cancellationToken), UnforcedEdit(force || dryRun, target, edits), "edit_text", verbose), Unresolved(path ?? target, sent, edits, rows, ifUnchangedSince));
     }
-
-    private static EditTools.Carry Unresolved(string target, FileService.EditRequest sent, FileService.TextEdit[]? edits, string? stamp) =>
-        string.Concat(sent.ToPath, stamp, edits is { Length: > 0 } ? sent.OldText + sent.NewText + sent.Section : null) is { Length: > 0 } ? default : EditCarry(target, sent, edits);
 
     private const int MaxEditContext = 10;
 
@@ -1401,6 +1398,7 @@ context.RejectWrite() is { } rejection
     private Task<string> Replayed(string token, string? workspace, string? path, string? supplied, string[]? usings, WriteOptions options, CancellationToken cancellationToken) =>
         EditTools.Held(token, "write_text") switch
         {
+            null when HeldTokens.AreSeveral(token) => Listed(new HeldList(token, "write_text", workspace, [], usings), path ?? supplied ?? options.IfUnchangedSince, options, cancellationToken),
             null => Task.FromResult(EditTools.Unknown(token, "write_text")),
             { Targets.Count: > 1 } many => ReplayedMany(many, workspace, path, supplied, usings, options, cancellationToken),
             var one => ReplayedOne(one, workspace, path, supplied, usings, options, cancellationToken),

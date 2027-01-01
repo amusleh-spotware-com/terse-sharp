@@ -105,7 +105,7 @@ this table once.
 | **Edit text** | `Edit`/`Write` a non-`.cs` file | `edit_text` · `write_text` |
 | **Edit text** | re-reading a file because an anchor copied from `get_symbol_source` did not match | `edit_text` handles it — dedented or blank-stripped anchors match |
 | **Edit text** | `Write` a **new** `.cs` file | `write_text(path, content)` — `force` only outside every project |
-| **Edit text** | re-sending text after a rollback, a `dryRun` (landing or rolled back) or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText, newText)` takes both tokens — the payload is held |
+| **Edit text** | re-sending text after a rollback, a `dryRun` or a FAILED `edits=` entry | `write_text(retryWith: "r3")` · `edit_text(retryWith: "r3", oldText, newText)` takes both tokens — the payload is held |
 | **Edit text** | rewriting a whole `.cs` file | `write_text(path, content)` — compile-gated, no `force` once a project compiles it; replacing an unrelated file needs `overwrite: true` |
 | **Edit code** | `Edit` a `.cs` file | `replace_symbol_body` · `replace_symbol` · `add_member` · `delete_symbol` |
 | **Edit code** | a new body that calls a private helper you have not written yet | `replace_symbol(symbolId, declaration, add: [...])` |
@@ -712,8 +712,8 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    edit. **`add=`, `addTo=` and `usings=` are held with the token too**, so a retry names the token
    and nothing else; pass any of them again only to override what is held, and **pass `usings: []` to
    DROP the imports it holds** - an empty list means "none", not "keep what you sent".
-   **The token is the last line of the rejection and is alone on it**, so reading it to the end of the
-   line is safe; the sentence explaining what is held sits on the line above it.
+   **The token is the last line of the rejection, alone on it**; the line above says what is held.
+   **`retryWith: "r3,r5"` lands several `edit_text`/`write_text` tokens as ONE change**, `edits=` on top.
    **When every new error is a `CS0104` ambiguity caused by an import this edit added**, the remedy
    names that `usings=` entry - `the ambiguity was introduced by usings=["ModelContextProtocol.Protocol"]
    which this edit added - retry with usings=[] and the retryWith token below to drop it` - rather than
@@ -1097,8 +1097,8 @@ workspace THIS CALL RESOLVED TO, retries and reloads, reporting it in a `NOTE` �
 named, one
 `holder pid=… <name> startedUtc=… age=… exe=… cmd=…` line each — the age says how long it has run and `cmd=` is the command line from its assembly name on (Windows and Linux; absent where the platform cannot answer it), which is what telling a live run from a stranded one needs — the executable workspace-relative when it lives
 under the root, which tells a test host running out of *this* tree's `bin/` from another session's —
-classified as this terse server, an MSBuild or BuildHost (one a killed terse left is ended by the next
-server from that folder, on Windows), a live `testhost` to wait for rather than stop, a bare `dotnet` host, or a
+classified as this terse server, an MSBuild or BuildHost (on Windows the next server of any installed
+version ends one a killed terse left), a live `testhost` to wait for rather than stop, a bare `dotnet` host, or a
 pid already gone, and when MSBuild names none they are scanned for in-server. **A bare `dotnet` holder is classified against the process table**: when a test host
 of *this* tree is running, the line says so by name and pid and tells you to wait rather than stop it -
 tagged `HEURISTIC`, because the association is by tree and not by parentage - and when none is, it says

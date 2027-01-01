@@ -138,6 +138,41 @@ public sealed partial class WorkspaceRoutingE2ETests : IAsyncLifetime
         Assert.Contains("=> 7;", await SourceAsync(Home), StringComparison.Ordinal);
     });
 
+    [Theory]
+    [InlineData("rows", "| I0 | old |\n| I1 | shipped |")]
+    [InlineData("section", "## Rows\n\n| Id | What |\n|---|---|\n| I1 | open |")]
+    public Task AMoveWithoutAClearWorkspace_IsHeldAndLandsFromTheTokenInTheNamedOne(string unit, string moved) => ServedAsync(root, 4, async server =>
+    {
+        await LoadAsync(server, Other);
+        await WrittenAsync(Home, Token);
+        await WrittenAsync(Other, Token);
+        Dictionary<string, object?> move = new() { ["path"] = "open.md", ["toPath"] = "closed.md" };
+        move[unit] = unit is "rows" ? new[] { new Dictionary<string, object?> { ["row"] = "I1", ["newText"] = "| I1 | shipped |" } } : "## Rows";
+
+        var refused = await server.CallAsync("edit_text", move, Token);
+        var corrected = await server.CallAsync("edit_text", new() { ["retryWith"] = Held(refused), ["newText"] = "x", ["workspace"] = Home }, Token);
+        var landed = await server.CallAsync("edit_text", new() { ["retryWith"] = Held(refused), ["workspace"] = Home }, Token);
+
+        Assert.StartsWith("ERROR AmbiguousWorkspace: ", refused, StringComparison.Ordinal);
+        Assert.Contains("which takes no correction", corrected, StringComparison.Ordinal);
+        Assert.DoesNotContain("ERROR", landed, StringComparison.Ordinal);
+        Assert.DoesNotContain("I1", await MarkdownAsync(Home, "open.md", Token), StringComparison.Ordinal);
+        Assert.Contains(moved, await MarkdownAsync(Home, "closed.md", Token), StringComparison.Ordinal);
+        Assert.Contains("| I1 | open |", await MarkdownAsync(Other, "open.md", Token), StringComparison.Ordinal);
+        Assert.DoesNotContain("I1", await MarkdownAsync(Other, "closed.md", Token), StringComparison.Ordinal);
+    });
+
+    private static async Task WrittenAsync(string solution, CancellationToken cancellationToken)
+    {
+        var folder = Path.GetDirectoryName(solution)!;
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "open.md"), "# Open\n\n## Rows\n\n| Id | What |\n|---|---|\n| I1 | open |\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "closed.md"), "# Closed\n\n| Id | What |\n|---|---|\n| I0 | old |\n", cancellationToken);
+    }
+
+    private static async Task<string> MarkdownAsync(string solution, string name, CancellationToken cancellationToken) =>
+        (await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(solution)!, name), cancellationToken)).ReplaceLineEndings("\n");
+
     private async Task ServedAsync(string directory, int limit, Func<TerseServerProcess, Task> test)
     {
         var server = await TerseServerProcess.StartAsync(

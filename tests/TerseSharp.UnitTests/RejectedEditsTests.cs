@@ -110,4 +110,18 @@ public sealed class RejectedEditsTests
 
         Assert.Matches("has expired - [0-9]+ newer issued since, and at most [0-9]+ are held", EditTools.Unknown(first, "edit_text"));
     }
+
+    [Fact]
+    public void Merged_ForSeveralTokens_HoldsTheTargetsAndEditsOfAll()
+    {
+        FileService.TextEdit edit = new("a", "b", Path: "a.cs");
+        var first = RejectedEdits.Remember("root", "edit_text", ["a.cs"], ["b"], edits: [edit]);
+        var second = RejectedEdits.Remember("root", "edit_text", ["b.cs"], ["b"], edits: [edit with { Path = "b.cs" }]);
+        var merged = HeldTokens.Merged(first + ", " + second);
+
+        Assert.Equal(["a.cs", "b.cs"], merged?.Targets);
+        Assert.Equal(2, merged?.Edits?.Count);
+        Assert.Equal(first, HeldTokens.First(first + "," + second));
+        Assert.False(HeldTokens.Joins(RejectedEdits.Recall(RejectedEdits.Remember("root", "replace_symbol", ["A.Run"], ["void Run() { }"]))));
+    }
 }

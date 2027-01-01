@@ -20,6 +20,26 @@ public static partial class FileService
         return Array.ConvertAll(files, file => Imported(file, Needed(usings, pruned, file.Path)));
     }
 
+    public static async Task<FileWrite[]> ImportedPlanAsync(LoadedWorkspace workspace, FileWrite[] files, IReadOnlyList<string> usings, CancellationToken cancellationToken)
+    {
+        if (usings.Count is 0)
+            return files;
+
+        var request = default(EditRequest) with { Usings = usings };
+        var whole = await WithImportsAsync(workspace, files, request, cancellationToken).ConfigureAwait(false);
+
+        if (files.Length < 2)
+            return whole;
+
+        List<PendingWrite> pending = [.. whole.Select(file => Pending(workspace, file.Path, Path.GetFullPath(file.Path, workspace.Root), string.Empty, file.Content))];
+        var unneeded = await UnneededAsync(workspace, pending, request, cancellationToken).ConfigureAwait(false);
+
+        return await WithImportsAsync(workspace, files, request with { Unneeded = unneeded }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Task<FileWrite[]> WithImportsAsync(LoadedWorkspace workspace, FileWrite[] files, EditRequest request, CancellationToken cancellationToken) =>
+        Task.WhenAll(files.Select(async file => file with { Content = await ImportedAsync(workspace, file.Path, file.Content, request, cancellationToken).ConfigureAwait(false) }));
+
     private static FileWrite Imported(FileWrite file, IReadOnlyList<string> usings) =>
         SourceFile.IsCSharp(file.Path) ? file with { Content = WriteRetry.WithUsings(file.Content, usings) } : file;
 }

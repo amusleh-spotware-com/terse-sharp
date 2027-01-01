@@ -18,7 +18,7 @@ internal static class InstalledVersion
             : null;
     }
 
-    private static DirectoryInfo? Package(string baseDirectory)
+    internal static DirectoryInfo? Package(string baseDirectory)
     {
         for (var directory = new DirectoryInfo(baseDirectory); directory.Parent is { } parent; directory = parent)
         {

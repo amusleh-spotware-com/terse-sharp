@@ -13,9 +13,20 @@ public sealed partial class FileTools
     }
 
     private Task<string> Retried(HeldRetry retry, CancellationToken cancellationToken) =>
-        (retry.Sent.Length > 0 || retry.Direct.NewText is not null) && EditTools.Held(retry.Token, "write_text") is { } written
-            ? Reworded(Unusable(retry) is { } refusal ? Result.Fail<RejectedEdit>(refusal) : HeldTexts.Edited(written, retry.Sent), retry, cancellationToken)
-            : Reedited(retry.Token, retry.Workspace, retry.Request, (root, held) => HeldEdits.Corrected(root, held, retry.Direct, retry.Edits), cancellationToken);
+        EditTools.Held(retry.Token, "edit_text") is { Move: { } move } held
+            ? Moving(held, move, retry, cancellationToken)
+            : Resent(retry, cancellationToken);
+
+    private Task<string> Resent(HeldRetry retry, CancellationToken cancellationToken) =>
+        (IsPlan(retry), HeldWhole(retry)) switch
+        {
+            (true, _) => Planned(retry, cancellationToken),
+            (_, { } written) => Reworded(Unusable(retry) is { } refusal ? Result.Fail<RejectedEdit>(refusal) : HeldTexts.Edited(written, retry.Sent), retry, cancellationToken),
+            _ => Reedited(retry.Token, retry.Workspace, retry.Request, (root, held) => HeldEdits.Corrected(root, held, retry.Direct, retry.Edits), cancellationToken),
+        };
+
+    private static RejectedEdit? HeldWhole(HeldRetry retry) =>
+        retry.Sent.Length > 0 || retry.Direct.NewText is not null ? EditTools.Held(retry.Token, "write_text") : null;
 
     private Task<string> Reworded(Result<RejectedEdit> edited, HeldRetry retry, CancellationToken cancellationToken)
     {

@@ -10,7 +10,7 @@ public sealed partial class FileTools
             return Task.FromResult(refusal.Render());
 
         if (EditTools.Held(correction.Token, "write_text") is not { } held)
-            return Task.FromResult(EditTools.Unknown(correction.Token, "write_text"));
+            return Task.FromResult(HeldTokens.AreSeveral(correction.Token) ? Unsplit().Render() : EditTools.Unknown(correction.Token, "write_text"));
 
         var merged = HeldFiles.Corrected(held.Root, Replays(held), correction.Files, MaxBatchedWrites);
 

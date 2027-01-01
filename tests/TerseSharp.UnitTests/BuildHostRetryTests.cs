@@ -128,7 +128,7 @@ public sealed class BuildHostRetryTests
             throw new AggregateException(new RemoteInvocationException("the pipe is broken"));
     }
 
-    private static async Task<TemporaryWorkspace> ListingAsync()
+    internal static async Task<TemporaryWorkspace> ListingAsync()
     {
         var loaded = await TemporaryWorkspace.OpenAsync(Token);
         var project = await File.ReadAllTextAsync(loaded.Files.ProjectPath, Token);

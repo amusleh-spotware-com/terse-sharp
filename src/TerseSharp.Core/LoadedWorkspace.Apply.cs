@@ -6,7 +6,7 @@ public sealed partial class LoadedWorkspace
 {
     internal Action? BeforeAttempt { get; set; }
 
-    private bool Applied(Solution rebased, ReservedWrite? write = null)
+    private bool Applied(Solution rebased, ReservedWrite write)
     {
         var held = workspace.CurrentSolution;
         var applied = false;

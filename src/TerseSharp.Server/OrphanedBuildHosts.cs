@@ -5,9 +5,6 @@ namespace TerseSharp.Server;
 
 internal static class OrphanedBuildHosts
 {
-    private const string Host = "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost";
-    private const int PipeNameLength = 36;
-
     public static async Task SweepAsync(CancellationToken cancellationToken)
     {
         if (!OperatingSystem.IsWindows())
@@ -22,7 +19,7 @@ internal static class OrphanedBuildHosts
     [SupportedOSPlatform("windows")]
     internal static int End(string directory, CancellationToken cancellationToken)
     {
-        TrackedProcess[] hosts = [.. Running("dotnet"), .. Running(Host)];
+        TrackedProcess[] hosts = [.. Running("dotnet"), .. Running(BuildHostCommand.Host)];
         var parents = WindowsProcesses.Read().ToDictionary(static row => row.Id, static row => row.Parent);
         var ended = 0;
 
@@ -30,31 +27,15 @@ internal static class OrphanedBuildHosts
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (HasLostParent(host, parents) && IsOwn(OwnedCommand.LineOf(host.Id), directory) && Ended(host))
+            if (HasLostParent(host, parents) && BuildHostCommand.IsOwn(OwnedCommand.LineOf(host.Id), directory) && Ended(host))
                 ended++;
         }
 
         return ended;
     }
 
-    internal static bool IsOwn(ReadOnlySpan<char> command, string directory) =>
-        Launches(command, Path.Join(directory, "BuildHost-netcore", Host + ".dll"))
-        || Launches(command, Path.Join(directory, "BuildHost-net472", Host + ".exe"));
-
     internal static bool IsLeftBehind(TrackedProcess host, TrackedProcess? parent) =>
         parent is { } holder && holder.Started > host.Started;
-
-    private static bool Launches(ReadOnlySpan<char> command, ReadOnlySpan<char> host)
-    {
-        var at = command.IndexOf(host, StringComparison.OrdinalIgnoreCase);
-
-        if (at < 0)
-            return false;
-
-        var pipe = command[(at + host.Length)..].TrimStart("\" ");
-
-        return pipe.Length >= PipeNameLength && Guid.TryParseExact(pipe[..PipeNameLength], "D", out _);
-    }
 
     private static List<TrackedProcess> Running(string name)
     {

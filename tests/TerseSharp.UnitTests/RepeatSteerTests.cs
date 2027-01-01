@@ -322,6 +322,25 @@ public sealed class RepeatSteerTests
     public void Unbatchable_ForAnEditTextMoveTheEditsEntriesCannotCarry_SuppressesTheRunSteer(string argument, string json, bool moved, bool expected) =>
             Assert.Equal(expected, RepeatSteer.Unbatchable(EditTextCall(argument, json, moved), "edit_text"));
 
+    [Theory]
+    [InlineData("edit_text")]
+    [InlineData("write_text")]
+    [InlineData("replace_symbol")]
+    public void Steer_AfterAReplay_NeverOffersTheBatchAReplayCannotSend(string tool)
+    {
+        RepeatSteer.Forget();
+        var replay = new ModelContextProtocol.Protocol.CallToolRequestParams
+        {
+            Name = tool,
+            Arguments = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal) { ["retryWith"] = System.Text.Json.JsonSerializer.SerializeToElement("r3") },
+        };
+
+        Assert.Null(SteerFor(replay));
+        Assert.Null(SteerFor(replay));
+        Assert.Null(RepeatSteer.Steer(tool));
+        Assert.NotNull(RepeatSteer.Steer(tool));
+    }
+
     [Fact]
     public void Steer_ForARowsMoveAfterAnEdit_NeverOffersTheEditsBatchThatCannotCarryIt()
     {

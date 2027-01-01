@@ -389,7 +389,8 @@ public sealed class EditTools(ToolContext context)
         bool Preview = false,
         string? Path = null,
         bool[]? Forced = null,
-        bool Overwrite = false);
+        bool Overwrite = false,
+        HeldMove? Move = null);
 
     internal static string Carried(Result<string> result, Carry carry, string root) =>
         result.IsOk ? Previewed(result.Value!, carry, root) : Rejected(result.Error!, carry, root);
@@ -402,7 +403,7 @@ public sealed class EditTools(ToolContext context)
     };
 
     internal static string Remember(string tool, Carry carry, string root) => RejectedEdits.Remember(
-        root, tool, carry.Targets ?? [], carry.Payloads ?? [], carry.Add, carry.AddTo, carry.Usings, carry.Rename, carry.Placement, carry.Path, carry.Edits, carry.Forced, carry.Overwrite);
+        root, tool, carry.Targets ?? [], carry.Payloads ?? [], carry.Add, carry.AddTo, carry.Usings, carry.Rename, carry.Placement, carry.Path, carry.Edits, carry.Forced, carry.Overwrite, carry.Move);
 
     internal static string? Elsewhere(string? held, string root) => held is { Length: > 0 } origin && !PathBoundary.SameFile(origin, root)
         ? Errors.Invalid(
@@ -410,11 +411,16 @@ public sealed class EditTools(ToolContext context)
             "replay the token against the workspace it was rejected in, or re-send the declaration to edit this one").Render()
         : null;
 
-    internal static string Unknown(string token, string tool) => RejectedEdits.Recall(token) is { } held
-        ? Errors.Invalid(
+    internal static string Unknown(string token, string tool) => (RejectedEdits.Recall(token), HeldTokens.AreSeveral(token)) switch
+    {
+        ({ } held, _) => Errors.Invalid(
             string.Create(CultureInfo.InvariantCulture, $"retryWith={token} was issued by {held.Tool}, not by {tool}"),
-            string.Create(CultureInfo.InvariantCulture, $"replay it with {held.Tool}, which is the tool that can apply what it holds")).Render()
-        : Errors.Invalid(Unheld(token, RejectedEdits.Origin(token)), Resend).Render();
+            string.Create(CultureInfo.InvariantCulture, $"replay it with {held.Tool}, which is the tool that can apply what it holds")).Render(),
+        (_, true) => Errors.Invalid(
+            string.Create(CultureInfo.InvariantCulture, $"{tool} replays one token per call, and retryWith={token} names several"),
+            "send one call per token; only the tokens of edit_text and write_text land together").Render(),
+        _ => Errors.Invalid(Unheld(token, RejectedEdits.Origin(token)), Resend).Render(),
+    };
 
     internal static RejectedEdit? Held(string? retryWith, string tool) =>
         retryWith is { Length: > 0 } token && RejectedEdits.Recall(token) is { } edit
