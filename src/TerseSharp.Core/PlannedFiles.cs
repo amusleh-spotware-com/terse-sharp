@@ -34,9 +34,11 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
             var file = new FileService.FileWrite(path, held.Payloads[index], held.Forced is { } forced && index < forced.Count && forced[index]);
 
             if (!files.TryAdd(Full(path), new PlannedFile(file, held.Token)))
+            {
                 return Errors.Invalid(
                     $"{held.Token} replaces {path} whole, and {files[Full(path)].Token} already changes that file",
                     $"send {held.Token} first, because later tokens apply to the text the earlier ones make, or leave one of the two out");
+            }
         }
 
         return null;
