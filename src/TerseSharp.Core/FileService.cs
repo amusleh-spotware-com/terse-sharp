@@ -890,7 +890,7 @@ public static partial class FileService
         return await UsingPruning.UnneededAsync(WithCreated(workspace.Solution, pending), texts, usings, cancellationToken).ConfigureAwait(false);
     }
 
-    public readonly record struct FileWrite(string Path, string Content, bool Force = false);
+    public readonly record struct FileWrite(string Path, string Content, bool Force = false, string? Base = null);
 
     private readonly record struct PendingWrite(
             string Path,
@@ -922,7 +922,9 @@ public static partial class FileService
 
         var (before, after, ending) = await AdoptedAsync(workspace, full, file.Content, cancellationToken).ConfigureAwait(false);
 
-        return Result.Ok(Pending(workspace, file.Path, full, before, after) with { Ending = ending });
+        return file.Base is { } planned && !string.Equals(planned, before, StringComparison.Ordinal)
+            ? Result.Fail<PendingWrite>(Errors.Overtaken([PositionFormat.Relative(workspace.Root, full)]))
+            : Result.Ok(Pending(workspace, file.Path, full, before, after) with { Ending = ending });
     }
 
     private static async Task<Result<string>?> GateManyAsync(

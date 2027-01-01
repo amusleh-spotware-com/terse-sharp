@@ -53,7 +53,7 @@ public sealed class PlannedFiles(string root, Func<FileService.TextEdit, Cancell
 
         var text = before.Value ?? string.Empty;
         var pending = Pending(token, text, edits);
-        var write = earlier?.Write ?? new FileService.FileWrite(edits[0].Path ?? full, text);
+        var write = earlier?.Write ?? new FileService.FileWrite(edits[0].Path ?? full, text, Base: text);
 
         return Array.Exists(pending, edit => edit.Occurrence is int.MaxValue || (edit.Occurrence > 0 && earlier is not null))
             ? Uncounted(token, write.Path)

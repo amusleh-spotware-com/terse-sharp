@@ -17,7 +17,7 @@ public sealed class HeldPlanTests
     {
         var plan = await ComposedAsync([Edited("r1", new FileService.TextEdit("class A;", "class A1;", Path: A)), Edited("r2", new FileService.TextEdit("class A1;", "class A2;", Path: "src/./A.cs"))]);
 
-        FileService.FileWrite[] expected = [new(A, "class A2;\n")];
+        FileService.FileWrite[] expected = [new(A, "class A2;\n", Base: Disk[A])];
         Assert.Equal(expected, plan.Value?.Files);
         Assert.Equal(true, plan.Value?.Overwrite);
     }
@@ -30,7 +30,7 @@ public sealed class HeldPlanTests
             new FileService.TextEdit("class New;", "sealed class New;", Path: "src/New.cs"),
             new FileService.TextEdit("class B;", "sealed class B;", Path: B));
 
-        FileService.FileWrite[] expected = [new("src/New.cs", "sealed class New;\n"), new("src/Created.cs", "class Created;\n"), new(B, "sealed class B;\n")];
+        FileService.FileWrite[] expected = [new("src/New.cs", "sealed class New;\n"), new("src/Created.cs", "class Created;\n"), new(B, "sealed class B;\n", Base: Disk[B])];
         Assert.Equal(expected, plan.Value?.Files);
         Assert.Equal(false, plan.Value?.Overwrite);
     }
@@ -65,7 +65,7 @@ public sealed class HeldPlanTests
     {
         var plan = await ComposedAsync([Edited("r1", new FileService.TextEdit("class", "class A;", Path: A)), Edited("r2", new FileService.TextEdit("class B;", "class B2;", Path: B))]);
 
-        FileService.FileWrite[] expected = [new(B, "class B2;\n")];
+        FileService.FileWrite[] expected = [new(B, "class B2;\n", Base: Disk[B])];
         Assert.Equal(expected, plan.Value?.Files);
         Assert.StartsWith("NOTE an edit of r1 was skipped: src/A.cs already holds its newText", Assert.Single(plan.Value?.Notes ?? []), StringComparison.Ordinal);
     }
