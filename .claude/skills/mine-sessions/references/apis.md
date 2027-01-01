@@ -71,5 +71,6 @@ Last read up to: **.NET 11.0.100, C# 15, Roslyn 5.12, Windows 11 26300** (2027-0
 | `Compilation.WithReferences` and `ReplaceSyntaxTree` in dependency order, so an edit across projects is judged by the files it reaches | any | `rename_symbol`, `edit_text edits=` | shipped: 15 s and 10.9 GB to 8.3 s and 2.8 GB on 36,000 documents |
 | `XmlReader` into compact entries instead of `XDocument` | any | the `resx_*` tools | shipped: 1,249 ms and 828 MB to 0.3 ms warm |
 | git answers kept while refs, index, config and working tree are proven the same | git 2.x | the git tools | shipped: 20 to 500 ms to under 1 ms |
+| `TieredPGO=false` and `System.Runtime.TieredCompilation.CallCountingDelayMs=0` in `runtimeconfig.json` | .NET 8 | the precompiled package, where Roslyn's hot code stayed in the instrumented tier | shipped: 1,300 calls 43.7 to 22.9 s, every tool faster also in the last fifth of its calls, start-up unchanged. Measure the package as it ships (`PublishReadyToRun=true`), not a plain publish |
 | `ProcessStartInfo.InheritedHandles`, `KillOnParentExit` | .NET 11 | child processes | refuted for this server: `I905` |
 | `Process.ReadAllTextAsync`, `RunAndCaptureTextAsync` | .NET 11 | `ChildProcess` | refuted: nothing is kept on a timeout |

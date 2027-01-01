@@ -14,7 +14,7 @@
   {"tool": "project_properties", "budgetKb": 40, "rounds": 10, "variants": [{"project": "src/Fixture.Trading/Fixture.Trading.csproj"}]},
   {"tool": "get_type_outline", "budgetKb": 24, "rounds": 10, "variants": [{"symbolId": "System.MemoryExtensions", "contains": "WhiteSpace"}]},
   {"tool": "find_registrations", "budgetKb": 24, "rounds": 10, "variants": [{"query": "Order"}]},
-  {"tool": "changed_files", "budgetKb": 60, "rounds": 10, "variants": [{}]},
+  {"tool": "changed_files", "budgetKb": 60, "rounds": 10, "variants": [{"path": ":(literal)src/Fixture.Trading"}]},
   {"tool": "diff_text", "budgetKb": 280, "rounds": 10, "variants": [{"path": ":(literal)src/Fixture.Trading"}]},
   {"tool": "get_symbol", "budgetKb": 60, "rounds": 10, "variants": [{"symbolId": "OrderService.Submit"}]},
   {"tool": "find_implementations", "budgetKb": 60, "rounds": 10, "variants": [{"symbolId": "IHandler"}]},

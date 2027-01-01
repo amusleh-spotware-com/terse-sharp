@@ -815,8 +815,10 @@ costs, so nobody re-derives them: a long-running `serve` took 7.5% longer per it
 than the same code without it (2 294 against 2 133 ms, median of 3 x 20) - inside the 10% gap the
 same benchmark showed between two builds differing in no measured path (2 356 against 2 133 ms) -
 and held 8.5% more working set (2 338 against 2 154 MB). Do not turn it
-off to work around a behaviour difference - reproduce it and report it. `Process.ReadAllTextAsync` /
-`RunAndCaptureTextAsync` are **not** a fit for `ChildProcess`: they throw on a timeout and keep no
+off to work around a behaviour difference - reproduce it and report it. Dynamic PGO is **off** and call counting starts at once (`TieredPGO`, `CallCountingDelayMs`): with them
+the precompiled package kept Roslyn's hot code in the instrumented tier, and 1,300 calls took 43.7 s
+instead of 22.9 s. Measure a JIT setting on a build published with `PublishReadyToRun=true`, as users get it.
+`Process.ReadAllTextAsync` / `RunAndCaptureTextAsync` are **not** a fit for `ChildProcess`: they throw on a timeout and keep no
 partial output, and `build`/`run_tests` must answer a timeout with what the child already printed.
 A gain .NET 11 delivers automatically (regex, JSON, `Split`, `FrozenDictionary`, pipe reads) needs
 no edit - never rewrite working code to "use" one, and never claim one unmeasured.
