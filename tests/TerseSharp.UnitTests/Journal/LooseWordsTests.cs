@@ -49,7 +49,7 @@ public sealed class LooseWordsTests : IDisposable
         var written = File.GetLastWriteTimeUtc(paths[5]);
         var saved = Path.Combine(directory.FullName, "saved.new");
 
-        await File.WriteAllTextAsync(saved, "class Swap5 { }", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(saved, OperatingSystem.IsLinux() ? "class Swap5 { int longer; }" : "class Swap5 { }", TestContext.Current.CancellationToken);
         File.SetLastWriteTimeUtc(saved, written);
         File.Move(saved, paths[5], overwrite: true);
 

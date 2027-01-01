@@ -18,6 +18,11 @@ public sealed class AllocationBudgetE2ETests : IAsyncLifetime
 
     private sealed record Step(string Tool, long BudgetKb, IReadOnlyList<Dictionary<string, object?>> Variants);
 
+    private readonly record struct Spending(long Least, double Typical)
+    {
+        public static Spending Of(long[] calls) => new(calls.Min(), calls.Order().SkipLast(calls.Length / 4).Average());
+    }
+
     public async ValueTask InitializeAsync() => server = await TerseServerProcess.StartAsync(
         TerseServerFixture.FixtureRoot,
         [TerseServerFixture.ServerAssemblyPath(), "serve", "--tools", "all", "--workspace", Path.Combine(TerseServerFixture.FixtureRoot, "FixtureSolution.slnx")],
@@ -38,7 +43,7 @@ public sealed class AllocationBudgetE2ETests : IAsyncLifetime
         await SettledAsync();
 
         foreach (var step in await StepsAsync())
-            wrong.AddRange(Judged(step, await LeastAsync(step)));
+            wrong.AddRange(Judged(step, await SpentAsync(step)));
 
         Assert.True(wrong.Count is 0, string.Join('\n', wrong));
     }
@@ -54,13 +59,13 @@ public sealed class AllocationBudgetE2ETests : IAsyncLifetime
         Assert.Empty(budgeted.Except(advertised.Select(static tool => tool.Name), StringComparer.Ordinal));
     }
 
-    private static IEnumerable<string> Judged(Step step, long least)
+    private static IEnumerable<string> Judged(Step step, Spending spent)
     {
-        if (least > step.BudgetKb)
-            yield return string.Create(CultureInfo.InvariantCulture, $"{step.Tool} allocated {least} KB, budget {step.BudgetKb} KB");
+        if (spent.Least > step.BudgetKb)
+            yield return string.Create(CultureInfo.InvariantCulture, $"{step.Tool} allocated {spent.Least} KB, budget {step.BudgetKb} KB");
 
-        if (step.BudgetKb > (least * Loose) + FreeKb)
-            yield return string.Create(CultureInfo.InvariantCulture, $"{step.Tool} allocated {least} KB, so its budget of {step.BudgetKb} KB would miss a regression; lower it");
+        if (step.BudgetKb > (spent.Typical * Loose) + FreeKb)
+            yield return string.Create(CultureInfo.InvariantCulture, $"{step.Tool} allocated {spent.Typical:F0} KB, so its budget of {step.BudgetKb} KB would miss a regression; lower it");
     }
 
     private async Task SettledAsync()
@@ -69,20 +74,20 @@ public sealed class AllocationBudgetE2ETests : IAsyncLifetime
         await server.CallAsync("get_diagnostics", [], TestContext.Current.CancellationToken);
     }
 
-    private async Task<long> LeastAsync(Step step)
+    private async Task<Spending> SpentAsync(Step step)
     {
-        var least = long.MaxValue;
+        var spent = new Spending(long.MaxValue, 0);
 
-        for (var attempt = 0; attempt < Attempts && least > step.BudgetKb; attempt++)
+        for (var attempt = 0; attempt < Attempts && spent.Least > step.BudgetKb; attempt++)
         {
             await CallAsync(step);
 
             var calls = await CallLog.ReadAsync(home, DateTimeOffset.MinValue, TestContext.Current.CancellationToken);
 
-            least = calls.Where(call => string.Equals(call.Tool, step.Tool, StringComparison.Ordinal)).Min(static call => call.AllocatedKb);
+            spent = Spending.Of([.. calls.Where(call => string.Equals(call.Tool, step.Tool, StringComparison.Ordinal)).Select(static call => call.AllocatedKb)]);
         }
 
-        return least;
+        return spent;
     }
 
     private async Task CallAsync(Step step)

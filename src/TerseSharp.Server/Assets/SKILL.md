@@ -713,7 +713,7 @@ root=` takes `globs=` too, and a glob that opens with a folder reads only that f
    and nothing else; pass any of them again only to override what is held, and **pass `usings: []` to
    DROP the imports it holds** - an empty list means "none", not "keep what you sent".
    **The token is the last line of the rejection, alone on it**; the line above says what is held.
-   **`retryWith: "r3,r5"` lands several `edit_text`/`write_text` tokens as ONE change**, `edits=` on top.
+   **`retryWith: "r3,r5"` lands several `edit_text`/`write_text` tokens as ONE change**, `edits=` on top, `usings=` added.
    **When every new error is a `CS0104` ambiguity caused by an import this edit added**, the remedy
    names that `usings=` entry - `the ambiguity was introduced by usings=["ModelContextProtocol.Protocol"]
    which this edit added - retry with usings=[] and the retryWith token below to drop it` - rather than

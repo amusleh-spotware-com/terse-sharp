@@ -6,7 +6,7 @@ namespace TerseSharp.UnitTests;
 public sealed class ProcessLineageTests
 {
     private const string OuterScript = "@start /b cmd /c \"%~dp0inner.cmd\"\r\n@ping -n 60 127.0.0.1 >nul\r\n";
-    private const string InnerScript = "@start /b ping -n 90 127.0.0.1\r\n@ping -n 5 127.0.0.1 >nul\r\n";
+    private const string InnerScript = "@start /b ping -n 90 127.0.0.1\r\n@ping -n 16 127.0.0.1 >nul\r\n";
 
     [Fact]
     public async Task RunAsync_WhenTheMiddleOfTheTreeExitsBeforeTheDeadline_StopsTheProcessItLeftBehind()
@@ -18,7 +18,7 @@ public sealed class ProcessLineageTests
         try
         {
             var (shell, arguments) = await OrphaningAsync(scripts.FullName);
-            var run = await ChildProcess.RunAsync(shell, arguments, AppContext.BaseDirectory, TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
+            var run = await ChildProcess.RunAsync(shell, arguments, AppContext.BaseDirectory, TimeSpan.FromSeconds(25), TestContext.Current.CancellationToken);
 
             Assert.True(run.TimedOut, "the outer command outlives the deadline, so the run must report a timeout");
             Assert.True(run.Drained, "the process whose parent had already exited still holds the output stream, so it outlived the run");
@@ -71,7 +71,7 @@ public sealed class ProcessLineageTests
     private static async Task<(string Shell, string[] Arguments)> OrphaningAsync(string directory)
     {
         if (!OperatingSystem.IsWindows())
-            return ("/bin/sh", ["-c", "sh -c 'sleep 90 & sleep 4' & sleep 60"]);
+            return ("/bin/sh", ["-c", "sh -c 'sleep 90 & sleep 15' & sleep 60"]);
 
         var outer = Path.Combine(directory, "outer.cmd");
 

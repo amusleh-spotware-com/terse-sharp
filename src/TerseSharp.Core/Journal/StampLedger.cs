@@ -5,6 +5,8 @@ namespace TerseSharp.Core;
 
 internal sealed class StampLedger(string root)
 {
+    private sealed record AskedPaths(int Changes, string[] Paths);
+
     private const int ParallelFrom = 64;
 
     private readonly ConcurrentDictionary<string, FileStamp> recorded = new(StringComparer.OrdinalIgnoreCase);
@@ -13,6 +15,8 @@ internal sealed class StampLedger(string root)
 
     private StampWatch? watch;
     private bool isUnwatchable;
+    private AskedPaths? asked;
+    private int changes;
 
     public int Unproven => unproven.Count;
 
@@ -22,6 +26,7 @@ internal sealed class StampLedger(string root)
         {
             recorded[path] = value;
             unproven[path] = 0;
+            Interlocked.Increment(ref changes);
         }
     }
 
@@ -33,12 +38,16 @@ internal sealed class StampLedger(string root)
 
     public bool TryUpdate(string path, FileStamp stamp, FileStamp previous) => recorded.TryUpdate(path, stamp, previous) && IsAsked(path);
 
-    public void Remove(string path) => recorded.TryRemove(path, out _);
+    public void Remove(string path)
+    {
+        if (recorded.TryRemove(path, out _))
+            Interlocked.Increment(ref changes);
+    }
 
     public string[] Moved()
     {
         if (!JournalSupport.IsAvailable || isUnwatchable)
-            return Reported(Checked([.. recorded.Keys]));
+            return Swept();
 
         lock (gate)
         {
@@ -48,9 +57,34 @@ internal sealed class StampLedger(string root)
         }
     }
 
+    private string[] Swept()
+    {
+        var paths = Asked();
+
+        return paths.Length < ParallelFrom ? Array.FindAll(paths, HasMoved) : paths.AsParallel().Where(HasMoved).ToArray();
+    }
+
+    private string[] Asked()
+    {
+        var now = Volatile.Read(ref changes);
+
+        if (Volatile.Read(ref asked) is { } kept && kept.Changes == now)
+            return kept.Paths;
+
+        string[] paths = [.. recorded.Keys];
+
+        Volatile.Write(ref asked, new(now, paths));
+
+        return paths;
+    }
+
+    private bool HasMoved(string path) =>
+        recorded.TryGetValue(path, out var known) && StampSweep.Moved(path, known) && StampSweep.Tracked(path, root);
+
     private bool IsAsked(string path)
     {
         unproven[path] = 0;
+        Interlocked.Increment(ref changes);
 
         return true;
     }
@@ -74,7 +108,7 @@ internal sealed class StampLedger(string root)
 
     private StampCheck[] Checked(string[] paths) => paths.Length < ParallelFrom
         ? Array.ConvertAll(paths, Check)
-        : [.. paths.AsParallel().Select(Check)];
+        : paths.AsParallel().Select(Check).ToArray();
 
     private StampCheck Check(string path) => recorded.TryGetValue(path, out var known) && known != FileStamp.Missing
         ? StampCheck.Of(path, known)
